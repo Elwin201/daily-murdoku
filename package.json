@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "description": "Daily Murdoku: een dagelijkse murder-mystery puzzel, gebouwd met Node.js + TypeScript",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node dist/build-site.js",
     "start": "node dist/index.js",
-    "test": "npm run build && node --test dist/",
+    "test": "tsc && node --test dist/",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],
@@ -17,5 +17,8 @@
     "typescript": "^7.0.2"
   },
   "private": true,
-  "main": "dist/index.js"
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=26"
+  }
 }
