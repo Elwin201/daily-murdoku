@@ -1,0 +1,21 @@
+{
+  "name": "dev-automation-app",
+  "version": "0.1.0",
+  "description": "Hello world in Node.js + TypeScript als startpunt voor een geautomatiseerd dev-proces",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "npm run build && node --test dist/",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "private": true,
+  "main": "dist/index.js"
+}
