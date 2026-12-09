@@ -1,0 +1,42 @@
+---
+name: implement-story
+description: Implementeer een goedgekeurde user story (GitHub-issue) test-first op een feature-branch en lever op als pull request met groene pipeline. Gebruik bij "bouw", "implementeer", "pak issue #N op".
+argument-hint: "<issue-nummer>"
+---
+
+# Story implementeren
+
+Input: issue $ARGUMENTS.
+
+## Stappen
+1. **Lees de story** met `gh issue view $ARGUMENTS` en de spec-secties waar de acceptatiecriteria naar verwijzen. Onduidelijk of in strijd met de spec? Stop en vraag het, in plaats van te gokken.
+2. **Branch:** `git switch main && git pull && git switch -c <type>/<issue>-<korte-naam>`, bijvoorbeeld `feat/12-clue-predicaten`.
+3. **Test-first, per acceptatiecriterium:**
+   - Schrijf de test met het spec-ID voorop in de naam (zie CLAUDE.md).
+   - Draai `npm test` en zie hem **falen om de juiste reden**.
+   - Implementeer het minimale om hem te laten slagen.
+   - Refactor terwijl alles groen blijft.
+4. **Lokaal controleren:** `npm run typecheck` en `npm test` slagen allebei.
+5. **Commit** in kleine stappen met Conventional Commits; vermeld het issue (`Refs #<nr>`).
+6. **Push en open de PR:**
+   `gh pr create --base main --title "<type>: <samenvatting>" --body-file <bestand>`, met deze body:
+
+   ```markdown
+   Closes #<nr>
+
+   ## Wat
+   <korte beschrijving>
+
+   ## Spec-regels
+   | ID | Test(s) |
+   |---|---|
+   | R-... | `src/...test.ts`: "<testnaam>" |
+
+   ## Hoe getest
+   <welke tests; wat lokaal gedraaid is>
+
+   ## Aandachtspunten voor de reviewer
+   <keuzes, risico's, twijfels>
+   ```
+7. **Pipeline:** volg hem met `/check-pipeline`. Is hij rood, zoek dan de oorzaak en los die op. Een test uitschakelen of versoepelen is geen oplossing.
+8. **Stop bij een groene PR.** Meld de PR-link aan de gebruiker. Merge niet zelf.
