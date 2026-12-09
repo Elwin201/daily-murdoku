@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | **Concept**: ter review, nog niet goedgekeurd |
-| Versie | 0.1 |
+| Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
+| Versie | 1.0 |
 | Datum | 2026-12-09 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -34,8 +34,8 @@ Er bestaat geen openbare officiële regeltekst. De officiële site citeert allee
 
 ### 2.1 Raster
 - **R-GRID-1**: Het raster is vierkant: `N × N` cellen.
-- **R-GRID-2**: Toegestane `N` voor Daily Murdoku: `6 ≤ N ≤ 9` (*Keuze*: zie open vraag V1).
-- **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij (noord) en kolom 0 de linkerkolom (west). In de UI tonen we 1-gebaseerd `R1C1`, net als de officiële errata.
+- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen.
+- **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij en kolom 0 de linkerkolom. In de UI tonen we 1-gebaseerd `R1C1`, net als de officiële errata.
 
 ### 2.2 Kamers
 - **R-ROOM-1**: Elke cel hoort bij precies één kamer.
@@ -81,8 +81,9 @@ Bronnen zeggen "maximaal één per rij/kolom". Met `N` personen op `N` rijen bet
 
 ## 4. Clues
 
-Elke persoon heeft nul of meer clues. Daarnaast kunnen er **globale clues** zijn, die niet aan één persoon hangen. Een clue is een predicaat over de oplossing en MOET waar zijn in de oplossing.
+Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die niet aan één persoon hangen. Een clue is een predicaat over de oplossing en MOET waar zijn in de oplossing.
 
+- **R-CLUE-0**: Elke persoon, het slachtoffer meegeteld, heeft **minstens één** eigen clue. De impliciete moordregel (R-KILL-1) telt daarbij niet mee.
 - **R-CLUE-1**: Elke clue in een puzzel is waar in de (enige) oplossing.
 - **R-CLUE-2**: Elke clue heeft een formele definitie (hieronder) én een vaste Nederlandse zin. Er is geen vrije tekst: tekst en logica komen uit dezelfde definitie.
 - **R-CLUE-3**: Een clue MAG NIET per definitie onvervulbaar zijn. Zo is "X staat naast persoon Y" onmogelijk door R-PLACE-1/2 en dus verboden.
@@ -94,9 +95,10 @@ Elke persoon heeft nul of meer clues. Daarnaast kunnen er **globale clues** zijn
 | `room(p)` | De kamer van de cel van persoon `p` |
 | `orthNeighbours(cel)` | De cellen direct boven, onder, links en rechts |
 | **naast** (beside) | Cel `b` ligt naast cel `a` als `b ∈ orthNeighbours(a)` **én** `room(b) = room(a)`. Diagonaal telt niet (*Keuze*, conform allthings.how en jwag789) |
-| **noord van** | Rijindex strikt kleiner, kolom maakt niet uit. Zuid, oost en west werken analoog (*Keuze*: zie V3) |
+| **boven X** | `rij(p) < rij(X)`, kolom maakt niet uit (besluit V3). Analoog: **onder** `rij(p) > rij(X)`, **links van** `kol(p) < kol(X)`, **rechts van** `kol(p) > kol(X)`, ongeacht de rij |
 | **alleen** | De persoon is de enige in zijn kamer |
-| **met X** | De persoon en X staan in dezelfde kamer |
+| **samen met X** | De persoon en X staan in dezelfde kamer. Er **mag** nog iemand anders in die kamer zijn, maar dat hoeft niet |
+| **alleen met X** | De persoon en X staan in dezelfde kamer en er is **niemand anders**: de kamer bevat precies deze twee |
 | **hoek van een kamer** | Een cel met aan één verticale en één horizontale zijde een muur of de rand van het raster (jwag789) |
 
 ### 4.2 Clue-catalogus v1
@@ -111,15 +113,18 @@ Elke persoon heeft nul of meer clues. Daarnaast kunnen er **globale clues** zijn
 | C-ROW / C-COL | Vaste rij/kolom | `rij(p) = k` (alleen eerste of laatste, of een rangtelwoord) | "Stond in de onderste rij." |
 | C-ROOM-CORNER | Hoek van de kamer | `cel(p)` is een hoek van `room(p)` | "Stond in een hoek van de kamer." |
 | C-ALONE | Alleen | `#personen in room(p) = 1` | "Was alleen." |
-| C-WITH | Met persoon | `room(p) = room(q)` | "Was met Bas." |
-| C-WITH-GENDER | Met geslacht | `∃ q ≠ p`: `room(q) = room(p)` en `geslacht(q) = g` | "Was met een vrouw." |
-| C-DIR | Richting | `rij(p) < rij(q)` (noord), enzovoort | "Stond noordelijk van Anna." |
-| C-OFFSET | Exacte afstand | `rij(q) − rij(p) = k` of `kol(q) − kol(p) = k` | "Stond precies twee rijen noordelijk van Anna." |
+| C-WITH | Samen met persoon | `room(p) = room(q)` (anderen mogen erbij zijn) | "Was samen met Bas." |
+| C-ALONE-WITH | Alleen met persoon | `room(p) = room(q)` en `#personen in room(p) = 2` | "Was alleen met Bas." |
+| C-WITH-GENDER | Samen met geslacht | `∃ q ≠ p`: `room(q) = room(p)` en `geslacht(q) = g` | "Was samen met een vrouw." |
+| C-DIR | Richting | boven: `rij(p) < rij(q)`; onder: `rij(p) > rij(q)`; links: `kol(p) < kol(q)`; rechts: `kol(p) > kol(q)` | "Stond boven Anna." / "Stond links van Anna." |
+| C-OFFSET | Exacte afstand | boven/onder: `|rij(p) − rij(q)| = k` met de juiste richting; links/rechts analoog met kolommen | "Stond precies twee rijen boven Anna." |
 | G-COUNT-ROOM | Globaal: aantal in kamer | `#personen in K = k` | "Er waren precies twee mensen in de bar." |
 | G-EMPTY-ROOM | Globaal: lege kamer | `#personen in K = 0` | "Niemand was in de garage." |
 | G-NO-EMPTY | Globaal: geen lege kamer | `∀ K: #personen in K ≥ 1` (geen ontkende vorm) | "Er was geen lege kamer." |
 
-Het slachtoffer heeft zelf altijd de impliciete clue R-KILL-1 ("was alleen met de moordenaar"). Het MAG daarnaast gewone clues hebben.
+Het slachtoffer heeft altijd de impliciete regel R-KILL-1 ("was alleen met de moordenaar"). Volgens R-CLUE-0 heeft het daarnaast minstens één gewone clue.
+
+C-ALONE-WITH MAG NIET het slachtoffer en een verdachte noemen, want dat zou de moordenaar direct verraden. Wel mogen ze in C-WITH voorkomen, en het slachtoffer mag "samen met een man/vrouw" zijn.
 
 ---
 
@@ -134,9 +139,8 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. Een vastgelegde set deductieregels (§6.2) lost de puzzel volledig op. Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
 - **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
 - **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en is niet per definitie onvervulbaar (R-CLUE-3).
-
-Wenselijk maar niet verplicht:
-- **V-MINIMAL** (*Keuze*: zie V4): als je één willekeurige clue weglaat, is de oplossing niet meer uniek. Er zijn dus geen overbodige clues.
+- **V-CLUE-PER-PERSON**: Elke persoon heeft minstens één eigen clue (R-CLUE-0).
+- **V-MINIMAL** (besluit V4): als je één clue weglaat, is de puzzel niet meer uniek of niet meer zonder gokken oplosbaar. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een persoon blijft altijd staan, omdat R-CLUE-0 voorgaat. Alle andere clues moeten onmisbaar zijn.
 
 ---
 
@@ -144,7 +148,7 @@ Wenselijk maar niet verplicht:
 
 ### 6.1 Generator
 - **G-1**: De generator is **deterministisch**: `generate(seed)` geeft voor dezelfde seed en dezelfde versie altijd dezelfde puzzel.
-- **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD` (tijdzone: zie V2).
+- **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
 - **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets.
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
 
@@ -182,21 +186,29 @@ Lost hij de puzzel niet volledig op, dan geldt de puzzel als "vereist gokken" en
 
 ---
 
-## 8. Open vragen (beslissing nodig)
+## 8. Besluiten
 
-| # | Vraag | Voorstel |
+Genomen op 2026-12-09.
+
+| # | Vraag | Besluit |
 |---|---|---|
-| V1 | Welke rastergroottes? Vast per dag of per weekdag oplopend (ma 6×6 … zo 9×9)? | Begin met **vast 6×6**, daarna oplopend |
-| V2 | Welke tijdzone bepaalt de "dag"? | **Europe/Amsterdam** |
-| V3 | Betekent "noord van" "in een hogere rij, elke kolom" of "recht erboven"? | Elke kolom (jwag789), en dit expliciet uitleggen in de spelregels van de app |
-| V4 | Is V-MINIMAL (geen overbodige clues) verplicht? | **Ja**: het maakt puzzels eleganter en is goed te testen |
-| V5 | Moeten puzzels zonder gokken oplosbaar zijn (V-LOGIC), of is uniciteit genoeg? | **Ja, verplicht**: dat is waar een speler op rekent |
-| V6 | Variantregels uit de boeken (bijvoorbeeld rollen, meerdere rasters, "voor/achter")? | **Niet in v1**; later als uitbreiding met eigen regel-ID's |
-| V7 | Taal van de app en de clues? | Nederlands, met clue-teksten uit één vertaaltabel zodat Engels later kan |
+| V1 | Rastergrootte | **6×6** voor v1; later uitbreiden (R-GRID-2) |
+| V2 | Tijdzone van "de dag" | **Europe/Amsterdam** (G-2) |
+| V3 | Betekenis van "boven/onder/links/rechts van" | **Elke kolom of rij**: alleen de rij- of kolomindex telt (§4.1). In de app's spelregels uitleggen |
+| V4 | Geen overbodige clues (V-MINIMAL) | **Verplicht**, met uitzondering voor de enige clue van een persoon (§5) |
+| V5 | Zonder gokken oplosbaar (V-LOGIC) | **Verplicht** |
+| V6 | Variantregels uit de boeken | **Niet in v1** |
+| V7 | Taal | **Nederlands**, clue-teksten uit één vertaaltabel |
+
+Review-opmerkingen verwerkt in v1.0:
+- Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
+- "Samen met X" (anderen toegestaan) en "alleen met X" (precies met z'n tweeën) zijn aparte clues: C-WITH en C-ALONE-WITH.
+- Elke persoon heeft minstens één clue (R-CLUE-0, V-CLUE-PER-PERSON).
 
 ---
 
 ## 9. Buiten scope v1
+- Rastergroottes groter dan 6×6 (§8 V1).
 - Variantregels (§8 V6), meerdere rasters per zaak, kenmerken als hoed of bril.
 - Clues over ramen en deuren (de errata noemt "in front of a window", maar zonder definitie).
 - Moeilijkheidsgraden anders dan via `N` en de set deductieregels.
