@@ -1,0 +1,232 @@
+# Specificatie: Murdoku-regels voor Daily Murdoku
+
+| | |
+|---|---|
+| Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
+| Versie | 1.1 |
+| Datum | 2026-12-09 |
+| Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
+
+Elke regel heeft een ID (bijvoorbeeld `R-PLACE-1`). Code en tests verwijzen naar die ID's, zodat je per regel kunt nagaan waar hij is geïmplementeerd en getest. De woorden MOET, MAG en MAG NIET hebben hun gewone, strikte betekenis.
+
+---
+
+## 1. Achtergrond en bronnen
+
+Murdoku is een logische puzzel van Manuel Garand: sudoku-plaatsingslogica in een moordmysterie. De speler plaatst een slachtoffer en een aantal verdachten op een plattegrond met kamers en objecten. Dat gebeurt op basis van één plaatsingsregel en een set aanwijzingen (clues). Wie uiteindelijk alleen met het slachtoffer in een kamer staat, is de moordenaar.
+
+Er bestaat geen openbare officiële regeltekst. De officiële site citeert alleen de plaatsingsregel. De overige regels zijn afgeleid uit secundaire bronnen die het onderling eens zijn. Waar bronnen verschillen, maakt deze spec een **expliciete keuze** (gemarkeerd met *Keuze*).
+
+| Bron | Type | Gebruikt voor |
+|---|---|---|
+| [murdoku.com/book](https://murdoku.com/book) | Officieel | "there's only one person per row and per column", 9×9-raster, kamers en objecten |
+| [murdoku.com/print](https://murdoku.com/print) | Officieel | Rastergroottes 6×6 tot en met 16×16 |
+| [murdoku.com/errata](https://murdoku.com/errata) | Officieel | Sommige objecten (plant, piano, cactus) zijn niet te bezetten; "beside a window" = "in front of a window" |
+| [murdokuonline.org/how-to-play](https://murdokuonline.org/how-to-play/) | Secundair | Slachtoffer telt mee in de rij/kolom-regel; N personen op N×N; de kamer van het slachtoffer bevat precies twee personen |
+| [allthings.how](https://allthings.how/murdoku-explained-how-the-murder-mystery-sudoku-puzzle-works/) | Secundair | "Beside" = orthogonaal en in dezelfde kamer |
+| [fjmartincampo.com](https://www.fjmartincampo.com/blog/2026/murdoku/) | Secundair | Lijst van te bezetten en blokkerende objecten |
+| [sudokumurder.com](https://sudokumurder.com/murdoku/) | Secundair | Moordenaarsregel; een goede puzzel heeft één oplossing |
+| [github.com/jwag789/murdoku](https://github.com/jwag789/murdoku) | Onafhankelijke implementatie | Referentiemodel voor objecten, clue-typen en een solver met alleen deductie |
+
+---
+
+## 2. Domeinmodel
+
+### 2.1 Raster
+- **R-GRID-1**: Het raster is vierkant: `N × N` cellen.
+- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen.
+- **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij en kolom 0 de linkerkolom. In de UI tonen we 1-gebaseerd `R1C1`, net als de officiële errata.
+
+### 2.2 Kamers
+- **R-ROOM-1**: Elke cel hoort bij precies één kamer.
+- **R-ROOM-2**: Elke kamer is orthogonaal samenhangend: elke cel van de kamer is te bereiken via buurcellen boven, onder, links of rechts binnen dezelfde kamer (*Keuze*).
+- **R-ROOM-3**: Elke kamer heeft een unieke naam.
+- **R-ROOM-4**: Er zijn minstens 2 kamers.
+
+### 2.3 Objecten
+Een cel bevat nul of één object. Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of staan) ofwel **blokkerend** (geen persoon mogelijk).
+
+- **R-OBJ-1**: Een persoon MAG NIET in een cel met een blokkerend object staan.
+- **R-OBJ-2**: Een persoon MAG in een lege cel of in een cel met een bezetbaar object staan.
+- **R-OBJ-3**: Een object dat meerdere cellen beslaat (bijvoorbeeld een tafel van 2 cellen) wordt per cel vastgelegd. Al die cellen liggen in dezelfde kamer.
+
+Catalogus v1 (*Keuze*, gebaseerd op errata, fjmartincampo en jwag789):
+
+| Bezetbaar | Blokkerend |
+|---|---|
+| stoel, fauteuil, bank, kruk, bed, tapijt, plas | tafel, plant, cactus, kast/boekenplank, tv, piano, haard, standbeeld, ton, bureau |
+
+### 2.4 Personen
+- **R-PERS-1**: Een puzzel heeft precies `N` personen: **1 slachtoffer** en **`N − 1` verdachten**.
+- **R-PERS-2**: Elke persoon heeft een unieke naam, een geslacht (`m` of `v`) en een rol (`victim` of `suspect`). Het geslacht is nodig voor clues als "met een vrouw".
+
+---
+
+## 3. Oplossingsregels
+
+Een **oplossing** is een toewijzing van precies één cel aan elke persoon.
+
+- **R-PLACE-1**: Elke rij bevat precies één persoon. Het slachtoffer telt mee.
+- **R-PLACE-2**: Elke kolom bevat precies één persoon. Het slachtoffer telt mee.
+- **R-PLACE-3**: Twee personen staan nooit in dezelfde cel. Dit volgt uit R-PLACE-1 en R-PLACE-2, maar wordt apart getest.
+- **R-PLACE-4**: Elke persoon staat in een bezetbare cel (R-OBJ-1).
+
+Bronnen zeggen "maximaal één per rij/kolom". Met `N` personen op `N` rijen betekent dat volgens het duivenhokprincipe precies één. Gevolg: twee personen zijn nooit orthogonale buren, alleen diagonale.
+
+- **R-KILL-1**: De kamer van het slachtoffer bevat **precies twee personen**: het slachtoffer en één verdachte.
+- **R-KILL-2**: Die verdachte is **de moordenaar**. De moordenaar wordt dus niet vooraf gegeven, maar volgt uit de oplossing.
+- **R-KILL-3**: Andere kamers MOGEN elk aantal personen bevatten, ook nul, tenzij een clue iets anders zegt.
+
+---
+
+## 4. Clues
+
+Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die niet aan één persoon hangen. Een clue is een predicaat over de oplossing en MOET waar zijn in de oplossing.
+
+- **R-CLUE-0**: Elke persoon heeft **minstens één** clue.
+  - Een **verdachte** heeft minstens één clue uit de catalogus (§4.2).
+  - Het **slachtoffer** heeft **precies één** clue: de moordregel R-KILL-1 ("was alleen met de moordenaar"). Die telt als zijn clue. Het slachtoffer krijgt geen andere clues.
+- **R-CLUE-1**: Elke clue in een puzzel is waar in de (enige) oplossing.
+- **R-CLUE-2**: Elke clue heeft een formele definitie (hieronder) én een vaste Nederlandse zin. Er is geen vrije tekst: tekst en logica komen uit dezelfde definitie.
+- **R-CLUE-3**: Een clue MAG NIET per definitie onvervulbaar zijn. Zo is "X staat naast persoon Y" onmogelijk door R-PLACE-1/2 en dus verboden.
+
+### 4.1 Begrippen
+
+| Begrip | Definitie |
+|---|---|
+| `room(p)` | De kamer van de cel van persoon `p` |
+| `orthNeighbours(cel)` | De cellen direct boven, onder, links en rechts |
+| **naast** (beside) | Cel `b` ligt naast cel `a` als `b ∈ orthNeighbours(a)` **én** `room(b) = room(a)`. Diagonaal telt niet (*Keuze*, conform allthings.how en jwag789) |
+| **boven X** | `rij(p) < rij(X)`, kolom maakt niet uit (besluit V3). Analoog: **onder** `rij(p) > rij(X)`, **links van** `kol(p) < kol(X)`, **rechts van** `kol(p) > kol(X)`, ongeacht de rij |
+| **alleen** | De persoon is de enige in zijn kamer |
+| **samen met X** | De persoon en X staan in dezelfde kamer. Er **mag** nog iemand anders in die kamer zijn, maar dat hoeft niet |
+| **alleen met X** | De persoon en X staan in dezelfde kamer en er is **niemand anders**: de kamer bevat precies deze twee |
+| **hoek van een kamer** | Een cel met aan één verticale en één horizontale zijde een muur of de rand van het raster (jwag789) |
+
+### 4.2 Clue-catalogus v1
+
+`p` = de persoon bij wie de clue hoort. Elke clue heeft ook een ontkende vorm ("niet …"), tenzij anders vermeld.
+
+| ID | Type | Formeel | Voorbeeldzin |
+|---|---|---|---|
+| C-ROOM | In kamer | `room(p) = K` | "Was in de keuken." |
+| C-ON | Op object | `object(cel(p)) = O` (O bezetbaar) | "Zat in een fauteuil." |
+| C-BESIDE | Naast object | `∃ cel b naast cel(p)` met `object(b) = O` | "Stond naast een plant." |
+| C-ROW / C-COL | Vaste rij/kolom | `rij(p) = k` (alleen eerste of laatste, of een rangtelwoord) | "Stond in de onderste rij." |
+| C-ROOM-CORNER | Hoek van de kamer | `cel(p)` is een hoek van `room(p)` | "Stond in een hoek van de kamer." |
+| C-ALONE | Alleen | `#personen in room(p) = 1` | "Was alleen." |
+| C-WITH | Samen met persoon | `room(p) = room(q)` (anderen mogen erbij zijn) | "Was samen met Bas." |
+| C-ALONE-WITH | Alleen met persoon | `room(p) = room(q)` en `#personen in room(p) = 2` | "Was alleen met Bas." |
+| C-WITH-GENDER | Samen met geslacht | `∃ q ≠ p`: `room(q) = room(p)` en `geslacht(q) = g` | "Was samen met een vrouw." |
+| C-DIR | Richting | boven: `rij(p) < rij(q)`; onder: `rij(p) > rij(q)`; links: `kol(p) < kol(q)`; rechts: `kol(p) > kol(q)` | "Stond boven Anna." / "Stond links van Anna." |
+| C-OFFSET | Exacte afstand | boven/onder: `|rij(p) − rij(q)| = k` met de juiste richting; links/rechts analoog met kolommen | "Stond precies twee rijen boven Anna." |
+| G-COUNT-ROOM | Globaal: aantal in kamer | `#personen in K = k` | "Er waren precies twee mensen in de bar." |
+| G-EMPTY-ROOM | Globaal: lege kamer | `#personen in K = 0` | "Niemand was in de garage." |
+| G-NO-EMPTY | Globaal: geen lege kamer | `∀ K: #personen in K ≥ 1` (geen ontkende vorm) | "Er was geen lege kamer." |
+
+De enige clue van het slachtoffer is de moordregel R-KILL-1 ("was alleen met de moordenaar", zie R-CLUE-0). De clues hierboven zijn dus alleen voor verdachten.
+
+Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH, C-ALONE-WITH of C-WITH-GENDER. Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden.
+
+---
+
+## 5. Geldigheid van een puzzel
+
+Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaan. Dit zijn de eisen die de tests afdwingen.
+
+- **V-STRUCT**: Het raster, de kamers, de objecten en de personen voldoen aan R-GRID, R-ROOM, R-OBJ en R-PERS.
+- **V-SOLVABLE**: Er bestaat minstens één oplossing die voldoet aan R-PLACE, R-KILL en alle clues.
+- **V-UNIQUE**: Er bestaat **precies één** zo'n oplossing.
+- **V-KILLER**: In die oplossing is de moordenaar eenduidig bepaald. Dit volgt uit V-UNIQUE en R-KILL, maar wordt apart getest.
+- **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. Een vastgelegde set deductieregels (§6.2) lost de puzzel volledig op. Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
+- **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
+- **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en is niet per definitie onvervulbaar (R-CLUE-3).
+- **V-CLUE-PER-PERSON**: Elke verdachte heeft minstens één clue uit de catalogus. Het slachtoffer heeft er precies één: R-KILL-1 (R-CLUE-0).
+- **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus).
+- **V-MINIMAL** (besluit V4): als je één clue van een verdachte weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
+- **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). In v1 is dat altijd `makkelijk`.
+
+---
+
+## 6. Generator en solver: contract
+
+### 6.1 Generator
+- **G-1**: De generator is **deterministisch**: `generate(seed)` geeft voor dezelfde seed en dezelfde versie altijd dezelfde puzzel.
+- **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
+- **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets.
+- **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
+
+### 6.2 Deductie-solver (V-LOGIC)
+Deze solver werkt alleen met domeinreductie: hij houdt per persoon de verzameling mogelijke cellen bij en strept cellen weg met vaste regels:
+1. Blokkerende cellen eruit (R-OBJ-1).
+2. Unaire clues: per persoon cellen eruit die de clue schenden.
+3. Rij/kolom: staat een persoon vast, dan gaat zijn rij en kolom weg bij alle anderen.
+4. Verborgen enkelvoud: kan een rij of kolom nog maar door één persoon gevuld worden, dan staat die persoon in die rij of kolom.
+5. Relationele clues: een cel blijft alleen over als er een compatibele cel bij de partner bestaat (arc consistency).
+6. Kamertellingen: R-KILL-1, G-COUNT-ROOM en verwante clues als telbeperkingen.
+
+Lost hij de puzzel niet volledig op, dan geldt de puzzel als "vereist gokken" en is V-LOGIC niet gehaald.
+
+De solver krijgt als parameter **welke deductieregels hij mag gebruiken**. Zo bepaalt dezelfde solver ook de moeilijkheidsgraad (§6.4). Elke stap die hij zet, logt hij met de gebruikte regel. Die log is later bruikbaar als hint-functie en maakt in tests zichtbaar waarom een puzzel een bepaalde graad heeft.
+
+### 6.3 Onafhankelijke verifier (V-UNIQUE)
+- **S-1**: Een **tweede, zo eenvoudig mogelijke** implementatie: backtracking die personen één voor één op een bezetbare cel in een nog vrije rij en kolom zet. Pas bij een volledige plaatsing controleert hij R-KILL en alle clues. Hij telt de oplossingen en stopt bij 2.
+- **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Zo kan een bug in de generator zichzelf niet goedkeuren.
+- **S-3**: Is de deductie-oplossing niet gelijk aan de oplossing van de verifier, dan is dat een fout en wordt de puzzel afgekeurd.
+
+### 6.4 Moeilijkheidsgraad
+In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zijn voor meer graden, zonder dat het model of het formaat later hoeft te veranderen.
+
+- **D-1**: Elke puzzel heeft een veld `difficulty`. Mogelijke waarden: `makkelijk`, `gemiddeld`, `moeilijk`. In v1 wordt alleen `makkelijk` gegenereerd en gepubliceerd.
+- **D-2**: De graad wordt bepaald door **welke deductieregels nodig zijn** om de puzzel op te lossen, niet door een gevoel of door het aantal clues. Een puzzel heeft graad X als hij met de regels van graad X volledig oplosbaar is, en niet met die van een lagere graad.
+- **D-3**: **Makkelijk** = oplosbaar met alleen de regels 1 tot en met 4 uit §6.2, plus relationele clues waarvan de partner al vaststaat. Elke stap is dan direct af te lezen uit één clue of uit de rij/kolom-regel. Er zijn geen ketens van redeneringen en er is geen telwerk over kamers nodig, behalve de afsluitende moordregel.
+- **D-4**: Welke regels bij `gemiddeld` en `moeilijk` horen, beslissen we later met speeltests. Andere knoppen die de graad beïnvloeden (rastergrootte, aantal en soort clues) zijn generatorparameters, geen hardgecodeerde waarden.
+- **D-5**: `generate(seed, difficulty)` krijgt de graad als parameter. De verifier controleert V-DIFFICULTY: hij weigert een puzzel die met de regels van zijn graad niet oplosbaar is, en ook een puzzel die al met de regels van een lagere graad oplosbaar is.
+
+---
+
+## 7. Teststrategie
+
+| Niveau | Wat | Hoe |
+|---|---|---|
+| Unit | Elk clue-predicaat (C-*, G-*) in waar, onwaar en randgevallen; begrippen uit §4.1 (naast over een kamermuur, hoeken, randen) | `node:test`, tabelgedreven per regel-ID |
+| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt | Handgemaakte puzzel-fixtures in JSON |
+| Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
+| Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
+| Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing | Onderdeel van de property-test |
+| Moeilijkheid | Elke gegenereerde puzzel is oplosbaar met alleen de regels van zijn `difficulty` (V-DIFFICULTY); fixtures die regels van een hogere graad nodig hebben worden voor `makkelijk` afgekeurd | Golden fixtures per graad, plus de stappenlog van de solver |
+| Determinisme | Dezelfde seed geeft een bytegelijke puzzel; vaste snapshots voor een paar datums | Snapshottest |
+| Mutatie | Een willekeurige clue weglaten of omdraaien moet uniciteit of geldigheid detecteerbaar breken | Bewijst dat de tests werkelijk iets controleren |
+| Pipeline-poort | De puzzels voor de komende 30 dagen worden in CI gegenereerd en geverifieerd vóór een deploy | Job in `pipeline.yml` |
+| E2E | Een speler kan de puzzel van vandaag oplossen in de browser; een foute plaatsing wordt niet als opgelost gemeld | Playwright tegen de preview-URL |
+
+---
+
+## 8. Besluiten
+
+Genomen op 2026-12-09.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V1 | Rastergrootte | **6×6** voor v1; later uitbreiden (R-GRID-2) |
+| V2 | Tijdzone van "de dag" | **Europe/Amsterdam** (G-2) |
+| V3 | Betekenis van "boven/onder/links/rechts van" | **Elke kolom of rij**: alleen de rij- of kolomindex telt (§4.1). In de app's spelregels uitleggen |
+| V4 | Geen overbodige clues (V-MINIMAL) | **Verplicht**, met uitzondering voor de enige clue van een persoon (§5) |
+| V5 | Zonder gokken oplosbaar (V-LOGIC) | **Verplicht** |
+| V6 | Variantregels uit de boeken | **Niet in v1** |
+| V7 | Taal | **Nederlands**, clue-teksten uit één vertaaltabel |
+
+Review-opmerkingen verwerkt in v1.0:
+- Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
+- "Samen met X" (anderen toegestaan) en "alleen met X" (precies met z'n tweeën) zijn aparte clues: C-WITH en C-ALONE-WITH.
+- Elke persoon heeft minstens één clue (R-CLUE-0, V-CLUE-PER-PERSON). Voor het slachtoffer is dat de moordregel, en dat is zijn enige clue.
+- Clues van verdachten verraden de moordenaar niet via het slachtoffer (V-CLUE-NO-REVEAL).
+- Moeilijkheidsgraden zitten in het ontwerp (§6.4). In v1 alleen `makkelijk`.
+
+---
+
+## 9. Buiten scope v1
+- Rastergroottes groter dan 6×6 (§8 V1).
+- Variantregels (§8 V6), meerdere rasters per zaak, kenmerken als hoed of bril.
+- Clues over ramen en deuren (de errata noemt "in front of a window", maar zonder definitie).
+- De graden `gemiddeld` en `moeilijk` en hun deductieregels. Het ontwerp houdt er wel rekening mee (§6.4).
