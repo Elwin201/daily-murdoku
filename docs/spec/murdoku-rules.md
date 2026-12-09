@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.0 |
+| Versie | 1.1 |
 | Datum | 2026-12-09 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -83,7 +83,9 @@ Bronnen zeggen "maximaal één per rij/kolom". Met `N` personen op `N` rijen bet
 
 Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die niet aan één persoon hangen. Een clue is een predicaat over de oplossing en MOET waar zijn in de oplossing.
 
-- **R-CLUE-0**: Elke persoon, het slachtoffer meegeteld, heeft **minstens één** eigen clue. De impliciete moordregel (R-KILL-1) telt daarbij niet mee.
+- **R-CLUE-0**: Elke persoon heeft **minstens één** clue.
+  - Een **verdachte** heeft minstens één clue uit de catalogus (§4.2).
+  - Het **slachtoffer** heeft **precies één** clue: de moordregel R-KILL-1 ("was alleen met de moordenaar"). Die telt als zijn clue. Het slachtoffer krijgt geen andere clues.
 - **R-CLUE-1**: Elke clue in een puzzel is waar in de (enige) oplossing.
 - **R-CLUE-2**: Elke clue heeft een formele definitie (hieronder) én een vaste Nederlandse zin. Er is geen vrije tekst: tekst en logica komen uit dezelfde definitie.
 - **R-CLUE-3**: Een clue MAG NIET per definitie onvervulbaar zijn. Zo is "X staat naast persoon Y" onmogelijk door R-PLACE-1/2 en dus verboden.
@@ -122,9 +124,9 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 | G-EMPTY-ROOM | Globaal: lege kamer | `#personen in K = 0` | "Niemand was in de garage." |
 | G-NO-EMPTY | Globaal: geen lege kamer | `∀ K: #personen in K ≥ 1` (geen ontkende vorm) | "Er was geen lege kamer." |
 
-Het slachtoffer heeft altijd de impliciete regel R-KILL-1 ("was alleen met de moordenaar"). Volgens R-CLUE-0 heeft het daarnaast minstens één gewone clue.
+De enige clue van het slachtoffer is de moordregel R-KILL-1 ("was alleen met de moordenaar", zie R-CLUE-0). De clues hierboven zijn dus alleen voor verdachten.
 
-C-ALONE-WITH MAG NIET het slachtoffer en een verdachte noemen, want dat zou de moordenaar direct verraden. Wel mogen ze in C-WITH voorkomen, en het slachtoffer mag "samen met een man/vrouw" zijn.
+Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH, C-ALONE-WITH of C-WITH-GENDER. Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden.
 
 ---
 
@@ -139,8 +141,10 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. Een vastgelegde set deductieregels (§6.2) lost de puzzel volledig op. Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
 - **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
 - **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en is niet per definitie onvervulbaar (R-CLUE-3).
-- **V-CLUE-PER-PERSON**: Elke persoon heeft minstens één eigen clue (R-CLUE-0).
-- **V-MINIMAL** (besluit V4): als je één clue weglaat, is de puzzel niet meer uniek of niet meer zonder gokken oplosbaar. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een persoon blijft altijd staan, omdat R-CLUE-0 voorgaat. Alle andere clues moeten onmisbaar zijn.
+- **V-CLUE-PER-PERSON**: Elke verdachte heeft minstens één clue uit de catalogus. Het slachtoffer heeft er precies één: R-KILL-1 (R-CLUE-0).
+- **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus).
+- **V-MINIMAL** (besluit V4): als je één clue van een verdachte weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
+- **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). In v1 is dat altijd `makkelijk`.
 
 ---
 
@@ -161,12 +165,23 @@ Deze solver werkt alleen met domeinreductie: hij houdt per persoon de verzamelin
 5. Relationele clues: een cel blijft alleen over als er een compatibele cel bij de partner bestaat (arc consistency).
 6. Kamertellingen: R-KILL-1, G-COUNT-ROOM en verwante clues als telbeperkingen.
 
-Lost hij de puzzel niet volledig op, dan geldt de puzzel als "vereist gokken" en is V-LOGIC niet gehaald. De set deductieregels heeft een versie: een strengere of ruimere set verandert het moeilijkheidsniveau.
+Lost hij de puzzel niet volledig op, dan geldt de puzzel als "vereist gokken" en is V-LOGIC niet gehaald.
+
+De solver krijgt als parameter **welke deductieregels hij mag gebruiken**. Zo bepaalt dezelfde solver ook de moeilijkheidsgraad (§6.4). Elke stap die hij zet, logt hij met de gebruikte regel. Die log is later bruikbaar als hint-functie en maakt in tests zichtbaar waarom een puzzel een bepaalde graad heeft.
 
 ### 6.3 Onafhankelijke verifier (V-UNIQUE)
 - **S-1**: Een **tweede, zo eenvoudig mogelijke** implementatie: backtracking die personen één voor één op een bezetbare cel in een nog vrije rij en kolom zet. Pas bij een volledige plaatsing controleert hij R-KILL en alle clues. Hij telt de oplossingen en stopt bij 2.
 - **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Zo kan een bug in de generator zichzelf niet goedkeuren.
 - **S-3**: Is de deductie-oplossing niet gelijk aan de oplossing van de verifier, dan is dat een fout en wordt de puzzel afgekeurd.
+
+### 6.4 Moeilijkheidsgraad
+In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zijn voor meer graden, zonder dat het model of het formaat later hoeft te veranderen.
+
+- **D-1**: Elke puzzel heeft een veld `difficulty`. Mogelijke waarden: `makkelijk`, `gemiddeld`, `moeilijk`. In v1 wordt alleen `makkelijk` gegenereerd en gepubliceerd.
+- **D-2**: De graad wordt bepaald door **welke deductieregels nodig zijn** om de puzzel op te lossen, niet door een gevoel of door het aantal clues. Een puzzel heeft graad X als hij met de regels van graad X volledig oplosbaar is, en niet met die van een lagere graad.
+- **D-3**: **Makkelijk** = oplosbaar met alleen de regels 1 tot en met 4 uit §6.2, plus relationele clues waarvan de partner al vaststaat. Elke stap is dan direct af te lezen uit één clue of uit de rij/kolom-regel. Er zijn geen ketens van redeneringen en er is geen telwerk over kamers nodig, behalve de afsluitende moordregel.
+- **D-4**: Welke regels bij `gemiddeld` en `moeilijk` horen, beslissen we later met speeltests. Andere knoppen die de graad beïnvloeden (rastergrootte, aantal en soort clues) zijn generatorparameters, geen hardgecodeerde waarden.
+- **D-5**: `generate(seed, difficulty)` krijgt de graad als parameter. De verifier controleert V-DIFFICULTY: hij weigert een puzzel die met de regels van zijn graad niet oplosbaar is, en ook een puzzel die al met de regels van een lagere graad oplosbaar is.
 
 ---
 
@@ -179,6 +194,7 @@ Lost hij de puzzel niet volledig op, dan geldt de puzzel als "vereist gokken" en
 | Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
 | Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
 | Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing | Onderdeel van de property-test |
+| Moeilijkheid | Elke gegenereerde puzzel is oplosbaar met alleen de regels van zijn `difficulty` (V-DIFFICULTY); fixtures die regels van een hogere graad nodig hebben worden voor `makkelijk` afgekeurd | Golden fixtures per graad, plus de stappenlog van de solver |
 | Determinisme | Dezelfde seed geeft een bytegelijke puzzel; vaste snapshots voor een paar datums | Snapshottest |
 | Mutatie | Een willekeurige clue weglaten of omdraaien moet uniciteit of geldigheid detecteerbaar breken | Bewijst dat de tests werkelijk iets controleren |
 | Pipeline-poort | De puzzels voor de komende 30 dagen worden in CI gegenereerd en geverifieerd vóór een deploy | Job in `pipeline.yml` |
@@ -203,7 +219,9 @@ Genomen op 2026-12-09.
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
 - "Samen met X" (anderen toegestaan) en "alleen met X" (precies met z'n tweeën) zijn aparte clues: C-WITH en C-ALONE-WITH.
-- Elke persoon heeft minstens één clue (R-CLUE-0, V-CLUE-PER-PERSON).
+- Elke persoon heeft minstens één clue (R-CLUE-0, V-CLUE-PER-PERSON). Voor het slachtoffer is dat de moordregel, en dat is zijn enige clue.
+- Clues van verdachten verraden de moordenaar niet via het slachtoffer (V-CLUE-NO-REVEAL).
+- Moeilijkheidsgraden zitten in het ontwerp (§6.4). In v1 alleen `makkelijk`.
 
 ---
 
@@ -211,4 +229,4 @@ Review-opmerkingen verwerkt in v1.0:
 - Rastergroottes groter dan 6×6 (§8 V1).
 - Variantregels (§8 V6), meerdere rasters per zaak, kenmerken als hoed of bril.
 - Clues over ramen en deuren (de errata noemt "in front of a window", maar zonder definitie).
-- Moeilijkheidsgraden anders dan via `N` en de set deductieregels.
+- De graden `gemiddeld` en `moeilijk` en hun deductieregels. Het ontwerp houdt er wel rekening mee (§6.4).
