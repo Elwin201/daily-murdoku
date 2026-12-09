@@ -3,7 +3,8 @@ name: reviewer
 description: Onafhankelijke code-reviewer. Beoordeelt een pull request op correctheid tegen de Murdoku-spec, testkwaliteit en de afspraken in CLAUDE.md, en plaatst de bevindingen als review-commentaar. Gebruik op elke PR voordat de mens merget.
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write
-model: opus
+model: fable
+effort: high
 skills:
   - review-pr
   - check-pipeline

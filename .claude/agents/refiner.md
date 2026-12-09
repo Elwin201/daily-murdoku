@@ -4,6 +4,7 @@ description: Product-owner-assistent. Zet ideeën en issues om in kleine user st
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write
 model: opus
+effort: high
 skills:
   - refine-story
 color: purple

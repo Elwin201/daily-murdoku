@@ -2,7 +2,8 @@
 name: tester
 description: Onafhankelijke test-engineer. Leidt testgevallen af uit de Murdoku-spec en de acceptatiecriteria, schrijft ze en bewijst dat ze fouten vangen. Gebruik naast of na de developer om de testdekking van een story of PR onafhankelijk te versterken.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: inherit
+model: sonnet
+effort: high
 skills:
   - write-tests
 color: green
