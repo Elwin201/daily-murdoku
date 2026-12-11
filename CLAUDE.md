@@ -10,6 +10,7 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 ## Werkafspraken
 - Werk altijd op een feature-branch en lever op via een pull request. Push nooit direct naar `main`.
 - **Merge nooit een PR.** Mergen is een beslissing van de mens.
+- **Elke PR en elke wijziging op een PR gaat eerst langs de `reviewer`**, ook docs-only PR's. De sessie die de PR maakt of de push doet, start de reviewer (subagents kunnen dat niet zelf, dan doet de hoofdsessie het). Pas daarna gaat de PR naar de mens.
 - Commitberichten volgen Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`) in het Nederlands.
 - Test-first: schrijf of wijzig eerst de test die het gedrag vastlegt en zie hem falen. Implementeer daarna.
 - Houd PR's klein: één story of één samenhangende wijziging per PR.
