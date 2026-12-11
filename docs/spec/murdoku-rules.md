@@ -34,7 +34,7 @@ Er bestaat geen openbare officiële regeltekst. De officiële site citeert allee
 
 ### 2.1 Raster
 - **R-GRID-1**: Het raster is vierkant: `N × N` cellen.
-- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen. Het puzzelformaat, de structurele validatie en de verifier accepteren elke `N ≥ 2`, zodat tests ook kleine rasters kunnen gebruiken. De generator dwingt in v1 `N = 6` af (besluit V8).
+- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen. Het puzzelformaat, de structurele validatie en de verifier accepteren elke `N ≥ 2`, zodat tests ook kleine rasters kunnen gebruiken. De generator dwingt in v1 `N = 6` af (besluit V8), en bij publicatie controleert de verifier dat de puzzel de rastergrootte van v1 heeft (G-3, besluit V26).
 - **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij en kolom 0 de linkerkolom. In de UI tonen we 1-gebaseerd `R1C1`, net als de officiële errata.
 
 ### 2.2 Kamers
@@ -92,9 +92,9 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 - **R-CLUE-1**: Elke clue in een puzzel is waar in de (enige) oplossing.
 - **R-CLUE-2**: Elke clue heeft een formele definitie (hieronder) én een vaste Nederlandse zin. Er is geen vrije tekst: tekst en logica komen uit dezelfde definitie.
 - **R-CLUE-3**: Een clue MAG NIET per definitie onvervulbaar zijn. Zo is "X staat naast persoon Y" onmogelijk door R-PLACE-1/2 en dus verboden. "Per definitie" betekent: los van de plattegrond van deze puzzel. Een clue die alleen op dit bord niet te vervullen is (bijvoorbeeld "naast een plant" op een bord zonder plant), is geen schending van R-CLUE-3 maar laat de puzzel zakken op V-SOLVABLE (besluit V14). De lijst van clues die per definitie onvervulbaar zijn is gesloten (besluit V23):
-  - C-ON met een blokkerend objecttype (niet ontkend);
-  - een clue over de eigen persoon (R-CLUE-5);
-  - een parameter buiten het bereik van R-CLUE-8.
+  - C-ON met een blokkerend objecttype (niet ontkend).
+
+  Clues over de eigen persoon en parameters buiten het bereik zijn los daarvan verboden, door R-CLUE-5 en R-CLUE-8, ongeacht of ze onvervulbaar of altijd waar zijn.
 - **R-CLUE-4**: De ontkende vorm van een clue is de logische negatie `¬P` van zijn formele predicaat (besluit V12). Gevolgen:
   - "Was niet samen met een vrouw" is ook waar als `p` alleen is.
   - "Was niet alleen met Bas" is ook waar als `p` en Bas in verschillende kamers staan.
@@ -109,6 +109,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
   - C-ROW en C-COL: `0 ≤ k ≤ N − 1`. "Eerste of laatste, of een rangtelwoord" gaat alleen over de formulering van de zin, niet over welke `k` mag.
   - C-OFFSET: `1 ≤ k ≤ N − 1`.
   - G-COUNT-ROOM: `0 ≤ k ≤ max(2, N − 2)`. Door R-KILL-1 bevat de kamer van het slachtoffer precies 2 personen en elke andere kamer hooguit `N − 2` (besluit V22). Bij `N = 6` is dat 0 tot en met 4.
+- **R-CLUE-9**: Heeft persoon `p` de clue C-WITH-GENDER met geslacht `g` (niet ontkend), dan zijn er naast `p` minstens **twee** andere personen met geslacht `g`. Anders kan de clue maar naar één persoon wijzen; is dat het slachtoffer, dan verraadt de clue de moordenaar (besluit V19).
 
 ### 4.1 Begrippen
 
@@ -147,7 +148,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 
 De enige clue van het slachtoffer is de moordregel R-KILL-1 ("was alleen met de moordenaar", zie R-CLUE-0). De clues hierboven zijn dus alleen voor verdachten.
 
-Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH of C-ALONE-WITH, ook niet in de ontkende vorm (besluit V20). Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden. C-WITH-GENDER noemt geen persoon, maar zegt bij de moordenaar altijd iets over het slachtoffer. Daarom MAG de moordenaar geen C-WITH-GENDER-clue hebben, ook niet ontkend (besluit V19). Dit hangt van de oplossing af en wordt gecontroleerd door de verifier.
+Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH of C-ALONE-WITH, ook niet in de ontkende vorm (besluit V20). Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden. C-WITH-GENDER noemt geen persoon en MAG bij elke verdachte staan, ook bij de moordenaar. Het slachtoffer telt daarbij mee. R-CLUE-9 voorkomt dat zo'n clue toch precies het slachtoffer aanwijst (besluit V19).
 
 ---
 
@@ -163,7 +164,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
 - **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en voldoet aan R-CLUE-3, R-CLUE-5, R-CLUE-6 en R-CLUE-8. "Bestaand objecttype" betekent: in de catalogus (R-OBJ-CAT), niet per se op dit bord (besluit V14).
 - **V-CLUE-PER-PERSON**: Elke verdachte heeft minstens één clue uit de catalogus. Het slachtoffer heeft er precies één: R-KILL-1 (R-CLUE-0). C-clues staan bij een verdachte en G-clues zijn globaal (R-CLUE-7).
-- **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Het verbod op het noemen van het slachtoffer is structureel te controleren; het verbod op C-WITH-GENDER bij de moordenaar alleen met de oplossing.
+- **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Dat omvat het verbod op het noemen van het slachtoffer en R-CLUE-9. Beide zijn structureel te controleren, zonder de oplossing.
 - **V-CLUE-INFORMATIVE** (besluit V23): Geen clue is waar in **elke** plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. Zo'n clue geeft de speler geen informatie, bijvoorbeeld "stond niet naast een plant" op een bord zonder plant. Dit geldt voor clues van verdachten en voor globale clues.
 - **V-MINIMAL** (besluiten V4 en V25): als je één clue van een verdachte of één globale clue weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
 - **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). In v1 is dat altijd `makkelijk`.
@@ -212,7 +213,7 @@ In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zij
 | Niveau | Wat | Hoe |
 |---|---|---|
 | Unit | Elk clue-predicaat (C-*, G-*) in waar, onwaar en randgevallen; begrippen uit §4.1 (naast over een kamermuur, hoeken, randen) | `node:test`, tabelgedreven per regel-ID |
-| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt | Handgemaakte puzzel-fixtures in JSON |
+| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Uitzonderingen waar dat niet kan: R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, en R-CLUE-6 schendt altijd ook V-CLUE-INFORMATIVE | Handgemaakte puzzel-fixtures in JSON |
 | Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
 | Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
 | Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing | Onderdeel van de property-test |
@@ -253,7 +254,7 @@ Genomen op 2026-12-11, bij de refinement van de eerste engine-stories.
 | V16 | Clue die per definitie altijd waar is | **Verboden** (R-CLUE-6) |
 | V17 | Bereik van parameters | **Vast bereik per type** (R-CLUE-8) |
 | V18 | Hoek van een kamer | **Minstens** één verticale en één horizontale muur of rand; binnenhoek van een L telt niet (§4.1) |
-| V19 | C-WITH-GENDER bij de moordenaar | **Slachtoffer telt mee; de moordenaar krijgt geen C-WITH-GENDER-clue** (§4.2, V-CLUE-NO-REVEAL) |
+| V19 | C-WITH-GENDER bij de moordenaar | **Mag bij iedereen, het slachtoffer telt mee; naast `p` minstens twee andere personen van dat geslacht** (R-CLUE-9) |
 | V20 | Slachtoffer noemen in ontkende vorm | **Ook verboden** (§4.2, V-CLUE-NO-REVEAL) |
 | V21 | Wat valt onder "puzzelformaat" in S-2 | **Ook structurele validatie en R-PLACE-controle** (S-2) |
 | V22 | Bereik van G-COUNT-ROOM | **`0 ≤ k ≤ max(2, N − 2)`**, door R-KILL-1 (R-CLUE-8) |
