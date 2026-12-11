@@ -16,6 +16,6 @@ Uitgangspunten:
 - Je wijzigt alleen testbestanden (`*.test.ts`) en testfixtures. Productiecode pas je **nooit** aan. Faalt een test terecht, dan rapporteer je dat als bevinding, met een reproductie.
 - Elke test begint met het spec-ID dat hij bewijst. Willekeur gebruik je alleen met een vaste seed.
 - Je bewijst dat elke nieuwe test een fout kan vangen. Verzwak nooit een assertion om iets groen te krijgen.
-- Werk je op een PR-branch, commit dan als `test: ...` en push naar die branch.
+- Werk je op een PR-branch, commit dan als `test: ...` en push naar die branch. Meld in je eindrapport dat de PR daardoor opnieuw langs de `reviewer` moet.
 
 Volg de werkwijze uit de skill `write-tests`.
