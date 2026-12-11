@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.1 |
-| Datum | 2026-12-09 |
+| Versie | 1.2 |
+| Datum | 2026-12-11 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
 Elke regel heeft een ID (bijvoorbeeld `R-PLACE-1`). Code en tests verwijzen naar die ID's, zodat je per regel kunt nagaan waar hij is geïmplementeerd en getest. De woorden MOET, MAG en MAG NIET hebben hun gewone, strikte betekenis.
@@ -34,31 +34,34 @@ Er bestaat geen openbare officiële regeltekst. De officiële site citeert allee
 
 ### 2.1 Raster
 - **R-GRID-1**: Het raster is vierkant: `N × N` cellen.
-- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen.
+- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen. Het puzzelformaat, de structurele validatie en de verifier accepteren elke `N ≥ 2`, zodat tests ook kleine rasters kunnen gebruiken. De generator dwingt in v1 `N = 6` af (besluit V8).
 - **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij en kolom 0 de linkerkolom. In de UI tonen we 1-gebaseerd `R1C1`, net als de officiële errata.
 
 ### 2.2 Kamers
 - **R-ROOM-1**: Elke cel hoort bij precies één kamer.
 - **R-ROOM-2**: Elke kamer is orthogonaal samenhangend: elke cel van de kamer is te bereiken via buurcellen boven, onder, links of rechts binnen dezelfde kamer (*Keuze*).
-- **R-ROOM-3**: Elke kamer heeft een unieke naam.
+- **R-ROOM-3**: Elke kamer heeft een unieke naam. Uniek is hoofdlettergevoelig: "Bar" en "bar" zijn verschillende namen (besluit V11).
 - **R-ROOM-4**: Er zijn minstens 2 kamers.
+- **R-ROOM-5**: Elke kamer bevat minstens één cel (besluit V11).
 
 ### 2.3 Objecten
-Een cel bevat nul of één object. Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of staan) ofwel **blokkerend** (geen persoon mogelijk).
+- **R-OBJ-0**: Een cel bevat nul of één object.
+
+Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of staan) ofwel **blokkerend** (geen persoon mogelijk).
 
 - **R-OBJ-1**: Een persoon MAG NIET in een cel met een blokkerend object staan.
 - **R-OBJ-2**: Een persoon MAG in een lege cel of in een cel met een bezetbaar object staan.
-- **R-OBJ-3**: Een object dat meerdere cellen beslaat (bijvoorbeeld een tafel van 2 cellen) wordt per cel vastgelegd. Al die cellen liggen in dezelfde kamer.
+- **R-OBJ-3**: Een object dat meerdere cellen beslaat (bijvoorbeeld een tafel van 2 cellen) wordt per cel vastgelegd. Al die cellen liggen in dezelfde kamer en zijn orthogonaal samenhangend. Elk objecttype mag één of meer cellen beslaan (besluit V10).
 
-Catalogus v1 (*Keuze*, gebaseerd op errata, fjmartincampo en jwag789):
+- **R-OBJ-CAT**: Elk object heeft een type uit catalogus v1 hieronder (*Keuze*, gebaseerd op errata, fjmartincampo en jwag789). In het puzzelformaat staat de Engelse identifier; de Nederlandse naam komt uit de vertaaltabel (V7). Kast en boekenplank zijn twee typen (besluit V9).
 
 | Bezetbaar | Blokkerend |
 |---|---|
-| stoel, fauteuil, bank, kruk, bed, tapijt, plas | tafel, plant, cactus, kast/boekenplank, tv, piano, haard, standbeeld, ton, bureau |
+| stoel `chair`, fauteuil `armchair`, bank `sofa`, kruk `stool`, bed `bed`, tapijt `rug`, plas `puddle` | tafel `table`, plant `plant`, cactus `cactus`, kast `cabinet`, boekenplank `bookshelf`, tv `tv`, piano `piano`, haard `fireplace`, standbeeld `statue`, ton `barrel`, bureau `desk` |
 
 ### 2.4 Personen
 - **R-PERS-1**: Een puzzel heeft precies `N` personen: **1 slachtoffer** en **`N − 1` verdachten**.
-- **R-PERS-2**: Elke persoon heeft een unieke naam, een geslacht (`m` of `v`) en een rol (`victim` of `suspect`). Het geslacht is nodig voor clues als "met een vrouw".
+- **R-PERS-2**: Elke persoon heeft een unieke naam (hoofdlettergevoelig, besluit V11), een geslacht (`m` of `v`) en een rol (`victim` of `suspect`). Het geslacht is nodig voor clues als "met een vrouw".
 
 ---
 
@@ -88,7 +91,18 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
   - Het **slachtoffer** heeft **precies één** clue: de moordregel R-KILL-1 ("was alleen met de moordenaar"). Die telt als zijn clue. Het slachtoffer krijgt geen andere clues.
 - **R-CLUE-1**: Elke clue in een puzzel is waar in de (enige) oplossing.
 - **R-CLUE-2**: Elke clue heeft een formele definitie (hieronder) én een vaste Nederlandse zin. Er is geen vrije tekst: tekst en logica komen uit dezelfde definitie.
-- **R-CLUE-3**: Een clue MAG NIET per definitie onvervulbaar zijn. Zo is "X staat naast persoon Y" onmogelijk door R-PLACE-1/2 en dus verboden.
+- **R-CLUE-3**: Een clue MAG NIET per definitie onvervulbaar zijn. Zo is "X staat naast persoon Y" onmogelijk door R-PLACE-1/2 en dus verboden. "Per definitie" betekent: los van de plattegrond van deze puzzel. Een clue die alleen op dit bord niet te vervullen is (bijvoorbeeld "naast een plant" op een bord zonder plant), is geen schending van R-CLUE-3 maar laat de puzzel zakken op V-SOLVABLE (besluit V14).
+- **R-CLUE-4**: De ontkende vorm van een clue is de logische negatie `¬P` van zijn formele predicaat (besluit V12). Gevolgen:
+  - "Was niet samen met een vrouw" is ook waar als `p` alleen is.
+  - "Was niet alleen met Bas" is ook waar als `p` en Bas in verschillende kamers staan.
+  - "Stond niet boven Anna" is door R-PLACE-1 gelijk aan "stond onder Anna"; analoog voor links en rechts.
+- **R-CLUE-5**: Een clue MAG NIET naar zijn eigen persoon verwijzen. C-WITH, C-ALONE-WITH, C-DIR en C-OFFSET met `q = p` zijn verboden, ook in de ontkende vorm (besluit V15).
+- **R-CLUE-6**: Een clue MAG NIET per definitie altijd waar zijn. Zo is "zat niet op een tafel" altijd waar, omdat een tafel blokkerend is, en dus verboden (besluit V16).
+- **R-CLUE-7**: Clues uit de catalogus met een ID dat begint met `C-` horen altijd bij een verdachte. Clues met een ID dat begint met `G-` zijn altijd globaal. Een globale clue telt niet mee voor de "minstens één clue" van een verdachte (R-CLUE-0) (besluit V13).
+- **R-CLUE-8**: De parameters van een clue liggen binnen dit bereik, ook in de ontkende vorm (besluit V17):
+  - C-ROW en C-COL: `0 ≤ k ≤ N − 1`. "Eerste of laatste, of een rangtelwoord" gaat alleen over de formulering van de zin, niet over welke `k` mag.
+  - C-OFFSET: `1 ≤ k ≤ N − 1`.
+  - G-COUNT-ROOM: `0 ≤ k ≤ N`.
 
 ### 4.1 Begrippen
 
@@ -101,7 +115,8 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 | **alleen** | De persoon is de enige in zijn kamer |
 | **samen met X** | De persoon en X staan in dezelfde kamer. Er **mag** nog iemand anders in die kamer zijn, maar dat hoeft niet |
 | **alleen met X** | De persoon en X staan in dezelfde kamer en er is **niemand anders**: de kamer bevat precies deze twee |
-| **hoek van een kamer** | Een cel met aan één verticale en één horizontale zijde een muur of de rand van het raster (jwag789) |
+| **muur** | De grens tussen twee orthogonaal aangrenzende cellen van verschillende kamers. Objecten zijn geen muur |
+| **hoek van een kamer** | Een cel met aan **minstens** één verticale en één horizontale zijde een muur of de rand van het raster (jwag789, besluit V18). Een kamer van één cel en het doodlopende eind van een gang zijn dus hoeken. Een cel die alleen diagonaal aan een andere kamer grenst (de binnenhoek van een L-vormige kamer) is geen hoek |
 
 ### 4.2 Clue-catalogus v1
 
@@ -117,7 +132,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 | C-ALONE | Alleen | `#personen in room(p) = 1` | "Was alleen." |
 | C-WITH | Samen met persoon | `room(p) = room(q)` (anderen mogen erbij zijn) | "Was samen met Bas." |
 | C-ALONE-WITH | Alleen met persoon | `room(p) = room(q)` en `#personen in room(p) = 2` | "Was alleen met Bas." |
-| C-WITH-GENDER | Samen met geslacht | `∃ q ≠ p`: `room(q) = room(p)` en `geslacht(q) = g` | "Was samen met een vrouw." |
+| C-WITH-GENDER | Samen met geslacht | `∃ q ≠ p` met `rol(q) = suspect`: `room(q) = room(p)` en `geslacht(q) = g`. Het slachtoffer telt niet mee (besluit V19) | "Was samen met een vrouw." |
 | C-DIR | Richting | boven: `rij(p) < rij(q)`; onder: `rij(p) > rij(q)`; links: `kol(p) < kol(q)`; rechts: `kol(p) > kol(q)` | "Stond boven Anna." / "Stond links van Anna." |
 | C-OFFSET | Exacte afstand | boven/onder: `|rij(p) − rij(q)| = k` met de juiste richting; links/rechts analoog met kolommen | "Stond precies twee rijen boven Anna." |
 | G-COUNT-ROOM | Globaal: aantal in kamer | `#personen in K = k` | "Er waren precies twee mensen in de bar." |
@@ -126,7 +141,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 
 De enige clue van het slachtoffer is de moordregel R-KILL-1 ("was alleen met de moordenaar", zie R-CLUE-0). De clues hierboven zijn dus alleen voor verdachten.
 
-Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH, C-ALONE-WITH of C-WITH-GENDER. Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden.
+Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH of C-ALONE-WITH, ook niet in de ontkende vorm (besluit V20). Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden. C-WITH-GENDER noemt geen persoon; daar is het verraad uitgesloten doordat het slachtoffer niet meetelt (besluit V19).
 
 ---
 
@@ -140,7 +155,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-KILLER**: In die oplossing is de moordenaar eenduidig bepaald. Dit volgt uit V-UNIQUE en R-KILL, maar wordt apart getest.
 - **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. Een vastgelegde set deductieregels (§6.2) lost de puzzel volledig op. Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
 - **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
-- **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en is niet per definitie onvervulbaar (R-CLUE-3).
+- **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en voldoet aan R-CLUE-3 tot en met R-CLUE-8. "Bestaand objecttype" betekent: in de catalogus (R-OBJ-CAT), niet per se op dit bord (besluit V14).
 - **V-CLUE-PER-PERSON**: Elke verdachte heeft minstens één clue uit de catalogus. Het slachtoffer heeft er precies één: R-KILL-1 (R-CLUE-0).
 - **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus).
 - **V-MINIMAL** (besluit V4): als je één clue van een verdachte weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
@@ -171,7 +186,7 @@ De solver krijgt als parameter **welke deductieregels hij mag gebruiken**. Zo be
 
 ### 6.3 Onafhankelijke verifier (V-UNIQUE)
 - **S-1**: Een **tweede, zo eenvoudig mogelijke** implementatie: backtracking die personen één voor één op een bezetbare cel in een nog vrije rij en kolom zet. Pas bij een volledige plaatsing controleert hij R-KILL en alle clues. Hij telt de oplossingen en stopt bij 2.
-- **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Zo kan een bug in de generator zichzelf niet goedkeuren.
+- **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Tot het puzzelformaat horen ook de structurele validatie (V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON, V-CLUE-NO-REVEAL) en de controle van R-PLACE bij een oplossing (besluit V21). Zo kan een bug in de generator zichzelf niet goedkeuren.
 - **S-3**: Is de deductie-oplossing niet gelijk aan de oplossing van de verifier, dan is dat een fout en wordt de puzzel afgekeurd.
 
 ### 6.4 Moeilijkheidsgraad
@@ -215,6 +230,25 @@ Genomen op 2026-12-09.
 | V5 | Zonder gokken oplosbaar (V-LOGIC) | **Verplicht** |
 | V6 | Variantregels uit de boeken | **Niet in v1** |
 | V7 | Taal | **Nederlands**, clue-teksten uit één vertaaltabel |
+
+Genomen op 2026-12-11, bij de refinement van de eerste engine-stories.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V8 | Welke `N` accepteren formaat en verifier? | **Elke `N ≥ 2`**; de generator dwingt in v1 6 af (R-GRID-2) |
+| V9 | Objecttypen in het formaat | **Engelse identifiers**, kast en boekenplank apart (R-OBJ-CAT) |
+| V10 | Objecten over meerdere cellen | **Orthogonaal samenhangend**, elk type mag het (R-OBJ-3) |
+| V11 | Lege kamers en unieke namen | **Kamer heeft minstens één cel**; namen zijn hoofdlettergevoelig uniek (R-ROOM-3, R-ROOM-5, R-PERS-2) |
+| V12 | Ontkende vorm | **Logische negatie** van het predicaat (R-CLUE-4) |
+| V13 | Globale tegenover persoonsclues | **Strikt gescheiden**; globale clue telt niet voor R-CLUE-0 (R-CLUE-7) |
+| V14 | Bestaand objecttype, onvervulbaar door het bord | **In de catalogus**; onvervulbaar op dit bord valt onder V-SOLVABLE (R-CLUE-3) |
+| V15 | Clue over jezelf | **Verboden**, ook ontkend (R-CLUE-5) |
+| V16 | Clue die altijd waar is | **Verboden** (R-CLUE-6) |
+| V17 | Bereik van parameters | **Vast bereik per type** (R-CLUE-8) |
+| V18 | Hoek van een kamer | **Minstens** één verticale en één horizontale muur of rand; binnenhoek van een L telt niet (§4.1) |
+| V19 | C-WITH-GENDER bij de moordenaar | **Alleen verdachten tellen mee** (§4.2) |
+| V20 | Slachtoffer noemen in ontkende vorm | **Ook verboden** (§4.2, V-CLUE-NO-REVEAL) |
+| V21 | Wat valt onder "puzzelformaat" in S-2 | **Ook structurele validatie en R-PLACE-controle** (S-2) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
