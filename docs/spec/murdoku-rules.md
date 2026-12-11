@@ -109,7 +109,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
   - C-ROW en C-COL: `0 ≤ k ≤ N − 1`. "Eerste of laatste, of een rangtelwoord" gaat alleen over de formulering van de zin, niet over welke `k` mag.
   - C-OFFSET: `1 ≤ k ≤ N − 1`.
   - G-COUNT-ROOM: `0 ≤ k ≤ max(2, N − 2)`. Door R-KILL-1 bevat de kamer van het slachtoffer precies 2 personen en elke andere kamer hooguit `N − 2` (besluit V22). Bij `N = 6` is dat 0 tot en met 4.
-- **R-CLUE-9**: Heeft persoon `p` de clue C-WITH-GENDER met geslacht `g` (niet ontkend), dan zijn er naast `p` minstens **twee** andere personen met geslacht `g`. Anders kan de clue maar naar één persoon wijzen; is dat het slachtoffer, dan verraadt de clue de moordenaar (besluit V19).
+- **R-CLUE-9**: Heeft persoon `p` de clue C-WITH-GENDER met geslacht `g`, ook in de ontkende vorm, dan zijn er naast `p` minstens **twee** andere personen met geslacht `g`. Het slachtoffer telt daarbij mee. Anders kan de clue maar naar één persoon wijzen; is dat het slachtoffer, dan zegt de clue "was (niet) samen met het slachtoffer" en verraadt hij de moordenaar, net als bij V20 (besluiten V19 en V27).
 
 ### 4.1 Begrippen
 
@@ -148,7 +148,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 
 De enige clue van het slachtoffer is de moordregel R-KILL-1 ("was alleen met de moordenaar", zie R-CLUE-0). De clues hierboven zijn dus alleen voor verdachten.
 
-Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH of C-ALONE-WITH, ook niet in de ontkende vorm (besluit V20). Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden. C-WITH-GENDER noemt geen persoon en MAG bij elke verdachte staan, ook bij de moordenaar. Het slachtoffer telt daarbij mee. R-CLUE-9 voorkomt dat zo'n clue toch precies het slachtoffer aanwijst (besluit V19).
+Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH of C-ALONE-WITH, ook niet in de ontkende vorm (besluit V20). Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden. C-WITH-GENDER noemt geen persoon en MAG bij elke verdachte staan, ook bij de moordenaar. Het slachtoffer telt daarbij mee. R-CLUE-9 voorkomt dat zo'n clue, positief of ontkend, toch precies het slachtoffer aanwijst (besluiten V19 en V27).
 
 ---
 
@@ -194,7 +194,7 @@ De solver krijgt als parameter **welke deductieregels hij mag gebruiken**. Zo be
 
 ### 6.3 Onafhankelijke verifier (V-UNIQUE)
 - **S-1**: Een **tweede, zo eenvoudig mogelijke** implementatie: backtracking die personen één voor één op een bezetbare cel in een nog vrije rij en kolom zet. Pas bij een volledige plaatsing controleert hij R-KILL en alle clues. Hij telt de oplossingen en stopt bij 2.
-- **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Tot het puzzelformaat horen ook de structurele validatie (V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON en het structurele deel van V-CLUE-NO-REVEAL) en de controle van R-PLACE bij een oplossing (besluit V21). Zo kan een bug in de generator zichzelf niet goedkeuren.
+- **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Tot het puzzelformaat horen ook de structurele validatie (V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON en V-CLUE-NO-REVEAL) en de controle van R-PLACE bij een oplossing (besluit V21). Zo kan een bug in de generator zichzelf niet goedkeuren.
 - **S-3**: Is de deductie-oplossing niet gelijk aan de oplossing van de verifier, dan is dat een fout en wordt de puzzel afgekeurd.
 
 ### 6.4 Moeilijkheidsgraad
@@ -213,7 +213,7 @@ In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zij
 | Niveau | Wat | Hoe |
 |---|---|---|
 | Unit | Elk clue-predicaat (C-*, G-*) in waar, onwaar en randgevallen; begrippen uit §4.1 (naast over een kamermuur, hoeken, randen) | `node:test`, tabelgedreven per regel-ID |
-| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Uitzonderingen waar dat niet kan: R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, en R-CLUE-6 schendt altijd ook V-CLUE-INFORMATIVE | Handgemaakte puzzel-fixtures in JSON |
+| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Uitzonderingen: een fixture voor R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, R-PLACE-4 ook R-OBJ-1, R-CLUE-3 ook V-SOLVABLE en R-CLUE-6 ook V-CLUE-INFORMATIVE. R-OBJ-2, R-KILL-3 en R-CLUE-4 zijn toestemmingen of definities en hebben geen ongeldige fixture; die bewijzen tests met een geldig geval | Handgemaakte puzzel-fixtures in JSON |
 | Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
 | Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
 | Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing | Onderdeel van de property-test |
@@ -262,6 +262,7 @@ Genomen op 2026-12-11, bij de refinement van de eerste engine-stories.
 | V24 | Objecten in het formaat | **Instantie met een lijst cellen** (R-OBJ-3) |
 | V25 | Overbodige globale clues | **Niet toegestaan** (V-MINIMAL) |
 | V26 | `N = 6` bij publicatie | **De verifier controleert het zelf** (G-3) |
+| V27 | R-CLUE-9 bij de ontkende vorm | **Geldt ook**, net als V20 (R-CLUE-9) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
