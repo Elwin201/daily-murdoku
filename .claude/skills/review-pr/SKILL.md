@@ -13,6 +13,7 @@ Input: PR $ARGUMENTS.
 - `gh pr diff $ARGUMENTS`: de wijziging.
 - Het gekoppelde issue en de spec-regels waar het naar verwijst. Lees de regels zelf; ga niet uit van de samenvatting in de PR.
 - `gh pr checks $ARGUMENTS`: de pipeline-status.
+- Vervolgronde: staat er al een `## AI-review` op de PR (`gh pr view $ARGUMENTS --comments`), lees die dan en meld in je nieuwe review per eerdere bevinding of hij is opgelost. Beoordeel daarnaast de nieuwe commits.
 
 ## Beoordelen, in volgorde van gewicht
 1. **Correctheid tegen de spec.** Doet de code precies wat de regel zegt? Let op randgevallen: kamermuren bij "naast", `<` tegenover `<=`, het slachtoffer meegeteld of niet, het verschil tussen "samen met" en "alleen met".

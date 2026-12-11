@@ -39,4 +39,5 @@ Input: issue $ARGUMENTS.
    <keuzes, risico's, twijfels>
    ```
 7. **Pipeline:** volg hem met `/check-pipeline`. Is hij rood, zoek dan de oorzaak en los die op. Een test uitschakelen of versoepelen is geen oplossing.
-8. **Stop bij een groene PR.** Meld de PR-link aan de gebruiker. Merge niet zelf.
+8. **Review:** bij een groene PR moet de `reviewer` de laatste commit beoordelen (CLAUDE.md). Draai je in de hoofdsessie, start dan zelf de reviewer. Draai je als subagent, meld dan in je eindrapport dat de PR nog langs de reviewer moet.
+9. **Stop daarna.** Meld de PR-link en de uitkomst van de review aan de gebruiker. Merge niet zelf.
