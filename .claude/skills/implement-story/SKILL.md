@@ -12,7 +12,7 @@ Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md
 
 ## Stappen
 1. **Lees de story** met `gh issue view $ARGUMENTS` en de spec-secties waar de acceptatiecriteria naar verwijzen. Onduidelijk of in strijd met de spec? Stop en vraag het, in plaats van te gokken.
-2. **Branch:** je werkt in een eigen worktree (CLAUDE.md, "Worktrees"), dus niet via `main` zelf: `git fetch origin && git switch -c <type>/<issue>-<korte-naam> origin/main`, bijvoorbeeld `feat/12-clue-predicaten`. Werk je verder op een bestaande PR-branch, gebruik dan `git fetch origin && git switch -c <branch> --track origin/<branch>`.
+2. **Worktree:** je werkt in een eigen worktree zonder lokale branch (CLAUDE.md, "Worktrees"): `git fetch origin && git switch --detach origin/main`, daarna `npm ci`. Kies de branchnaam `<type>/<issue>-<korte-naam>`, bijvoorbeeld `feat/12-clue-predicaten`. Werk je verder op een bestaande PR-branch, begin dan met `git switch --detach origin/<branch>`.
 3. **Test-first, per acceptatiecriterium:**
    - Schrijf de test met het spec-ID voorop in de naam (zie CLAUDE.md).
    - Draai `npm test` en zie hem **falen om de juiste reden**.
@@ -20,8 +20,8 @@ Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md
    - Refactor terwijl alles groen blijft.
 4. **Lokaal controleren:** `npm run typecheck` en `npm test` slagen allebei.
 5. **Commit** in kleine stappen met Conventional Commits; vermeld het issue (`Refs #<nr>`).
-6. **Push en open de PR:**
-   `gh pr create --base main --title "<type>: <samenvatting>" --body-file <bestand>`, met deze body:
+6. **Push en open de PR:** `git push origin HEAD:refs/heads/<branch>` (bij een bestaande PR-branch `git push origin HEAD:<branch>`), dan
+   `gh pr create --base main --head <branch> --title "<type>: <samenvatting>" --body-file <bestand>`, met deze body:
 
    ```markdown
    Closes #<nr>

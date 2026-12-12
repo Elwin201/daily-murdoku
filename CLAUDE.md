@@ -51,7 +51,11 @@ De `tester` en de `reviewer` hebben bewust niet de context van de `developer`. H
 ## Volgorde per story
 De hoofdsessie regelt de volgorde. Een story wordt altijd gebouwd door de `developer`-subagent, nooit door de hoofdsessie zelf: dan blijft het testontwerp buiten het zicht van de bouwer.
 
-**Worktrees:** elke subagent die code of tests schrijft (`developer`, `tester` in fase *uitvoeren*) start in een eigen git-worktree (Agent-tool met `isolation: "worktree"`). Hij begint vanaf de remote: `git fetch origin` en dan `git switch -c <branch> origin/main` voor een nieuwe branch, of `git switch -c <branch> --track origin/<branch>` voor een bestaande PR-branch. Na zijn eindrapport (alles gepusht) verwijdert de hoofdsessie die worktree met `git worktree remove <pad>`, zodat de branch vrij is voor de volgende agent.
+**Worktrees:** elke subagent die code of tests schrijft (`developer`, `tester` in fase *uitvoeren*) werkt in een eigen git-worktree (Agent-tool met `isolation: "worktree"`), **zonder lokale branch**. Zo kunnen worktrees elkaars branch nooit bezet houden:
+- Begin: `git fetch origin && git switch --detach origin/main` (nieuwe story) of `git switch --detach origin/<branch>` (bestaande PR-branch), daarna `npm ci`.
+- Push: `git push origin HEAD:refs/heads/<branch>` (nieuwe branch) of `git push origin HEAD:<branch>`.
+- Laat bij je eindrapport niets ongecommit of ongepusht achter. Uitzondering is een terecht falende test (zie hieronder): zet die in je rapport en maak daarna je worktree schoon met `git checkout -- . && git clean -fd`.
+- Opruimen door de hoofdsessie: controleer `git -C <pad> status --porcelain` en `git -C <pad> log --oneline origin/<branch>..HEAD`. Zijn die leeg, dan `git worktree remove <pad>`. Zo niet, dan geen `--force`: meld het aan de gebruiker.
 1. **Parallel:** de hoofdsessie start de `developer` in een eigen worktree, zodat zijn code niet in de gedeelde werkmap staat. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: hij leest geen code en schrijft niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
 2. **Na de PR:** de tester zet zijn ontwerp om in tests tegen de echte API, bewijst dat ze fouten vangen en pusht naar de PR-branch (fase *uitvoeren*).
 3. **Review:** de `reviewer` beoordeelt code en tests in één ronde.
