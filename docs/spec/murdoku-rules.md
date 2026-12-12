@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.3 |
+| Versie | 1.4 |
 | Datum | 2026-12-12 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -199,6 +199,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
 - **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26) en dat de namen uit de lijsten komen (R-NAME-2, besluit V29); hij vertrouwt daarvoor niet op de generator.
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
+- **G-5**: Het formaat is **gesloten** (besluit V31). Een veld dat het schema niet kent, op welk niveau ook (puzzel, kamer, object, persoon, clue, oplossing), maakt de invoer ongeldig: het is een formaatfout (G-4) bij het inlezen. Bij een clue zijn alleen `type`, `negated` en de parameters van dat clue-type toegestaan. Inlezen en serialiseren laten dus nooit een onbekend veld door. Zo kan er geen vrije tekst (R-CLUE-2) of oplossing (G-4) ongemerkt meelopen naar de client.
 
 ### 6.2 Deductie-solver (V-LOGIC)
 Deze solver werkt alleen met domeinreductie: hij houdt per persoon de verzameling mogelijke cellen bij en strept cellen weg met vaste regels:
@@ -234,7 +235,7 @@ In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zij
 | Niveau | Wat | Hoe |
 |---|---|---|
 | Unit | Elk clue-predicaat (C-*, G-*) in waar, onwaar en randgevallen; begrippen uit §4.1 (naast over een kamermuur, hoeken, randen) | `node:test`, tabelgedreven per regel-ID |
-| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Een R-regel schendt daarbij altijd ook de V-eis waar hij onder valt. Andere uitzonderingen zijn onder andere: een fixture voor V-SOLVABLE schendt altijd ook V-UNIQUE, V-KILLER is niet los te schenden (hij volgt uit V-UNIQUE en R-KILL), een fixture voor R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, R-PLACE-4 ook R-OBJ-1, R-CLUE-3 ook V-SOLVABLE en R-CLUE-6 ook V-CLUE-INFORMATIVE. R-OBJ-2, R-KILL-3 en R-CLUE-4 zijn toestemmingen of definities en hebben geen ongeldige fixture; die bewijzen tests met een geldig geval | Handgemaakte puzzel-fixtures in JSON |
+| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Een R-regel schendt daarbij altijd ook de V-eis waar hij onder valt. Uitzondering zijn de publicatiepoorten (`N = 6` uit R-GRID-2 en R-NAME-2): die vallen onder geen V-eis en worden getest met de publicatiecontrole van G-3, niet met de structurele validatie. Andere uitzonderingen zijn onder andere: een fixture voor V-SOLVABLE schendt altijd ook V-UNIQUE, V-KILLER is niet los te schenden (hij volgt uit V-UNIQUE en R-KILL), een fixture voor R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, R-PLACE-4 ook R-OBJ-1, R-CLUE-3 ook V-SOLVABLE en R-CLUE-6 ook V-CLUE-INFORMATIVE. R-OBJ-2, R-KILL-3 en R-CLUE-4 zijn toestemmingen of definities en hebben geen ongeldige fixture; die bewijzen tests met een geldig geval | Handgemaakte puzzel-fixtures in JSON |
 | Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
 | Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
 | Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing | Onderdeel van de property-test |
@@ -289,9 +290,15 @@ Genomen op 2026-12-12, bij de review van story 1a.
 
 | # | Vraag | Besluit |
 |---|---|---|
-| V28 | Welke namen zijn toegestaan? | **Zinvolle, leesbare namen** uit vaste lijsten; nooit leeg of met spaties aan begin of eind (§2.5) |
+| V28 | Welke namen zijn toegestaan? | **Zinvolle, leesbare namen** uit vaste lijsten; nooit leeg of met witruimte aan begin of eind (§2.5) |
 | V29 | Waar geldt de namenlijst? | **Alleen bij publicatie**, als publicatiepoort in G-3 net als `N = 6`; R-NAME-1 geldt altijd (R-NAME-2) |
 | V30 | Wie beheert de lijsten? | **Gedeelde formaatdata** met een eigen test, zoals de objectcatalogus (R-NAME-3) |
+
+Genomen op 2026-12-12, bij de review van story 1b.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V31 | Mag het formaat velden bevatten die het schema niet kent? | **Nee, het formaat is gesloten**: een onbekend veld is een formaatfout (G-5) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
