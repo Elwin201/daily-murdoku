@@ -24,7 +24,10 @@ function validPuzzle(): any {
   return result.value;
 }
 
-/** Een geldige N×N-puzzel met 2 kamers (rij 0 en de rest), zonder objecten, met N personen. */
+/**
+ * Een geldige N×N-puzzel met 2 kamers (rij 0 en de rest), zonder objecten, met N personen.
+ * Het slachtoffer heeft R-KILL-1 en elke verdachte de clue C-ALONE (R-CLUE-0).
+ */
 function squarePuzzle(size: number): Puzzle {
   return {
     formatVersion: 1,
@@ -40,7 +43,9 @@ function squarePuzzle(size: number): Puzzle {
       name: `Persoon ${index + 1}`,
       gender: index % 2 === 0 ? "v" : "m",
       role: index === 0 ? "victim" : "suspect",
+      clues: index === 0 ? [{ type: "R-KILL-1" }] : [{ type: "C-ALONE" }],
     })),
+    globalClues: [],
   };
 }
 
@@ -97,7 +102,8 @@ test("R-GRID-2: een 1×1-puzzel met één kamer en alleen een slachtoffer schend
     rooms: [{ id: "a", name: "Atelier" }],
     roomGrid: [["a"]],
     objects: [],
-    persons: [{ name: "Anna", gender: "v", role: "victim" }],
+    persons: [{ name: "Anna", gender: "v", role: "victim", clues: [{ type: "R-KILL-1" }] }],
+    globalClues: [],
   };
   const errors = ids(validatePuzzle(puzzle)).sort((x, y) => x.rule.localeCompare(y.rule));
   assert.deepEqual(errors, [
@@ -233,17 +239,19 @@ const singleViolations: Array<{ rule: string; name: string; mutate: (puzzle: any
   {
     rule: "R-PERS-1",
     name: "er zijn 7 personen",
-    mutate: (puzzle) => puzzle.persons.push({ name: "Gijs", gender: "m", role: "suspect" }),
+    mutate: (puzzle) => puzzle.persons.push({ name: "Gijs", gender: "m", role: "suspect", clues: [{ type: "C-ALONE" }] }),
   },
   {
     rule: "R-PERS-1",
     name: "er zijn 2 slachtoffers en 4 verdachten",
-    mutate: (puzzle) => (puzzle.persons[1].role = "victim"),
+    // Bas wordt slachtoffer en krijgt de clue die daarbij hoort, zodat alleen R-PERS-1 geschonden is.
+    mutate: (puzzle) => Object.assign(puzzle.persons[1], { role: "victim", clues: [{ type: "R-KILL-1" }] }),
   },
   {
     rule: "R-PERS-1",
     name: "er is geen slachtoffer en er zijn 6 verdachten",
-    mutate: (puzzle) => (puzzle.persons[0].role = "suspect"),
+    // Anna wordt verdachte en krijgt een clue die daarbij hoort, zodat alleen R-PERS-1 geschonden is.
+    mutate: (puzzle) => Object.assign(puzzle.persons[0], { role: "suspect", clues: [{ type: "C-ALONE" }] }),
   },
   {
     rule: "R-PERS-2",

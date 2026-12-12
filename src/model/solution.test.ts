@@ -175,9 +175,10 @@ test("R-GRID-2: een oplossing op een 2×2-puzzel wordt net zo gecontroleerd", ()
     ],
     objects: [],
     persons: [
-      { name: "Anna", gender: "v", role: "victim" },
-      { name: "Bas", gender: "m", role: "suspect" },
+      { name: "Anna", gender: "v", role: "victim", clues: [{ type: "R-KILL-1" }] },
+      { name: "Bas", gender: "m", role: "suspect", clues: [{ type: "C-ALONE" }] },
     ],
+    globalClues: [],
   };
   assert.deepEqual(validatePuzzle(puzzle), []);
   const diagonal: Solution = { formatVersion: 1, placements: { Anna: [0, 0], Bas: [1, 1] } };

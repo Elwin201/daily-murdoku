@@ -19,12 +19,13 @@ function fixture(): any {
   return result.value;
 }
 
-/** Personen van een geldige puzzel: Persoon 1 is het slachtoffer. */
+/** Personen van een geldige puzzel: Persoon 1 is het slachtoffer (R-KILL-1), de verdachten hebben C-ALONE. */
 function personsFor(size: number): Puzzle["persons"] {
   return Array.from({ length: size }, (_, index) => ({
     name: `Persoon ${index + 1}`,
     gender: index % 2 === 0 ? "v" : "m",
     role: index === 0 ? "victim" : "suspect",
+    clues: index === 0 ? [{ type: "R-KILL-1" }] : [{ type: "C-ALONE" }],
   }));
 }
 
@@ -42,6 +43,7 @@ function puzzleFromRows(rows: string[], objects: Puzzle["objects"] = []): any {
     roomGrid: rows.map((row) => [...row]),
     objects,
     persons: personsFor(rows.length),
+    globalClues: [],
   };
 }
 
@@ -332,8 +334,9 @@ test("R-PERS-2: een puzzel met alleen mannen of alleen vrouwen is geldig", () =>
 
 test("R-PERS-1: 3 slachtoffers en 3 verdachten schenden precies R-PERS-1", () => {
   const puzzle = fixture();
-  puzzle.persons[1].role = "victim";
-  puzzle.persons[2].role = "victim";
+  // De nieuwe slachtoffers krijgen de clue die bij hun rol hoort, zodat alleen R-PERS-1 geschonden is.
+  Object.assign(puzzle.persons[1], { role: "victim", clues: [{ type: "R-KILL-1" }] });
+  Object.assign(puzzle.persons[2], { role: "victim", clues: [{ type: "R-KILL-1" }] });
   assertOnly(validatePuzzle(puzzle), "R-PERS-1");
 });
 

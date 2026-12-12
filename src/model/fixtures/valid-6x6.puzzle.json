@@ -23,11 +23,12 @@
     { "type": "armchair", "cells": [[0, 5]] }
   ],
   "persons": [
-    { "name": "Anna", "gender": "v", "role": "victim" },
-    { "name": "Bas", "gender": "m", "role": "suspect" },
-    { "name": "Carla", "gender": "v", "role": "suspect" },
-    { "name": "Daan", "gender": "m", "role": "suspect" },
-    { "name": "Eva", "gender": "v", "role": "suspect" },
-    { "name": "Finn", "gender": "m", "role": "suspect" }
-  ]
+    { "name": "Anna", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Bas", "gender": "m", "role": "suspect", "clues": [{ "type": "C-COL", "k": 0 }] },
+    { "name": "Carla", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ROW", "k": 0 }] },
+    { "name": "Daan", "gender": "m", "role": "suspect", "clues": [{ "type": "C-BESIDE", "object": "piano" }] },
+    { "name": "Eva", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ON", "object": "chair" }] },
+    { "name": "Finn", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROW", "k": 5 }] }
+  ],
+  "globalClues": []
 }

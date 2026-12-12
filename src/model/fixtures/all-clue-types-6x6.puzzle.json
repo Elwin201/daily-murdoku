@@ -1,0 +1,96 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "bar", "name": "Bar" },
+    { "id": "salon", "name": "Salon" }
+  ],
+  "roomGrid": [
+    ["keuken", "keuken", "keuken", "bar", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "bar", "bar", "bar"],
+    ["keuken", "keuken", "salon", "bar", "bar", "bar"],
+    ["salon", "salon", "salon", "salon", "bar", "bar"],
+    ["salon", "salon", "salon", "salon", "salon", "salon"],
+    ["salon", "salon", "salon", "salon", "salon", "salon"]
+  ],
+  "objects": [
+    { "type": "table", "cells": [[0, 0], [0, 1]] },
+    { "type": "chair", "cells": [[4, 1], [4, 2]] },
+    { "type": "piano", "cells": [[3, 4]] },
+    { "type": "plant", "cells": [[5, 0]] },
+    { "type": "armchair", "cells": [[0, 5]] }
+  ],
+  "persons": [
+    { "name": "Anna", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    {
+      "name": "Bas",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ROOM", "room": "keuken" },
+        { "type": "C-COL", "k": 0 },
+        { "type": "C-ROOM-CORNER" },
+        { "type": "C-WITH-GENDER", "gender": "v" },
+        { "type": "C-ALONE", "negated": true },
+        { "type": "C-DIR", "direction": "links", "person": "Anna" },
+        { "type": "C-OFFSET", "direction": "onder", "person": "Anna", "k": 1 }
+      ]
+    },
+    {
+      "name": "Carla",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ROW", "k": 0 },
+        { "type": "C-WITH", "person": "Daan" },
+        { "type": "C-ALONE-WITH", "person": "Daan" },
+        { "type": "C-ROOM", "room": "salon", "negated": true },
+        { "type": "C-ON", "object": "armchair", "negated": true },
+        { "type": "C-DIR", "direction": "boven", "person": "Daan" }
+      ]
+    },
+    {
+      "name": "Daan",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-BESIDE", "object": "piano" },
+        { "type": "C-COL", "k": 0, "negated": true },
+        { "type": "C-WITH", "person": "Eva", "negated": true },
+        { "type": "C-ALONE-WITH", "person": "Finn", "negated": true },
+        { "type": "C-WITH-GENDER", "gender": "m", "negated": true }
+      ]
+    },
+    {
+      "name": "Eva",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ON", "object": "chair" },
+        { "type": "C-ROOM-CORNER", "negated": true },
+        { "type": "C-BESIDE", "object": "plant", "negated": true },
+        { "type": "C-ROW", "k": 0, "negated": true },
+        { "type": "C-DIR", "direction": "rechts", "person": "Finn", "negated": true },
+        { "type": "C-OFFSET", "direction": "links", "person": "Finn", "k": 1, "negated": true }
+      ]
+    },
+    {
+      "name": "Finn",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ALONE" },
+        { "type": "C-DIR", "direction": "onder", "person": "Eva", "negated": false }
+      ]
+    }
+  ],
+  "globalClues": [
+    { "type": "G-COUNT-ROOM", "room": "bar", "k": 2 },
+    { "type": "G-COUNT-ROOM", "room": "salon", "k": 3, "negated": true },
+    { "type": "G-EMPTY-ROOM", "room": "keuken" },
+    { "type": "G-EMPTY-ROOM", "room": "keuken", "negated": true },
+    { "type": "G-NO-EMPTY" }
+  ]
+}
