@@ -1,4 +1,5 @@
 import type { ObjectType } from "./catalog.js";
+import type { GlobalClue, PersonClue } from "./clue.js";
 import {
   FORMAT_VERSION,
   envelopeErrors,
@@ -39,9 +40,11 @@ export interface Person {
   name: string;
   gender: Gender;
   role: Role;
+  /** Een verdachte heeft C-clues, het slachtoffer precies `[{ type: "R-KILL-1" }]` (R-CLUE-0). */
+  clues: PersonClue[];
 }
 
-/** Het puzzelformaat, versie 1 (G-4). Clues komen erbij in story 1b. */
+/** Het puzzelformaat, versie 1 (G-4). */
 export interface Puzzle {
   formatVersion: typeof FORMAT_VERSION;
   size: number;
@@ -51,6 +54,8 @@ export interface Puzzle {
   roomGrid: string[][];
   objects: PuzzleObject[];
   persons: Person[];
+  /** De clues die niet bij één persoon horen: de G-typen uit §4.2 (R-CLUE-7). */
+  globalClues: GlobalClue[];
 }
 
 /**

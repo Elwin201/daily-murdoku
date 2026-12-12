@@ -13,7 +13,10 @@ import { validatePuzzle } from "./validate-puzzle.js";
  * puzzle.test.ts en solution.test.ts aan.
  */
 
-/** Een geldige N×N-puzzel met 2 kamers (rij 0 en de rest) en N personen: "Persoon 1" is het slachtoffer. */
+/**
+ * Een geldige N×N-puzzel met 2 kamers (rij 0 en de rest) en N personen: "Persoon 1" is het slachtoffer
+ * (R-KILL-1), de verdachten hebben C-ALONE.
+ */
 function squarePuzzle(size: number, objects: Puzzle["objects"] = []): Puzzle {
   const result: Puzzle = {
     formatVersion: 1,
@@ -29,7 +32,9 @@ function squarePuzzle(size: number, objects: Puzzle["objects"] = []): Puzzle {
       name: `Persoon ${index + 1}`,
       gender: index % 2 === 0 ? "v" : "m",
       role: index === 0 ? "victim" : "suspect",
+      clues: index === 0 ? [{ type: "R-KILL-1" }] : [{ type: "C-ALONE" }],
     })),
+    globalClues: [],
   };
   assert.deepEqual(validatePuzzle(result), []);
   return result;

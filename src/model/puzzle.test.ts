@@ -34,8 +34,10 @@ test("G-4: een geldige puzzel-fixture wordt ingelezen", () => {
   assert.deepEqual(puzzle.rooms[1], { id: "bar", name: "Bar" });
   assert.equal(puzzle.roomGrid[2]?.[2], "salon");
   assert.deepEqual(puzzle.objects[0], { type: "table", cells: [[0, 0], [0, 1]] });
-  assert.deepEqual(puzzle.persons[0], { name: "Anna", gender: "v", role: "victim" });
+  assert.deepEqual(puzzle.persons[0], { name: "Anna", gender: "v", role: "victim", clues: [{ type: "R-KILL-1" }] });
+  assert.deepEqual(puzzle.persons[3]?.clues, [{ type: "C-BESIDE", object: "piano" }]);
   assert.equal(puzzle.persons.length, 6);
+  assert.deepEqual(puzzle.globalClues, []);
 });
 
 test("G-4: serialiseren en opnieuw inlezen geeft een diep-gelijke puzzel", () => {
