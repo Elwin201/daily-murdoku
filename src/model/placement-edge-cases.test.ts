@@ -338,7 +338,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-test("R-PLACE-1: validateSolution wijzigt zijn invoer niet en geeft bij herhaling hetzelfde resultaat", () => {
+test("ALG: validateSolution wijzigt zijn invoer niet en geeft bij herhaling hetzelfde resultaat", () => {
   const puzzle = deepFreeze(squarePuzzle(6, [{ type: "piano", cells: [[1, 1]] }]));
   const solution = deepFreeze(solutionOf([[0, 0], [1, 1], [1, 2], [3, 3], [4, 4], [5, 5]]));
   const first = validateSolution(puzzle, solution);

@@ -419,7 +419,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-test("V-STRUCT: validatePuzzle wijzigt zijn invoer niet en geeft bij herhaling hetzelfde resultaat", () => {
+test("ALG: validatePuzzle wijzigt zijn invoer niet en geeft bij herhaling hetzelfde resultaat", () => {
   const valid = deepFreeze(fixture());
   assert.deepEqual(validatePuzzle(valid), []);
   assert.deepEqual(validatePuzzle(valid), []);
