@@ -148,6 +148,18 @@ test("R-PLACE-4: een persoon op de tweede cel van een table van 2 cellen geeft p
   assert.match(errors[0]!.message, /table/);
 });
 
+test("R-PLACE-4: een persoon op een blokkerende cel die twee keer in hetzelfde object staat geeft precies één fout", () => {
+  // Dezelfde cel twee keer in één object komt door validatePuzzle heen (geen spec-regel verbiedt het).
+  const puzzle = validPuzzle();
+  puzzle.objects.push({ type: "cactus", cells: [[2, 2], [2, 2]] });
+  assert.deepEqual(validatePuzzle(puzzle), []);
+  // Bas en Eva ruilen van kolom; Bas staat dan op de cactus op [2,2].
+  const errors = validateSolution(puzzle, solutionWith({ Bas: [2, 2], Eva: [4, 0] }));
+  assert.deepEqual(ids(errors), [{ rule: "R-PLACE-4", requirement: undefined }]);
+  assert.match(errors[0]!.message, /Bas/);
+  assert.match(errors[0]!.message, /cactus/);
+});
+
 test("R-GRID-2: een oplossing op een 2×2-puzzel wordt net zo gecontroleerd", () => {
   const puzzle: Puzzle = {
     formatVersion: 1,

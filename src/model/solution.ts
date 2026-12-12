@@ -113,19 +113,16 @@ function placementErrors(puzzle: Puzzle, solution: Solution): ValidationError[] 
   }
 
   // R-PLACE-4: een cel is bezetbaar als ze leeg is of een bezetbaar object bevat (R-OBJ-1, R-OBJ-2).
-  for (const object of puzzle.objects) {
-    if (isOccupiable(object.type)) {
-      continue;
-    }
-    for (const [objectRow, objectCol] of object.cells) {
-      for (const [name, [r, c]] of placements) {
-        if (r === objectRow && c === objectCol) {
-          errors.push({
-            rule: "R-PLACE-4",
-            message: `persoon ${JSON.stringify(name)} staat op [${r},${c}], waar een blokkerend object staat (${object.type})`,
-          });
-        }
-      }
+  // Per persoon, zodat een cel die twee keer in een object staat niet twee fouten geeft.
+  for (const [name, [r, c]] of placements) {
+    const blocking = puzzle.objects.find(
+      (object) => !isOccupiable(object.type) && object.cells.some(([objectRow, objectCol]) => objectRow === r && objectCol === c),
+    );
+    if (blocking !== undefined) {
+      errors.push({
+        rule: "R-PLACE-4",
+        message: `persoon ${JSON.stringify(name)} staat op [${r},${c}], waar een blokkerend object staat (${blocking.type})`,
+      });
     }
   }
   return errors;
