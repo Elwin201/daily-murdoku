@@ -50,7 +50,9 @@ De `tester` en de `reviewer` hebben bewust niet de context van de `developer`. H
 
 ## Volgorde per story
 De hoofdsessie regelt de volgorde. Een story wordt altijd gebouwd door de `developer`-subagent, nooit door de hoofdsessie zelf: dan blijft het testontwerp buiten het zicht van de bouwer.
-1. **Parallel:** de hoofdsessie start de `developer` in een eigen git-worktree (Agent-tool met `isolation: "worktree"`), zodat zijn code niet in de gedeelde werkmap staat. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: hij leest geen code en schrijft niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
+
+**Worktrees:** elke subagent die code of tests schrijft (`developer`, `tester` in fase *uitvoeren*) start in een eigen git-worktree (Agent-tool met `isolation: "worktree"`). Hij begint vanaf de remote: `git fetch origin` en dan `git switch -c <branch> origin/main` voor een nieuwe branch, of `git switch -c <branch> --track origin/<branch>` voor een bestaande PR-branch. Na zijn eindrapport (alles gepusht) verwijdert de hoofdsessie die worktree met `git worktree remove <pad>`, zodat de branch vrij is voor de volgende agent.
+1. **Parallel:** de hoofdsessie start de `developer` in een eigen worktree, zodat zijn code niet in de gedeelde werkmap staat. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: hij leest geen code en schrijft niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
 2. **Na de PR:** de tester zet zijn ontwerp om in tests tegen de echte API, bewijst dat ze fouten vangen en pusht naar de PR-branch (fase *uitvoeren*).
 3. **Review:** de `reviewer` beoordeelt code en tests in één ronde.
 

@@ -8,11 +8,11 @@ argument-hint: "<issue-nummer>"
 
 Input: issue $ARGUMENTS.
 
-Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md, "Volgorde per story"). De hoofdsessie roept deze skill dus niet zelf aan voor een story.
+Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md, "Volgorde per story"). De hoofdsessie roept deze skill dus niet zelf aan voor een story. Vraagt de gebruiker in de hoofdsessie om `/implement-story <nr>`, dan start de hoofdsessie de `developer` in een worktree met deze skill, en tegelijk de `tester` in fase *ontwerp*.
 
 ## Stappen
 1. **Lees de story** met `gh issue view $ARGUMENTS` en de spec-secties waar de acceptatiecriteria naar verwijzen. Onduidelijk of in strijd met de spec? Stop en vraag het, in plaats van te gokken.
-2. **Branch:** `git switch main && git pull && git switch -c <type>/<issue>-<korte-naam>`, bijvoorbeeld `feat/12-clue-predicaten`.
+2. **Branch:** je werkt in een eigen worktree (CLAUDE.md, "Worktrees"), dus niet via `main` zelf: `git fetch origin && git switch -c <type>/<issue>-<korte-naam> origin/main`, bijvoorbeeld `feat/12-clue-predicaten`. Werk je verder op een bestaande PR-branch, gebruik dan `git fetch origin && git switch -c <branch> --track origin/<branch>`.
 3. **Test-first, per acceptatiecriterium:**
    - Schrijf de test met het spec-ID voorop in de naam (zie CLAUDE.md).
    - Draai `npm test` en zie hem **falen om de juiste reden**.
