@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.3 |
+| Versie | 1.4 |
 | Datum | 2026-12-12 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -183,7 +183,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-KILLER**: In die oplossing is de moordenaar eenduidig bepaald. Dit volgt uit V-UNIQUE en R-KILL, maar wordt apart getest.
 - **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. Een vastgelegde set deductieregels (§6.2) lost de puzzel volledig op. Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
 - **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
-- **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en voldoet aan R-CLUE-3, R-CLUE-5, R-CLUE-6 en R-CLUE-8. "Bestaand objecttype" betekent: in de catalogus (R-OBJ-CAT), niet per se op dit bord (besluit V14).
+- **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en voldoet aan R-CLUE-3, R-CLUE-5, R-CLUE-6 en R-CLUE-8. "Bestaand objecttype" betekent: in de catalogus (R-OBJ-CAT), niet per se op dit bord (besluit V14). Daaronder vallen ook een onbekend clue-type, een ontbrekende of verkeerd getypeerde parameter en `negated: true` bij een type zonder ontkende vorm (G-5, §6.5).
 - **V-CLUE-PER-PERSON**: Elke verdachte heeft minstens één clue uit de catalogus. Het slachtoffer heeft er precies één: R-KILL-1 (R-CLUE-0). C-clues staan bij een verdachte en G-clues zijn globaal (R-CLUE-7).
 - **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Dat omvat het verbod op het noemen van het slachtoffer en R-CLUE-9. Beide zijn structureel te controleren, zonder de oplossing.
 - **V-CLUE-INFORMATIVE** (besluit V23): Geen clue is waar in **elke** plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. Zo'n clue geeft de speler geen informatie, bijvoorbeeld "stond niet naast een plant" op een bord zonder plant. Dit geldt voor clues van verdachten en voor globale clues.
@@ -199,6 +199,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
 - **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26) en dat de namen uit de lijsten komen (R-NAME-2, besluit V29); hij vertrouwt daarvoor niet op de generator.
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
+- **G-5**: Het formaat is **gesloten** (besluit V31). De velden die het formaat kent, staan in §6.5. Bij het inlezen is elk ander veld, op welk niveau ook, een formaatfout met regel-ID `G-5`. Bij een clue met een bekend type zijn alleen `type`, `negated` en de parameters van dat type toegestaan. Bij een clue met een onbekend type controleert G-5 geen velden naast `type` en `negated`, want zonder bekend type ligt niet vast welke parameters erbij horen; de clue faalt dan alleen op V-CLUE-WELLFORMED (onbekend type). Serialiseren schrijft alleen de velden uit §6.5 weg. Zo kan er geen vrije tekst (R-CLUE-2) of oplossing (G-4) ongemerkt meelopen naar de client.
 
 ### 6.2 Deductie-solver (V-LOGIC)
 Deze solver werkt alleen met domeinreductie: hij houdt per persoon de verzameling mogelijke cellen bij en strept cellen weg met vaste regels:
@@ -227,6 +228,34 @@ In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zij
 - **D-4**: Welke regels bij `gemiddeld` en `moeilijk` horen, beslissen we later met speeltests. Andere knoppen die de graad beïnvloeden (rastergrootte, aantal en soort clues) zijn generatorparameters, geen hardgecodeerde waarden.
 - **D-5**: `generate(seed, difficulty)` krijgt de graad als parameter. De verifier controleert V-DIFFICULTY: hij weigert een puzzel die met de regels van zijn graad niet oplosbaar is, en ook een puzzel die al met de regels van een lagere graad oplosbaar is.
 
+### 6.5 Puzzelformaat (G-4, G-5)
+Dit zijn alle velden van formaatversie 1. Een veld dat hier niet staat, is onbekend (G-5). De sleutels van `placements` in de oplossing zijn persoonsnamen: dat zijn gegevens, geen velden.
+
+| Niveau | Velden |
+|---|---|
+| Puzzel | `formatVersion` (1), `size` (`N`), `difficulty` (D-1), `rooms`, `roomGrid` (`roomGrid[r][c]` is het kamer-id van cel `(r, c)`), `objects`, `persons`, `globalClues` |
+| Kamer | `id`, `name` |
+| Object | `type` (identifier uit R-OBJ-CAT), `cells` (lijst van `[r, c]`, R-OBJ-3) |
+| Persoon | `name`, `gender` (`m` of `v`), `role` (`victim` of `suspect`), `clues` |
+| Clue | `type`, `negated` (optioneel, boolean), plus de parameters van dat type hieronder |
+| Oplossing | `formatVersion` (1), `placements` (persoonsnaam → `[r, c]`) |
+
+Parameters per clue-type. `negated` mag bij elk type staan; `negated: true` bij een type zonder ontkende vorm (G-NO-EMPTY, R-KILL-1) is een schending van V-CLUE-WELLFORMED, geen onbekend veld.
+
+| Clue-type | Parameters |
+|---|---|
+| C-ROOM, G-EMPTY-ROOM | `room` (kamer-id) |
+| C-ON, C-BESIDE | `object` (identifier uit R-OBJ-CAT) |
+| C-ROW, C-COL | `k` |
+| C-ROOM-CORNER, C-ALONE, G-NO-EMPTY, R-KILL-1 | geen |
+| C-WITH, C-ALONE-WITH | `person` (persoonsnaam) |
+| C-WITH-GENDER | `gender` (`m` of `v`) |
+| C-DIR | `direction` (`boven`, `onder`, `links` of `rechts`), `person` |
+| C-OFFSET | `direction`, `person`, `k` |
+| G-COUNT-ROOM | `room`, `k` |
+
+Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een schending van V-CLUE-WELLFORMED.
+
 ---
 
 ## 7. Teststrategie
@@ -234,7 +263,7 @@ In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zij
 | Niveau | Wat | Hoe |
 |---|---|---|
 | Unit | Elk clue-predicaat (C-*, G-*) in waar, onwaar en randgevallen; begrippen uit §4.1 (naast over een kamermuur, hoeken, randen) | `node:test`, tabelgedreven per regel-ID |
-| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Een R-regel schendt daarbij altijd ook de V-eis waar hij onder valt. Andere uitzonderingen zijn onder andere: een fixture voor V-SOLVABLE schendt altijd ook V-UNIQUE, V-KILLER is niet los te schenden (hij volgt uit V-UNIQUE en R-KILL), een fixture voor R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, R-PLACE-4 ook R-OBJ-1, R-CLUE-3 ook V-SOLVABLE en R-CLUE-6 ook V-CLUE-INFORMATIVE. R-OBJ-2, R-KILL-3 en R-CLUE-4 zijn toestemmingen of definities en hebben geen ongeldige fixture; die bewijzen tests met een geldig geval | Handgemaakte puzzel-fixtures in JSON |
+| Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Een R-regel schendt daarbij altijd ook de V-eis waar hij onder valt. Uitzondering zijn de publicatiepoorten (`N = 6` uit R-GRID-2 en R-NAME-2): die vallen onder geen V-eis en worden getest met de publicatiecontrole van G-3, niet met de structurele validatie. Andere uitzonderingen zijn onder andere: een fixture voor V-SOLVABLE schendt altijd ook V-UNIQUE, V-KILLER is niet los te schenden (hij volgt uit V-UNIQUE en R-KILL), een fixture voor R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, R-PLACE-4 ook R-OBJ-1, R-CLUE-3 ook V-SOLVABLE en R-CLUE-6 ook V-CLUE-INFORMATIVE. R-OBJ-2, R-KILL-3 en R-CLUE-4 zijn toestemmingen of definities en hebben geen ongeldige fixture; die bewijzen tests met een geldig geval | Handgemaakte puzzel-fixtures in JSON |
 | Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
 | Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
 | Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing | Onderdeel van de property-test |
@@ -289,9 +318,15 @@ Genomen op 2026-12-12, bij de review van story 1a.
 
 | # | Vraag | Besluit |
 |---|---|---|
-| V28 | Welke namen zijn toegestaan? | **Zinvolle, leesbare namen** uit vaste lijsten; nooit leeg of met spaties aan begin of eind (§2.5) |
+| V28 | Welke namen zijn toegestaan? | **Zinvolle, leesbare namen** uit vaste lijsten; nooit leeg of met witruimte aan begin of eind (§2.5) |
 | V29 | Waar geldt de namenlijst? | **Alleen bij publicatie**, als publicatiepoort in G-3 net als `N = 6`; R-NAME-1 geldt altijd (R-NAME-2) |
 | V30 | Wie beheert de lijsten? | **Gedeelde formaatdata** met een eigen test, zoals de objectcatalogus (R-NAME-3) |
+
+Genomen op 2026-12-12, bij de review van story 1b.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V31 | Mag het formaat velden bevatten die het schema niet kent? | **Nee, het formaat is gesloten**: de velden staan in §6.5, een onbekend veld is een formaatfout met regel-ID G-5; bij een onbekend clue-type alleen V-CLUE-WELLFORMED; serialiseren schrijft alleen bekende velden weg (G-5) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
