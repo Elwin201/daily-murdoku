@@ -8,6 +8,8 @@ argument-hint: "<issue-nummer>"
 
 Input: issue $ARGUMENTS.
 
+Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md, "Volgorde per story"). De hoofdsessie roept deze skill dus niet zelf aan voor een story.
+
 ## Stappen
 1. **Lees de story** met `gh issue view $ARGUMENTS` en de spec-secties waar de acceptatiecriteria naar verwijzen. Onduidelijk of in strijd met de spec? Stop en vraag het, in plaats van te gokken.
 2. **Branch:** `git switch main && git pull && git switch -c <type>/<issue>-<korte-naam>`, bijvoorbeeld `feat/12-clue-predicaten`.
@@ -39,5 +41,5 @@ Input: issue $ARGUMENTS.
    <keuzes, risico's, twijfels>
    ```
 7. **Pipeline:** volg hem met `/check-pipeline`. Is hij rood, zoek dan de oorzaak en los die op. Een test uitschakelen of versoepelen is geen oplossing.
-8. **Tester en review:** bij een groene PR volgt de fase *uitvoeren* van de `tester` en daarna de `reviewer` (CLAUDE.md, "Volgorde per story"). Draai je in de hoofdsessie, regel dat dan zelf. Draai je als subagent, meld dan in je eindrapport dat de PR nog langs de tester en de reviewer moet, en wacht er niet op.
-9. **Stop daarna.** Meld de PR-link aan de gebruiker, en de uitkomst van tester en review als je die zelf hebt gestart. Merge niet zelf.
+8. **Tester en review:** bij een groene PR volgt de fase *uitvoeren* van de `tester` en daarna de `reviewer` (CLAUDE.md, "Volgorde per story"). Die start de hoofdsessie. Meld in je eindrapport dat de PR nog langs de tester en de reviewer moet, en wacht er niet op.
+9. **Stop daarna.** Meld de PR-link. Merge niet zelf.

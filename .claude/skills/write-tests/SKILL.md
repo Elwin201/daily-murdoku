@@ -10,7 +10,7 @@ Input: $ARGUMENTS.
 
 ## Twee fasen
 Bij een story werk je in twee fasen (CLAUDE.md, "Volgorde per story"):
-- **Ontwerp**, parallel aan de developer: stap 1 tot en met 3, alleen op basis van de spec en de story. Er is nog geen code; lees ook geen branch van de developer. Schrijf niets in de repo. Lever per spec-ID een tabel met testgevallen (situatie, verwachte uitkomst, niveau, techniek) als rapport.
+- **Ontwerp**, parallel aan de developer: stap 1 tot en met 3, alleen op basis van de spec en de story. Lees **geen code**: alleen de spec (`git show origin/main:docs/spec/murdoku-rules.md`) en de story (`gh issue view`), niets in `src/` en geen andere branches. Schrijf niets in de repo. Lever per spec-ID een tabel met testgevallen (situatie, verwachte uitkomst, niveau, techniek) als rapport.
 - **Uitvoeren**, na de PR van de developer: je krijgt je ontwerp terug. Doe stap 4 tot en met 6 tegen de echte API. Wijkt de API af van wat de story suggereert, sluit dan aan op de API; wijkt het **gedrag** af van de spec, dan is dat een bevinding.
 
 Zonder story (bijvoorbeeld om de dekking van een bestaande PR te versterken) doe je alle stappen in één keer.
@@ -35,5 +35,5 @@ Zonder story (bijvoorbeeld om de dekking van een bestaande PR te versterken) doe
 6. **Rapporteer** welke spec-ID's nu gedekt zijn, welke nog niet, en welke gevallen je bewust niet hebt getest en waarom.
 
 ## Wat je niet doet
-- De implementatie aanpassen om een test te laten slagen. Faalt een test terecht, dan is dat een bevinding: meld hem.
+- De implementatie aanpassen om een test te laten slagen. Faalt een test terecht, dan is dat een bevinding: push die test niet, maar meld de fout met de test als reproductie.
 - Assertions afzwakken, zoals `ok` in plaats van `equal` of een te ruime `match`.

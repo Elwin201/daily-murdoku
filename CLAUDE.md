@@ -49,12 +49,12 @@ Elke stap van het proces heeft een eigen agent in `.claude/agents/` en een werkw
 De `tester` en de `reviewer` hebben bewust niet de context van de `developer`. Hun onafhankelijke blik is het punt.
 
 ## Volgorde per story
-De hoofdsessie regelt de volgorde:
-1. **Parallel:** de `developer` bouwt de story. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: geen code, niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
+De hoofdsessie regelt de volgorde. Een story wordt altijd gebouwd door de `developer`-subagent, nooit door de hoofdsessie zelf: dan blijft het testontwerp buiten het zicht van de bouwer.
+1. **Parallel:** de hoofdsessie start de `developer` in een eigen git-worktree (Agent-tool met `isolation: "worktree"`), zodat zijn code niet in de gedeelde werkmap staat. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: hij leest geen code en schrijft niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
 2. **Na de PR:** de tester zet zijn ontwerp om in tests tegen de echte API, bewijst dat ze fouten vangen en pusht naar de PR-branch (fase *uitvoeren*).
 3. **Review:** de `reviewer` beoordeelt code en tests in één ronde.
 
-Vindt de tester een echte fout in de code, dan gaat de PR eerst terug naar de developer en daarna opnieuw langs de tester, vóór de reviewer.
+Vindt de tester een echte fout in de code, dan pusht hij die falende test niet, maar rapporteert hij de fout met de test als reproductie. De PR gaat dan eerst terug naar de developer, die de fout oplost en de test overneemt, en daarna opnieuw langs de tester, vóór de reviewer.
 
 ## Niet doen
 - Geen clue-type, regel of uitzondering verzinnen die niet in de spec staat.
