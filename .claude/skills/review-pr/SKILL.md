@@ -17,7 +17,7 @@ Input: PR $ARGUMENTS.
 
 ## Beoordelen, in volgorde van gewicht
 1. **Correctheid tegen de spec.** Doet de code precies wat de regel zegt? Let op randgevallen: kamermuren bij "naast", `<` tegenover `<=`, het slachtoffer meegeteld of niet, het verschil tussen "samen met" en "alleen met".
-2. **Bewijst de test de regel echt?** Zou de test falen als de implementatie fout is? Ontbreken er negatieve gevallen? Klopt het spec-ID in de testnaam?
+2. **Bewijst de test de regel echt?** Zou de test falen als de implementatie fout is? Ontbreken er negatieve gevallen? Klopt het spec-ID in de testnaam, en staat `ALG:` alleen bij tests die echt geen spec-regel bewijzen?
 3. **Acceptatiecriteria.** Is elk scenario uit het issue gedekt?
 4. **Onafhankelijkheid.** Deelt generatorcode iets met de verifier (S-2)?
 5. **Afspraken uit CLAUDE.md.** Geen uitgeschakelde tests, geen secrets, geen onverklaarde dependencies.

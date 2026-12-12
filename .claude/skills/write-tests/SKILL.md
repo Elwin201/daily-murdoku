@@ -29,7 +29,7 @@ Zonder story (bijvoorbeeld om de dekking van een bestaande PR te versterken) doe
 4. **Schrijf de tests:**
    - Gebruik `node:test` en `node:assert/strict`.
    - Het bestand staat naast de code als `*.test.ts`.
-   - Een testnaam begint met het spec-ID.
+   - Een testnaam begint met het spec-ID, of met `ALG:` voor een algemene eigenschap zonder spec-regel (CLAUDE.md).
    - Gebruik geen willekeur zonder vaste seed: elke falende test moet reproduceerbaar zijn.
 5. **Bewijs dat de test iets vangt:** breek de implementatie tijdelijk (of gebruik een fixture die de regel schendt) en zie de test falen. Zet daarna alles terug.
 6. **Rapporteer** welke spec-ID's nu gedekt zijn, welke nog niet, en welke gevallen je bewust niet hebt getest en waarom.
