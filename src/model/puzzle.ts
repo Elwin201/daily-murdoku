@@ -14,8 +14,15 @@ import {
 /** Een cel als `[r, c]`, 0-gebaseerd; rij 0 is de bovenste rij (R-GRID-3). */
 export type Cell = [row: number, col: number];
 
-/** D-1. */
-export type Difficulty = "makkelijk" | "gemiddeld" | "moeilijk";
+/** D-1: de toegestane waarden van `difficulty`. */
+export const DIFFICULTIES = ["makkelijk", "gemiddeld", "moeilijk"] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+
+/** R-PERS-2: de toegestane waarden van `gender` en `role`. */
+export const GENDERS = ["m", "v"] as const;
+export type Gender = (typeof GENDERS)[number];
+export const ROLES = ["victim", "suspect"] as const;
+export type Role = (typeof ROLES)[number];
 
 export interface Room {
   id: string;
@@ -30,8 +37,8 @@ export interface PuzzleObject {
 
 export interface Person {
   name: string;
-  gender: "m" | "v";
-  role: "victim" | "suspect";
+  gender: Gender;
+  role: Role;
 }
 
 /** Het puzzelformaat, versie 1 (G-4). Clues komen erbij in story 1b. */
