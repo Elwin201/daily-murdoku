@@ -4,7 +4,8 @@ import type { ValidationError } from "./format.js";
 import { GENDERS, type Person, type Puzzle } from "./puzzle.js";
 
 /**
- * Structurele validatie van de clues van een puzzel: V-CLUE-WELLFORMED en V-CLUE-PER-PERSON.
+ * Structurele validatie van de clues van een puzzel: V-CLUE-WELLFORMED, V-CLUE-PER-PERSON
+ * en V-CLUE-NO-REVEAL.
  *
  * De validatie kent de oplossing niet. Of een clue waar is (V-CLUE-TRUE) of op dit
  * bord te vervullen (V-SOLVABLE, besluit V14), valt hier dus buiten.
@@ -39,64 +40,11 @@ function singleClueErrors(
   if (!isClueType(type)) {
     return [wellFormedError("V-CLUE-WELLFORMED", `${label}: het type staat niet in de clue-catalogus (§4.2)`)];
   }
-  return [...wellFormedErrors(puzzle, clue, type, label, owner), ...placeErrors(type, label, owner)];
-}
-
-function perPersonError(rule: string, message: string): ValidationError {
-  return { rule, requirement: "V-CLUE-PER-PERSON", message };
-}
-
-/**
- * R-CLUE-0 voor één persoon: een verdachte heeft minstens één C-clue en niet de moordregel,
- * het slachtoffer heeft precies één clue en dat is R-KILL-1. Eén fout per persoon, met alle
- * redenen. Een persoon met een ongeldige rol slaat deze controle over: die fout hoort bij R-PERS-2.
- */
-function clueCountErrors(person: Person, where: string): ValidationError[] {
-  const types = person.clues.map((clue: UncheckedClue) => clue.type);
-  const reasons: string[] = [];
-  if (person.role === "suspect") {
-    if (!types.some(isSuspectClueType)) {
-      reasons.push("een verdachte heeft minstens één C-clue uit de catalogus nodig");
-    }
-    if (types.includes("R-KILL-1")) {
-      reasons.push("de moordregel R-KILL-1 is de clue van het slachtoffer");
-    }
-  } else if (person.role === "victim" && (types.length !== 1 || types[0] !== "R-KILL-1")) {
-    reasons.push("het slachtoffer heeft precies één clue: R-KILL-1");
-  }
-  if (reasons.length === 0) {
-    return [];
-  }
-  return [perPersonError("R-CLUE-0", `${where}: ${reasons.join("; ")} (gevonden: ${types.join(", ") || "geen clues"})`)];
-}
-
-/**
- * De plaats van één clue. R-CLUE-7: een C-clue staat bij een verdachte en een G-clue in
- * globalClues. De moordregel staat bij een persoon (R-CLUE-0); bij welke, controleert
- * `clueCountErrors`.
- */
-function placeErrors(type: ClueType, label: string, owner: Person | undefined): ValidationError[] {
-  if (isGlobalClueType(type)) {
-    return owner === undefined ? [] : [perPersonError("R-CLUE-7", `${label}: een G-clue is globaal en hoort in globalClues`)];
-  }
-  if (isSuspectClueType(type)) {
-    return owner === undefined || owner.role === "victim"
-      ? [perPersonError("R-CLUE-7", `${label}: een C-clue hoort bij een verdachte`)]
-      : [];
-  }
-  return owner === undefined
-    ? [perPersonError("R-CLUE-0", `${label}: de moordregel is de clue van het slachtoffer en staat niet in globalClues`)]
-    : [];
-}
-
-/** R-CLUE-7: een clue uit de catalogus met een ID dat begint met `C-` hoort bij een verdachte. */
-function isSuspectClueType(type: string): boolean {
-  return isClueType(type) && type.startsWith("C-");
-}
-
-/** R-CLUE-7: een clue uit de catalogus met een ID dat begint met `G-` is globaal. */
-function isGlobalClueType(type: string): boolean {
-  return isClueType(type) && type.startsWith("G-");
+  return [
+    ...wellFormedErrors(puzzle, clue, type, label, owner),
+    ...placeErrors(type, label, owner),
+    ...revealErrors(puzzle, clue, type, label, owner),
+  ];
 }
 
 function wellFormedError(rule: string, message: string): ValidationError {
@@ -197,4 +145,95 @@ function kRange(type: ClueType, size: number): [min: number, max: number] {
 
 function includes(allowed: readonly unknown[], value: unknown): boolean {
   return allowed.includes(value);
+}
+
+function perPersonError(rule: string, message: string): ValidationError {
+  return { rule, requirement: "V-CLUE-PER-PERSON", message };
+}
+
+/**
+ * R-CLUE-0 voor één persoon: een verdachte heeft minstens één C-clue en niet de moordregel,
+ * het slachtoffer heeft precies één clue en dat is R-KILL-1. Eén fout per persoon, met alle
+ * redenen. Een persoon met een ongeldige rol slaat deze controle over: die fout hoort bij R-PERS-2.
+ */
+function clueCountErrors(person: Person, where: string): ValidationError[] {
+  const types = person.clues.map((clue: UncheckedClue) => clue.type);
+  const reasons: string[] = [];
+  if (person.role === "suspect") {
+    if (!types.some(isSuspectClueType)) {
+      reasons.push("een verdachte heeft minstens één C-clue uit de catalogus nodig");
+    }
+    if (types.includes("R-KILL-1")) {
+      reasons.push("de moordregel R-KILL-1 is de clue van het slachtoffer");
+    }
+  } else if (person.role === "victim" && (types.length !== 1 || types[0] !== "R-KILL-1")) {
+    reasons.push("het slachtoffer heeft precies één clue: R-KILL-1");
+  }
+  if (reasons.length === 0) {
+    return [];
+  }
+  return [perPersonError("R-CLUE-0", `${where}: ${reasons.join("; ")} (gevonden: ${types.join(", ") || "geen clues"})`)];
+}
+
+/**
+ * De plaats van één clue. R-CLUE-7: een C-clue staat bij een verdachte en een G-clue in
+ * globalClues. De moordregel staat bij een persoon (R-CLUE-0); bij welke, controleert
+ * `clueCountErrors`.
+ */
+function placeErrors(type: ClueType, label: string, owner: Person | undefined): ValidationError[] {
+  if (isGlobalClueType(type)) {
+    return owner === undefined ? [] : [perPersonError("R-CLUE-7", `${label}: een G-clue is globaal en hoort in globalClues`)];
+  }
+  if (isSuspectClueType(type)) {
+    return owner === undefined || owner.role === "victim"
+      ? [perPersonError("R-CLUE-7", `${label}: een C-clue hoort bij een verdachte`)]
+      : [];
+  }
+  return owner === undefined
+    ? [perPersonError("R-CLUE-0", `${label}: de moordregel is de clue van het slachtoffer en staat niet in globalClues`)]
+    : [];
+}
+
+/** R-CLUE-7: een clue uit de catalogus met een ID dat begint met `C-` hoort bij een verdachte. */
+function isSuspectClueType(type: string): boolean {
+  return isClueType(type) && type.startsWith("C-");
+}
+
+/** R-CLUE-7: een clue uit de catalogus met een ID dat begint met `G-` is globaal. */
+function isGlobalClueType(type: string): boolean {
+  return isClueType(type) && type.startsWith("G-");
+}
+
+/**
+ * V-CLUE-NO-REVEAL: een clue die de moordenaar rechtstreeks verraadt, ook in de ontkende vorm.
+ * - C-WITH of C-ALONE-WITH noemt het slachtoffer (§4.2, besluit V20).
+ * - R-CLUE-9: C-WITH-GENDER kan maar naar één persoon wijzen, dus mogelijk precies naar het
+ *   slachtoffer: behalve `owner` zijn er minder dan twee personen van dat geslacht.
+ * Een clue die al slecht gevormd is op dit punt (onbekende persoon of geslacht, of een clue
+ * over de eigen persoon), krijgt alleen die fout.
+ */
+function revealErrors(
+  puzzle: Puzzle,
+  clue: UncheckedClue,
+  type: ClueType,
+  label: string,
+  owner: Person | undefined,
+): ValidationError[] {
+  const others = puzzle.persons.filter((person) => person !== owner);
+  if (type === "C-WITH" || type === "C-ALONE-WITH") {
+    if (others.some((person) => person.name === clue.person && person.role === "victim")) {
+      const message = `${label}: person is ${JSON.stringify(clue.person)}, het slachtoffer; samen zijn met het slachtoffer verraadt de moordenaar`;
+      return [{ rule: "V-CLUE-NO-REVEAL", requirement: "V-CLUE-NO-REVEAL", message }];
+    }
+  }
+  if (type === "C-WITH-GENDER" && owner !== undefined && includes(GENDERS, clue.gender)) {
+    const count = others.filter((person) => person.gender === clue.gender).length;
+    if (count < 2) {
+      const message =
+        `${label}: behalve ${owner.name} zijn er minstens twee personen met gender ${JSON.stringify(clue.gender)} nodig; ` +
+        `gevonden: ${count}`;
+      return [{ rule: "R-CLUE-9", requirement: "V-CLUE-NO-REVEAL", message }];
+    }
+  }
+  return [];
 }
