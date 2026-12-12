@@ -68,21 +68,22 @@ Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of st
 ### 2.5 Namen
 Namen van personen en kamers zijn zinvol en leesbaar: "Ben in de Woonkamer", niet "dfkjshd" (besluit V28).
 
-- **R-NAME-1**: Een naam van een persoon of kamer is niet leeg en begint of eindigt niet met een spatie. Deze regel geldt altijd (V-STRUCT).
-- **R-NAME-2**: Bij publicatie komt elke persoonsnaam uit de namenlijst hieronder, met het geslacht dat daar staat, en elke kamernaam uit de kamerlijst. Deze regel geldt alleen bij publicatie (V-NAMES, besluit V29); test-puzzels mogen andere namen gebruiken.
+- **R-NAME-1**: Een naam van een persoon of kamer is niet leeg en begint of eindigt niet met witruimte (spatie, tab, regeleinde of andere witruimte): de naam verandert niet als je de witruimte aan begin en eind weghaalt. Deze regel geldt altijd (V-STRUCT).
+- **R-NAME-2**: Bij publicatie komt elke persoonsnaam uit de namenlijst hieronder, met het geslacht dat daar staat, en elke kamernaam uit de kamerlijst. De vergelijking is exact en hoofdlettergevoelig ("Keuken", niet "keuken"); hoe een naam in een clue-zin wordt geschreven, regelt de vertaaltabel (V7). Deze regel is een **publicatiepoort** (G-3, besluit V29), geen geldigheidseis uit §5: puzzels in tests mogen andere namen gebruiken.
+- **R-NAME-3**: De namen- en kamerlijst horen bij het gedeelde puzzelformaat (S-2), net als de objectcatalogus (R-OBJ-CAT), en hebben een eigen test tegen de tabellen hieronder. Zo hoeft de verifier de lijsten niet van de generator over te nemen (besluit V30).
 
 Namenlijst v1 (*Keuze*):
 
 | Geslacht | Namen |
 |---|---|
-| `m` | Ben, Bas, Daan, Sem, Lucas, Milan, Thijs, Ruben, Jesse, Tim, Lars, Bram, Koen, Joost, Pieter, Wouter, Henk, Kees, Frank, Victor |
-| `v` | Anna, Eva, Emma, Julia, Sophie, Lotte, Sanne, Fleur, Iris, Noor, Lisa, Femke, Marieke, Ingrid, Petra, Esther, Karin, Mila, Tess, Roos |
+| `m` | Ben, Bas, Daan, Sem, Lucas, Milan, Thijs, Ruben, Jeroen, Tim, Lars, Bram, Koen, Joost, Pieter, Wouter, Henk, Kees, Frank, Victor |
+| `v` | Anna, Eva, Emma, Julia, Sophie, Lotte, Sanne, Fleur, Iris, Noor, Lisa, Femke, Marieke, Ingrid, Petra, Esther, Karin, Maud, Tess, Roos |
 
 Kamerlijst v1 (*Keuze*), met het lidwoord voor de clue-zinnen (V7):
 
 | Lidwoord | Kamers |
 |---|---|
-| de | Woonkamer, Keuken, Eetkamer, Slaapkamer, Badkamer, Hal, Bibliotheek, Zolder, Kelder, Wijnkelder, Serre, Garage, Werkkamer, Logeerkamer, Bar, Biljartkamer, Balzaal |
+| de | Woonkamer, Keuken, Eetkamer, Slaapkamer, Badkamer, Hal, Bibliotheek, Speelkamer, Kelder, Wijnkelder, Serre, Garage, Werkkamer, Logeerkamer, Bar, Biljartkamer, Balzaal |
 | het | Kantoor, Atelier, Washok |
 
 ## 3. Oplossingsregels
@@ -187,7 +188,6 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Dat omvat het verbod op het noemen van het slachtoffer en R-CLUE-9. Beide zijn structureel te controleren, zonder de oplossing.
 - **V-CLUE-INFORMATIVE** (besluit V23): Geen clue is waar in **elke** plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. Zo'n clue geeft de speler geen informatie, bijvoorbeeld "stond niet naast een plant" op een bord zonder plant. Dit geldt voor clues van verdachten en voor globale clues.
 - **V-MINIMAL** (besluiten V4 en V25): als je één clue van een verdachte of één globale clue weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
-- **V-NAMES** (besluit V29): Alle namen voldoen aan R-NAME-2. Net als `N = 6` (V26) controleert de verifier dit bij publicatie zelf.
 - **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). In v1 is dat altijd `makkelijk`.
 
 ---
@@ -197,7 +197,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 ### 6.1 Generator
 - **G-1**: De generator is **deterministisch**: `generate(seed)` geeft voor dezelfde seed en dezelfde versie altijd dezelfde puzzel.
 - **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
-- **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26) en dat de namen uit de lijsten komen (V-NAMES, besluit V29); hij vertrouwt daarvoor niet op de generator.
+- **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26) en dat de namen uit de lijsten komen (R-NAME-2, besluit V29); hij vertrouwt daarvoor niet op de generator.
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
 
 ### 6.2 Deductie-solver (V-LOGIC)
@@ -215,7 +215,7 @@ De solver krijgt als parameter **welke deductieregels hij mag gebruiken**. Zo be
 
 ### 6.3 Onafhankelijke verifier (V-UNIQUE)
 - **S-1**: Een **tweede, zo eenvoudig mogelijke** implementatie: backtracking die personen één voor één op een bezetbare cel in een nog vrije rij en kolom zet. Pas bij een volledige plaatsing controleert hij R-KILL en alle clues. Hij telt de oplossingen en stopt bij 2.
-- **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Tot het puzzelformaat horen ook de structurele validatie (V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON en V-CLUE-NO-REVEAL) en de controle van R-PLACE bij een oplossing (besluit V21). Zo kan een bug in de generator zichzelf niet goedkeuren.
+- **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Tot het puzzelformaat horen ook de objectcatalogus en de namen- en kamerlijst (R-NAME-3). Tot het puzzelformaat horen ook de structurele validatie (V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON en V-CLUE-NO-REVEAL) en de controle van R-PLACE bij een oplossing (besluit V21). Zo kan een bug in de generator zichzelf niet goedkeuren.
 - **S-3**: Is de deductie-oplossing niet gelijk aan de oplossing van de verifier, dan is dat een fout en wordt de puzzel afgekeurd.
 
 ### 6.4 Moeilijkheidsgraad
@@ -290,7 +290,8 @@ Genomen op 2026-12-12, bij de review van story 1a.
 | # | Vraag | Besluit |
 |---|---|---|
 | V28 | Welke namen zijn toegestaan? | **Zinvolle, leesbare namen** uit vaste lijsten; nooit leeg of met spaties aan begin of eind (§2.5) |
-| V29 | Waar geldt de namenlijst? | **Alleen bij publicatie** (V-NAMES); R-NAME-1 geldt altijd |
+| V29 | Waar geldt de namenlijst? | **Alleen bij publicatie**, als publicatiepoort in G-3 net als `N = 6`; R-NAME-1 geldt altijd (R-NAME-2) |
+| V30 | Wie beheert de lijsten? | **Gedeelde formaatdata** met een eigen test, zoals de objectcatalogus (R-NAME-3) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
