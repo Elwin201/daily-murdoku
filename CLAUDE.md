@@ -4,7 +4,7 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 
 ## Het belangrijkste
 - **De spec is de bron van waarheid:** @docs/spec/murdoku-rules.md. Elke gepubliceerde puzzel MOET aan alle `V-*`-eisen voldoen. Twijfel je over een regel, kies dan niet zelf: stel het als vraag en wijzig eerst de spec (via een PR), daarna de code.
-- **Regel-ID's zijn de rode draad.** Code en tests verwijzen naar spec-ID's (`R-PLACE-1`, `C-WITH`, `V-UNIQUE`, ...). Een testnaam begint met het ID dat hij bewijst, bijvoorbeeld `test("R-PLACE-1: twee personen in één rij is ongeldig", ...)`.
+- **Regel-ID's zijn de rode draad.** Code en tests verwijzen naar spec-ID's (`R-PLACE-1`, `C-WITH`, `V-UNIQUE`, ...). Een testnaam begint met het ID dat hij bewijst, bijvoorbeeld `test("R-PLACE-1: twee personen in één rij is ongeldig", ...)`. Bewijst een test een algemene eigenschap van goede code zonder spec-regel (bijvoorbeeld "wijzigt zijn invoer niet"), dan begint hij met `ALG:`. Verzin nooit een spec-ID dat er niet bij hoort.
 - **Generator en verifier delen geen code** (spec S-2), alleen het puzzelformaat en de clue-predicaten.
 
 ## Werkafspraken

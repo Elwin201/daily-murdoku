@@ -319,7 +319,7 @@ test("G-4: de volgorde van de sleutels en witruimte in de JSON veranderen de ing
   }
 });
 
-test("G-4: het inlezen van een puzzel en het valideren wijzigen het resultaat van een tweede inlezing niet", () => {
+test("ALG: het inlezen van een puzzel en het valideren wijzigen het resultaat van een tweede inlezing niet", () => {
   const first = parsePuzzle(fixtureText());
   const second = parsePuzzle(fixtureText());
   assert.ok(first.ok && second.ok);
@@ -338,7 +338,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-test("R-PLACE-1: validateSolution wijzigt zijn invoer niet en geeft bij herhaling hetzelfde resultaat", () => {
+test("ALG: validateSolution wijzigt zijn invoer niet en geeft bij herhaling hetzelfde resultaat", () => {
   const puzzle = deepFreeze(squarePuzzle(6, [{ type: "piano", cells: [[1, 1]] }]));
   const solution = deepFreeze(solutionOf([[0, 0], [1, 1], [1, 2], [3, 3], [4, 4], [5, 5]]));
   const first = validateSolution(puzzle, solution);
@@ -346,7 +346,7 @@ test("R-PLACE-1: validateSolution wijzigt zijn invoer niet en geeft bij herhalin
   assert.deepEqual(validateSolution(puzzle, solution), first);
 });
 
-test("R-GRID-2: een geldige 150×150-oplossing wordt snel gecontroleerd", () => {
+test("R-GRID-2: een geldige 150×150-oplossing wordt zonder fouten gecontroleerd", () => {
   const size = 150;
   assert.deepEqual(
     validateSolution(squarePuzzle(size), solutionOf(permutation(Array.from({ length: size }, (_, r) => (r * 7) % size)))),
