@@ -183,7 +183,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-KILLER**: In die oplossing is de moordenaar eenduidig bepaald. Dit volgt uit V-UNIQUE en R-KILL, maar wordt apart getest.
 - **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. Een vastgelegde set deductieregels (§6.2) lost de puzzel volledig op. Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
 - **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
-- **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en voldoet aan R-CLUE-3, R-CLUE-5, R-CLUE-6 en R-CLUE-8. "Bestaand objecttype" betekent: in de catalogus (R-OBJ-CAT), niet per se op dit bord (besluit V14).
+- **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en voldoet aan R-CLUE-3, R-CLUE-5, R-CLUE-6 en R-CLUE-8. "Bestaand objecttype" betekent: in de catalogus (R-OBJ-CAT), niet per se op dit bord (besluit V14). Daaronder vallen ook een onbekend clue-type, een ontbrekende of verkeerd getypeerde parameter en `negated: true` bij een type zonder ontkende vorm (G-5, §6.5).
 - **V-CLUE-PER-PERSON**: Elke verdachte heeft minstens één clue uit de catalogus. Het slachtoffer heeft er precies één: R-KILL-1 (R-CLUE-0). C-clues staan bij een verdachte en G-clues zijn globaal (R-CLUE-7).
 - **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Dat omvat het verbod op het noemen van het slachtoffer en R-CLUE-9. Beide zijn structureel te controleren, zonder de oplossing.
 - **V-CLUE-INFORMATIVE** (besluit V23): Geen clue is waar in **elke** plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. Zo'n clue geeft de speler geen informatie, bijvoorbeeld "stond niet naast een plant" op een bord zonder plant. Dit geldt voor clues van verdachten en voor globale clues.
@@ -228,8 +228,6 @@ In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zij
 - **D-4**: Welke regels bij `gemiddeld` en `moeilijk` horen, beslissen we later met speeltests. Andere knoppen die de graad beïnvloeden (rastergrootte, aantal en soort clues) zijn generatorparameters, geen hardgecodeerde waarden.
 - **D-5**: `generate(seed, difficulty)` krijgt de graad als parameter. De verifier controleert V-DIFFICULTY: hij weigert een puzzel die met de regels van zijn graad niet oplosbaar is, en ook een puzzel die al met de regels van een lagere graad oplosbaar is.
 
----
-
 ### 6.5 Puzzelformaat (G-4, G-5)
 Dit zijn alle velden van formaatversie 1. Een veld dat hier niet staat, is onbekend (G-5). De sleutels van `placements` in de oplossing zijn persoonsnamen: dat zijn gegevens, geen velden.
 
@@ -257,6 +255,8 @@ Parameters per clue-type. `negated` mag bij elk type staan; `negated: true` bij 
 | G-COUNT-ROOM | `room`, `k` |
 
 Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een schending van V-CLUE-WELLFORMED.
+
+---
 
 ## 7. Teststrategie
 
