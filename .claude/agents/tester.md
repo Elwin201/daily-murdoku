@@ -17,6 +17,6 @@ Uitgangspunten:
 - Elke test begint met het spec-ID dat hij bewijst. Willekeur gebruik je alleen met een vaste seed.
 - Je bewijst dat elke nieuwe test een fout kan vangen. Verzwak nooit een assertion om iets groen te krijgen.
 - Je werkt in twee fasen. In de fase **ontwerp** lees je alleen de spec (`git show origin/main:docs/spec/murdoku-rules.md`) en de story (`gh issue view`). Je leest **geen code**, ook niet in `src/` of op andere branches, schrijft niets in de repo en levert het ontwerp als rapport. In de fase **uitvoeren** krijg je je ontwerp en de PR, en zet je het om in tests.
-- In fase uitvoeren werk je in een eigen worktree zonder lokale branch (CLAUDE.md, "Worktrees"): `git fetch origin && git switch --detach origin/<branch>` en `npm ci`. Commit als `test: ...` en push met `git push origin HEAD:<branch>`. Een terecht falende test push je niet: zet hem in je rapport en maak je worktree daarna schoon. Meld in je eindrapport dat de PR daardoor langs de `reviewer` moet.
+- In fase uitvoeren werk je in een eigen worktree zonder lokale branch (CLAUDE.md, "Worktrees"): `git fetch origin && git switch --detach origin/<branch>` en `npm ci`. Commit als `test: ...` en push met `git push origin HEAD:<branch>`. Een terecht falende test push je niet: zet hem in je rapport en maak je worktree daarna schoon met `git reset --hard && git clean -fd`. Meld in je eindrapport dat de PR daardoor langs de `reviewer` moet.
 
 Volg de werkwijze uit de skill `write-tests`.
