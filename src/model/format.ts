@@ -1,0 +1,71 @@
+/** De enige versie van het puzzel- en oplossingsformaat die deze code leest (G-4). */
+export const FORMAT_VERSION = 1;
+
+/**
+ * Eén bevinding van het inlezen of valideren.
+ * - `rule`: het meest specifieke regel-ID uit de spec.
+ * - `requirement`: de V-eis waaronder de regel valt. Ontbreekt bij fouten in het
+ *   formaat (G-4, D-1) en bij fouten in een oplossing (R-PLACE).
+ */
+export interface ValidationError {
+  rule: string;
+  requirement?: string;
+  message: string;
+}
+
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; errors: ValidationError[] };
+
+/** Een fout in het JSON-formaat zelf (G-4). */
+export function formatError(message: string): ValidationError {
+  return { rule: "G-4", message };
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Een cel in het formaat: een lijst van precies twee gehele getallen `[r, c]`. */
+export function isCell(value: unknown): value is [number, number] {
+  return Array.isArray(value) && value.length === 2 && value.every((part) => Number.isInteger(part));
+}
+
+/** "<pad> ontbreekt" of "<pad> moet <verwachting> zijn", voor een veld met de verkeerde vorm. */
+export function wrongField(path: string, value: unknown, expectation: string): ValidationError {
+  return formatError(
+    value === undefined ? `${path} ontbreekt` : `${path} moet ${expectation} zijn (gevonden: ${JSON.stringify(value)})`,
+  );
+}
+
+/**
+ * G-4, versie-gebonden: de fouten als `value` geen object met `formatVersion: 1` is.
+ * Zonder de juiste versie valt over de overige velden niets te zeggen.
+ */
+export function envelopeErrors(value: unknown, what: string): ValidationError[] {
+  if (!isRecord(value)) {
+    return [formatError(`${what} moet een JSON-object zijn`)];
+  }
+  if (value.formatVersion === undefined) {
+    return [formatError("formatVersion ontbreekt")];
+  }
+  if (value.formatVersion !== FORMAT_VERSION) {
+    return [
+      formatError(
+        `formatVersion ${JSON.stringify(value.formatVersion)} wordt niet ondersteund (verwacht: ${FORMAT_VERSION})`,
+      ),
+    ];
+  }
+  return [];
+}
+
+/** Leest JSON-tekst in en weigert haar als `formatErrors` iets vindt. */
+export function parseWith<T>(json: string, formatErrors: (value: unknown) => ValidationError[]): ParseResult<T> {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    return { ok: false, errors: [formatError(`geen geldige JSON: ${detail}`)] };
+  }
+  const errors = formatErrors(value);
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: value as T };
+}
