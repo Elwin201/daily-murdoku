@@ -199,7 +199,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
 - **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26) en dat de namen uit de lijsten komen (R-NAME-2, besluit V29); hij vertrouwt daarvoor niet op de generator.
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
-- **G-5**: Het formaat is **gesloten** (besluit V31). Een veld dat het schema niet kent, op welk niveau ook (puzzel, kamer, object, persoon, clue, oplossing), maakt de invoer ongeldig: het is een formaatfout (G-4) bij het inlezen. Bij een clue zijn alleen `type`, `negated` en de parameters van dat clue-type toegestaan. Inlezen en serialiseren laten dus nooit een onbekend veld door. Zo kan er geen vrije tekst (R-CLUE-2) of oplossing (G-4) ongemerkt meelopen naar de client.
+- **G-5**: Het formaat is **gesloten** (besluit V31). De velden die het formaat kent, staan in §6.5. Bij het inlezen is elk ander veld, op welk niveau ook, een formaatfout met regel-ID `G-5`. Bij een clue met een bekend type zijn alleen `type`, `negated` en de parameters van dat type toegestaan. Bij een clue met een onbekend type controleert G-5 geen velden naast `type` en `negated`, want zonder bekend type ligt niet vast welke parameters erbij horen; de clue faalt dan alleen op V-CLUE-WELLFORMED (onbekend type). Serialiseren schrijft alleen de velden uit §6.5 weg. Zo kan er geen vrije tekst (R-CLUE-2) of oplossing (G-4) ongemerkt meelopen naar de client.
 
 ### 6.2 Deductie-solver (V-LOGIC)
 Deze solver werkt alleen met domeinreductie: hij houdt per persoon de verzameling mogelijke cellen bij en strept cellen weg met vaste regels:
@@ -229,6 +229,34 @@ In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zij
 - **D-5**: `generate(seed, difficulty)` krijgt de graad als parameter. De verifier controleert V-DIFFICULTY: hij weigert een puzzel die met de regels van zijn graad niet oplosbaar is, en ook een puzzel die al met de regels van een lagere graad oplosbaar is.
 
 ---
+
+### 6.5 Puzzelformaat (G-4, G-5)
+Dit zijn alle velden van formaatversie 1. Een veld dat hier niet staat, is onbekend (G-5). De sleutels van `placements` in de oplossing zijn persoonsnamen: dat zijn gegevens, geen velden.
+
+| Niveau | Velden |
+|---|---|
+| Puzzel | `formatVersion` (1), `size` (`N`), `difficulty` (D-1), `rooms`, `roomGrid` (`roomGrid[r][c]` is het kamer-id van cel `(r, c)`), `objects`, `persons`, `globalClues` |
+| Kamer | `id`, `name` |
+| Object | `type` (identifier uit R-OBJ-CAT), `cells` (lijst van `[r, c]`, R-OBJ-3) |
+| Persoon | `name`, `gender` (`m` of `v`), `role` (`victim` of `suspect`), `clues` |
+| Clue | `type`, `negated` (optioneel, boolean), plus de parameters van dat type hieronder |
+| Oplossing | `formatVersion` (1), `placements` (persoonsnaam → `[r, c]`) |
+
+Parameters per clue-type. `negated` mag bij elk type staan; `negated: true` bij een type zonder ontkende vorm (G-NO-EMPTY, R-KILL-1) is een schending van V-CLUE-WELLFORMED, geen onbekend veld.
+
+| Clue-type | Parameters |
+|---|---|
+| C-ROOM, G-EMPTY-ROOM | `room` (kamer-id) |
+| C-ON, C-BESIDE | `object` (identifier uit R-OBJ-CAT) |
+| C-ROW, C-COL | `k` |
+| C-ROOM-CORNER, C-ALONE, G-NO-EMPTY, R-KILL-1 | geen |
+| C-WITH, C-ALONE-WITH | `person` (persoonsnaam) |
+| C-WITH-GENDER | `gender` (`m` of `v`) |
+| C-DIR | `direction` (`boven`, `onder`, `links` of `rechts`), `person` |
+| C-OFFSET | `direction`, `person`, `k` |
+| G-COUNT-ROOM | `room`, `k` |
+
+Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een schending van V-CLUE-WELLFORMED.
 
 ## 7. Teststrategie
 
@@ -298,7 +326,7 @@ Genomen op 2026-12-12, bij de review van story 1b.
 
 | # | Vraag | Besluit |
 |---|---|---|
-| V31 | Mag het formaat velden bevatten die het schema niet kent? | **Nee, het formaat is gesloten**: een onbekend veld is een formaatfout (G-5) |
+| V31 | Mag het formaat velden bevatten die het schema niet kent? | **Nee, het formaat is gesloten**: de velden staan in §6.5, een onbekend veld is een formaatfout met regel-ID G-5; bij een onbekend clue-type alleen V-CLUE-WELLFORMED; serialiseren schrijft alleen bekende velden weg (G-5) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
