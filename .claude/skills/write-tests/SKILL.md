@@ -8,6 +8,13 @@ argument-hint: "[issue-nummer, PR-nummer of spec-ID's]"
 
 Input: $ARGUMENTS.
 
+## Twee fasen
+Bij een story werk je in twee fasen (CLAUDE.md, "Volgorde per story"):
+- **Ontwerp**, parallel aan de developer: stap 1 tot en met 3, alleen op basis van de spec en de story. Er is nog geen code; lees ook geen branch van de developer. Schrijf niets in de repo. Lever per spec-ID een tabel met testgevallen (situatie, verwachte uitkomst, niveau, techniek) als rapport.
+- **Uitvoeren**, na de PR van de developer: je krijgt je ontwerp terug. Doe stap 4 tot en met 6 tegen de echte API. Wijkt de API af van wat de story suggereert, sluit dan aan op de API; wijkt het **gedrag** af van de spec, dan is dat een bevinding.
+
+Zonder story (bijvoorbeeld om de dekking van een bestaande PR te versterken) doe je alle stappen in één keer.
+
 ## Werkwijze
 1. **Bepaal wat bewezen moet worden:** de spec-ID's uit de story of PR, of de opgegeven ID's. Lees die regels letterlijk in `docs/spec/murdoku-rules.md`.
 2. **Ontwerp per regel**, met technieken uit het testvak:

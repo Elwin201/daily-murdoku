@@ -10,7 +10,7 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 ## Werkafspraken
 - Werk altijd op een feature-branch en lever op via een pull request. Push nooit direct naar `main`.
 - **Merge nooit een PR.** Mergen is een beslissing van de mens.
-- **Elke PR en elke nieuwe commit op een PR gaat eerst langs de `reviewer`**, ook docs-only PR's. Een aanpassing van alleen de titel of beschrijving telt niet. De hoofdsessie start de reviewer, ook als een subagent de PR maakte of pushte; subagents kunnen zelf geen andere agent starten. Pas daarna gaat de PR naar de mens.
+- **Elke PR en elke nieuwe commit op een PR gaat langs de `reviewer` voordat de PR naar de mens gaat**, ook docs-only PR's. Een aanpassing van alleen de titel of beschrijving telt niet. Bij een story komt de reviewer na de tester (zie "Volgorde per story"). De hoofdsessie start de reviewer, ook als een subagent de PR maakte of pushte; subagents kunnen zelf geen andere agent starten.
 - Commitberichten volgen Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`) in het Nederlands.
 - Test-first: schrijf of wijzig eerst de test die het gedrag vastlegt en zie hem falen. Implementeer daarna.
 - Houd PR's klein: één story of één samenhangende wijziging per PR.
@@ -47,6 +47,14 @@ Elke stap van het proces heeft een eigen agent in `.claude/agents/` en een werkw
 | Pipeline controleren en fouten onderzoeken | (elke agent) | `/check-pipeline` |
 
 De `tester` en de `reviewer` hebben bewust niet de context van de `developer`. Hun onafhankelijke blik is het punt.
+
+## Volgorde per story
+De hoofdsessie regelt de volgorde:
+1. **Parallel:** de `developer` bouwt de story. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: geen code, niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
+2. **Na de PR:** de tester zet zijn ontwerp om in tests tegen de echte API, bewijst dat ze fouten vangen en pusht naar de PR-branch (fase *uitvoeren*).
+3. **Review:** de `reviewer` beoordeelt code en tests in één ronde.
+
+Vindt de tester een echte fout in de code, dan gaat de PR eerst terug naar de developer en daarna opnieuw langs de tester, vóór de reviewer.
 
 ## Niet doen
 - Geen clue-type, regel of uitzondering verzinnen die niet in de spec staat.
