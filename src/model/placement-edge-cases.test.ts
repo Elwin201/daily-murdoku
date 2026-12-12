@@ -346,7 +346,7 @@ test("R-PLACE-1: validateSolution wijzigt zijn invoer niet en geeft bij herhalin
   assert.deepEqual(validateSolution(puzzle, solution), first);
 });
 
-test("R-PLACE-1: een geldige 150×150-oplossing wordt snel gecontroleerd", () => {
+test("R-GRID-2: een geldige 150×150-oplossing wordt snel gecontroleerd", () => {
   const size = 150;
   assert.deepEqual(
     validateSolution(squarePuzzle(size), solutionOf(permutation(Array.from({ length: size }, (_, r) => (r * 7) % size)))),

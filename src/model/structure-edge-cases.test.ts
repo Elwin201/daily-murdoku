@@ -320,7 +320,7 @@ test("R-PERS-1: een lege lijst personen schendt precies R-PERS-1", () => {
   assertOnly(validatePuzzle(puzzle), "R-PERS-1");
 });
 
-test("R-PERS-1: een puzzel met alleen mannen of alleen vrouwen is geldig", () => {
+test("R-PERS-2: een puzzel met alleen mannen of alleen vrouwen is geldig", () => {
   for (const gender of ["m", "v"]) {
     const puzzle = fixture();
     for (const person of puzzle.persons) {
