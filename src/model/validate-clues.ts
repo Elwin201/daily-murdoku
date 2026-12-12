@@ -4,12 +4,13 @@ import type { ValidationError } from "./format.js";
 import { GENDERS, type Person, type Puzzle } from "./puzzle.js";
 
 /**
- * Structurele validatie van de clues van een puzzel: V-CLUE-WELLFORMED.
+ * Structurele validatie van de clues van een puzzel: V-CLUE-WELLFORMED en V-CLUE-PER-PERSON.
  *
  * De validatie kent de oplossing niet. Of een clue waar is (V-CLUE-TRUE) of op dit
  * bord te vervullen (V-SOLVABLE, besluit V14), valt hier dus buiten.
  *
- * Meldt alle fouten: één per clue en per regel die de clue schendt.
+ * Meldt alle fouten: één per clue en per regel die de clue schendt, en voor R-CLUE-0
+ * één per persoon.
  */
 export function clueErrors(puzzle: Puzzle): ValidationError[] {
   const errors: ValidationError[] = [];
@@ -18,6 +19,7 @@ export function clueErrors(puzzle: Puzzle): ValidationError[] {
     person.clues.forEach((clue, clueIndex) => {
       errors.push(...singleClueErrors(puzzle, clue, `${where}.clues[${clueIndex}]`, person));
     });
+    errors.push(...clueCountErrors(person, where));
   });
   puzzle.globalClues.forEach((clue, index) => {
     errors.push(...singleClueErrors(puzzle, clue, `globalClues[${index}]`, undefined));
@@ -37,7 +39,64 @@ function singleClueErrors(
   if (!isClueType(type)) {
     return [wellFormedError("V-CLUE-WELLFORMED", `${label}: het type staat niet in de clue-catalogus (§4.2)`)];
   }
-  return wellFormedErrors(puzzle, clue, type, label, owner);
+  return [...wellFormedErrors(puzzle, clue, type, label, owner), ...placeErrors(type, label, owner)];
+}
+
+function perPersonError(rule: string, message: string): ValidationError {
+  return { rule, requirement: "V-CLUE-PER-PERSON", message };
+}
+
+/**
+ * R-CLUE-0 voor één persoon: een verdachte heeft minstens één C-clue en niet de moordregel,
+ * het slachtoffer heeft precies één clue en dat is R-KILL-1. Eén fout per persoon, met alle
+ * redenen. Een persoon met een ongeldige rol slaat deze controle over: die fout hoort bij R-PERS-2.
+ */
+function clueCountErrors(person: Person, where: string): ValidationError[] {
+  const types = person.clues.map((clue: UncheckedClue) => clue.type);
+  const reasons: string[] = [];
+  if (person.role === "suspect") {
+    if (!types.some(isSuspectClueType)) {
+      reasons.push("een verdachte heeft minstens één C-clue uit de catalogus nodig");
+    }
+    if (types.includes("R-KILL-1")) {
+      reasons.push("de moordregel R-KILL-1 is de clue van het slachtoffer");
+    }
+  } else if (person.role === "victim" && (types.length !== 1 || types[0] !== "R-KILL-1")) {
+    reasons.push("het slachtoffer heeft precies één clue: R-KILL-1");
+  }
+  if (reasons.length === 0) {
+    return [];
+  }
+  return [perPersonError("R-CLUE-0", `${where}: ${reasons.join("; ")} (gevonden: ${types.join(", ") || "geen clues"})`)];
+}
+
+/**
+ * De plaats van één clue. R-CLUE-7: een C-clue staat bij een verdachte en een G-clue in
+ * globalClues. De moordregel staat bij een persoon (R-CLUE-0); bij welke, controleert
+ * `clueCountErrors`.
+ */
+function placeErrors(type: ClueType, label: string, owner: Person | undefined): ValidationError[] {
+  if (isGlobalClueType(type)) {
+    return owner === undefined ? [] : [perPersonError("R-CLUE-7", `${label}: een G-clue is globaal en hoort in globalClues`)];
+  }
+  if (isSuspectClueType(type)) {
+    return owner === undefined || owner.role === "victim"
+      ? [perPersonError("R-CLUE-7", `${label}: een C-clue hoort bij een verdachte`)]
+      : [];
+  }
+  return owner === undefined
+    ? [perPersonError("R-CLUE-0", `${label}: de moordregel is de clue van het slachtoffer en staat niet in globalClues`)]
+    : [];
+}
+
+/** R-CLUE-7: een clue uit de catalogus met een ID dat begint met `C-` hoort bij een verdachte. */
+function isSuspectClueType(type: string): boolean {
+  return isClueType(type) && type.startsWith("C-");
+}
+
+/** R-CLUE-7: een clue uit de catalogus met een ID dat begint met `G-` is globaal. */
+function isGlobalClueType(type: string): boolean {
+  return isClueType(type) && type.startsWith("G-");
 }
 
 function wellFormedError(rule: string, message: string): ValidationError {
