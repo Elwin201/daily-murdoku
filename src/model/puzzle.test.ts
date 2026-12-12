@@ -103,6 +103,24 @@ const wrongShapes: Array<{ name: string; field: RegExp; mutate: (raw: Record<str
   { name: "een persoon zonder naam", field: /persons\[3\]\.name/, mutate: (raw) => delete raw.persons[3].name },
   { name: "een persoon zonder gender", field: /persons\[3\]\.gender/, mutate: (raw) => delete raw.persons[3].gender },
   { name: "een persoon zonder role", field: /persons\[3\]\.role/, mutate: (raw) => delete raw.persons[3].role },
+  { name: "een persoon zonder clues", field: /persons\[3\]\.clues/, mutate: (raw) => delete raw.persons[3].clues },
+  { name: "clues als object", field: /persons\[3\]\.clues/, mutate: (raw) => (raw.persons[3].clues = {}) },
+  { name: "een clue als tekst", field: /persons\[3\]\.clues\[0\]/, mutate: (raw) => (raw.persons[3].clues[0] = "Was in de bar.") },
+  { name: "een clue zonder type", field: /persons\[3\]\.clues\[0\]\.type/, mutate: (raw) => delete raw.persons[3].clues[0].type },
+  { name: "een clue-type als getal", field: /persons\[3\]\.clues\[0\]\.type/, mutate: (raw) => (raw.persons[3].clues[0].type = 7) },
+  {
+    name: "een clue met negated als tekst",
+    field: /persons\[3\]\.clues\[0\]\.negated/,
+    mutate: (raw) => (raw.persons[3].clues[0].negated = "ja"),
+  },
+  { name: "geen globalClues", field: /globalClues/, mutate: (raw) => delete raw.globalClues },
+  { name: "globalClues als object", field: /globalClues/, mutate: (raw) => (raw.globalClues = {}) },
+  { name: "een globale clue zonder type", field: /globalClues\[0\]\.type/, mutate: (raw) => (raw.globalClues = [{}]) },
+  {
+    name: "een globale clue met negated als getal",
+    field: /globalClues\[0\]\.negated/,
+    mutate: (raw) => (raw.globalClues = [{ type: "G-NO-EMPTY", negated: 0 }]),
+  },
 ];
 
 for (const { name, field, mutate } of wrongShapes) {
@@ -129,6 +147,17 @@ test("G-4: het inlezen meldt alle formaatfouten, niet alleen de eerste", () => {
   raw.size = "6";
   const errors = rejection(JSON.stringify(raw));
   assert.deepEqual(errors.map((error) => error.message.match(/persons|size/)?.[0]).sort(), ["persons", "size"]);
+});
+
+test("G-4: het inlezen controleert van een clue alleen de vorm, niet het type of de parameters", () => {
+  // Onbekende typen en ongeldige parameters meldt de validatie, onder V-CLUE-WELLFORMED (zie validate-clues.test.ts).
+  const raw = rawPuzzle();
+  raw.persons[3].clues = [{ type: "C-NEAR" }, { type: "C-ROOM", room: "garage", negated: true }, { type: "C-ROW" }];
+  raw.globalClues = [{ type: "G-COUNT-ROOM", room: "bar", k: "veel" }];
+  const result = parsePuzzle(JSON.stringify(raw));
+  assert.ok(result.ok);
+  assert.deepEqual(result.value.persons[3]?.clues, raw.persons[3].clues);
+  assert.deepEqual(result.value.globalClues, raw.globalClues);
 });
 
 test("D-1: een afwijkende of ontbrekende difficulty is geen reden om het inlezen te weigeren", () => {
