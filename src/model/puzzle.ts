@@ -1,5 +1,15 @@
 import type { ObjectType } from "./catalog.js";
-import { FORMAT_VERSION, type ParseResult } from "./format.js";
+import {
+  FORMAT_VERSION,
+  envelopeErrors,
+  formatError,
+  isCell,
+  isRecord,
+  parseWith,
+  wrongField,
+  type ParseResult,
+  type ValidationError,
+} from "./format.js";
 
 /** Een cel als `[r, c]`, 0-gebaseerd; rij 0 is de bovenste rij (R-GRID-3). */
 export type Cell = [row: number, col: number];
@@ -36,10 +46,106 @@ export interface Puzzle {
   persons: Person[];
 }
 
+/**
+ * Leest een puzzel uit JSON-tekst (G-4). Het inlezen controleert alleen de vorm:
+ * de versie, en of elk veld er is met het juiste JSON-type. Of de waarden kloppen
+ * (D-1, V-STRUCT) controleert `validatePuzzle`; een ingelezen puzzel is dus nog
+ * niet geldig.
+ */
 export function parsePuzzle(json: string): ParseResult<Puzzle> {
-  return { ok: false, errors: [] };
+  return parseWith<Puzzle>(json, puzzleFormatErrors);
 }
 
 export function serializePuzzle(puzzle: Puzzle): string {
-  return "";
+  return JSON.stringify(puzzle, null, 2);
+}
+
+/**
+ * G-4: alle afwijkingen van de vorm van het puzzelformaat. `difficulty` hoort hier
+ * niet bij: die meldt de validatie onder zijn eigen, specifiekere ID (D-1).
+ */
+export function puzzleFormatErrors(value: unknown): ValidationError[] {
+  const envelope = envelopeErrors(value, "de puzzel");
+  if (envelope.length > 0 || !isRecord(value)) {
+    return envelope;
+  }
+  const errors: ValidationError[] = [];
+
+  if (!Number.isInteger(value.size)) {
+    errors.push(wrongField("size", value.size, "een geheel getal"));
+  }
+
+  eachItem(value.rooms, "rooms", errors, (room, path) => {
+    if (!isRecord(room)) {
+      errors.push(wrongField(path, room, "een object"));
+      return;
+    }
+    requireString(room.id, `${path}.id`, errors);
+    requireString(room.name, `${path}.name`, errors);
+  });
+  // Het id is de sleutel waarmee roomGrid naar een kamer verwijst. Bij een dubbel id
+  // is niet te zeggen welke kamer een cel bedoelt.
+  if (Array.isArray(value.rooms)) {
+    const firstIndexById = new Map<string, number>();
+    value.rooms.forEach((room, index) => {
+      if (!isRecord(room) || typeof room.id !== "string") {
+        return;
+      }
+      const first = firstIndexById.get(room.id);
+      if (first === undefined) {
+        firstIndexById.set(room.id, index);
+      } else {
+        errors.push(formatError(`rooms[${index}].id ${JSON.stringify(room.id)} komt al voor bij rooms[${first}]`));
+      }
+    });
+  }
+
+  eachItem(value.roomGrid, "roomGrid", errors, (row, path) => {
+    eachItem(row, path, errors, (roomId, cellPath) => requireString(roomId, cellPath, errors));
+  });
+
+  eachItem(value.objects, "objects", errors, (object, path) => {
+    if (!isRecord(object)) {
+      errors.push(wrongField(path, object, "een object"));
+      return;
+    }
+    requireString(object.type, `${path}.type`, errors);
+    eachItem(object.cells, `${path}.cells`, errors, (cell, cellPath) => {
+      if (!isCell(cell)) {
+        errors.push(wrongField(cellPath, cell, "een cel [r, c] van twee gehele getallen"));
+      }
+    });
+  });
+
+  eachItem(value.persons, "persons", errors, (person, path) => {
+    if (!isRecord(person)) {
+      errors.push(wrongField(path, person, "een object"));
+      return;
+    }
+    requireString(person.name, `${path}.name`, errors);
+    requireString(person.gender, `${path}.gender`, errors);
+    requireString(person.role, `${path}.role`, errors);
+  });
+
+  return errors;
+}
+
+function requireString(value: unknown, path: string, errors: ValidationError[]): void {
+  if (typeof value !== "string") {
+    errors.push(wrongField(path, value, "een tekst"));
+  }
+}
+
+/** Controleert dat `value` een lijst is en loopt de elementen langs met hun pad. */
+function eachItem(
+  value: unknown,
+  path: string,
+  errors: ValidationError[],
+  check: (item: unknown, itemPath: string) => void,
+): void {
+  if (!Array.isArray(value)) {
+    errors.push(wrongField(path, value, "een lijst"));
+    return;
+  }
+  value.forEach((item, index) => check(item, `${path}[${index}]`));
 }
