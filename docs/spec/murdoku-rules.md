@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.2 |
-| Datum | 2026-12-11 |
+| Versie | 1.3 |
+| Datum | 2026-12-12 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
 Elke regel heeft een ID (bijvoorbeeld `R-PLACE-1`). Code en tests verwijzen naar die ID's, zodat je per regel kunt nagaan waar hij is geïmplementeerd en getest. De woorden MOET, MAG en MAG NIET hebben hun gewone, strikte betekenis.
@@ -64,6 +64,26 @@ Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of st
 - **R-PERS-2**: Elke persoon heeft een unieke naam (hoofdlettergevoelig, besluit V11), een geslacht (`m` of `v`) en een rol (`victim` of `suspect`). Het geslacht is nodig voor clues als "met een vrouw".
 
 ---
+
+### 2.5 Namen
+Namen van personen en kamers zijn zinvol en leesbaar: "Ben in de Woonkamer", niet "dfkjshd" (besluit V28).
+
+- **R-NAME-1**: Een naam van een persoon of kamer is niet leeg en begint of eindigt niet met een spatie. Deze regel geldt altijd (V-STRUCT).
+- **R-NAME-2**: Bij publicatie komt elke persoonsnaam uit de namenlijst hieronder, met het geslacht dat daar staat, en elke kamernaam uit de kamerlijst. Deze regel geldt alleen bij publicatie (V-NAMES, besluit V29); test-puzzels mogen andere namen gebruiken.
+
+Namenlijst v1 (*Keuze*):
+
+| Geslacht | Namen |
+|---|---|
+| `m` | Ben, Bas, Daan, Sem, Lucas, Milan, Thijs, Ruben, Jesse, Tim, Lars, Bram, Koen, Joost, Pieter, Wouter, Henk, Kees, Frank, Victor |
+| `v` | Anna, Eva, Emma, Julia, Sophie, Lotte, Sanne, Fleur, Iris, Noor, Lisa, Femke, Marieke, Ingrid, Petra, Esther, Karin, Mila, Tess, Roos |
+
+Kamerlijst v1 (*Keuze*), met het lidwoord voor de clue-zinnen (V7):
+
+| Lidwoord | Kamers |
+|---|---|
+| de | Woonkamer, Keuken, Eetkamer, Slaapkamer, Badkamer, Hal, Bibliotheek, Zolder, Kelder, Wijnkelder, Serre, Garage, Werkkamer, Logeerkamer, Bar, Biljartkamer, Balzaal |
+| het | Kantoor, Atelier, Washok |
 
 ## 3. Oplossingsregels
 
@@ -156,7 +176,7 @@ Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("sto
 
 Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaan. Dit zijn de eisen die de tests afdwingen.
 
-- **V-STRUCT**: Het raster, de kamers, de objecten en de personen voldoen aan R-GRID, R-ROOM, R-OBJ en R-PERS.
+- **V-STRUCT**: Het raster, de kamers, de objecten en de personen voldoen aan R-GRID, R-ROOM, R-OBJ, R-PERS en R-NAME-1.
 - **V-SOLVABLE**: Er bestaat minstens één oplossing die voldoet aan R-PLACE, R-KILL en alle clues.
 - **V-UNIQUE**: Er bestaat **precies één** zo'n oplossing.
 - **V-KILLER**: In die oplossing is de moordenaar eenduidig bepaald. Dit volgt uit V-UNIQUE en R-KILL, maar wordt apart getest.
@@ -167,6 +187,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Dat omvat het verbod op het noemen van het slachtoffer en R-CLUE-9. Beide zijn structureel te controleren, zonder de oplossing.
 - **V-CLUE-INFORMATIVE** (besluit V23): Geen clue is waar in **elke** plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. Zo'n clue geeft de speler geen informatie, bijvoorbeeld "stond niet naast een plant" op een bord zonder plant. Dit geldt voor clues van verdachten en voor globale clues.
 - **V-MINIMAL** (besluiten V4 en V25): als je één clue van een verdachte of één globale clue weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
+- **V-NAMES** (besluit V29): Alle namen voldoen aan R-NAME-2. Net als `N = 6` (V26) controleert de verifier dit bij publicatie zelf.
 - **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). In v1 is dat altijd `makkelijk`.
 
 ---
@@ -176,7 +197,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 ### 6.1 Generator
 - **G-1**: De generator is **deterministisch**: `generate(seed)` geeft voor dezelfde seed en dezelfde versie altijd dezelfde puzzel.
 - **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
-- **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26); hij vertrouwt daarvoor niet op de generator.
+- **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26) en dat de namen uit de lijsten komen (V-NAMES, besluit V29); hij vertrouwt daarvoor niet op de generator.
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
 
 ### 6.2 Deductie-solver (V-LOGIC)
@@ -263,6 +284,13 @@ Genomen op 2026-12-11, bij de refinement van de eerste engine-stories.
 | V25 | Overbodige globale clues | **Niet toegestaan** (V-MINIMAL) |
 | V26 | `N = 6` bij publicatie | **De verifier controleert het zelf** (G-3) |
 | V27 | R-CLUE-9 bij de ontkende vorm | **Geldt ook**, net als V20 (R-CLUE-9) |
+
+Genomen op 2026-12-12, bij de review van story 1a.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V28 | Welke namen zijn toegestaan? | **Zinvolle, leesbare namen** uit vaste lijsten; nooit leeg of met spaties aan begin of eind (§2.5) |
+| V29 | Waar geldt de namenlijst? | **Alleen bij publicatie** (V-NAMES); R-NAME-1 geldt altijd |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
