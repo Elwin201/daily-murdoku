@@ -1,12 +1,14 @@
 import { isObjectType } from "./catalog.js";
 import type { ValidationError } from "./format.js";
 import { DIFFICULTIES, GENDERS, ROLES, puzzleFormatErrors, type Cell, type Puzzle } from "./puzzle.js";
+import { clueErrors } from "./validate-clues.js";
 
 /**
- * Structurele validatie van een puzzel: D-1 en V-STRUCT (R-GRID, R-ROOM, R-OBJ, R-PERS).
+ * Structurele validatie van een puzzel: D-1, V-STRUCT (R-GRID, R-ROOM, R-OBJ, R-PERS) en
+ * de structurele eisen aan clues (zie `clueErrors`).
  *
  * Meldt alle fouten, niet alleen de eerste: één fout per regel en per kamer, object,
- * cel of persoon die de regel schendt. Een lege lijst betekent: geen fouten.
+ * cel, persoon of clue die de regel schendt. Een lege lijst betekent: geen fouten.
  *
  * Heeft de puzzel niet de vorm van het formaat (G-4), dan komen alleen die
  * formaatfouten terug; over de inhoud valt dan niets te zeggen.
@@ -22,6 +24,7 @@ export function validatePuzzle(puzzle: Puzzle): ValidationError[] {
     ...roomErrors(puzzle),
     ...objectErrors(puzzle),
     ...personErrors(puzzle),
+    ...clueErrors(puzzle),
   ];
 }
 
