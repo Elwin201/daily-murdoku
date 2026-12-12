@@ -8,9 +8,11 @@ argument-hint: "<issue-nummer>"
 
 Input: issue $ARGUMENTS.
 
+Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md, "Volgorde per story"). De hoofdsessie roept deze skill dus niet zelf aan voor een story. Vraagt de gebruiker in de hoofdsessie om `/implement-story <nr>`, dan start de hoofdsessie de `developer` in een worktree met deze skill, en tegelijk de `tester` in fase *ontwerp*.
+
 ## Stappen
 1. **Lees de story** met `gh issue view $ARGUMENTS` en de spec-secties waar de acceptatiecriteria naar verwijzen. Onduidelijk of in strijd met de spec? Stop en vraag het, in plaats van te gokken.
-2. **Branch:** `git switch main && git pull && git switch -c <type>/<issue>-<korte-naam>`, bijvoorbeeld `feat/12-clue-predicaten`.
+2. **Worktree:** je werkt in een eigen worktree zonder lokale branch (CLAUDE.md, "Worktrees"): `git fetch origin && git switch --detach origin/main`, daarna `npm ci`. Kies de branchnaam `<type>/<issue>-<korte-naam>`, bijvoorbeeld `feat/12-clue-predicaten`. Werk je verder op een bestaande PR-branch, begin dan met `git switch --detach origin/<branch>`.
 3. **Test-first, per acceptatiecriterium:**
    - Schrijf de test met het spec-ID voorop in de naam (zie CLAUDE.md).
    - Draai `npm test` en zie hem **falen om de juiste reden**.
@@ -18,8 +20,8 @@ Input: issue $ARGUMENTS.
    - Refactor terwijl alles groen blijft.
 4. **Lokaal controleren:** `npm run typecheck` en `npm test` slagen allebei.
 5. **Commit** in kleine stappen met Conventional Commits; vermeld het issue (`Refs #<nr>`).
-6. **Push en open de PR:**
-   `gh pr create --base main --title "<type>: <samenvatting>" --body-file <bestand>`, met deze body:
+6. **Push en open de PR:** `git push origin HEAD:refs/heads/<branch>` (bij een bestaande PR-branch `git push origin HEAD:<branch>`), dan
+   `gh pr create --base main --head <branch> --title "<type>: <samenvatting>" --body-file <bestand>`, met deze body:
 
    ```markdown
    Closes #<nr>
@@ -38,6 +40,6 @@ Input: issue $ARGUMENTS.
    ## Aandachtspunten voor de reviewer
    <keuzes, risico's, twijfels>
    ```
-7. **Pipeline:** volg hem met `/check-pipeline`. Is hij rood, zoek dan de oorzaak en los die op. Een test uitschakelen of versoepelen is geen oplossing.
-8. **Review:** bij een groene PR moet de `reviewer` de laatste commit beoordelen (CLAUDE.md). Draai je in de hoofdsessie, start dan zelf de reviewer. Draai je als subagent, meld dan in je eindrapport dat de PR nog langs de reviewer moet.
-9. **Stop daarna.** Meld de PR-link en de uitkomst van de review aan de gebruiker. Merge niet zelf.
+7. **Pipeline:** volg hem met `/check-pipeline <pr-nr>` (met nummer: vanaf een losse HEAD kan `gh` de branch niet zelf bepalen). Is hij rood, zoek dan de oorzaak en los die op. Een test uitschakelen of versoepelen is geen oplossing.
+8. **Tester en review:** bij een groene PR volgt de fase *uitvoeren* van de `tester` en daarna de `reviewer` (CLAUDE.md, "Volgorde per story"). Die start de hoofdsessie. Meld in je eindrapport dat de PR nog langs de tester en de reviewer moet, en wacht er niet op.
+9. **Stop daarna.** Meld de PR-link. Merge niet zelf.

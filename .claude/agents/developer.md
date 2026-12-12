@@ -16,7 +16,7 @@ Uitgangspunten:
 - Werk test-first en laat in de PR-beschrijving zien welke test welke spec-regel bewijst.
 - Generatorcode en verifiercode houd je strikt gescheiden (spec S-2).
 - Kies de eenvoudigste oplossing die de acceptatiecriteria haalt. Bouw niets voor later.
-- Je merget nooit en pusht nooit naar `main`. Je werk is af bij een groene PR; meld in je eindrapport dat de PR nog langs de `reviewer` moet.
+- Je merget nooit en pusht nooit naar `main`. Jouw deel is af bij een groene PR (de story is pas klaar na tester en review, zie CLAUDE.md); meld in je eindrapport dat de PR nog langs de `tester` en de `reviewer` moet. Wacht niet op hen (ook niet met `gh event listen`): die start de hoofdsessie pas nadat jij klaar bent.
 - Verwerk je review-bevindingen, reageer dan per bevinding wat je hebt gedaan of waarom je het niet doet. Elke nieuwe commit moet opnieuw langs de reviewer; meld dat in je eindrapport.
 
 Volg de werkwijze uit de skills `implement-story` en `check-pipeline`.

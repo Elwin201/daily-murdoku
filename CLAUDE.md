@@ -10,7 +10,7 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 ## Werkafspraken
 - Werk altijd op een feature-branch en lever op via een pull request. Push nooit direct naar `main`.
 - **Merge nooit een PR.** Mergen is een beslissing van de mens.
-- **Elke PR en elke nieuwe commit op een PR gaat eerst langs de `reviewer`**, ook docs-only PR's. Een aanpassing van alleen de titel of beschrijving telt niet. De hoofdsessie start de reviewer, ook als een subagent de PR maakte of pushte; subagents kunnen zelf geen andere agent starten. Pas daarna gaat de PR naar de mens.
+- **Elke PR en elke nieuwe commit op een PR gaat langs de `reviewer` voordat de PR naar de mens gaat**, ook docs-only PR's. Een aanpassing van alleen de titel of beschrijving telt niet. Bij een story komt de reviewer na de tester (zie "Volgorde per story"). De hoofdsessie start de reviewer, ook als een subagent de PR maakte of pushte; subagents kunnen zelf geen andere agent starten.
 - Commitberichten volgen Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`) in het Nederlands.
 - Test-first: schrijf of wijzig eerst de test die het gedrag vastlegt en zie hem falen. Implementeer daarna.
 - Houd PR's klein: één story of één samenhangende wijziging per PR.
@@ -47,6 +47,20 @@ Elke stap van het proces heeft een eigen agent in `.claude/agents/` en een werkw
 | Pipeline controleren en fouten onderzoeken | (elke agent) | `/check-pipeline` |
 
 De `tester` en de `reviewer` hebben bewust niet de context van de `developer`. Hun onafhankelijke blik is het punt.
+
+## Volgorde per story
+De hoofdsessie regelt de volgorde. Een story wordt altijd gebouwd door de `developer`-subagent, nooit door de hoofdsessie zelf: dan blijft het testontwerp buiten het zicht van de bouwer.
+
+**Worktrees:** elke subagent die code of tests schrijft (`developer`, `tester` in fase *uitvoeren*) werkt in een eigen git-worktree (Agent-tool met `isolation: "worktree"`) op een **losse HEAD**, niet op een lokale branch. Zo kunnen worktrees elkaars branch nooit bezet houden. (De Agent-tool maakt zelf een hulpbranch voor de worktree; die verlaat de agent meteen.)
+- Begin: `git fetch origin && git switch --detach origin/main` (nieuwe story) of `git switch --detach origin/<branch>` (bestaande PR-branch), daarna `npm ci`.
+- Push: `git push origin HEAD:refs/heads/<branch>` (nieuwe branch) of `git push origin HEAD:<branch>`.
+- Laat bij je eindrapport niets ongecommit of ongepusht achter. Uitzondering is een terecht falende test (zie hieronder): zet die in je rapport en maak daarna je worktree schoon met `git reset --hard origin/<branch> && git clean -fd`.
+- Opruimen door de hoofdsessie: controleer `git -C <pad> status --porcelain` en `git -C <pad> log --oneline HEAD --not --remotes` (commits die op geen enkele remote branch staan). Zijn beide leeg zonder foutmelding, dan `git worktree remove <pad>` en daarna `git branch -d <hulpbranch>`, met de naam die de Agent-tool in zijn resultaat teruggeeft. Geeft hij geen naam, sla deze stap dan over en raad geen naam. Is er uitvoer of een fout, dan geen `--force` of `-D`: meld het aan de gebruiker.
+1. **Parallel:** de hoofdsessie start de `developer` in een eigen worktree, zodat zijn code niet in de gedeelde werkmap staat. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: hij leest geen code en schrijft niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
+2. **Na de PR:** de tester zet zijn ontwerp om in tests tegen de echte API, bewijst dat ze fouten vangen en pusht naar de PR-branch (fase *uitvoeren*).
+3. **Review:** de `reviewer` beoordeelt code en tests in één ronde.
+
+Vindt de tester een echte fout in de code, dan pusht hij die falende test niet, maar rapporteert hij de fout met de test als reproductie. De PR gaat dan eerst terug naar de developer, die de fout oplost en de test overneemt, en daarna opnieuw langs de tester, vóór de reviewer.
 
 ## Niet doen
 - Geen clue-type, regel of uitzondering verzinnen die niet in de spec staat.
