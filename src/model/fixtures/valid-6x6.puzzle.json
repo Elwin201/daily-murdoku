@@ -1,0 +1,33 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "bar", "name": "Bar" },
+    { "id": "salon", "name": "Salon" }
+  ],
+  "roomGrid": [
+    ["keuken", "keuken", "keuken", "bar", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "bar", "bar", "bar"],
+    ["keuken", "keuken", "salon", "bar", "bar", "bar"],
+    ["salon", "salon", "salon", "salon", "bar", "bar"],
+    ["salon", "salon", "salon", "salon", "salon", "salon"],
+    ["salon", "salon", "salon", "salon", "salon", "salon"]
+  ],
+  "objects": [
+    { "type": "table", "cells": [[0, 0], [0, 1]] },
+    { "type": "chair", "cells": [[4, 1], [4, 2]] },
+    { "type": "piano", "cells": [[3, 4]] },
+    { "type": "plant", "cells": [[5, 0]] },
+    { "type": "armchair", "cells": [[0, 5]] }
+  ],
+  "persons": [
+    { "name": "Anna", "gender": "v", "role": "victim" },
+    { "name": "Bas", "gender": "m", "role": "suspect" },
+    { "name": "Carla", "gender": "v", "role": "suspect" },
+    { "name": "Daan", "gender": "m", "role": "suspect" },
+    { "name": "Eva", "gender": "v", "role": "suspect" },
+    { "name": "Finn", "gender": "m", "role": "suspect" }
+  ]
+}
