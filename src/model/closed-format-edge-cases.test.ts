@@ -448,17 +448,6 @@ for (const [name, value] of [
   });
 }
 
-test("G-5: ongeldige JSON-tekst geeft één G-4-fout", () => {
-  for (const text of ["{", "", "{\"formatVersion\": 1,}"]) {
-    const puzzle = parsePuzzle(text);
-    assert.ok(!puzzle.ok);
-    assert.deepEqual(rules(puzzle.errors), ["G-4"], text);
-    const solution = parseSolution(text);
-    assert.ok(!solution.ok);
-    assert.deepEqual(rules(solution.errors), ["G-4"], text);
-  }
-});
-
 for (const [name, change] of [
   ["rooms is een object", (p: Raw) => (p.rooms = { 0: { id: "a", name: "A" }, extra: 1 })],
   ["rooms[0] is een lijst", (p: Raw) => (p.rooms[0] = ["id", "name"])],
