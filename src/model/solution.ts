@@ -6,6 +6,7 @@ import {
   isCell,
   isRecord,
   parseWith,
+  unknownFieldErrors,
   wrongField,
   type ParseResult,
   type ValidationError,
@@ -19,7 +20,13 @@ export interface Solution {
 }
 
 /**
- * Leest een oplossing uit JSON-tekst (G-4). Het inlezen controleert alleen de vorm.
+ * G-5: alle velden van een oplossing in formaatversie 1 (§6.5). De sleutels van
+ * `placements` zijn persoonsnamen: dat zijn gegevens, geen velden.
+ */
+const SOLUTION_FIELDS = ["formatVersion", "placements"];
+
+/**
+ * Leest een oplossing uit JSON-tekst (G-4, G-5). Het inlezen controleert alleen de vorm.
  * Of de oplossing bij een puzzel past en aan R-PLACE voldoet, controleert
  * `validateSolution`.
  */
@@ -31,18 +38,24 @@ export function serializeSolution(solution: Solution): string {
   return JSON.stringify(solution, null, 2);
 }
 
-/** G-4: alle afwijkingen van de vorm van het oplossingsformaat. */
+/** G-4 en G-5: alle afwijkingen van de vorm van het oplossingsformaat, en elk veld dat het formaat niet kent. */
 export function solutionFormatErrors(value: unknown): ValidationError[] {
   const envelope = envelopeErrors(value, "de oplossing");
   if (envelope.length > 0 || !isRecord(value)) {
     return envelope;
   }
+  const errors: ValidationError[] = [];
   if (!isRecord(value.placements)) {
-    return [wrongField("placements", value.placements, "een object van persoonsnaam naar cel")];
+    errors.push(wrongField("placements", value.placements, "een object van persoonsnaam naar cel"));
+  } else {
+    for (const [name, cell] of Object.entries(value.placements)) {
+      if (!isCell(cell)) {
+        errors.push(wrongField(`placements[${JSON.stringify(name)}]`, cell, "een cel [r, c] van twee gehele getallen"));
+      }
+    }
   }
-  return Object.entries(value.placements)
-    .filter(([, cell]) => !isCell(cell))
-    .map(([name, cell]) => wrongField(`placements[${JSON.stringify(name)}]`, cell, "een cel [r, c] van twee gehele getallen"));
+  errors.push(...unknownFieldErrors(value, SOLUTION_FIELDS, "", "de oplossing"));
+  return errors;
 }
 
 /**

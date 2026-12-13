@@ -70,9 +70,22 @@ export function isClueType(value: unknown): value is ClueType {
   return typeof value === "string" && Object.hasOwn(CLUE_PARAMETERS, value);
 }
 
+/** De velden die elke clue mag hebben, wat zijn type ook is (§6.5). */
+export const COMMON_CLUE_FIELDS = ["type", "negated"] as const;
+
 /**
- * Wat het inlezen (G-4) van een clue garandeert: een `type` en hooguit een booleaanse
- * `negated`. Of het type bestaat en de parameters kloppen, controleert de validatie.
+ * G-5: de velden die een clue van dit type mag hebben: `type`, `negated` en de parameters
+ * van het type (§6.5). Bij een onbekend type ligt niet vast welke parameters erbij horen;
+ * dan is het resultaat `undefined`.
+ */
+export function clueFields(type: unknown): readonly string[] | undefined {
+  return isClueType(type) ? [...COMMON_CLUE_FIELDS, ...CLUE_PARAMETERS[type]] : undefined;
+}
+
+/**
+ * Wat het inlezen (G-4, G-5) van een clue garandeert: een `type`, hooguit een booleaanse
+ * `negated` en bij een bekend type geen andere velden dan de parameters van dat type.
+ * Of het type bestaat en of de parameters er zijn en kloppen, controleert de validatie.
  */
 export interface UncheckedClue {
   type: string;

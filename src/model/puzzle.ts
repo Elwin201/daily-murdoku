@@ -1,5 +1,5 @@
 import type { ObjectType } from "./catalog.js";
-import type { GlobalClue, PersonClue } from "./clue.js";
+import { clueFields, type GlobalClue, type PersonClue } from "./clue.js";
 import {
   FORMAT_VERSION,
   envelopeErrors,
@@ -7,6 +7,7 @@ import {
   isCell,
   isRecord,
   parseWith,
+  unknownFieldErrors,
   wrongField,
   type ParseResult,
   type ValidationError,
@@ -58,11 +59,20 @@ export interface Puzzle {
   globalClues: GlobalClue[];
 }
 
+/*
+ * G-5: alle velden van formaatversie 1 per niveau (§6.5). Elk ander veld is onbekend.
+ * De velden van een clue hangen af van zijn type en staan in `clueFields`.
+ */
+const PUZZLE_FIELDS = ["formatVersion", "size", "difficulty", "rooms", "roomGrid", "objects", "persons", "globalClues"];
+const ROOM_FIELDS = ["id", "name"];
+const OBJECT_FIELDS = ["type", "cells"];
+const PERSON_FIELDS = ["name", "gender", "role", "clues"];
+
 /**
- * Leest een puzzel uit JSON-tekst (G-4). Het inlezen controleert alleen de vorm:
- * de versie, en of elk veld er is met het juiste JSON-type. Of de waarden kloppen
- * (D-1, V-STRUCT en de structurele V-CLUE-eisen) controleert `validatePuzzle`; een
- * ingelezen puzzel is dus nog niet geldig.
+ * Leest een puzzel uit JSON-tekst (G-4, G-5). Het inlezen controleert alleen de vorm:
+ * de versie, of elk veld er is met het juiste JSON-type, en of er geen veld staat dat
+ * het formaat niet kent. Of de waarden kloppen (D-1, V-STRUCT en de structurele
+ * V-CLUE-eisen) controleert `validatePuzzle`; een ingelezen puzzel is dus nog niet geldig.
  */
 export function parsePuzzle(json: string): ParseResult<Puzzle> {
   return parseWith<Puzzle>(json, puzzleFormatErrors);
@@ -73,9 +83,10 @@ export function serializePuzzle(puzzle: Puzzle): string {
 }
 
 /**
- * G-4: alle afwijkingen van de vorm van het puzzelformaat. `difficulty` hoort hier
- * niet bij: die meldt de validatie onder zijn eigen, specifiekere ID (D-1). Hetzelfde
- * geldt voor het type en de parameters van een clue (V-CLUE-WELLFORMED).
+ * G-4 en G-5: alle afwijkingen van de vorm van het puzzelformaat, en elk veld dat het
+ * formaat niet kent. `difficulty` hoort hier niet bij: die meldt de validatie onder zijn
+ * eigen, specifiekere ID (D-1). Hetzelfde geldt voor het type en de parameters van een
+ * clue (V-CLUE-WELLFORMED).
  */
 export function puzzleFormatErrors(value: unknown): ValidationError[] {
   const envelope = envelopeErrors(value, "de puzzel");
@@ -95,6 +106,7 @@ export function puzzleFormatErrors(value: unknown): ValidationError[] {
     }
     requireString(room.id, `${path}.id`, errors);
     requireString(room.name, `${path}.name`, errors);
+    errors.push(...unknownFieldErrors(room, ROOM_FIELDS, path, "een kamer"));
   });
   // Het id is de sleutel waarmee roomGrid naar een kamer verwijst. Bij een dubbel id
   // is niet te zeggen welke kamer een cel bedoelt.
@@ -128,6 +140,7 @@ export function puzzleFormatErrors(value: unknown): ValidationError[] {
         errors.push(wrongField(cellPath, cell, "een cel [r, c] van twee gehele getallen"));
       }
     });
+    errors.push(...unknownFieldErrors(object, OBJECT_FIELDS, path, "een object"));
   });
 
   eachItem(value.persons, "persons", errors, (person, path) => {
@@ -139,17 +152,21 @@ export function puzzleFormatErrors(value: unknown): ValidationError[] {
     requireString(person.gender, `${path}.gender`, errors);
     requireString(person.role, `${path}.role`, errors);
     eachItem(person.clues, `${path}.clues`, errors, (clue, cluePath) => requireClue(clue, cluePath, errors));
+    errors.push(...unknownFieldErrors(person, PERSON_FIELDS, path, "een persoon"));
   });
 
   eachItem(value.globalClues, "globalClues", errors, (clue, path) => requireClue(clue, path, errors));
 
+  errors.push(...unknownFieldErrors(value, PUZZLE_FIELDS, "", "de puzzel"));
   return errors;
 }
 
 /**
- * De vorm van een clue: een object met een `type` en hooguit een booleaanse `negated`.
- * Welke typen bestaan en welke parameters erbij horen, meldt de validatie onder
- * haar eigen, specifiekere ID's (V-CLUE-WELLFORMED).
+ * De vorm van een clue: een object met een `type` en hooguit een booleaanse `negated`
+ * (G-4). Bij een bekend type zijn daarnaast alleen de parameters van dat type
+ * toegestaan (G-5). Of het type bestaat en of de parameters er zijn en kloppen, meldt
+ * de validatie onder haar eigen, specifiekere ID's (V-CLUE-WELLFORMED). Bij een
+ * onbekend type ligt niet vast welke velden erbij horen; G-5 controleert er dan geen.
  */
 function requireClue(clue: unknown, path: string, errors: ValidationError[]): void {
   if (!isRecord(clue)) {
@@ -159,6 +176,10 @@ function requireClue(clue: unknown, path: string, errors: ValidationError[]): vo
   requireString(clue.type, `${path}.type`, errors);
   if (clue.negated !== undefined && typeof clue.negated !== "boolean") {
     errors.push(wrongField(`${path}.negated`, clue.negated, "true of false"));
+  }
+  const fields = clueFields(clue.type);
+  if (fields !== undefined) {
+    errors.push(...unknownFieldErrors(clue, fields, path, `een clue van type ${clue.type}`));
   }
 }
 
