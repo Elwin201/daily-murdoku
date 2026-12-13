@@ -210,43 +210,40 @@ test("R-NAME-1: sweep over U+0000 t/m U+FFFF: precies de 25 tekens uit de spec z
   } as Puzzle;
   assert.deepEqual(validatePuzzle(puzzle), []);
 
+  // Een aanroep valideert vier namen (twee kamers, slachtoffer en verdachte), elk op één positie.
+  // Vier plekken x twee posities x 65536 tekens = 524288 naamcontroles, dus minstens 131072
+  // aanroepen. Per teken zijn er daarom twee aanroepen: in de eerste staat het teken aan het begin
+  // van kamer 0 en het slachtoffer en aan het eind van kamer 1 en de verdachte, in de tweede is dat
+  // omgedraaid. Zo komt elk teken op elke plek op beide posities langs. Elke plek heeft een eigen
+  // letter als vulling, zodat de namen binnen de kamers en binnen de personen uniek blijven (R-ROOM-3, R-PERS-2).
   const isWhitespace = new Set(WHITESPACE);
-  const forms = [
-    (c: number) => `x${String.fromCharCode(c)}`,
-    (c: number) => `${String.fromCharCode(c)}x`,
-  ];
+  const fill = ["r", "s", "v", "w"] as const;
   const mismatches: string[] = [];
   let invalid = 0;
-  for (const form of forms) {
-    for (let first = 0; first <= 0xffff; first += 2) {
-      // Kamer i en persoon i krijgen verschillende tekens, en het slachtoffer (persons[0]) en de
-      // verdachte (persons[1]) komen elk aan alle tekens toe.
-      const roomChars = [first, first + 1];
-      const personChars = [first + 1, first];
-      const expected: string[] = [];
-      for (let i = 0; i < 2; i++) {
-        puzzle.rooms[i]!.name = form(roomChars[i]!);
-        puzzle.persons[i]!.name = form(personChars[i]!);
-        if (isWhitespace.has(roomChars[i]!)) {
-          expected.push(`rooms[${i}] R-NAME-1 V-STRUCT`);
-        }
-        if (isWhitespace.has(personChars[i]!)) {
-          expected.push(`persons[${i}] R-NAME-1 V-STRUCT`);
-        }
-      }
+  for (let code = 0; code <= 0xffff; code++) {
+    const ch = String.fromCharCode(code);
+    for (const atStart of [[true, false, true, false], [false, true, false, true]]) {
+      const names = fill.map((f, i) => (atStart[i]! ? `${ch}${f}` : `${f}${ch}`));
+      puzzle.rooms[0]!.name = names[0]!;
+      puzzle.rooms[1]!.name = names[1]!;
+      puzzle.persons[0]!.name = names[2]!;
+      puzzle.persons[1]!.name = names[3]!;
       const errors = validatePuzzle(puzzle);
       invalid += errors.length;
-      if (errors.length === 0 && expected.length === 0) {
+      if (errors.length === 0 && !isWhitespace.has(code)) {
         continue;
       }
+      const expected = isWhitespace.has(code)
+        ? ["rooms[0]", "rooms[1]", "persons[0]", "persons[1]"].map((path) => `${path} R-NAME-1 V-STRUCT`)
+        : [];
       const actual = errors.map((e) => `${e.message.split(":")[0]} ${e.rule} ${e.requirement}`);
       if (actual.sort().join("|") !== expected.sort().join("|")) {
-        mismatches.push(`U+${first.toString(16).toUpperCase().padStart(4, "0")} en volgende: verwacht [${expected}], gevonden [${actual}]`);
+        mismatches.push(`U+${code.toString(16).toUpperCase().padStart(4, "0")} ${visible(names.join(","))}: verwacht [${expected}], gevonden [${actual}]`);
       }
     }
   }
   assert.deepEqual(mismatches, []);
-  assert.equal(invalid, 2 * 2 * 25);
+  assert.equal(invalid, 25 * 2 * 4);
 });
 
 // ---------------------------------------------------------------------------
