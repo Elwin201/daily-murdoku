@@ -93,6 +93,12 @@ test("C-BESIDE: een cel aan het eind van een rij ligt niet naast het begin van d
   assert.equal(isBeside(puzzle, [3, 5], [3, 6]), false);
 });
 
+test("C-BESIDE: een cel buiten het raster ligt nergens naast, ook niet naast een buurcel buiten het raster", () => {
+  assert.equal(isBeside(puzzle, [-1, 0], [0, 0]), false, "a buiten het raster, b erbinnen");
+  assert.equal(isBeside(puzzle, [-1, 0], [-1, 1]), false, "a en b allebei boven het raster");
+  assert.equal(isBeside(puzzle, [2, 6], [3, 6]), false, "a en b allebei rechts van het raster");
+});
+
 test("C-BESIDE: naast is symmetrisch voor elk paar cellen van het raster", () => {
   const cells: Cell[] = [];
   for (let r = 0; r < puzzle.size; r++) {
