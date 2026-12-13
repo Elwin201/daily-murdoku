@@ -5,7 +5,7 @@ export const FORMAT_VERSION = 1;
  * Eén bevinding van het inlezen of valideren.
  * - `rule`: het meest specifieke regel-ID uit de spec.
  * - `requirement`: de V-eis waaronder de regel valt. Ontbreekt bij fouten in het
- *   formaat (G-4, D-1) en bij fouten in een oplossing (R-PLACE).
+ *   formaat (G-4, G-5, D-1) en bij fouten in een oplossing (R-PLACE).
  */
 export interface ValidationError {
   rule: string;
@@ -33,6 +33,40 @@ export function isCell(value: unknown): value is [number, number] {
 export function wrongField(path: string, value: unknown, expectation: string): ValidationError {
   return formatError(
     value === undefined ? `${path} ontbreekt` : `${path} moet ${expectation} zijn (gevonden: ${JSON.stringify(value)})`,
+  );
+}
+
+/**
+ * G-5, gesloten formaat: één fout per eigen sleutel van `record` die niet in `knownFields`
+ * staat. `path` is het pad van `record` ("" voor het hoogste niveau); `level` zegt in de
+ * melding wat voor object het is.
+ *
+ * De vergelijking loopt over de eigen sleutels en is hoofdlettergevoelig. Een controle
+ * met `in` of via het prototype zou `__proto__`, `constructor` en `toString` doorlaten.
+ */
+export function unknownFieldErrors(
+  record: Record<string, unknown>,
+  knownFields: readonly string[],
+  path: string,
+  level: string,
+): ValidationError[] {
+  return Object.keys(record)
+    .filter((key) => !knownFields.includes(key))
+    .map((key) => ({
+      rule: "G-5",
+      message: `${path === "" ? key : `${path}.${key}`} is een onbekend veld van ${level} (§6.5)`,
+    }));
+}
+
+/**
+ * G-5, serialiseren: een nieuw object met alleen de eigen velden van `record` die in
+ * `fields` staan, in de volgorde van `fields`. Een veld dat `record` niet heeft, komt
+ * er ook niet in.
+ */
+export function pickFields(record: object, fields: readonly string[]): Record<string, unknown> {
+  const source = record as Record<string, unknown>;
+  return Object.fromEntries(
+    fields.filter((field) => Object.hasOwn(source, field)).map((field) => [field, source[field]]),
   );
 }
 
