@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.4 |
-| Datum | 2026-12-12 |
+| Versie | 1.5 |
+| Datum | 2026-12-13 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
 Elke regel heeft een ID (bijvoorbeeld `R-PLACE-1`). Code en tests verwijzen naar die ID's, zodat je per regel kunt nagaan waar hij is geïmplementeerd en getest. De woorden MOET, MAG en MAG NIET hebben hun gewone, strikte betekenis.
@@ -68,7 +68,7 @@ Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of st
 ### 2.5 Namen
 Namen van personen en kamers zijn zinvol en leesbaar: "Ben in de Woonkamer", niet "dfkjshd" (besluit V28).
 
-- **R-NAME-1**: Een naam van een persoon of kamer is niet leeg en begint of eindigt niet met witruimte (spatie, tab, regeleinde of andere witruimte): de naam verandert niet als je de witruimte aan begin en eind weghaalt. Deze regel geldt altijd (V-STRUCT).
+- **R-NAME-1**: Een naam van een persoon of kamer is niet leeg en begint of eindigt niet met witruimte (spatie, tab, regeleinde of andere witruimte): de naam verandert niet als je de witruimte aan begin en eind weghaalt. Witruimte is hier precies wat `String.prototype.trim` van JavaScript weghaalt (besluit V32): een harde spatie (U+00A0) en een BOM (U+FEFF) tellen mee, een zero-width space (U+200B) niet. Deze regel geldt altijd (V-STRUCT).
 - **R-NAME-2**: Bij publicatie komt elke persoonsnaam uit de namenlijst hieronder, met het geslacht dat daar staat, en elke kamernaam uit de kamerlijst. De vergelijking is exact en hoofdlettergevoelig ("Keuken", niet "keuken"); hoe een naam in een clue-zin wordt geschreven, regelt de vertaaltabel (V7). Deze regel is een **publicatiepoort** (G-3, besluit V29), geen geldigheidseis uit §5: puzzels in tests mogen andere namen gebruiken.
 - **R-NAME-3**: De namen- en kamerlijst horen bij het gedeelde puzzelformaat (S-2), net als de objectcatalogus (R-OBJ-CAT), en hebben een eigen test tegen de tabellen hieronder. Zo hoeft de verifier de lijsten niet van de generator over te nemen (besluit V30).
 
@@ -327,6 +327,12 @@ Genomen op 2026-12-12, bij de review van story 1b.
 | # | Vraag | Besluit |
 |---|---|---|
 | V31 | Mag het formaat velden bevatten die het schema niet kent? | **Nee, het formaat is gesloten**: de velden staan in §6.5, een onbekend veld is een formaatfout met regel-ID G-5; bij een onbekend clue-type alleen V-CLUE-WELLFORMED; serialiseren schrijft alleen bekende velden weg (G-5) |
+
+Genomen op 2026-12-13, bij de refinement van de stories 1c en 1d.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V32 | Wat is "witruimte" in R-NAME-1? | **Wat `String.prototype.trim` weghaalt**; harde spatie en BOM wel, zero-width space niet (R-NAME-1) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
