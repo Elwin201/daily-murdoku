@@ -6,6 +6,7 @@ import {
   isCell,
   isRecord,
   parseWith,
+  pickFields,
   unknownFieldErrors,
   wrongField,
   type ParseResult,
@@ -34,8 +35,9 @@ export function parseSolution(json: string): ParseResult<Solution> {
   return parseWith<Solution>(json, solutionFormatErrors);
 }
 
+/** Schrijft een oplossing als JSON-tekst met alleen de velden uit §6.5 (G-5). */
 export function serializeSolution(solution: Solution): string {
-  return JSON.stringify(solution, null, 2);
+  return JSON.stringify(pickFields(solution, SOLUTION_FIELDS), null, 2);
 }
 
 /** G-4 en G-5: alle afwijkingen van de vorm van het oplossingsformaat, en elk veld dat het formaat niet kent. */

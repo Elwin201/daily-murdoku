@@ -1,5 +1,5 @@
 import type { ObjectType } from "./catalog.js";
-import { clueFields, type GlobalClue, type PersonClue } from "./clue.js";
+import { COMMON_CLUE_FIELDS, clueFields, type GlobalClue, type PersonClue } from "./clue.js";
 import {
   FORMAT_VERSION,
   envelopeErrors,
@@ -7,6 +7,7 @@ import {
   isCell,
   isRecord,
   parseWith,
+  pickFields,
   unknownFieldErrors,
   wrongField,
   type ParseResult,
@@ -60,8 +61,9 @@ export interface Puzzle {
 }
 
 /*
- * G-5: alle velden van formaatversie 1 per niveau (§6.5). Elk ander veld is onbekend.
- * De velden van een clue hangen af van zijn type en staan in `clueFields`.
+ * G-5: alle velden van formaatversie 1 per niveau (§6.5). Elk ander veld is onbekend:
+ * inlezen weigert het, serialiseren schrijft het niet weg. De velden van een clue
+ * hangen af van zijn type en staan in `clueFields`.
  */
 const PUZZLE_FIELDS = ["formatVersion", "size", "difficulty", "rooms", "roomGrid", "objects", "persons", "globalClues"];
 const ROOM_FIELDS = ["id", "name"];
@@ -78,8 +80,28 @@ export function parsePuzzle(json: string): ParseResult<Puzzle> {
   return parseWith<Puzzle>(json, puzzleFormatErrors);
 }
 
+/**
+ * Schrijft een puzzel als JSON-tekst met alleen de velden uit §6.5 (G-5). Een veld dat
+ * het formaat niet kent, blijft op elk niveau achter. Zo loopt er geen vrije tekst
+ * (R-CLUE-2) of oplossing (G-4) mee. De puzzel zelf verandert niet.
+ */
 export function serializePuzzle(puzzle: Puzzle): string {
-  return JSON.stringify(puzzle, null, 2);
+  const known = {
+    ...pickFields(puzzle, PUZZLE_FIELDS),
+    rooms: puzzle.rooms.map((room) => pickFields(room, ROOM_FIELDS)),
+    objects: puzzle.objects.map((object) => pickFields(object, OBJECT_FIELDS)),
+    persons: puzzle.persons.map((person) => ({
+      ...pickFields(person, PERSON_FIELDS),
+      clues: person.clues.map(knownClueFields),
+    })),
+    globalClues: puzzle.globalClues.map(knownClueFields),
+  };
+  return JSON.stringify(known, null, 2);
+}
+
+/** Een clue met alleen de velden van zijn type; bij een onbekend type alleen `type` en `negated` (G-5, §6.5). */
+function knownClueFields(clue: { type: string }): Record<string, unknown> {
+  return pickFields(clue, clueFields(clue.type) ?? COMMON_CLUE_FIELDS);
 }
 
 /**

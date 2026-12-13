@@ -59,6 +59,18 @@ export function unknownFieldErrors(
 }
 
 /**
+ * G-5, serialiseren: een nieuw object met alleen de eigen velden van `record` die in
+ * `fields` staan, in de volgorde van `fields`. Een veld dat `record` niet heeft, komt
+ * er ook niet in.
+ */
+export function pickFields(record: object, fields: readonly string[]): Record<string, unknown> {
+  const source = record as Record<string, unknown>;
+  return Object.fromEntries(
+    fields.filter((field) => Object.hasOwn(source, field)).map((field) => [field, source[field]]),
+  );
+}
+
+/**
  * G-4, versie-gebonden: de fouten als `value` geen object met `formatVersion: 1` is.
  * Zonder de juiste versie valt over de overige velden niets te zeggen.
  */
