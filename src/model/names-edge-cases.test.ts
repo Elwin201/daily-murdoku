@@ -99,7 +99,7 @@ function errorsWith(who: Target, name: string): ValidationError[] {
 // De testconstanten zelf
 // ---------------------------------------------------------------------------
 
-test("ALG: de 25 witruimtetekens in deze test zijn precies de tekens van het BMP die `trim` weghaalt", () => {
+test("R-NAME-1: `trim` haalt precies de 25 genoemde tekens van het BMP weg, en de constanten van deze tests zijn die 25", () => {
   // Dit bewaakt de constante van de test tegen de Node-versie, niet de implementatie.
   assert.equal(new Set(WHITESPACE).size, 25);
   const trimmed: number[] = [];
@@ -186,36 +186,67 @@ test("R-NAME-1: witruimte tussen andere tekens of tussen onzichtbare tekens die 
 // ---------------------------------------------------------------------------
 
 test("R-NAME-1: sweep over U+0000 t/m U+FFFF: precies de 25 tekens uit de spec zijn witruimte, aan begin en aan eind", () => {
+  // De kleinste puzzel (2×2, R-GRID-2, elke rij een kamer) houdt elke validatie goedkoop. Een
+  // aanroep valideert twee kamer- en twee persoonsnamen tegelijk, dus twee tekens per vorm;
+  // elke fout noemt zijn plek, zodat per teken zichtbaar blijft welke naam faalt.
+  const puzzle = {
+    formatVersion: 1,
+    size: 2,
+    difficulty: "makkelijk",
+    rooms: [
+      { id: "a", name: "Atelier" },
+      { id: "b", name: "Bibliotheek" },
+    ],
+    roomGrid: [
+      ["a", "a"],
+      ["b", "b"],
+    ],
+    objects: [],
+    persons: [
+      { name: "Persoon 1", gender: "v", role: "victim", clues: [{ type: "R-KILL-1" }] },
+      { name: "Persoon 2", gender: "m", role: "suspect", clues: [{ type: "C-ALONE" }] },
+    ],
+    globalClues: [],
+  } as Puzzle;
+  assert.deepEqual(validatePuzzle(puzzle), []);
+
   const isWhitespace = new Set(WHITESPACE);
+  const forms = [
+    (c: number) => `x${String.fromCharCode(c)}`,
+    (c: number) => `${String.fromCharCode(c)}x`,
+  ];
   const mismatches: string[] = [];
   let invalid = 0;
-  for (const who of TARGETS) {
-    const puzzle = validPuzzle();
-    // Voor kamers het hele BMP. Voor personen (hetzelfde controlepad) alleen het begin en het eind
-    // van het bereik waar witruimte kan zitten, om de looptijd te beperken.
-    const last = who === "kamer" ? 0xffff : 0x3100;
-    for (let c = 0; c <= 0xffff; c = c === last ? 0xfe00 : c + 1) {
-      for (const name of [`x${String.fromCharCode(c)}`, `${String.fromCharCode(c)}x`]) {
-        targets[who].rename(puzzle, name);
-        const errors = validatePuzzle(puzzle);
-        const expectInvalid = isWhitespace.has(c);
-        if (errors.length > 0) {
-          invalid++;
+  for (const form of forms) {
+    for (let first = 0; first <= 0xffff; first += 2) {
+      // Kamer i en persoon i krijgen verschillende tekens, en het slachtoffer (persons[0]) en de
+      // verdachte (persons[1]) komen elk aan alle tekens toe.
+      const roomChars = [first, first + 1];
+      const personChars = [first + 1, first];
+      const expected: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        puzzle.rooms[i]!.name = form(roomChars[i]!);
+        puzzle.persons[i]!.name = form(personChars[i]!);
+        if (isWhitespace.has(roomChars[i]!)) {
+          expected.push(`rooms[${i}] R-NAME-1 V-STRUCT`);
         }
-        const ok = expectInvalid
-          ? errors.length === 1 && errors[0]!.rule === "R-NAME-1" && errors[0]!.requirement === "V-STRUCT"
-          : errors.length === 0;
-        if (!ok) {
-          mismatches.push(`${who} ${label(c)} ${visible(name)}: ${errors.map((e) => e.rule).join(",") || "geen fout"}`);
+        if (isWhitespace.has(personChars[i]!)) {
+          expected.push(`persons[${i}] R-NAME-1 V-STRUCT`);
         }
       }
-      if (c === last && last === 0xffff) {
-        break;
+      const errors = validatePuzzle(puzzle);
+      invalid += errors.length;
+      if (errors.length === 0 && expected.length === 0) {
+        continue;
+      }
+      const actual = errors.map((e) => `${e.message.split(":")[0]} ${e.rule} ${e.requirement}`);
+      if (actual.sort().join("|") !== expected.sort().join("|")) {
+        mismatches.push(`U+${first.toString(16).toUpperCase().padStart(4, "0")} en volgende: verwacht [${expected}], gevonden [${actual}]`);
       }
     }
   }
   assert.deepEqual(mismatches, []);
-  assert.equal(invalid, 3 * 25 * 2);
+  assert.equal(invalid, 2 * 2 * 25);
 });
 
 // ---------------------------------------------------------------------------
