@@ -301,9 +301,12 @@ test("C-BESIDE: een object diagonaal, twee cellen verder of achter een muur telt
   }
 });
 
-test("C-BESIDE: het eigen object telt niet, ook niet als een object van twee cellen de andere cel naast je legt", () => {
+test("C-BESIDE: de eigen cel telt niet mee, ook niet als de persoon op een object van het gevraagde type zit", () => {
   const board = boardFromMap(["AA", "AA"], [{ type: "sofa", cells: [[0, 0]] }]);
   assert.equal(holds({ type: "C-BESIDE", object: "sofa" }, "P", board, ownerAt("P", [0, 0])), false, "alleen de eigen cel");
+});
+
+test("C-BESIDE: een andere cel van een object van meer cellen telt wel, want de clue kijkt naar het type van de buurcel", () => {
   const twoCells = boardFromMap(["AA", "AA"], [{ type: "sofa", cells: [[0, 0], [0, 1]] }]);
   assert.equal(holds({ type: "C-BESIDE", object: "sofa" }, "P", twoCells, ownerAt("P", [0, 0])), true, "de andere cel van de sofa ligt ernaast");
 });
@@ -359,7 +362,7 @@ test("ALG: holds werkt op een diep bevroren puzzel, oplossing en clue, dus hij w
   assert.deepEqual(frozenSolution, houseSolution());
 });
 
-test("ALG: holds geeft hetzelfde antwoord bij herhaling en hangt niet af van de plek van de anderen", () => {
+test("ALG: holds geeft hetzelfde antwoord bij herhaling en de clues over de eigen cel (C-ROOM, C-ON, C-BESIDE, C-ROW, C-COL, C-ROOM-CORNER) hangen niet af van de plek van de anderen", () => {
   for (const clue of everyClue) {
     for (const person of PEOPLE) {
       const first = holds(clue, person, puzzle, solution);
