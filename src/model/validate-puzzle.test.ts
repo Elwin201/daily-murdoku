@@ -340,3 +340,155 @@ test("G-4: een puzzel met de verkeerde vorm geeft bij valideren een formaatfout 
   assert.match(errors[0]!.message, /roomGrid/);
   assert.deepEqual(ids(validatePuzzle(null as any)), [{ rule: "G-4", requirement: undefined }]);
 });
+
+// ---------------------------------------------------------------------------
+// R-NAME-1 (spec §2.5, besluiten V28 en V32)
+// ---------------------------------------------------------------------------
+
+/**
+ * De 25 witruimtetekens uit R-NAME-1, uitgeschreven uit de spec: U+0009 t/m U+000D, U+0020,
+ * U+00A0, U+1680, U+2000 t/m U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 en U+FEFF.
+ * Bewust niet afgeleid met `trim` en niet geïmporteerd uit de code: een test met `trim`
+ * als orakel bewijst niets tegen een implementatie die ook `trim` gebruikt.
+ */
+const WHITESPACE_CODE_POINTS = [
+  0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x00a0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004,
+  0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
+];
+
+/** `U+00A0` voor codepunt 0xA0. */
+function codePointLabel(codePoint: number): string {
+  return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+/** Een naam voor in een testnaam: met JSON-quotes en elk teken buiten zichtbaar ASCII als `\uXXXX`. */
+function visible(name: string): string {
+  return JSON.stringify(name).replace(
+    /[^\x20-\x7e]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/**
+ * Waar een naam in de geldige fixture kan staan. Geen clue in die fixture verwijst naar een
+ * persoon, en clues verwijzen naar een kamer met het id, niet met de naam.
+ */
+const nameTargets = {
+  "een kamer": { path: "rooms[1]", rename: (puzzle: any, name: string) => (puzzle.rooms[1].name = name) },
+  "een verdachte": { path: "persons[1]", rename: (puzzle: any, name: string) => (puzzle.persons[1].name = name) },
+  "het slachtoffer": { path: "persons[0]", rename: (puzzle: any, name: string) => (puzzle.persons[0].name = name) },
+};
+type NameTarget = keyof typeof nameTargets;
+
+/** De fouten van de geldige fixture waarin `who` de naam `name` heeft. */
+function errorsWithName(who: NameTarget, name: string): ValidationError[] {
+  const puzzle = validPuzzle();
+  nameTargets[who].rename(puzzle, name);
+  return validatePuzzle(puzzle);
+}
+
+/** Precies één fout R-NAME-1 onder V-STRUCT, die de plek en de naam met JSON-quotes noemt. */
+function assertOneNameError(errors: ValidationError[], path: string, name: string): void {
+  assert.deepEqual(ids(errors), [{ rule: "R-NAME-1", requirement: "V-STRUCT" }]);
+  const message = errors[0]!.message;
+  assert.ok(message.includes(path), `de melding noemt ${path}: ${message}`);
+  assert.ok(message.includes(JSON.stringify(name)), `de melding noemt de naam met JSON-quotes: ${message}`);
+}
+
+test("R-NAME-1: de lijst witruimtetekens in deze test telt 25 verschillende tekens", () => {
+  assert.equal(new Set(WHITESPACE_CODE_POINTS).size, 25);
+});
+
+const invalidNames: Array<{ who: NameTarget; name: string }> = [
+  { who: "een kamer", name: "" },
+  { who: "een kamer", name: "Bar " },
+  { who: "een kamer", name: " Bar" },
+  { who: "een kamer", name: "\tKeuken" },
+  { who: "een kamer", name: "Hal\r\n" },
+  { who: "een verdachte", name: "" },
+  { who: "een verdachte", name: "   " },
+  { who: "een verdachte", name: "Bas\n" },
+  { who: "het slachtoffer", name: "Anna " },
+  { who: "een verdachte", name: "\u00a0Bas" },
+  { who: "een kamer", name: "Keuken\ufeff" },
+  { who: "een verdachte", name: "Bas\u3000" },
+];
+
+for (const { who, name } of invalidNames) {
+  test(`R-NAME-1: ${who} met de naam ${visible(name)} geeft precies één fout, onder V-STRUCT`, () => {
+    assertOneNameError(errorsWithName(who, name), nameTargets[who].path, name);
+  });
+}
+
+// Geldig: witruimte midden in een naam, één teken, tekens buiten ASCII, en onzichtbare tekens
+// die niet bij de 25 horen: zero-width space (U+200B) en NEL (U+0085).
+const validNames = ["Zoë de Jong", "Anna  Maria", "B", "Café ☕", "\u200bBas", "Ben\u0085", "\u200b"];
+
+for (const name of validNames) {
+  test(`R-NAME-1: de naam ${visible(name)} is geldig voor een persoon en voor een kamer`, () => {
+    assert.deepEqual(errorsWithName("een verdachte", name), []);
+    assert.deepEqual(errorsWithName("het slachtoffer", name), []);
+    assert.deepEqual(errorsWithName("een kamer", name), []);
+  });
+}
+
+for (const codePoint of WHITESPACE_CODE_POINTS) {
+  const label = codePointLabel(codePoint);
+  const whitespace = String.fromCodePoint(codePoint);
+  test(`R-NAME-1: ${label} aan het begin of aan het eind van een naam geeft precies één fout`, () => {
+    for (const who of ["een kamer", "een verdachte"] as const) {
+      for (const name of [`${whitespace}Hal`, `Hal${whitespace}`]) {
+        assertOneNameError(errorsWithName(who, name), nameTargets[who].path, name);
+      }
+    }
+  });
+  test(`R-NAME-1: ${label} midden in een naam is geldig`, () => {
+    assert.deepEqual(errorsWithName("een kamer", `Grote${whitespace}Hal`), []);
+    assert.deepEqual(errorsWithName("een verdachte", `Jan${whitespace}Willem`), []);
+  });
+}
+
+test("R-NAME-1: de melding noemt het witruimteteken als codepunt, ook als het onzichtbaar is", () => {
+  assert.match(errorsWithName("een kamer", "Keuken\ufeff")[0]!.message, /eindigt met witruimte \(U\+FEFF\)/);
+  assert.match(errorsWithName("een verdachte", "\u00a0Bas")[0]!.message, /begint met witruimte \(U\+00A0\)/);
+  const both = errorsWithName("een kamer", "\tHal ")[0]!.message;
+  assert.match(both, /begint met witruimte \(U\+0009\)/);
+  assert.match(both, /eindigt met witruimte \(U\+0020\)/);
+  assert.match(errorsWithName("een kamer", "")[0]!.message, /leeg/);
+});
+
+test("R-NAME-1: twee verdachten met een lege naam geven twee fouten R-NAME-1 en één fout R-PERS-2", () => {
+  const puzzle = validPuzzle();
+  puzzle.persons[1].name = "";
+  puzzle.persons[2].name = "";
+  assert.deepEqual(ids(validatePuzzle(puzzle)).sort((x, y) => x.rule.localeCompare(y.rule)), [
+    { rule: "R-NAME-1", requirement: "V-STRUCT" },
+    { rule: "R-NAME-1", requirement: "V-STRUCT" },
+    { rule: "R-PERS-2", requirement: "V-STRUCT" },
+  ]);
+});
+
+test("R-NAME-1: twee kamers en drie personen met een ongeldige naam krijgen elk een eigen fout", () => {
+  const puzzle = validPuzzle();
+  puzzle.rooms[0].name = " Keuken";
+  puzzle.rooms[2].name = "";
+  puzzle.persons[0].name = "Anna ";
+  puzzle.persons[3].name = "\tDaan";
+  puzzle.persons[5].name = "Finn\n";
+  const errors = validatePuzzle(puzzle);
+  assert.deepEqual(ids(errors), Array(5).fill({ rule: "R-NAME-1", requirement: "V-STRUCT" }));
+  for (const path of ["rooms[0]", "rooms[2]", "persons[0]", "persons[3]", "persons[5]"]) {
+    assert.equal(errors.filter((error) => error.message.includes(path)).length, 1, `precies één fout noemt ${path}`);
+  }
+});
+
+test("R-NAME-1: namen buiten de namen- en kamerlijst zijn structureel geldig (R-NAME-2 is een publicatiepoort)", () => {
+  const puzzle = squarePuzzle(6);
+  assert.deepEqual(
+    puzzle.persons.map((person) => person.name),
+    ["Persoon 1", "Persoon 2", "Persoon 3", "Persoon 4", "Persoon 5", "Persoon 6"],
+  );
+  puzzle.rooms[0]!.name = "keuken";
+  puzzle.rooms[1]!.name = "Kamer b";
+  assert.deepEqual(validatePuzzle(puzzle), []);
+});

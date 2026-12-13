@@ -219,11 +219,21 @@ test("R-ROOM-3: drie kamers met dezelfde naam schenden alleen R-ROOM-3", () => {
   assert.deepEqual(ruleSet(validatePuzzle(puzzle)), ["R-ROOM-3"]);
 });
 
-test("R-ROOM-3: kamers 'Bar' en 'BAR' en een kamernaam met spatie erachter zijn verschillende namen", () => {
+test("R-ROOM-3: kamers 'Bar' en 'BAR' zijn verschillende namen", () => {
+  const puzzle = fixture();
+  puzzle.rooms[0].name = "BAR";
+  assert.deepEqual(validatePuzzle(puzzle), []);
+});
+
+// Tot besluit V28 was "Bar " een geldige, andere naam dan "Bar"; nu schendt hij R-NAME-1.
+test("R-NAME-1: bij kamers 'Bar', 'BAR' en 'Bar ' is alleen de naam met de spatie erachter fout, niet dubbel", () => {
   const puzzle = fixture();
   puzzle.rooms[0].name = "BAR";
   puzzle.rooms[2].name = "Bar ";
-  assert.deepEqual(validatePuzzle(puzzle), []);
+  const errors = validatePuzzle(puzzle);
+  assertOnly(errors, "R-NAME-1");
+  assert.ok(errors[0]!.message.includes("rooms[2]"), errors[0]!.message);
+  assert.ok(errors[0]!.message.includes('"Bar "'), errors[0]!.message);
 });
 
 test("R-ROOM-5: een lege gedeclareerde kamer in een 2×2-raster schendt precies R-ROOM-5", () => {
