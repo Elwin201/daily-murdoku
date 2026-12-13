@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "b", "name": "Bar" },
+    { "id": "k", "name": "Keuken" },
+    { "id": "w", "name": "Woonkamer" },
+    { "id": "h", "name": "Hal" },
+    { "id": "g", "name": "Garage" },
+    { "id": "s", "name": "Serre" }
+  ],
+  "roomGrid": [
+    ["k", "k", "k", "b", "b", "b"],
+    ["k", "k", "k", "b", "b", "b"],
+    ["w", "w", "w", "w", "h", "b"],
+    ["w", "w", "w", "w", "h", "b"],
+    ["w", "w", "w", "w", "h", "b"],
+    ["s", "s", "g", "g", "g", "b"]
+  ],
+  "objects": [
+    { "type": "plant", "cells": [[1, 2]] },
+    { "type": "plant", "cells": [[2, 1]] },
+    { "type": "plant", "cells": [[5, 2]] },
+    { "type": "chair", "cells": [[3, 0]] },
+    { "type": "chair", "cells": [[4, 3]] },
+    { "type": "armchair", "cells": [[4, 2]] },
+    { "type": "table", "cells": [[3, 2], [3, 3]] }
+  ],
+  "persons": [
+    { "name": "Sem", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROOM-CORNER" }] },
+    { "name": "Fleur", "gender": "v", "role": "suspect", "clues": [{ "type": "C-BESIDE", "object": "plant" }] },
+    { "name": "Koen", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROOM", "room": "h" }] },
+    { "name": "Iris", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Maud", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ON", "object": "armchair" }] },
+    { "name": "Ruben", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROW", "k": 5 }] }
+  ],
+  "globalClues": []
+}

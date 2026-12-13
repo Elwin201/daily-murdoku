@@ -1,0 +1,11 @@
+{
+  "formatVersion": 1,
+  "placements": {
+    "Sem": [0, 5],
+    "Fleur": [1, 1],
+    "Koen": [2, 4],
+    "Iris": [3, 0],
+    "Maud": [4, 2],
+    "Ruben": [5, 3]
+  }
+}
