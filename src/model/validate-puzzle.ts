@@ -4,8 +4,8 @@ import { DIFFICULTIES, GENDERS, ROLES, puzzleFormatErrors, type Cell, type Puzzl
 import { clueErrors } from "./validate-clues.js";
 
 /**
- * Structurele validatie van een puzzel: D-1, V-STRUCT (R-GRID, R-ROOM, R-OBJ, R-PERS) en
- * de structurele eisen aan clues (zie `clueErrors`).
+ * Structurele validatie van een puzzel: D-1, V-STRUCT (R-GRID, R-ROOM, R-OBJ, R-PERS,
+ * R-NAME-1) en de structurele eisen aan clues (zie `clueErrors`).
  *
  * Meldt alle fouten, niet alleen de eerste: één fout per regel en per kamer, object,
  * cel, persoon of clue die de regel schendt. Een lege lijst betekent: geen fouten.
@@ -24,6 +24,7 @@ export function validatePuzzle(puzzle: Puzzle): ValidationError[] {
     ...roomErrors(puzzle),
     ...objectErrors(puzzle),
     ...personErrors(puzzle),
+    ...nameErrors(puzzle),
     ...clueErrors(puzzle),
   ];
 }
@@ -186,6 +187,46 @@ function personErrors(puzzle: Puzzle): ValidationError[] {
     errors.push(structError("R-PERS-2", `de persoonsnaam ${JSON.stringify(name)} komt meer dan één keer voor`));
   }
   return errors;
+}
+
+/** R-NAME-1: één fout per kamer of persoon met een ongeldige naam, eerst de kamers. */
+function nameErrors(puzzle: Puzzle): ValidationError[] {
+  const names = [
+    ...puzzle.rooms.map((room, index) => ({ path: `rooms[${index}]`, name: room.name })),
+    ...puzzle.persons.map((person, index) => ({ path: `persons[${index}]`, name: person.name })),
+  ];
+  const errors: ValidationError[] = [];
+  for (const { path, name } of names) {
+    const problem = nameProblem(name);
+    if (problem !== undefined) {
+      errors.push(structError("R-NAME-1", `${path}: de naam ${JSON.stringify(name)} ${problem}`));
+    }
+  }
+  return errors;
+}
+
+/**
+ * R-NAME-1: wat er mis is met `name`, of `undefined` als de naam geldig is. Witruimte is
+ * precies wat `String.prototype.trim` weghaalt (besluit V32). De melding noemt het teken
+ * als codepunt, omdat een harde spatie of een BOM tussen de quotes niet te zien is.
+ */
+function nameProblem(name: string): string | undefined {
+  if (name === "") {
+    return "is leeg";
+  }
+  const problems: string[] = [];
+  if (name.trimStart() !== name) {
+    problems.push(`begint met witruimte (${codePointLabel(name.charCodeAt(0))})`);
+  }
+  if (name.trimEnd() !== name) {
+    problems.push(`eindigt met witruimte (${codePointLabel(name.charCodeAt(name.length - 1))})`);
+  }
+  return problems.length > 0 ? problems.join(" en ") : undefined;
+}
+
+/** Een teken als codepunt, bijvoorbeeld `U+00A0`. */
+function codePointLabel(code: number): string {
+  return `U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
 /** Een cel als tekst, bijvoorbeeld `[5,0]`. Dient ook als sleutel. */
