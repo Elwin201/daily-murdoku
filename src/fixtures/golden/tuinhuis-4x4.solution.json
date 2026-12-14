@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "placements": {
+    "Thijs": [0, 1],
+    "Emma": [1, 3],
+    "Noor": [2, 0],
+    "Bram": [3, 2]
+  }
+}

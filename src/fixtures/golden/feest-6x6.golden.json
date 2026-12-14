@@ -1,0 +1,16 @@
+{
+  "killer": "Joost",
+  "neededClue": { "scope": "person", "person": "Ruben", "index": 1 },
+  "alternativeSolution": {
+    "formatVersion": 1,
+    "placements": {
+      "Koen": [0, 3],
+      "Femke": [1, 1],
+      "Tess": [2, 5],
+      "Ruben": [3, 4],
+      "Eva": [4, 0],
+      "Joost": [5, 2]
+    }
+  },
+  "flippedClue": { "scope": "person", "person": "Tess", "index": 0 }
+}

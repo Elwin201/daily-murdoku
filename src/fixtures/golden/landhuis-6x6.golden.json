@@ -1,0 +1,16 @@
+{
+  "killer": "Lucas",
+  "neededClue": { "scope": "global", "index": 1 },
+  "alternativeSolution": {
+    "formatVersion": 1,
+    "placements": {
+      "Henk": [0, 5],
+      "Sophie": [1, 2],
+      "Pieter": [2, 4],
+      "Julia": [3, 3],
+      "Lucas": [4, 1],
+      "Lotte": [5, 0]
+    }
+  },
+  "flippedClue": { "scope": "person", "person": "Pieter", "index": 0 }
+}

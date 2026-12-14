@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "size": 4,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "hal", "name": "Hal" },
+    { "id": "serre", "name": "Serre" }
+  ],
+  "roomGrid": [
+    ["keuken", "keuken", "keuken", "keuken"],
+    ["hal", "hal", "serre", "serre"],
+    ["hal", "hal", "serre", "serre"],
+    ["hal", "serre", "serre", "serre"]
+  ],
+  "objects": [{ "type": "plant", "cells": [[2, 2]] }],
+  "persons": [
+    {
+      "name": "Bram",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-BESIDE", "object": "plant" },
+        { "type": "C-WITH-GENDER", "gender": "v" }
+      ]
+    },
+    { "name": "Emma", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Noor", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ROOM-CORNER", "negated": true }] },
+    {
+      "name": "Thijs",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [{ "type": "C-OFFSET", "direction": "boven", "person": "Bram", "k": 3 }]
+    }
+  ],
+  "globalClues": []
+}

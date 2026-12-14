@@ -1,0 +1,16 @@
+{
+  "killer": "Anna",
+  "neededClue": { "scope": "person", "person": "Daan", "index": 1 },
+  "alternativeSolution": {
+    "formatVersion": 1,
+    "placements": {
+      "Daan": [0, 1],
+      "Anna": [1, 4],
+      "Victor": [2, 0],
+      "Maud": [3, 5],
+      "Karin": [4, 2],
+      "Bas": [5, 3]
+    }
+  },
+  "flippedClue": { "scope": "person", "person": "Daan", "index": 1 }
+}

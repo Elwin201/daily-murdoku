@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "bar", "name": "Bar" },
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "balzaal", "name": "Balzaal" },
+    { "id": "hal", "name": "Hal" }
+  ],
+  "roomGrid": [
+    ["bar", "bar", "bar", "keuken", "keuken", "keuken"],
+    ["bar", "bar", "bar", "keuken", "keuken", "keuken"],
+    ["balzaal", "balzaal", "balzaal", "balzaal", "hal", "hal"],
+    ["balzaal", "balzaal", "balzaal", "balzaal", "hal", "hal"],
+    ["balzaal", "balzaal", "balzaal", "balzaal", "hal", "hal"],
+    ["balzaal", "balzaal", "balzaal", "balzaal", "hal", "hal"]
+  ],
+  "objects": [
+    { "type": "stool", "cells": [[0, 1]] },
+    { "type": "stool", "cells": [[1, 1]] },
+    { "type": "table", "cells": [[1, 3], [1, 4]] },
+    { "type": "plant", "cells": [[2, 4]] },
+    { "type": "statue", "cells": [[3, 2]] },
+    { "type": "piano", "cells": [[5, 1]] }
+  ],
+  "persons": [
+    { "name": "Eva", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Femke", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ON", "object": "stool" }] },
+    { "name": "Joost", "gender": "m", "role": "suspect", "clues": [{ "type": "C-BESIDE", "object": "piano" }] },
+    {
+      "name": "Koen",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [{ "type": "C-WITH-GENDER", "gender": "v", "negated": true }]
+    },
+    {
+      "name": "Ruben",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ALONE-WITH", "person": "Tess" },
+        { "type": "C-ROW", "k": 4 }
+      ]
+    },
+    { "name": "Tess", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ROOM-CORNER" }] }
+  ],
+  "globalClues": [{ "type": "G-NO-EMPTY" }]
+}
