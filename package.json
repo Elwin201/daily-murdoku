@@ -6,13 +6,16 @@
     "build": "tsc && node dist/build-site.js",
     "start": "node dist/index.js",
     "test": "tsc && node --test dist/",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint --error-on-warnings src",
+    "audit": "npm audit --audit-level=high"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   },

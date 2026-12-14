@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  // Alleen de linter. De formatter en de assist (imports sorteren) staan uit,
+  // zodat `npm run lint` geen opmaak afdwingt.
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            // Tests lezen vaste plekken uit bekende fixtures (`errors[0]!`). Met
+            // `noUncheckedIndexedAccess` is `!` daar de kortste eerlijke vorm.
+            "noNonNullAssertion": "off"
+          },
+          "suspicious": {
+            // Tests bouwen bewust ongeldige puzzels die het type niet toelaat.
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    }
+  ]
+}
