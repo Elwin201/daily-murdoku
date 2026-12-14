@@ -1,5 +1,5 @@
 import { failingClues } from "../clues/failing-clues.js";
-import { killer } from "../clues/holds.js";
+import { holds, holdsGlobal, holdsKillRule, killer } from "../clues/holds.js";
 import { isOccupiable } from "../model/catalog.js";
 import { FORMAT_VERSION, type ValidationError } from "../model/format.js";
 import { puzzleFormatErrors, type Cell, type Puzzle } from "../model/puzzle.js";
@@ -126,11 +126,11 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
 /**
  * S-1: backtracking die de personen één voor één, in de volgorde van de puzzel, op een
  * bezetbare cel in een nog vrije rij en kolom zet (R-PLACE). Pas bij een volledige
- * plaatsing controleert hij de moordregel en alle clues; hij snoeit dus niet met clues.
- * Hij stopt bij de tweede oplossing.
+ * plaatsing controleert hij de moordregel en de clues, tot de eerste die onwaar is; hij
+ * snoeit dus niet met clues. Hij stopt bij de tweede oplossing.
  *
  * Gaat uit van een puzzel die door `validatePuzzle` is gekomen. Het slachtoffer heeft dan
- * precies de clue R-KILL-1 (R-CLUE-0), dus `failingClues` gaat ook de moordregel na.
+ * precies de clue R-KILL-1 (R-CLUE-0), dus `allCluesHold` gaat ook de moordregel na.
  */
 function findSolutions(puzzle: Puzzle): { solutions: Solution[]; checkedPlacements: number } {
   const { size, persons } = puzzle;
@@ -153,7 +153,7 @@ function findSolutions(puzzle: Puzzle): { solutions: Solution[]; checkedPlacemen
       // Iedereen staat. Object.fromEntries: ook een naam als "__proto__" wordt een eigen sleutel.
       const candidate: Solution = { formatVersion: FORMAT_VERSION, placements: Object.fromEntries(placed) };
       checkedPlacements++;
-      if (failingClues(puzzle, candidate).length === 0) {
+      if (allCluesHold(puzzle, candidate)) {
         solutions.push(candidate);
       }
       return;
@@ -175,4 +175,24 @@ function findSolutions(puzzle: Puzzle): { solutions: Solution[]; checkedPlacemen
   };
   placeFrom(0);
   return { solutions, checkedPlacements };
+}
+
+/**
+ * Is elke clue van `puzzle` waar in de volledige plaatsing `candidate`: de clues van de
+ * personen, met de moordregel R-KILL-1 van het slachtoffer, en de globale clues? Hetzelfde
+ * oordeel als een lege lijst van `failingClues`, maar hij stopt bij de eerste onware clue:
+ * de zoektocht hoeft alleen te weten óf een plaatsing een oplossing is, niet welke clues
+ * hem afkeuren.
+ */
+function allCluesHold(puzzle: Puzzle, candidate: Solution): boolean {
+  for (const person of puzzle.persons) {
+    for (const clue of person.clues) {
+      const isTrue =
+        clue.type === "R-KILL-1" ? holdsKillRule(puzzle, candidate) : holds(clue, person.name, puzzle, candidate);
+      if (!isTrue) {
+        return false;
+      }
+    }
+  }
+  return puzzle.globalClues.every((clue) => holdsGlobal(clue, puzzle, candidate));
 }
