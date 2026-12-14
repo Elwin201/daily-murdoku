@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { failingClues } from "../clues/failing-clues.js";
-import type { Puzzle } from "../model/puzzle.js";
+import { readFixture } from "../model/fixture-loader.js";
+import { parsePuzzle, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, serializeSolution, validateSolution } from "../model/solution.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
 import {
@@ -93,6 +94,20 @@ test("V-SOLVABLE: zonder oplossing staan V-SOLVABLE, V-UNIQUE en V-KILLER bij fa
   assert.deepEqual(result.passed, STRUCTURAL);
 });
 
+test("V-SOLVABLE: de globale clues tellen mee: is 'niemand was in de garage' onwaar in de enige plaatsing die de andere clues haalt, dan is solutionCount 0", () => {
+  // De clues van de verdachten en de moordregel laten alleen UNIQUE_SOLUTION over, met Iris en
+  // Daan in de garage. Met "niemand was in de hal" is dat de oplossing; met de garage niet.
+  const puzzle = uniquePuzzle();
+  assert.deepEqual(puzzle.globalClues, [{ type: "G-EMPTY-ROOM", room: "hal" }]);
+  puzzle.globalClues = [{ type: "G-EMPTY-ROOM", room: "garage" }];
+  assert.deepEqual(validatePuzzle(puzzle), []);
+
+  const result = verifyPuzzle(puzzle);
+  assert.equal(result.solutionCount, 0);
+  assert.equal(result.checkedPlacements, 576);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+});
+
 test("S-1: een 4×4-puzzel zonder objecten en zonder oplossing controleert alle (4!)² = 576 volledige plaatsingen", () => {
   assert.equal(verifyPuzzle(contradictoryPuzzle()).checkedPlacements, 576);
 });
@@ -102,6 +117,28 @@ test("S-1: een 3×3-puzzel zonder objecten en zonder oplossing controleert alle 
   assert.deepEqual(result.errors, []);
   assert.equal(result.solutionCount, 0);
   assert.equal(result.checkedPlacements, 36);
+});
+
+test("S-1: fixture all-clue-types-6x6 met 32 clues en zonder oplossing controleert alle 330 × 6! = 237.600 volledige plaatsingen", () => {
+  // Blokkerend zijn de tafel op [0,0] en [0,1], de piano op [3,4] en de plant op [5,0]. Van de
+  // 6! = 720 manieren om zes cellen te kiezen met één per rij en kolom gebruiken er 4 × 5! = 480
+  // een gegeven blokkerende cel, 4 × 4! = 96 een paar ervan (vier paren delen geen rij of
+  // kolom) en 3! = 6 het enige drietal [0,1], [3,4], [5,0]: 720 − 480 + 96 − 6 = 330. Elke
+  // keuze verdeelt de zes personen op 6! manieren. "Niemand was in de keuken" staat er ook
+  // ontkend, dus geen plaatsing is een oplossing en de verifier stopt nergens eerder.
+  const parsed = parsePuzzle(readFixture("all-clue-types-6x6.puzzle.json"));
+  assert.ok(parsed.ok);
+  const puzzle = parsed.value;
+  assert.equal(puzzle.persons.flatMap((person) => person.clues).length + puzzle.globalClues.length, 32);
+
+  assert.deepEqual(verifyPuzzle(puzzle), {
+    errors: [],
+    solutionCount: 0,
+    checkedPlacements: 237_600,
+    passed: STRUCTURAL,
+    failed: ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"],
+    notChecked: ["V-LOGIC", "V-CLUE-TRUE", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"],
+  });
 });
 
 // --- Meer dan één oplossing ---
