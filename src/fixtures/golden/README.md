@@ -18,7 +18,7 @@ Dit zijn **data**, geen gedeelde code. Generator en solver gebruiken deze map ni
 
 Elke fixture heeft `difficulty: "makkelijk"`, omdat het formaat een waarde verplicht (D-1) en `makkelijk` de enige
 waarde is die v1 publiceert. De waarde **zegt niets over de werkelijke moeilijkheid** van de puzzel: V-DIFFICULTY
-wordt voor deze set niet gecontroleerd, en geen fixture is met de deductieregels van een graad (spec §6.4)
+wordt voor deze set niet gecontroleerd, en geen fixture is met de denkstappen van een graad (spec §6.2, §6.4)
 nagerekend.
 
 **Gebruik deze set dus niet als bewijs van moeilijkheid**, en ook niet als de golden set per graad. Die stelt de
