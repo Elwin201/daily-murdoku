@@ -110,6 +110,28 @@ test("S-2: de publicatiecontrole importeert alleen uit node:, src/model/ en src/
   assert.ok(importSpecifiers(source).includes("../model/names.js"));
 });
 
+test("S-2: de denkstappen van de verifier (S-4) importeren alleen uit node:, src/verifier/, src/model/ en src/clues/, en gebruiken de gedeelde clue-predicaten", () => {
+  assert.ok(sourceFiles("verifier").includes("verifier/deduce.ts"));
+  const source = readFileSync(new URL("verifier/deduce.ts", SRC), "utf8");
+  assert.deepEqual(forbiddenImports("verifier/deduce.ts", source, ["node:", "verifier", "model", "clues"]), []);
+  // Een clue betekent in een denkstap hetzelfde als overal: het predicaat komt uit src/clues/.
+  assert.ok(importSpecifiers(source).includes("../clues/holds.js"));
+});
+
+test("S-2: de controle op de denkstappen ziet een import uit een deductie-solver of een generator", () => {
+  const source = [
+    'import { holds } from "../clues/holds.js";',
+    'import { solve } from "../solver/solve.js";',
+    'import type { Step } from "../solver/steps.js";',
+    'import { generate } from "../generator/generate.js";',
+  ].join("\n");
+  assert.deepEqual(forbiddenImports("verifier/deduce.ts", source, ["node:", "verifier", "model", "clues"]), [
+    "verifier/deduce.ts -> ../solver/solve.js",
+    "verifier/deduce.ts -> ../solver/steps.js",
+    "verifier/deduce.ts -> ../generator/generate.js",
+  ]);
+});
+
 test("S-2: src/model/ mag niet uit src/verifier/ importeren", () => {
   const source = 'import { verifyPuzzle } from "../verifier/verify.js";';
   assert.deepEqual(forbiddenImports("model/puzzle.ts", source, ["node:", "model", "clues"]), [
