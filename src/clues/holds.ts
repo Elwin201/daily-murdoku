@@ -20,9 +20,14 @@ export type CellClue = SuspectClue & { type: CellClueType };
  *
  * Gaat uit van een puzzel en een oplossing die door `validatePuzzle` en `validateSolution`
  * zijn gekomen en valideert zelf niets; ook R-CLUE-5 en R-CLUE-9 controleert hij niet.
- * Alleen een persoon zonder cel in de oplossing geeft een fout, omdat er dan geen antwoord
- * is: de `owner`, de persoon die de clue noemt en, bij een clue over wie er in de kamer
- * staan (C-ALONE, C-ALONE-WITH, C-WITH-GENDER), elke persoon van de puzzel.
+ * Alleen een persoon zonder cel in de oplossing geeft een fout, en alleen als het predicaat
+ * die cel leest:
+ * - de `owner` en de persoon die de clue noemt (`person`): altijd;
+ * - elke andere persoon van de puzzel: bij C-ALONE en C-WITH-GENDER altijd, bij C-ALONE-WITH
+ *   alleen als `owner` en `person` in dezelfde kamer staan. Staan zij in verschillende
+ *   kamers, dan is C-ALONE-WITH onwaar (ontkend waar) zonder dat de kamer wordt geteld, ook
+ *   als een andere persoon geen cel heeft.
+ * De overige clue-typen lezen de cellen van de andere personen niet.
  */
 export function holds(clue: SuspectClue, owner: string, puzzle: Puzzle, solution: Solution): boolean {
   const predicate = holdsUnnegated(clue, owner, puzzle, solution);
