@@ -109,3 +109,23 @@ test("S-2: src/model/ mag niet uit src/verifier/ importeren", () => {
     "model/puzzle.ts -> ../verifier/verify.js",
   ]);
 });
+
+test("ALG: het orakel van de golden fixtures importeert alleen uit node:, dus niets uit src/clues/, src/model/ of de verifier zelf", () => {
+  assert.ok(sourceFiles("verifier").includes("verifier/golden-orakel.ts"));
+  const source = readFileSync(new URL("verifier/golden-orakel.ts", SRC), "utf8");
+  assert.deepEqual(forbiddenImports("verifier/golden-orakel.ts", source, ["node:"]), []);
+});
+
+test("ALG: de controle op het orakel ziet een import uit src/clues/, src/model/ en de verifier", () => {
+  const source = [
+    'import { holds } from "../clues/holds.js";',
+    'import { validatePuzzle } from "../model/validate-puzzle.js";',
+    'import { verifyPuzzle } from "./verify.js";',
+    'import { readFileSync } from "node:fs";',
+  ].join("\n");
+  assert.deepEqual(forbiddenImports("verifier/golden-orakel.ts", source, ["node:"]), [
+    "verifier/golden-orakel.ts -> ../clues/holds.js",
+    "verifier/golden-orakel.ts -> ../model/validate-puzzle.js",
+    "verifier/golden-orakel.ts -> ./verify.js",
+  ]);
+});

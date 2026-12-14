@@ -74,7 +74,7 @@ test("ALG: de fixtures zijn niet aan elkaar gelijk", () => {
   assert.equal(new Set(solutions).size, FIXTURES.length);
 });
 
-test("G-4: de lader geeft precies de ruwe fixtures terug: niets weggelaten, niets verzonnen", () => {
+test("ALG: de testlader geeft precies de ruwe fixtures terug: niets weggelaten, niets verzonnen", () => {
   const loaded = loadGoldenFixtures();
   assert.deepEqual(
     loaded.map((fixture) => fixture.name),
@@ -156,13 +156,20 @@ for (const { name, puzzle } of FIXTURES) {
     }
   });
 
-  test(`V-CLUE-NO-REVEAL: golden ${name}: geen verdachte noemt het slachtoffer in C-WITH of C-ALONE-WITH, en geen clue noemt zijn eigen persoon (V20, R-CLUE-5)`, () => {
+  test(`V-CLUE-NO-REVEAL: golden ${name}: geen verdachte noemt het slachtoffer in C-WITH of C-ALONE-WITH (V20)`, () => {
     const victim = victimOf(puzzle).name;
     for (const person of suspects(puzzle)) {
       for (const clue of person.clues) {
         if (clue.type === "C-WITH" || clue.type === "C-ALONE-WITH") {
           assert.notEqual(clue.person, victim, `${person.name}: ${clue.type} noemt het slachtoffer`);
         }
+      }
+    }
+  });
+
+  test(`V-CLUE-WELLFORMED: golden ${name}: geen clue noemt zijn eigen persoon (R-CLUE-5) en elke genoemde persoon bestaat`, () => {
+    for (const person of suspects(puzzle)) {
+      for (const clue of person.clues) {
         if ("person" in clue) {
           assert.notEqual(clue.person, person.name, `${person.name}: ${clue.type} noemt zichzelf`);
           assert.ok(puzzle.persons.some((candidate) => candidate.name === clue.person), `${clue.person} bestaat niet`);
@@ -251,7 +258,7 @@ for (const fixture of FIXTURES) {
     assert.ok(!originalKeys.includes(placementsKey(golden.alternativeSolution.placements)));
   });
 
-  test(`R-KILL-2: golden ${name}: de alternatieve oplossing is een andere plaatsing, ook als je de namen negeert`, () => {
+  test(`V-UNIQUE: golden ${name}: de alternatieve oplossing is een andere plaatsing, ook als je de namen negeert`, () => {
     const cells = (placements: Record<string, [number, number]>): string =>
       JSON.stringify(Object.values(placements).sort());
     assert.notEqual(cells(golden.alternativeSolution.placements), cells(solution.placements));
@@ -267,7 +274,7 @@ for (const fixture of FIXTURES) {
 
 // --- Diversiteit van de set: een verifier die altijd dezelfde plek aanwijst, valt hier door de mand ---
 
-test("R-KILL-2: de moordenaar en het slachtoffer staan niet in alle 6×6-fixtures op dezelfde plek in de lijst van personen, en de moordenaar is niet steeds de eerste verdachte", () => {
+test("ALG: de moordenaar en het slachtoffer staan niet in alle 6×6-fixtures op dezelfde plek in de lijst van personen, en de moordenaar is niet steeds de eerste verdachte", () => {
   const big = FIXTURES.filter(({ puzzle }) => puzzle.size === 6);
   const killerIndex = big.map(({ puzzle, golden }) => puzzle.persons.findIndex((p) => p.name === golden.killer));
   const victimIndex = big.map(({ puzzle }) => puzzle.persons.findIndex((p) => p.role === "victim"));
@@ -277,7 +284,7 @@ test("R-KILL-2: de moordenaar en het slachtoffer staan niet in alle 6×6-fixture
   assert.ok(firstSuspect.some((isFirst) => !isFirst));
 });
 
-test("R-PLACE-1: geen fixture heeft als oplossing de diagonaal of de antidiagonaal", () => {
+test("ALG: geen fixture heeft als oplossing de diagonaal of de antidiagonaal", () => {
   for (const { name, puzzle, solution } of FIXTURES) {
     const cells = Object.values(solution.placements);
     assert.ok(!cells.every(([r, c]) => r === c), `${name}: diagonaal`);
