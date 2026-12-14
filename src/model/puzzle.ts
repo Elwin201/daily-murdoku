@@ -1,7 +1,7 @@
 import type { ObjectType } from "./catalog.js";
 import { COMMON_CLUE_FIELDS, clueFields, type GlobalClue, type PersonClue } from "./clue.js";
 import {
-  FORMAT_VERSION,
+  type FORMAT_VERSION,
   envelopeErrors,
   formatError,
   isCell,
@@ -222,5 +222,7 @@ function eachItem(
     errors.push(wrongField(path, value, "een lijst"));
     return;
   }
-  value.forEach((item, index) => check(item, `${path}[${index}]`));
+  value.forEach((item, index) => {
+    check(item, `${path}[${index}]`);
+  });
 }

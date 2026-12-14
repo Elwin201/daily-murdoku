@@ -1,6 +1,6 @@
 import { isOccupiable } from "./catalog.js";
 import {
-  FORMAT_VERSION,
+  type FORMAT_VERSION,
   envelopeErrors,
   formatError,
   isCell,
