@@ -1,0 +1,301 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { failingClues } from "../clues/failing-clues.js";
+import type { Puzzle } from "../model/puzzle.js";
+import { parseSolution, serializeSolution, validateSolution } from "../model/solution.js";
+import { validatePuzzle } from "../model/validate-puzzle.js";
+import {
+  KILL_RULE_SOLUTION,
+  TINY_SOLUTION,
+  UNIQUE_KILLER,
+  UNIQUE_SOLUTION,
+  contradictoryPuzzle,
+  killRulePuzzle,
+  manySolutionsPuzzle,
+  tiny2x2,
+  uniquePuzzle,
+  unsolvable3x3,
+} from "./small-puzzles-fixture.js";
+import { REQUIREMENTS, verifyPuzzle, type Requirement } from "./verify.js";
+
+// De puzzels staan getekend in small-puzzles-fixture.ts, met de redenering waarom ze zoveel
+// oplossingen hebben.
+
+/** De eisen die deze story nog niet controleert. */
+const OUT_OF_SCOPE: Requirement[] = ["V-LOGIC", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"];
+const STRUCTURAL: Requirement[] = ["V-STRUCT", "V-CLUE-WELLFORMED", "V-CLUE-PER-PERSON", "V-CLUE-NO-REVEAL"];
+
+// --- Precies één oplossing ---
+
+test("V-UNIQUE: een 4×4-puzzel met precies één oplossing geeft solutionCount 1, de bekende oplossing en de bekende moordenaar", () => {
+  const result = verifyPuzzle(uniquePuzzle());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 1);
+  assert.deepEqual(result.solution, UNIQUE_SOLUTION);
+  assert.equal(result.killer, UNIQUE_KILLER);
+});
+
+test("V-KILLER: bij precies één oplossing staan V-SOLVABLE, V-UNIQUE, V-KILLER en V-CLUE-TRUE bij passed, met de structurele eisen", () => {
+  const result = verifyPuzzle(uniquePuzzle());
+  assert.deepEqual(result.passed, [
+    "V-STRUCT",
+    "V-SOLVABLE",
+    "V-UNIQUE",
+    "V-KILLER",
+    "V-CLUE-TRUE",
+    "V-CLUE-WELLFORMED",
+    "V-CLUE-PER-PERSON",
+    "V-CLUE-NO-REVEAL",
+  ]);
+  assert.deepEqual(result.failed, []);
+});
+
+test("V-CLUE-TRUE: failingClues geeft voor de gevonden oplossing een lege lijst (R-CLUE-1)", () => {
+  const puzzle = uniquePuzzle();
+  const { solution } = verifyPuzzle(puzzle);
+  assert.ok(solution !== undefined);
+  assert.deepEqual(failingClues(puzzle, solution), []);
+});
+
+test("V-CLUE-INFORMATIVE: het oordeel noemt V-CLUE-INFORMATIVE, V-LOGIC, V-MINIMAL en V-DIFFICULTY als niet gecontroleerd", () => {
+  assert.deepEqual(verifyPuzzle(uniquePuzzle()).notChecked, [
+    "V-LOGIC",
+    "V-CLUE-INFORMATIVE",
+    "V-MINIMAL",
+    "V-DIFFICULTY",
+  ]);
+});
+
+test("S-3: de gevonden oplossing komt door validateSolution en overleeft serialiseren en inlezen ongewijzigd", () => {
+  const puzzle = uniquePuzzle();
+  const { solution } = verifyPuzzle(puzzle);
+  assert.ok(solution !== undefined);
+  assert.deepEqual(validateSolution(puzzle, solution), []);
+  assert.deepEqual(parseSolution(serializeSolution(solution)), { ok: true, value: solution });
+});
+
+// --- Geen oplossing ---
+
+test("V-SOLVABLE: een verdachte met C-ROOM keuken én C-ROOM keuken ontkend geeft solutionCount 0, zonder oplossing en moordenaar", () => {
+  const puzzle = contradictoryPuzzle();
+  assert.deepEqual(validatePuzzle(puzzle), []);
+  const result = verifyPuzzle(puzzle);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 0);
+  assert.equal(result.solution, undefined);
+  assert.equal(result.killer, undefined);
+});
+
+test("V-SOLVABLE: zonder oplossing staan V-SOLVABLE, V-UNIQUE en V-KILLER bij failed en V-CLUE-TRUE bij notChecked", () => {
+  const result = verifyPuzzle(contradictoryPuzzle());
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"]);
+  assert.deepEqual(result.passed, STRUCTURAL);
+});
+
+test("S-1: een 4×4-puzzel zonder objecten en zonder oplossing controleert alle (4!)² = 576 volledige plaatsingen", () => {
+  assert.equal(verifyPuzzle(contradictoryPuzzle()).checkedPlacements, 576);
+});
+
+test("S-1: een 3×3-puzzel zonder objecten en zonder oplossing controleert alle (3!)² = 36 volledige plaatsingen, zonder snoeien met clues (R-GRID-2)", () => {
+  const result = verifyPuzzle(unsolvable3x3());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 0);
+  assert.equal(result.checkedPlacements, 36);
+});
+
+// --- Meer dan één oplossing ---
+
+test("V-UNIQUE: een puzzel met acht oplossingen geeft solutionCount 2, zonder oplossing en moordenaar", () => {
+  const result = verifyPuzzle(manySolutionsPuzzle());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 2);
+  assert.equal(result.solution, undefined);
+  assert.equal(result.killer, undefined);
+});
+
+test("V-UNIQUE: bij meer dan één oplossing staan V-UNIQUE en V-KILLER bij failed, V-SOLVABLE bij passed en V-CLUE-TRUE bij notChecked", () => {
+  const result = verifyPuzzle(manySolutionsPuzzle());
+  assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER"]);
+  assert.deepEqual(result.passed, ["V-STRUCT", "V-SOLVABLE", "V-CLUE-WELLFORMED", "V-CLUE-PER-PERSON", "V-CLUE-NO-REVEAL"]);
+  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"]);
+});
+
+test("S-1: de verifier stopt bij de tweede oplossing: checkedPlacements is kleiner dan (4!)² = 576", () => {
+  const { checkedPlacements } = verifyPuzzle(manySolutionsPuzzle());
+  assert.ok(checkedPlacements >= 2, `checkedPlacements is ${checkedPlacements}`);
+  assert.ok(checkedPlacements < 576, `checkedPlacements is ${checkedPlacements}`);
+});
+
+// --- De moordregel en blokkerende cellen ---
+
+test("R-KILL-1: van twee plaatsingen die alle verdachtenclues waar maken, telt alleen die met precies 2 personen in de kamer van het slachtoffer (S-1)", () => {
+  const result = verifyPuzzle(killRulePuzzle());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 1);
+  assert.deepEqual(result.solution, KILL_RULE_SOLUTION);
+  assert.equal(result.killer, "Daan");
+});
+
+test("R-PLACE-4: staat er een piano op een cel van de enige oplossing, dan is solutionCount 0 (R-OBJ-1, S-1)", () => {
+  // Bas staat in de enige oplossing op [1,0].
+  const puzzle = uniquePuzzle([{ type: "piano", cells: [[1, 0]] }]);
+  const result = verifyPuzzle(puzzle);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 0);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+});
+
+test("R-PLACE-4: geen enkele volledige plaatsing gebruikt de cel met de piano: 576 − 4 × (3!)² = 432 plaatsingen (S-1)", () => {
+  // Van de 576 plaatsingen zetten er 4 × 36 een van de vier personen op [1,0]: de andere drie
+  // staan dan op het 3×3-raster dat overblijft.
+  const puzzle = uniquePuzzle([{ type: "piano", cells: [[1, 0]] }]);
+  assert.equal(verifyPuzzle(puzzle).checkedPlacements, 432);
+});
+
+test("R-OBJ-2: staat er een stoel op die cel, dan blijft de oplossing staan", () => {
+  const result = verifyPuzzle(uniquePuzzle([{ type: "chair", cells: [[1, 0]] }]));
+  assert.equal(result.solutionCount, 1);
+  assert.deepEqual(result.solution, UNIQUE_SOLUTION);
+  assert.equal(result.checkedPlacements, 576);
+});
+
+// --- Andere rastergroottes ---
+
+test("R-GRID-2: de verifier lost ook een 2×2-puzzel op, met (2!)² = 4 volledige plaatsingen", () => {
+  const result = verifyPuzzle(tiny2x2());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 1);
+  assert.deepEqual(result.solution, TINY_SOLUTION);
+  assert.equal(result.killer, "Bas");
+  assert.equal(result.checkedPlacements, 4);
+});
+
+// --- Structureel ongeldig: niet doorzocht (S-2, besluit V21) ---
+
+const invalidCases: Array<{ rule: string; requirement: Requirement; breakPuzzle: (puzzle: Puzzle) => void }> = [
+  {
+    // [3,3] hoort bij de keuken, die daardoor uit twee losse stukken bestaat.
+    rule: "R-ROOM-2",
+    requirement: "V-STRUCT",
+    breakPuzzle: (puzzle) => {
+      const row = puzzle.roomGrid[3];
+      assert.ok(row !== undefined);
+      row[3] = "keuken";
+    },
+  },
+  {
+    // Anna "was samen met Anna".
+    rule: "R-CLUE-5",
+    requirement: "V-CLUE-WELLFORMED",
+    breakPuzzle: (puzzle) => {
+      puzzle.persons[2]?.clues.push({ type: "C-WITH", person: "Anna" });
+    },
+  },
+  {
+    // Anna "was samen met een vrouw": behalve Anna is alleen het slachtoffer Iris een vrouw.
+    rule: "R-CLUE-9",
+    requirement: "V-CLUE-NO-REVEAL",
+    breakPuzzle: (puzzle) => {
+      puzzle.persons[2]?.clues.push({ type: "C-WITH-GENDER", gender: "v" });
+    },
+  },
+];
+
+for (const { rule, requirement, breakPuzzle } of invalidCases) {
+  test(`${rule}: een puzzel die ${rule} schendt, wordt niet doorzocht: fout in errors, checkedPlacements 0 en ${requirement} bij failed`, () => {
+    const puzzle = uniquePuzzle();
+    assert.equal(puzzle.persons[2]?.name, "Anna");
+    breakPuzzle(puzzle);
+
+    const result = verifyPuzzle(puzzle);
+    assert.deepEqual(
+      result.errors.map((error) => [error.rule, error.requirement]),
+      [[rule, requirement]],
+    );
+    assert.equal(result.checkedPlacements, 0);
+    assert.equal(result.solutionCount, 0);
+    assert.equal(result.solution, undefined);
+    assert.equal(result.killer, undefined);
+    assert.deepEqual(result.failed, [requirement]);
+    assert.deepEqual(
+      result.passed,
+      STRUCTURAL.filter((id) => id !== requirement),
+    );
+    assert.deepEqual(result.notChecked, [
+      "V-SOLVABLE",
+      "V-UNIQUE",
+      "V-KILLER",
+      "V-LOGIC",
+      "V-CLUE-TRUE",
+      "V-CLUE-INFORMATIVE",
+      "V-MINIMAL",
+      "V-DIFFICULTY",
+    ]);
+  });
+}
+
+test("D-1: een puzzel met een onbekende difficulty wordt niet doorzocht; de structurele eisen zijn wel gecontroleerd", () => {
+  const puzzle = uniquePuzzle();
+  (puzzle as { difficulty: string }).difficulty = "onmogelijk";
+  const result = verifyPuzzle(puzzle);
+  assert.deepEqual(
+    result.errors.map((error) => error.rule),
+    ["D-1"],
+  );
+  assert.equal(result.checkedPlacements, 0);
+  assert.deepEqual(result.passed, STRUCTURAL);
+  assert.deepEqual(result.failed, []);
+});
+
+test("G-4: een puzzel die niet de vorm van het formaat heeft, wordt niet doorzocht en niets is gecontroleerd", () => {
+  const puzzle = uniquePuzzle();
+  (puzzle as { roomGrid: unknown }).roomGrid = "geen lijst";
+  const result = verifyPuzzle(puzzle);
+  assert.deepEqual(
+    result.errors.map((error) => error.rule),
+    ["G-4"],
+  );
+  assert.equal(result.checkedPlacements, 0);
+  assert.equal(result.solutionCount, 0);
+  assert.deepEqual(result.passed, []);
+  assert.deepEqual(result.failed, []);
+  assert.deepEqual(result.notChecked, [...REQUIREMENTS]);
+});
+
+// --- Algemeen ---
+
+test("ALG: elke V-eis uit spec §5 staat in precies één van passed, failed en notChecked, in de volgorde van de spec", () => {
+  const puzzles = [uniquePuzzle(), contradictoryPuzzle(), manySolutionsPuzzle(), killRulePuzzle(), unsolvable3x3()];
+  for (const puzzle of puzzles) {
+    const { passed, failed, notChecked } = verifyPuzzle(puzzle);
+    const order = (id: Requirement): number => REQUIREMENTS.indexOf(id);
+    assert.deepEqual(
+      [...passed, ...failed, ...notChecked].sort((a, b) => order(a) - order(b)),
+      [...REQUIREMENTS],
+    );
+    for (const list of [passed, failed, notChecked]) {
+      assert.deepEqual(
+        list,
+        [...list].sort((a, b) => order(a) - order(b)),
+      );
+    }
+    assert.deepEqual(
+      OUT_OF_SCOPE.filter((id) => !notChecked.includes(id)),
+      [],
+    );
+  }
+});
+
+test("ALG: verifyPuzzle wijzigt de puzzel niet", () => {
+  for (const puzzle of [uniquePuzzle(), manySolutionsPuzzle()]) {
+    const before = structuredClone(puzzle);
+    verifyPuzzle(puzzle);
+    assert.deepEqual(puzzle, before);
+  }
+});
+
+test("ALG: twee keer verifiëren geeft twee keer hetzelfde resultaat", () => {
+  const puzzle = uniquePuzzle();
+  assert.deepEqual(verifyPuzzle(puzzle), verifyPuzzle(puzzle));
+});
