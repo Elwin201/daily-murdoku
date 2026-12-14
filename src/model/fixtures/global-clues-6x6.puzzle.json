@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "bar", "name": "Bar" },
+    { "id": "garage", "name": "Garage" },
+    { "id": "woonkamer", "name": "Woonkamer" }
+  ],
+  "roomGrid": [
+    ["keuken", "keuken", "keuken", "bar", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "bar", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "bar", "bar", "bar"],
+    ["garage", "garage", "woonkamer", "woonkamer", "bar", "bar"],
+    ["garage", "garage", "woonkamer", "woonkamer", "woonkamer", "bar"],
+    ["garage", "garage", "woonkamer", "woonkamer", "woonkamer", "bar"]
+  ],
+  "objects": [],
+  "persons": [
+    {
+      "name": "Anna",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ROOM", "room": "keuken" },
+        { "type": "C-COL", "k": 1 }
+      ]
+    },
+    { "name": "Tim", "gender": "m", "role": "suspect", "clues": [{ "type": "C-WITH", "person": "Anna" }] },
+    { "name": "Lotte", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ROOM-CORNER" }] },
+    { "name": "Iris", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Bas", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ALONE", "negated": true }] },
+    { "name": "Daan", "gender": "m", "role": "suspect", "clues": [{ "type": "C-DIR", "direction": "links", "person": "Bas" }] }
+  ],
+  "globalClues": [
+    { "type": "G-EMPTY-ROOM", "room": "garage" },
+    { "type": "G-COUNT-ROOM", "room": "keuken", "k": 3 }
+  ]
+}

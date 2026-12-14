@@ -1,11 +1,12 @@
-import type { SuspectClue } from "../model/clue.js";
+import type { GlobalClue, SuspectClue } from "../model/clue.js";
 import type { Cell, Person, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { isBeside, isRoomCorner, objectTypeAt, orthNeighbours, roomAt, stepsInDirection } from "./geometry.js";
 
 /*
- * De clue-predicaten (spec §4.2): wat een clue betekent in een oplossing. Generator,
- * solver en verifier delen deze ene, apart geteste betekenis (S-2).
+ * De clue-predicaten (spec §4.2) en de moordregel (R-KILL-1, R-KILL-2): wat een clue
+ * betekent in een oplossing. Generator, solver en verifier delen deze ene, apart geteste
+ * betekenis (S-2).
  */
 
 /** De clue-typen over de eigen cel van de persoon: zijn kamer, object, rij, kolom en hoek. */
@@ -68,6 +69,57 @@ function holdsUnnegated(clue: SuspectClue, owner: string, puzzle: Puzzle, soluti
       return steps > 0 && steps === clue.k;
     }
   }
+}
+
+/**
+ * Is de globale clue `clue` waar in `solution`? De ontkende vorm (`negated: true`) van
+ * G-COUNT-ROOM en G-EMPTY-ROOM is de logische negatie van het predicaat (R-CLUE-4);
+ * G-NO-EMPTY heeft geen ontkende vorm.
+ *
+ * Gaat net als `holds` uit van een gevalideerde puzzel en oplossing en valideert zelf niets.
+ * Een kamer telt de personen van de puzzel, het slachtoffer ook; heeft een van hen geen
+ * cel in de oplossing, dan geeft dat een fout.
+ */
+export function holdsGlobal(clue: GlobalClue, puzzle: Puzzle, solution: Solution): boolean {
+  switch (clue.type) {
+    case "G-COUNT-ROOM":
+      return (countInRoom(clue.room, puzzle, solution) === clue.k) !== (clue.negated === true);
+    case "G-EMPTY-ROOM":
+      return (countInRoom(clue.room, puzzle, solution) === 0) !== (clue.negated === true);
+    case "G-NO-EMPTY":
+      return puzzle.rooms.every((room) => countInRoom(room.id, puzzle, solution) >= 1);
+  }
+}
+
+/**
+ * R-KILL-1, de enige clue van het slachtoffer (R-CLUE-0): bevat de kamer van het slachtoffer
+ * precies twee personen, het slachtoffer en één verdachte? Andere kamers tellen niet mee
+ * (R-KILL-3). Dezelfde aannames en fouten als `killer`.
+ */
+export function holdsKillRule(puzzle: Puzzle, solution: Solution): boolean {
+  return killer(puzzle, solution) !== null;
+}
+
+/**
+ * R-KILL-2: de naam van de moordenaar, de ene verdachte die met het slachtoffer in een kamer
+ * staat. Geldt R-KILL-1 niet in `solution` (het slachtoffer staat alleen, of met meer dan
+ * één ander), dan is er geen moordenaar en is het resultaat `null`.
+ *
+ * Gaat uit van een gevalideerde puzzel (precies één slachtoffer, R-PERS-1) en oplossing.
+ * Een puzzel zonder slachtoffer en een persoon zonder cel in de oplossing geven een fout.
+ */
+export function killer(puzzle: Puzzle, solution: Solution): string | null {
+  const victim = puzzle.persons.find((person) => person.role === "victim");
+  if (victim === undefined) {
+    throw new Error("de puzzel heeft geen slachtoffer");
+  }
+  const [other, ...rest] = roommates(victim.name, puzzle, solution);
+  return other !== undefined && rest.length === 0 ? other.name : null;
+}
+
+/** `#personen in K`: hoeveel personen van de puzzel in de kamer met id `room` staan. Het slachtoffer telt mee. */
+function countInRoom(room: string, puzzle: Puzzle, solution: Solution): number {
+  return puzzle.persons.filter((person) => roomAt(puzzle, cellOf(person.name, solution)) === room).length;
 }
 
 /** §4.1 samen met: `room(p) = room(q)`. */
