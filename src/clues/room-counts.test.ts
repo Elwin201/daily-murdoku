@@ -332,7 +332,7 @@ function oracleCounts(oracle: OracleBoard, solution: Solution): Map<string, stri
   return inRoom;
 }
 
-test("ALG: voor elke plaatsing op de borden X, Y en Z komen G-COUNT-ROOM, G-EMPTY-ROOM en G-NO-EMPTY overeen met een telling op de plattegrond", () => {
+test("G-COUNT-ROOM, G-EMPTY-ROOM, G-NO-EMPTY, R-CLUE-4: voor elke plaatsing op de borden X, Y en Z komen G-COUNT-ROOM, G-EMPTY-ROOM en G-NO-EMPTY (ook ontkend) overeen met een telling op de plattegrond", () => {
   for (const oracle of oracleBoards) {
     const n = oracle.map.length;
     const maxK = Math.max(2, n - 2);
@@ -357,7 +357,7 @@ test("ALG: voor elke plaatsing op de borden X, Y en Z komen G-COUNT-ROOM, G-EMPT
   }
 });
 
-test("ALG: G-EMPTY-ROOM K is voor elke plaatsing gelijk aan G-COUNT-ROOM K met k=0, en G-NO-EMPTY is waar precies als geen enkele G-EMPTY-ROOM waar is", () => {
+test("G-EMPTY-ROOM, G-NO-EMPTY: G-EMPTY-ROOM K is voor elke plaatsing gelijk aan G-COUNT-ROOM K met k=0, en G-NO-EMPTY is waar precies als geen enkele G-EMPTY-ROOM waar is", () => {
   for (const oracle of oracleBoards) {
     for (const { puzzle, solution } of everyPlacement(oracle)) {
       let anyEmpty = false;
@@ -371,7 +371,7 @@ test("ALG: G-EMPTY-ROOM K is voor elke plaatsing gelijk aan G-COUNT-ROOM K met k
   }
 });
 
-test("ALG: voor elke plaatsing op de borden X, Y en Z komen de moordregel en de moordenaar overeen met een telling op de plattegrond", () => {
+test("R-KILL-1, R-KILL-2: voor elke plaatsing op de borden X, Y en Z komen de moordregel en de moordenaar overeen met een telling op de plattegrond", () => {
   for (const oracle of oracleBoards) {
     for (const { puzzle, solution, victim } of everyPlacement(oracle)) {
       const inRoom = oracleCounts(oracle, solution);
