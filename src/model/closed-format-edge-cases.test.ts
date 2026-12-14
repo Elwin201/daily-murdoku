@@ -93,13 +93,21 @@ const TYPES = Object.keys(OWN_PARAMETERS);
 /** Elk element van de puzzel dat een eigen G-5-fout kan krijgen, met zijn pad. */
 function everyElement(puzzle: Raw): Array<[object, string]> {
   const found: Array<[object, string]> = [[puzzle, ""]];
-  puzzle.rooms.forEach((room: object, i: number) => found.push([room, `rooms[${i}].`]));
-  puzzle.objects.forEach((object: object, i: number) => found.push([object, `objects[${i}].`]));
+  puzzle.rooms.forEach((room: object, i: number) => {
+    found.push([room, `rooms[${i}].`]);
+  });
+  puzzle.objects.forEach((object: object, i: number) => {
+    found.push([object, `objects[${i}].`]);
+  });
   puzzle.persons.forEach((person: Raw, i: number) => {
     found.push([person, `persons[${i}].`]);
-    person.clues.forEach((clue: object, j: number) => found.push([clue, `persons[${i}].clues[${j}].`]));
+    person.clues.forEach((clue: object, j: number) => {
+      found.push([clue, `persons[${i}].clues[${j}].`]);
+    });
   });
-  puzzle.globalClues.forEach((clue: object, i: number) => found.push([clue, `globalClues[${i}].`]));
+  puzzle.globalClues.forEach((clue: object, i: number) => {
+    found.push([clue, `globalClues[${i}].`]);
+  });
   return found;
 }
 

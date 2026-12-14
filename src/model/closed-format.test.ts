@@ -110,15 +110,21 @@ function fieldsOutsideSpec(raw: Record<string, any>): string[] {
     check(clue, ["type", "negated", ...(PARAMETERS_BY_TYPE[clue.type] ?? [])], path);
   };
   check(raw, PUZZLE_FIELDS, "");
-  raw.rooms.forEach((room: object, index: number) => check(room, ROOM_FIELDS, `rooms[${index}].`));
-  raw.objects.forEach((object: object, index: number) => check(object, OBJECT_FIELDS, `objects[${index}].`));
+  raw.rooms.forEach((room: object, index: number) => {
+    check(room, ROOM_FIELDS, `rooms[${index}].`);
+  });
+  raw.objects.forEach((object: object, index: number) => {
+    check(object, OBJECT_FIELDS, `objects[${index}].`);
+  });
   raw.persons.forEach((person: Record<string, any>, index: number) => {
     check(person, PERSON_FIELDS, `persons[${index}].`);
-    person.clues.forEach((clue: Record<string, any>, clueIndex: number) =>
-      checkClue(clue, `persons[${index}].clues[${clueIndex}].`),
-    );
+    person.clues.forEach((clue: Record<string, any>, clueIndex: number) => {
+      checkClue(clue, `persons[${index}].clues[${clueIndex}].`);
+    });
   });
-  raw.globalClues.forEach((clue: Record<string, any>, index: number) => checkClue(clue, `globalClues[${index}].`));
+  raw.globalClues.forEach((clue: Record<string, any>, index: number) => {
+    checkClue(clue, `globalClues[${index}].`);
+  });
   return found;
 }
 

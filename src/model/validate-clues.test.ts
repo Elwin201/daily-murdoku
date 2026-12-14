@@ -610,7 +610,9 @@ for (const { rule, name, clue, p = BAS, genders } of reveals) {
   const id = rule ?? ("gender" in clue ? "R-CLUE-9" : "V-CLUE-NO-REVEAL");
   test(`${id}: ${name} ${outcome}`, () => {
     const puzzle = fixture();
-    [...(genders ?? "vmvmvm")].forEach((gender, index) => (puzzle.persons[index].gender = gender));
+    [...(genders ?? "vmvmvm")].forEach((gender, index) => {
+      puzzle.persons[index].gender = gender;
+    });
     puzzle.persons[p].clues.push(clue);
     const errors = validatePuzzle(puzzle);
     assert.deepEqual(ids(errors), rule === null ? [] : [{ rule, requirement: "V-CLUE-NO-REVEAL" }]);
@@ -620,7 +622,9 @@ for (const { rule, name, clue, p = BAS, genders } of reveals) {
 
 test("R-CLUE-9: de fout noemt de persoon en het geslacht", () => {
   const puzzle = fixture();
-  [..."vmmmmm"].forEach((gender, index) => (puzzle.persons[index].gender = gender));
+  [..."vmmmmm"].forEach((gender, index) => {
+    puzzle.persons[index].gender = gender;
+  });
   puzzle.persons[BAS].clues.push({ type: "C-WITH-GENDER", gender: "v" });
   const errors = validatePuzzle(puzzle);
   assert.match(errors[0]!.message, /Bas/);
