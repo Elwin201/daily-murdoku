@@ -4,7 +4,9 @@
     "allow": [
       "Bash(npm test)",
       "Bash(npm run typecheck)",
-      "Bash(npm run build)"
+      "Bash(npm run build)",
+      "Bash(npm run lint)",
+      "Bash(npm run audit)"
     ],
     "deny": [
       "Bash(gh pr merge *)",
