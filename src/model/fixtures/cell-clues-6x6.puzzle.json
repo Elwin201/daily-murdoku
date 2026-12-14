@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "hal", "name": "Hal" },
+    { "id": "bar", "name": "Bar" },
+    { "id": "washok", "name": "Washok" },
+    { "id": "serre", "name": "Serre" },
+    { "id": "woonkamer", "name": "Woonkamer" }
+  ],
+  "roomGrid": [
+    ["keuken", "keuken", "keuken", "hal", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "hal", "bar", "bar"],
+    ["keuken", "keuken", "washok", "hal", "bar", "bar"],
+    ["serre", "woonkamer", "woonkamer", "woonkamer", "woonkamer", "woonkamer"],
+    ["serre", "woonkamer", "woonkamer", "woonkamer", "woonkamer", "woonkamer"],
+    ["serre", "woonkamer", "woonkamer", "woonkamer", "woonkamer", "woonkamer"]
+  ],
+  "objects": [
+    { "type": "table", "cells": [[0, 1], [0, 2]] },
+    { "type": "plant", "cells": [[0, 5]] },
+    { "type": "plant", "cells": [[2, 2]] },
+    { "type": "armchair", "cells": [[3, 2]] },
+    { "type": "cabinet", "cells": [[4, 2]] },
+    { "type": "chair", "cells": [[4, 3]] },
+    { "type": "plant", "cells": [[4, 5]] },
+    { "type": "rug", "cells": [[5, 3], [5, 4]] }
+  ],
+  "persons": [
+    { "name": "Anna", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Bas", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROOM-CORNER" }] },
+    { "name": "Eva", "gender": "v", "role": "suspect", "clues": [{ "type": "C-BESIDE", "object": "plant" }] },
+    { "name": "Tim", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ON", "object": "armchair" }] },
+    { "name": "Lotte", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ON", "object": "chair" }] },
+    { "name": "Daan", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROW", "k": 5 }] }
+  ],
+  "globalClues": []
+}
