@@ -103,6 +103,13 @@ test("S-2: de controle herkent een import uit een andere map, uit src/ zelf, van
   ]);
 });
 
+test("S-2: de publicatiecontrole importeert alleen uit node:, src/model/ en src/clues/, en gebruikt de gedeelde namenlijsten (R-NAME-3)", () => {
+  assert.ok(sourceFiles("verifier").includes("verifier/publication.ts"));
+  const source = readFileSync(new URL("verifier/publication.ts", SRC), "utf8");
+  assert.deepEqual(forbiddenImports("verifier/publication.ts", source, ["node:", "model", "clues"]), []);
+  assert.ok(importSpecifiers(source).includes("../model/names.js"));
+});
+
 test("S-2: src/model/ mag niet uit src/verifier/ importeren", () => {
   const source = 'import { verifyPuzzle } from "../verifier/verify.js";';
   assert.deepEqual(forbiddenImports("model/puzzle.ts", source, ["node:", "model", "clues"]), [
