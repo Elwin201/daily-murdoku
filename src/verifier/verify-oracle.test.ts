@@ -294,6 +294,7 @@ test("V-KILLER: bij een unieke oplossing staan precies de eisen die de verifier 
     "V-CLUE-WELLFORMED",
     "V-CLUE-PER-PERSON",
     "V-CLUE-NO-REVEAL",
+    "V-CLUE-INFORMATIVE",
   ];
   assert.deepEqual(result.passed, expectedPassed);
   assert.deepEqual(result.failed, []);
@@ -755,9 +756,10 @@ test("S-1, V-KILLER: alleen bij precies één oplossing staan solution en killer
     assert.equal(result.killer !== undefined, result.solutionCount === 1);
     const lists = [...result.passed, ...result.failed, ...result.notChecked];
     assert.deepEqual([...lists].sort(), [...REQUIREMENTS].sort());
-    for (const id of ["V-CLUE-INFORMATIVE", "V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"] as const) {
+    for (const id of ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"] as const) {
       assert.ok(result.notChecked.includes(id), id);
     }
+    assert.ok(!result.notChecked.includes("V-CLUE-INFORMATIVE"));
   }
 });
 

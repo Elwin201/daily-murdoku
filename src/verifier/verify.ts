@@ -1,4 +1,4 @@
-import { failingClues } from "../clues/failing-clues.js";
+import { failingClues, type ClueRef } from "../clues/failing-clues.js";
 import { holds, holdsGlobal, holdsKillRule, killer } from "../clues/holds.js";
 import { isOccupiable } from "../model/catalog.js";
 import { FORMAT_VERSION, type ValidationError } from "../model/format.js";
@@ -58,20 +58,36 @@ export interface VerifyResult {
   failed: Requirement[];
   /**
    * De eisen waarover de verifier niets zegt: omdat hij ze nog niet controleert (V-LOGIC,
-   * V-CLUE-INFORMATIVE, V-MINIMAL en, bij een geldige `difficulty`, V-DIFFICULTY), omdat de
-   * puzzel niet is doorzocht, of omdat er geen unieke oplossing is om de clues in na te
-   * gaan (V-CLUE-TRUE).
+   * V-MINIMAL en, bij een geldige `difficulty`, V-DIFFICULTY), omdat de puzzel niet is
+   * doorzocht, of omdat er geen unieke oplossing is om de clues in na te gaan (V-CLUE-TRUE).
    */
   notChecked: Requirement[];
-  /** Het aantal volledige plaatsingen dat tegen R-KILL en de clues is gecontroleerd (S-1). */
+  /**
+   * Het aantal volledige plaatsingen dat bij het tellen van de oplossingen tegen R-KILL en
+   * de clues is gecontroleerd (S-1). De plaatsingen die de verifier voor V-CLUE-INFORMATIVE
+   * langsloopt, tellen hier niet mee.
+   */
   checkedPlacements: number;
+  /**
+   * V-CLUE-INFORMATIVE: de clues van verdachten en de globale clues die waar zijn in elke
+   * plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. De andere clues van de puzzel
+   * tellen daarbij niet mee, en het aantal oplossingen ook niet. De moordregel R-KILL-1 van
+   * het slachtoffer staat er nooit in. Voldoet geen enkele plaatsing aan R-PLACE en R-KILL,
+   * dan staan alle clues van verdachten en alle globale clues erin.
+   *
+   * De volgorde is die van de puzzel, net als bij `failingClues`: per persoon zijn clues,
+   * daarna de globale clues. Staat V-CLUE-INFORMATIVE bij `notChecked` (de puzzel is niet
+   * doorzocht), dan is de lijst leeg.
+   */
+  uninformativeClues: ClueRef[];
 }
 
 type Verdict = "passed" | "failed";
 
 /**
- * Controleert een puzzel: eerst de structurele validatie, daarna telt hij de oplossingen
- * (S-1) en beoordeelt hij V-SOLVABLE, V-UNIQUE, V-KILLER en V-CLUE-TRUE.
+ * Controleert een puzzel: eerst de structurele validatie, daarna zoekt hij de clues die op
+ * dit bord niets zeggen (V-CLUE-INFORMATIVE), telt hij de oplossingen (S-1) en beoordeelt
+ * hij V-SOLVABLE, V-UNIQUE, V-KILLER en V-CLUE-TRUE.
  *
  * Een puzzel met fouten in `errors` wordt niet doorzocht. Heeft hij niet de vorm van het
  * formaat (G-4, G-5), dan is ook de structurele validatie niet aan de inhoud toegekomen
@@ -80,16 +96,20 @@ type Verdict = "passed" | "failed";
  */
 export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
   const verdicts = new Map<Requirement, Verdict>();
-  const result = (fields: Pick<VerifyResult, "errors" | "solutionCount" | "checkedPlacements">): VerifyResult => ({
+  const result = (
+    fields: Pick<VerifyResult, "errors" | "solutionCount" | "checkedPlacements" | "uninformativeClues">,
+  ): VerifyResult => ({
     ...fields,
     passed: REQUIREMENTS.filter((id) => verdicts.get(id) === "passed"),
     failed: REQUIREMENTS.filter((id) => verdicts.get(id) === "failed"),
     notChecked: REQUIREMENTS.filter((id) => !verdicts.has(id)),
   });
+  const notSearched = (errors: ValidationError[]): VerifyResult =>
+    result({ errors, solutionCount: 0, checkedPlacements: 0, uninformativeClues: [] });
 
   const formatErrors = puzzleFormatErrors(puzzle);
   if (formatErrors.length > 0) {
-    return result({ errors: formatErrors, solutionCount: 0, checkedPlacements: 0 });
+    return notSearched(formatErrors);
   }
   const errors = validatePuzzle(puzzle);
   for (const id of STRUCTURAL) {
@@ -99,8 +119,11 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
     verdicts.set("V-DIFFICULTY", "failed");
   }
   if (errors.length > 0) {
-    return result({ errors, solutionCount: 0, checkedPlacements: 0 });
+    return notSearched(errors);
   }
+
+  const uninformativeClues = findUninformativeClues(puzzle);
+  verdicts.set("V-CLUE-INFORMATIVE", uninformativeClues.length === 0 ? "passed" : "failed");
 
   const { solutions, checkedPlacements } = findSolutions(puzzle);
   const [first, second] = solutions;
@@ -110,29 +133,26 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
     // oplossing aan te wijzen waarin de clues waar moeten zijn.
     verdicts.set("V-UNIQUE", "failed");
     verdicts.set("V-KILLER", "failed");
-    return result({ errors, solutionCount: second === undefined ? 0 : 2, checkedPlacements });
+    return result({ errors, solutionCount: second === undefined ? 0 : 2, checkedPlacements, uninformativeClues });
   }
   const murderer = killer(puzzle, first);
   verdicts.set("V-UNIQUE", "passed");
   verdicts.set("V-KILLER", murderer !== null ? "passed" : "failed");
   verdicts.set("V-CLUE-TRUE", failingClues(puzzle, first).length === 0 ? "passed" : "failed");
   return {
-    ...result({ errors, solutionCount: 1, checkedPlacements }),
+    ...result({ errors, solutionCount: 1, checkedPlacements, uninformativeClues }),
     solution: first,
     ...(murderer !== null ? { killer: murderer } : {}),
   };
 }
 
 /**
- * S-1: backtracking die de personen één voor één, in de volgorde van de puzzel, op een
- * bezetbare cel in een nog vrije rij en kolom zet (R-PLACE). Pas bij een volledige
- * plaatsing controleert hij de moordregel en de clues, tot de eerste die onwaar is; hij
- * snoeit dus niet met clues. Hij stopt bij de tweede oplossing.
- *
- * Gaat uit van een puzzel die door `validatePuzzle` is gekomen. Het slachtoffer heeft dan
- * precies de clue R-KILL-1 (R-CLUE-0), dus `allCluesHold` gaat ook de moordregel na.
+ * De opsomming van de verifier (S-1, S-2): backtracking die de personen één voor één, in de
+ * volgorde van de puzzel, op een bezetbare cel in een nog vrije rij en kolom zet (R-PLACE).
+ * Elke volledige plaatsing gaat naar `visit`; geeft die `false` terug, dan stopt de
+ * opsomming. Hij snoeit niet: wat een plaatsing waard is, beslist `visit`.
  */
-function findSolutions(puzzle: Puzzle): { solutions: Solution[]; checkedPlacements: number } {
+function eachPlacement(puzzle: Puzzle, visit: (candidate: Solution) => boolean): void {
   const { size, persons } = puzzle;
   const cellKey = ([r, c]: Cell): number => r * size + c;
   const blocked = new Set(
@@ -141,21 +161,16 @@ function findSolutions(puzzle: Puzzle): { solutions: Solution[]; checkedPlacemen
   const usedRows = new Set<number>();
   const usedCols = new Set<number>();
   const placed: Array<[name: string, cell: Cell]> = [];
-  const solutions: Solution[] = [];
-  let checkedPlacements = 0;
+  let stopped = false;
 
   const placeFrom = (index: number): void => {
-    if (solutions.length === 2) {
+    if (stopped) {
       return;
     }
     const person = persons[index];
     if (person === undefined) {
       // Iedereen staat. Object.fromEntries: ook een naam als "__proto__" wordt een eigen sleutel.
-      const candidate: Solution = { formatVersion: FORMAT_VERSION, placements: Object.fromEntries(placed) };
-      checkedPlacements++;
-      if (allCluesHold(puzzle, candidate)) {
-        solutions.push(candidate);
-      }
+      stopped = !visit({ formatVersion: FORMAT_VERSION, placements: Object.fromEntries(placed) });
       return;
     }
     for (let r = 0; r < size; r++) {
@@ -174,6 +189,26 @@ function findSolutions(puzzle: Puzzle): { solutions: Solution[]; checkedPlacemen
     }
   };
   placeFrom(0);
+}
+
+/**
+ * S-1: telt de oplossingen. Pas bij een volledige plaatsing controleert hij de moordregel
+ * en de clues, tot de eerste die onwaar is; hij snoeit dus niet met clues. Hij stopt bij de
+ * tweede oplossing.
+ *
+ * Gaat uit van een puzzel die door `validatePuzzle` is gekomen. Het slachtoffer heeft dan
+ * precies de clue R-KILL-1 (R-CLUE-0), dus `allCluesHold` gaat ook de moordregel na.
+ */
+function findSolutions(puzzle: Puzzle): { solutions: Solution[]; checkedPlacements: number } {
+  const solutions: Solution[] = [];
+  let checkedPlacements = 0;
+  eachPlacement(puzzle, (candidate) => {
+    checkedPlacements++;
+    if (allCluesHold(puzzle, candidate)) {
+      solutions.push(candidate);
+    }
+    return solutions.length < 2;
+  });
   return { solutions, checkedPlacements };
 }
 
@@ -195,4 +230,43 @@ function allCluesHold(puzzle: Puzzle, candidate: Solution): boolean {
     }
   }
   return puzzle.globalClues.every((clue) => holdsGlobal(clue, puzzle, candidate));
+}
+
+/**
+ * V-CLUE-INFORMATIVE: de clues van verdachten en de globale clues die waar zijn in elke
+ * plaatsing die voldoet aan R-PLACE en R-KILL, in de volgorde van de puzzel. Een clue is
+ * informatief zodra één zo'n plaatsing hem onwaar maakt; de andere clues tellen daarbij
+ * niet mee. De eis geldt voor clues van verdachten en globale clues (§5): de moordregel
+ * R-KILL-1 van het slachtoffer doet niet mee.
+ *
+ * `pending` zijn de clues waarvoor nog geen tegenvoorbeeld is gevonden; eerst zijn dat ze
+ * allemaal. Elke plaatsing die aan R-KILL voldoet, haalt de clues eraf die erin onwaar zijn.
+ * Is de lijst leeg, dan stopt de opsomming. Voldoet geen plaatsing aan R-KILL, dan blijft
+ * elke clue staan. Deze opsomming staat los van die van `findSolutions`.
+ *
+ * Gaat uit van een puzzel die door `validatePuzzle` is gekomen.
+ */
+function findUninformativeClues(puzzle: Puzzle): ClueRef[] {
+  type Pending = { ref: ClueRef; isTrueIn: (candidate: Solution) => boolean };
+  let pending: Pending[] = [];
+  for (const person of puzzle.persons) {
+    person.clues.forEach((clue, index) => {
+      if (clue.type !== "R-KILL-1") {
+        pending.push({
+          ref: { scope: "person", person: person.name, index },
+          isTrueIn: (candidate) => holds(clue, person.name, puzzle, candidate),
+        });
+      }
+    });
+  }
+  puzzle.globalClues.forEach((clue, index) => {
+    pending.push({ ref: { scope: "global", index }, isTrueIn: (candidate) => holdsGlobal(clue, puzzle, candidate) });
+  });
+  eachPlacement(puzzle, (candidate) => {
+    if (holdsKillRule(puzzle, candidate)) {
+      pending = pending.filter(({ isTrueIn }) => isTrueIn(candidate));
+    }
+    return pending.length > 0;
+  });
+  return pending.map(({ ref }) => ref);
 }

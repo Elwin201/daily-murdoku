@@ -205,3 +205,33 @@ export function tiny2x2(): Puzzle {
 
 /** De enige oplossing van `tiny2x2`. */
 export const TINY_SOLUTION: Solution = { formatVersion: 1, placements: { Bas: [0, 1], Iris: [1, 0] } };
+
+/**
+ * Een 3×3-puzzel waarin geen enkele plaatsing aan R-PLACE en R-KILL voldoet: elke kamer is
+ * precies één volledige kolom. Door R-PLACE-2 staat er in elke kolom, en dus in elke kamer,
+ * precies één persoon, terwijl de moordregel er twee vraagt in de kamer van het slachtoffer.
+ *
+ *        c0 c1 c2
+ *   r0    K  B  H
+ *   r1    K  B  H
+ *   r2    K  B  H
+ *
+ * Clues: Anna "bovenste rij" en "was niet in de keuken"; Bas "eerste kolom"; globaal "de bar
+ * was niet leeg" en "er was geen lege kamer". Zonder de moordregel zijn de clues van Anna en
+ * Bas elk in een deel van de (3!)² = 36 plaatsingen onwaar; de twee globale clues zijn in
+ * alle 36 waar.
+ */
+export function columnRooms3x3(): Puzzle {
+  return puzzleFromMap(
+    ["KBH", "KBH", "KBH"],
+    [
+      suspect("Anna", "v", [
+        { type: "C-ROW", k: 0 },
+        { type: "C-ROOM", room: "keuken", negated: true },
+      ]),
+      victim("Iris", "v"),
+      suspect("Bas", "m", [{ type: "C-COL", k: 0 }]),
+    ],
+    [{ type: "G-EMPTY-ROOM", room: "bar", negated: true }, { type: "G-NO-EMPTY" }],
+  );
+}

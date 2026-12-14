@@ -22,8 +22,8 @@ import { REQUIREMENTS, verifyPuzzle, type Requirement } from "./verify.js";
 // De puzzels staan getekend in small-puzzles-fixture.ts, met de redenering waarom ze zoveel
 // oplossingen hebben.
 
-/** De eisen die deze story nog niet controleert. */
-const OUT_OF_SCOPE: Requirement[] = ["V-LOGIC", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"];
+/** De eisen die de verifier nog niet controleert. */
+const OUT_OF_SCOPE: Requirement[] = ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"];
 const STRUCTURAL: Requirement[] = ["V-STRUCT", "V-CLUE-WELLFORMED", "V-CLUE-PER-PERSON", "V-CLUE-NO-REVEAL"];
 
 // --- Precies één oplossing ---
@@ -36,7 +36,7 @@ test("V-UNIQUE: een 4×4-puzzel met precies één oplossing geeft solutionCount 
   assert.equal(result.killer, UNIQUE_KILLER);
 });
 
-test("V-KILLER: bij precies één oplossing staan V-SOLVABLE, V-UNIQUE, V-KILLER en V-CLUE-TRUE bij passed, met de structurele eisen", () => {
+test("V-KILLER: bij precies één oplossing staan V-SOLVABLE, V-UNIQUE, V-KILLER, V-CLUE-TRUE en V-CLUE-INFORMATIVE bij passed, met de structurele eisen", () => {
   const result = verifyPuzzle(uniquePuzzle());
   assert.deepEqual(result.passed, [
     "V-STRUCT",
@@ -47,6 +47,7 @@ test("V-KILLER: bij precies één oplossing staan V-SOLVABLE, V-UNIQUE, V-KILLER
     "V-CLUE-WELLFORMED",
     "V-CLUE-PER-PERSON",
     "V-CLUE-NO-REVEAL",
+    "V-CLUE-INFORMATIVE",
   ]);
   assert.deepEqual(result.failed, []);
 });
@@ -58,13 +59,8 @@ test("V-CLUE-TRUE: failingClues geeft voor de gevonden oplossing een lege lijst 
   assert.deepEqual(failingClues(puzzle, solution), []);
 });
 
-test("V-CLUE-INFORMATIVE: het oordeel noemt V-CLUE-INFORMATIVE, V-LOGIC, V-MINIMAL en V-DIFFICULTY als niet gecontroleerd", () => {
-  assert.deepEqual(verifyPuzzle(uniquePuzzle()).notChecked, [
-    "V-LOGIC",
-    "V-CLUE-INFORMATIVE",
-    "V-MINIMAL",
-    "V-DIFFICULTY",
-  ]);
+test("V-LOGIC: het oordeel noemt V-LOGIC, V-MINIMAL en V-DIFFICULTY als niet gecontroleerd", () => {
+  assert.deepEqual(verifyPuzzle(uniquePuzzle()).notChecked, ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"]);
 });
 
 test("S-3: de gevonden oplossing komt door validateSolution en overleeft serialiseren en inlezen ongewijzigd", () => {
@@ -90,8 +86,8 @@ test("V-SOLVABLE: een verdachte met C-ROOM keuken én C-ROOM keuken ontkend geef
 test("V-SOLVABLE: zonder oplossing staan V-SOLVABLE, V-UNIQUE en V-KILLER bij failed en V-CLUE-TRUE bij notChecked", () => {
   const result = verifyPuzzle(contradictoryPuzzle());
   assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
-  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"]);
-  assert.deepEqual(result.passed, STRUCTURAL);
+  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-MINIMAL", "V-DIFFICULTY"]);
+  assert.deepEqual(result.passed, [...STRUCTURAL, "V-CLUE-INFORMATIVE"]);
 });
 
 test("V-SOLVABLE: de globale clues tellen mee: is 'niemand was in de garage' onwaar in de enige plaatsing die de andere clues haalt, dan is solutionCount 0", () => {
@@ -141,6 +137,10 @@ test("S-1: fixture all-clue-types-6x6 met 32 clues en zonder oplossing controlee
   // kolom) en 3! = 6 het enige drietal [0,1], [3,4], [5,0]: 720 − 480 + 96 − 6 = 330. Elke
   // keuze verdeelt de zes personen op 6! manieren. "Niemand was in de keuken" staat er ook
   // ontkend, dus geen plaatsing is een oplossing en de verifier stopt nergens eerder.
+  //
+  // Elk van de 31 clues van verdachten en globale clues is op dit bord in een plaatsing die
+  // aan R-PLACE en R-KILL voldoet onwaar te maken: de bank, de stoel, de piano en de plant
+  // staan er, en elke kamer kan leeg, alleen of met meer personen bezet zijn.
   const parsed = parsePuzzle(readFixture("all-clue-types-6x6.puzzle.json"));
   assert.ok(parsed.ok);
   const puzzle = parsed.value;
@@ -150,9 +150,10 @@ test("S-1: fixture all-clue-types-6x6 met 32 clues en zonder oplossing controlee
     errors: [],
     solutionCount: 0,
     checkedPlacements: 237_600,
-    passed: STRUCTURAL,
+    uninformativeClues: [],
+    passed: [...STRUCTURAL, "V-CLUE-INFORMATIVE"],
     failed: ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"],
-    notChecked: ["V-LOGIC", "V-CLUE-TRUE", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"],
+    notChecked: ["V-LOGIC", "V-CLUE-TRUE", "V-MINIMAL", "V-DIFFICULTY"],
   });
 });
 
@@ -169,8 +170,15 @@ test("V-UNIQUE: een puzzel met acht oplossingen geeft solutionCount 2, zonder op
 test("V-UNIQUE: bij meer dan één oplossing staan V-UNIQUE en V-KILLER bij failed, V-SOLVABLE bij passed en V-CLUE-TRUE bij notChecked", () => {
   const result = verifyPuzzle(manySolutionsPuzzle());
   assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER"]);
-  assert.deepEqual(result.passed, ["V-STRUCT", "V-SOLVABLE", "V-CLUE-WELLFORMED", "V-CLUE-PER-PERSON", "V-CLUE-NO-REVEAL"]);
-  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-CLUE-INFORMATIVE", "V-MINIMAL", "V-DIFFICULTY"]);
+  assert.deepEqual(result.passed, [
+    "V-STRUCT",
+    "V-SOLVABLE",
+    "V-CLUE-WELLFORMED",
+    "V-CLUE-PER-PERSON",
+    "V-CLUE-NO-REVEAL",
+    "V-CLUE-INFORMATIVE",
+  ]);
+  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-MINIMAL", "V-DIFFICULTY"]);
 });
 
 test("S-1: de verifier stopt bij de tweede oplossing: checkedPlacements is kleiner dan (4!)² = 576", () => {
