@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.9 |
+| Versie | 1.10 |
 | Datum | 2026-12-14 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -35,7 +35,7 @@ Er bestaat geen openbare officiële regeltekst. De officiële site citeert allee
 ### 2.1 Raster
 - **R-GRID-1**: Het raster is vierkant: `N × N` cellen.
 - **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen. Het puzzelformaat, de structurele validatie en de verifier accepteren elke `N ≥ 2`, zodat tests ook kleine rasters kunnen gebruiken. De generator dwingt in v1 `N = 6` af (besluit V8), en bij publicatie controleert de verifier dat de puzzel de rastergrootte van v1 heeft (G-3, besluit V26).
-- **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij en kolom 0 de linkerkolom. In de UI tonen we 1-gebaseerd `R1C1`, net als de officiële errata.
+- **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij en kolom 0 de linkerkolom. In de UI tonen we een cel 1-gebaseerd als "Rij r, kolom c": cel `(3, 0)` heet "Rij 4, kolom 1" (UI-COORD, besluit V39).
 
 ### 2.2 Kamers
 - **R-ROOM-1**: Elke cel hoort bij precies één kamer.
@@ -53,7 +53,7 @@ Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of st
 - **R-OBJ-2**: Een persoon MAG in een lege cel of in een cel met een bezetbaar object staan.
 - **R-OBJ-3**: Een object is een instantie van een objecttype en beslaat één of meer cellen (bijvoorbeeld een tafel van 2 cellen). Het puzzelformaat legt per object de lijst van zijn cellen vast, zodat twee aangrenzende objecten van hetzelfde type te onderscheiden zijn (besluit V24). De cellen van één object liggen in dezelfde kamer en zijn orthogonaal samenhangend. Elk objecttype mag één of meer cellen beslaan (besluit V10).
 
-- **R-OBJ-CAT**: Elk object heeft een type uit catalogus v1 hieronder (*Keuze*, gebaseerd op errata, fjmartincampo en jwag789). In het puzzelformaat staat de Engelse identifier; de Nederlandse naam komt uit de vertaaltabel (V7). Kast en boekenplank zijn twee typen (besluit V9).
+- **R-OBJ-CAT**: Elk object heeft een type uit catalogus v1 hieronder (*Keuze*, gebaseerd op errata, fjmartincampo en jwag789). In het puzzelformaat staat de Engelse identifier; de Nederlandse naam staat in de tabel hieronder en wordt in clue-zinnen gebruikt volgens §4.3 (V7). Kast en boekenplank zijn twee typen (besluit V9).
 
 | Bezetbaar | Blokkerend |
 |---|---|
@@ -69,7 +69,7 @@ Elk objecttype is ofwel **bezetbaar** (een persoon mag erop zitten, liggen of st
 Namen van personen en kamers zijn zinvol en leesbaar: "Ben in de Woonkamer", niet "dfkjshd" (besluit V28).
 
 - **R-NAME-1**: Een naam van een persoon of kamer is niet leeg en begint of eindigt niet met witruimte (spatie, tab, regeleinde of andere witruimte): de naam verandert niet als je de witruimte aan begin en eind weghaalt. Witruimte is hier precies wat `String.prototype.trim` van JavaScript weghaalt (besluit V32): dat zijn de 25 tekens U+0009 tot en met U+000D, U+0020, U+00A0, U+1680, U+2000 tot en met U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 en U+FEFF. Een harde spatie (U+00A0) en een BOM (U+FEFF) tellen dus mee; NEL (U+0085) en zero-width space (U+200B) niet. Een naam van alleen onzichtbare tekens die hier niet onder vallen, is structureel geldig; R-NAME-2 weigert hem bij publicatie. Deze regel geldt altijd (V-STRUCT).
-- **R-NAME-2**: Bij publicatie komt elke persoonsnaam uit de namenlijst hieronder, met het geslacht dat daar staat, en elke kamernaam uit de kamerlijst. De vergelijking is exact en hoofdlettergevoelig ("Keuken", niet "keuken"); hoe een naam in een clue-zin wordt geschreven, regelt de vertaaltabel (V7). Deze regel is een **publicatiepoort** (G-3, besluit V29), geen geldigheidseis uit §5: puzzels in tests mogen andere namen gebruiken.
+- **R-NAME-2**: Bij publicatie komt elke persoonsnaam uit de namenlijst hieronder, met het geslacht dat daar staat, en elke kamernaam uit de kamerlijst. De vergelijking is exact en hoofdlettergevoelig ("Keuken", niet "keuken"); hoe een naam in een clue-zin wordt geschreven, regelt de vertaaltabel (§4.3, V7). Deze regel is een **publicatiepoort** (G-3, besluit V29), geen geldigheidseis uit §5: puzzels in tests mogen andere namen gebruiken.
 - **R-NAME-3**: De namen- en kamerlijst horen bij het gedeelde puzzelformaat (S-2), net als de objectcatalogus (R-OBJ-CAT), en hebben een eigen test tegen de tabellen hieronder. Zo hoeft de verifier de lijsten niet van de generator over te nemen (besluit V30).
 
 Namenlijst v1 (*Keuze*):
@@ -79,7 +79,7 @@ Namenlijst v1 (*Keuze*):
 | `m` | Ben, Bas, Daan, Sem, Lucas, Milan, Thijs, Ruben, Jeroen, Tim, Lars, Bram, Koen, Joost, Pieter, Wouter, Henk, Kees, Frank, Victor |
 | `v` | Anna, Eva, Emma, Julia, Sophie, Lotte, Sanne, Fleur, Iris, Noor, Lisa, Femke, Marieke, Ingrid, Petra, Esther, Karin, Maud, Tess, Roos |
 
-Kamerlijst v1 (*Keuze*), met het lidwoord voor de clue-zinnen (V7):
+Kamerlijst v1 (*Keuze*), met het lidwoord voor de clue-zinnen (§4.3, V7):
 
 | Lidwoord | Kamers |
 |---|---|
@@ -111,7 +111,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
   - Een **verdachte** heeft minstens één clue uit de catalogus (§4.2).
   - Het **slachtoffer** heeft **precies één** clue: de moordregel R-KILL-1 ("was alleen met de moordenaar"). Die telt als zijn clue. Het slachtoffer krijgt geen andere clues.
 - **R-CLUE-1**: Elke clue in een puzzel is waar in de (enige) oplossing.
-- **R-CLUE-2**: Elke clue heeft een formele definitie (hieronder) én een vaste Nederlandse zin. Er is geen vrije tekst: tekst en logica komen uit dezelfde definitie.
+- **R-CLUE-2**: Elke clue heeft een formele definitie (hieronder) én een vaste Nederlandse zin. Er is geen vrije tekst: tekst en logica komen uit dezelfde definitie. De zinnen staan in de vertaaltabel van §4.3 (V7).
 - **R-CLUE-3**: Een clue MAG NIET per definitie onvervulbaar zijn. Zo is "X staat naast persoon Y" onmogelijk door R-PLACE-1/2 en dus verboden. "Per definitie" betekent: los van de plattegrond van deze puzzel. Een clue die alleen op dit bord niet te vervullen is (bijvoorbeeld "naast een plant" op een bord zonder plant), is geen schending van R-CLUE-3 maar laat de puzzel zakken op V-SOLVABLE (besluit V14). De lijst van clues die per definitie onvervulbaar zijn is gesloten (besluit V23):
   - C-ON met een blokkerend objecttype (niet ontkend).
 
@@ -127,7 +127,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
   Een clue die alleen op dit bord altijd waar is, valt onder V-CLUE-INFORMATIVE.
 - **R-CLUE-7**: Clues uit de catalogus met een ID dat begint met `C-` horen altijd bij een verdachte. Clues met een ID dat begint met `G-` zijn altijd globaal. Een globale clue telt niet mee voor de "minstens één clue" van een verdachte (R-CLUE-0) (besluit V13).
 - **R-CLUE-8**: De parameters van een clue liggen binnen dit bereik, ook in de ontkende vorm (besluit V17):
-  - C-ROW en C-COL: `0 ≤ k ≤ N − 1`. "Eerste of laatste, of een rangtelwoord" gaat alleen over de formulering van de zin, niet over welke `k` mag.
+  - C-ROW en C-COL: `0 ≤ k ≤ N − 1`. Hoe de zin een rij of kolom noemt ("bovenste", "onderste", "linker-", "rechter-" of een rangtelwoord, T-6), gaat alleen over de formulering, niet over welke `k` mag.
   - C-OFFSET: `1 ≤ k ≤ N − 1`.
   - G-COUNT-ROOM: `0 ≤ k ≤ max(2, N − 2)`. Door R-KILL-1 bevat de kamer van het slachtoffer precies 2 personen en elke andere kamer hooguit `N − 2` (besluit V22). Bij `N = 6` is dat 0 tot en met 4.
 - **R-CLUE-9**: Heeft persoon `p` de clue C-WITH-GENDER met geslacht `g`, ook in de ontkende vorm, dan zijn er behalve `p` minstens **twee** andere personen met geslacht `g`. Het slachtoffer telt daarbij mee. Anders kan de clue maar naar één persoon wijzen; is dat het slachtoffer, dan zegt de clue "was (niet) samen met het slachtoffer" en verraadt hij de moordenaar, net als bij V20 (besluiten V19 en V27).
@@ -148,14 +148,14 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 
 ### 4.2 Clue-catalogus v1
 
-`p` = de persoon bij wie de clue hoort. Elke clue heeft ook een ontkende vorm ("niet …"), tenzij anders vermeld.
+`p` = de persoon bij wie de clue hoort. Elke clue heeft ook een ontkende vorm ("niet …"), tenzij anders vermeld. De voorbeeldzinnen volgen de vertaaltabel van §4.3.
 
 | ID | Type | Formeel | Voorbeeldzin |
 |---|---|---|---|
-| C-ROOM | In kamer | `room(p) = K` | "Was in de keuken." |
+| C-ROOM | In kamer | `room(p) = K` | "Was in de Keuken." |
 | C-ON | Op object | `object(cel(p)) = O` (O bezetbaar) | "Zat in een fauteuil." |
 | C-BESIDE | Naast object | `∃ cel b naast cel(p)` met `object(b) = O`. Het gaat om het objecttype, niet om de instantie: staat `p` op een cel van een object van meer cellen, dan telt een andere cel van datzelfde object mee als die naast `cel(p)` ligt (§4.1) (besluit V33) | "Stond naast een plant." |
-| C-ROW / C-COL | Vaste rij/kolom | `rij(p) = k`, analoog `kol(p) = k`, met `k` binnen het bereik van R-CLUE-8. De zin noemt de rij met "bovenste", "onderste" of een rangtelwoord | "Stond in de onderste rij." |
+| C-ROW / C-COL | Vaste rij/kolom | `rij(p) = k`, analoog `kol(p) = k`, met `k` binnen het bereik van R-CLUE-8. De zin noemt de rij of kolom volgens T-6 | "Stond in de onderste rij." |
 | C-ROOM-CORNER | Hoek van de kamer | `cel(p)` is een hoek van `room(p)` | "Stond in een hoek van de kamer." |
 | C-ALONE | Alleen | `#personen in room(p) = 1` | "Was alleen." |
 | C-WITH | Samen met persoon | `room(p) = room(q)` (anderen mogen erbij zijn) | "Was samen met Bas." |
@@ -163,13 +163,56 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 | C-WITH-GENDER | Samen met geslacht | `∃ q ≠ p`: `room(q) = room(p)` en `geslacht(q) = g`. Het slachtoffer telt mee | "Was samen met een vrouw." |
 | C-DIR | Richting | boven: `rij(p) < rij(q)`; onder: `rij(p) > rij(q)`; links: `kol(p) < kol(q)`; rechts: `kol(p) > kol(q)` | "Stond boven Anna." / "Stond links van Anna." |
 | C-OFFSET | Exacte afstand | boven/onder: `|rij(p) − rij(q)| = k` met de juiste richting; links/rechts analoog met kolommen | "Stond precies twee rijen boven Anna." |
-| G-COUNT-ROOM | Globaal: aantal in kamer | `#personen in K = k` | "Er waren precies twee mensen in de bar." |
-| G-EMPTY-ROOM | Globaal: lege kamer | `#personen in K = 0` | "Niemand was in de garage." |
+| G-COUNT-ROOM | Globaal: aantal in kamer | `#personen in K = k` | "Er waren precies twee mensen in de Bar." |
+| G-EMPTY-ROOM | Globaal: lege kamer | `#personen in K = 0` | "Niemand was in de Garage." |
 | G-NO-EMPTY | Globaal: geen lege kamer | `∀ K: #personen in K ≥ 1` (geen ontkende vorm) | "Er was geen lege kamer." |
 
 De enige clue van het slachtoffer is de moordregel R-KILL-1 ("was alleen met de moordenaar", zie R-CLUE-0). De clues hierboven zijn dus alleen voor verdachten.
 
-Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET ("stond boven het slachtoffer"). Hij MAG het slachtoffer NIET noemen in C-WITH of C-ALONE-WITH, ook niet in de ontkende vorm (besluit V20). Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden. C-WITH-GENDER noemt geen persoon en MAG bij elke verdachte staan, ook bij de moordenaar. Het slachtoffer telt daarbij mee. R-CLUE-9 voorkomt dat zo'n clue, positief of ontkend, toch precies het slachtoffer aanwijst (besluiten V19 en V27).
+Een clue van een verdachte MAG het slachtoffer noemen in C-DIR en C-OFFSET. De zin noemt het slachtoffer dan bij naam, zoals elke andere persoon: "Stond boven Eva." (T-3). Hij MAG het slachtoffer NIET noemen in C-WITH of C-ALONE-WITH, ook niet in de ontkende vorm (besluit V20). Samen in een kamer zijn met het slachtoffer betekent volgens R-KILL-1 dat je de moordenaar bent, en dan zou de clue de oplossing verraden. C-WITH-GENDER noemt geen persoon en MAG bij elke verdachte staan, ook bij de moordenaar. Het slachtoffer telt daarbij mee. R-CLUE-9 voorkomt dat zo'n clue, positief of ontkend, toch precies het slachtoffer aanwijst (besluiten V19 en V27).
+
+### 4.3 Clue-zinnen (vertaaltabel)
+
+Dit is de vertaaltabel van V7 en R-CLUE-2 (besluit V44). Elke clue krijgt zijn zin uit deze tabel; er is geen andere tekst. In de tabel staat `{q}` voor een persoon (T-3), `{kamer}` voor een kamer (T-4), `{object}` voor een objecttype (T-5), `{telwoord(k)}` en `{rangtelwoord(k)}` voor een getal in woorden, en `{rijen}` en `{kolommen}` voor "rij" of "rijen" en "kolom" of "kolommen", enkelvoud alleen bij `k = 1` (T-7).
+
+- **T-1**: De zin van een goedgevormde clue is precies de zin uit de tabel hieronder, ingevuld volgens T-2 tot en met T-7.
+- **T-2**: Een zin heeft geen onderwerp: het dossier zet hem onder de naam van de persoon (UI-DOSSIER). Hij begint met een hoofdletter en eindigt met een punt. In de ontkende vorm (R-CLUE-4) staat "niet" direct na de persoonsvorm ("Zat niet op een kruk."); bij globale clues staat de ontkende zin in de tabel.
+- **T-3**: Een persoon heet in de zin zoals in zijn veld `name`, onveranderd. Dat geldt ook voor het slachtoffer in C-DIR en C-OFFSET: "Stond boven Eva.", niet "Stond boven het slachtoffer.".
+- **T-4**: Een kamer heet in de zin `{lidwoord} {naam}`: het lidwoord uit de kamerlijst (§2.5) en de naam letterlijk zoals in het veld `name`, met hoofdletter ("Was in de Keuken.", "Was in het Atelier."). Staat de naam van de kamer niet in de kamerlijst, dan heeft hij geen lidwoord en is er geen zin: het opbouwen van de zin faalt met regel-ID `T-4`. Dat kan alleen in testpuzzels voorkomen (R-NAME-2).
+- **T-5**: Een objecttype heet in de zin zoals in de Nederlandse kolom van R-OBJ-CAT, met kleine letter en altijd met "een". Bij C-ON hoort bij elk bezetbaar type een vast werkwoord en voorzetsel (tabel hieronder). C-BESIDE zegt altijd "Stond naast", bij elk type.
+- **T-6**: Rijen tellen van boven, kolommen van links, 1-gebaseerd, gelijk aan de nummering op het bord (R-GRID-3, UI-AXIS). Bij C-ROW heet rij `k = 0` "de bovenste rij", rij `k = N − 1` "de onderste rij" en elke andere rij "de {rangtelwoord(k + 1)} rij". Bij C-COL heet kolom `k = 0` "de linkerkolom", kolom `k = N − 1` "de rechterkolom" en elke andere kolom "de {rangtelwoord(k + 1)} kolom".
+- **T-7**: Telwoorden en rangtelwoorden staan in letters tot en met twintig: één, twee, drie, vier, vijf, zes, zeven, acht, negen, tien, elf, twaalf, dertien, veertien, vijftien, zestien, zeventien, achttien, negentien, twintig; eerste, tweede, derde, vierde, vijfde, zesde, zevende, achtste, negende, tiende, elfde, twaalfde, dertiende, veertiende, vijftiende, zestiende, zeventiende, achttiende, negentiende, twintigste. Daarboven staan cijfers ("21", "21e"). Bij `k = 1` staat het zelfstandig naamwoord in het enkelvoud ("één rij", "één kolom", "één persoon"), anders in het meervoud ("rijen", "kolommen", "mensen").
+- **T-8**: Een clue die niet goedgevormd is (V-CLUE-WELLFORMED), krijgt geen zin. Het opbouwen van de zin faalt dan met het regel-ID van de geschonden regel, bijvoorbeeld `R-CLUE-3` bij C-ON met een blokkerend type, `R-CLUE-6` bij die clue ontkend, `R-CLUE-8` bij een parameter buiten het bereik, en `V-CLUE-WELLFORMED` bij een onbekend type, een onbekende persoon of kamer, een ontbrekende parameter of `negated: true` zonder ontkende vorm. Er wordt nooit een zin verzonnen.
+- **T-9**: Twee clues die verschillen in type, `negated` of een parameter, geven in dezelfde puzzel nooit dezelfde zin. Zo blijft te controleren dat tekst en logica uit dezelfde definitie komen (R-CLUE-2).
+
+| Clue | Zin | Ontkend |
+|---|---|---|
+| C-ROOM | Was in {kamer}. | Was niet in {kamer}. |
+| C-ON `chair` | Zat op een stoel. | Zat niet op een stoel. |
+| C-ON `armchair` | Zat in een fauteuil. | Zat niet in een fauteuil. |
+| C-ON `sofa` | Zat op een bank. | Zat niet op een bank. |
+| C-ON `stool` | Zat op een kruk. | Zat niet op een kruk. |
+| C-ON `bed` | Lag in een bed. | Lag niet in een bed. |
+| C-ON `rug` | Stond op een tapijt. | Stond niet op een tapijt. |
+| C-ON `puddle` | Stond in een plas. | Stond niet in een plas. |
+| C-BESIDE | Stond naast een {object}. | Stond niet naast een {object}. |
+| C-ROW | Stond in de bovenste rij. (`k = 0`) / Stond in de onderste rij. (`k = N − 1`) / Stond in de {rangtelwoord(k + 1)} rij. | Stond niet in de bovenste rij. / Stond niet in de onderste rij. / Stond niet in de {rangtelwoord(k + 1)} rij. |
+| C-COL | Stond in de linkerkolom. (`k = 0`) / Stond in de rechterkolom. (`k = N − 1`) / Stond in de {rangtelwoord(k + 1)} kolom. | Stond niet in de linkerkolom. / Stond niet in de rechterkolom. / Stond niet in de {rangtelwoord(k + 1)} kolom. |
+| C-ROOM-CORNER | Stond in een hoek van de kamer. | Stond niet in een hoek van de kamer. |
+| C-ALONE | Was alleen. | Was niet alleen. |
+| C-WITH | Was samen met {q}. | Was niet samen met {q}. |
+| C-ALONE-WITH | Was alleen met {q}. | Was niet alleen met {q}. |
+| C-WITH-GENDER | Was samen met een man. (`m`) / Was samen met een vrouw. (`v`) | Was niet samen met een man. / Was niet samen met een vrouw. |
+| C-DIR | Stond boven {q}. / Stond onder {q}. / Stond links van {q}. / Stond rechts van {q}. | Stond niet boven {q}. / Stond niet onder {q}. / Stond niet links van {q}. / Stond niet rechts van {q}. |
+| C-OFFSET | Stond precies {telwoord(k)} {rijen} boven {q}. / Stond precies {telwoord(k)} {rijen} onder {q}. / Stond precies {telwoord(k)} {kolommen} links van {q}. / Stond precies {telwoord(k)} {kolommen} rechts van {q}. | Stond niet precies {telwoord(k)} {rijen} boven {q}. / Stond niet precies {telwoord(k)} {rijen} onder {q}. / Stond niet precies {telwoord(k)} {kolommen} links van {q}. / Stond niet precies {telwoord(k)} {kolommen} rechts van {q}. |
+| G-COUNT-ROOM | `k = 0`: Er was niemand in {kamer}. / `k = 1`: Er was precies één persoon in {kamer}. / `k ≥ 2`: Er waren precies {telwoord(k)} mensen in {kamer}. | `k = 0`: Er was minstens één persoon in {kamer}. / `k = 1`: Er was niet precies één persoon in {kamer}. / `k ≥ 2`: Er waren niet precies {telwoord(k)} mensen in {kamer}. |
+| G-EMPTY-ROOM | Niemand was in {kamer}. | Er was iemand in {kamer}. |
+| G-NO-EMPTY | Er was geen lege kamer. | (geen ontkende vorm) |
+| R-KILL-1 | Was alleen met de moordenaar. | (geen ontkende vorm) |
+
+Voorbeelden: C-OFFSET `onder`, Anna, `k = 1` is "Stond precies één rij onder Anna."; C-OFFSET `links`, Anna, `k = 2` is "Stond precies twee kolommen links van Anna."; C-ROW `k = 4` bij `N = 6` is "Stond in de vijfde rij."; G-COUNT-ROOM Bar, `k = 2` is "Er waren precies twee mensen in de Bar.".
+
+G-COUNT-ROOM met `k = 0` betekent hetzelfde als G-EMPTY-ROOM. Hij blijft geldig (R-CLUE-8) en heeft een eigen zin (T-9), maar de generator gebruikt hem niet (G-6).
 
 ---
 
@@ -198,8 +241,9 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **G-1**: De generator is **deterministisch**: `generate(seed)` geeft voor dezelfde seed en dezelfde versie altijd dezelfde puzzel.
 - **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
 - **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26), dat de namen uit de lijsten komen (R-NAME-2, besluit V29) en dat `difficulty` `makkelijk` is (D-1, besluit V35); hij vertrouwt daarvoor niet op de generator.
-- **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
+- **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing van een gepubliceerde puzzel **nooit** mee, in geen enkele vorm. De browser controleert een plaatsing van de speler met de clue-predicaten: een volledige plaatsing is goed als ze voldoet aan R-PLACE, R-KILL en alle clues van de puzzel. Door V-UNIQUE is zo'n plaatsing precies de oplossing (besluit V38). Een hash van de oplossing gebruiken we niet: een 6×6-puzzel heeft hooguit 6! × 6! = 518.400 plaatsingen, dus een hash is in de browser in seconden terug te rekenen en verbergt niets wat de puzzel zelf niet ook prijsgeeft. Testpuzzels op de preview zijn geen gepubliceerde puzzels en mogen hun oplossing wel meegeven (UI-PREVIEW, besluit V41).
 - **G-5**: Het formaat is **gesloten** (besluit V31). De velden die het formaat kent, staan in §6.5. Bij het inlezen is elk ander veld, op welk niveau ook, een formaatfout met regel-ID `G-5`. Bij een clue met een bekend type zijn alleen `type`, `negated` en de parameters van dat type toegestaan. Bij een clue met een onbekend type controleert G-5 geen velden naast `type` en `negated`, want zonder bekend type ligt niet vast welke parameters erbij horen; de clue faalt dan alleen op V-CLUE-WELLFORMED (onbekend type). Serialiseren schrijft alleen de velden uit §6.5 weg. Zo kan er geen vrije tekst (R-CLUE-2) of oplossing (G-4) ongemerkt meelopen naar de client.
+- **G-6**: De generator gebruikt G-COUNT-ROOM niet met `k = 0`; voor een lege kamer gebruikt hij G-EMPTY-ROOM. Een puzzel met G-COUNT-ROOM en `k = 0` blijft geldig (R-CLUE-8) en heeft een eigen zin (§4.3, besluit V44).
 
 ### 6.2 Deductie-solver en denkstappen (V-LOGIC)
 De solver werkt alleen met domeinreductie: hij houdt per persoon de verzameling mogelijke cellen bij en streept cellen weg met **denkstappen** (besluit V37). In het begin zijn de mogelijke cellen alle cellen zonder blokkerend object (R-OBJ-1).
@@ -273,7 +317,9 @@ Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een sc
 | Determinisme | Dezelfde seed geeft een bytegelijke puzzel; vaste snapshots voor een paar datums | Snapshottest |
 | Mutatie | Een als nodig aangemerkte clue weglaten moet de uniciteit breken of de puzzel niet meer op zijn graad oplosbaar maken (V-MINIMAL), en een clue met een ontkende vorm omdraaien moet de bekende oplossing verwerpen. Een overbodige clue weglaten hoeft niets te breken; de enige clue van een verdachte weglaten maakt de puzzel structureel ongeldig (R-CLUE-0) | Bewijst dat de tests werkelijk iets controleren |
 | Pipeline-poort | De puzzels voor de komende 30 dagen worden in CI gegenereerd en geverifieerd vóór een deploy | Job in `pipeline.yml` |
-| E2E | Een speler kan de puzzel van vandaag oplossen in de browser; een foute plaatsing wordt niet als opgelost gemeld | Playwright tegen de preview-URL |
+| Clue-zinnen | Elke rij van de vertaaltabel (§4.3), positief en ontkend; de randen en getallen van T-6 en T-7; geen twee clues met dezelfde zin (T-9); een fout met regel-ID bij een kamer buiten de kamerlijst (T-4) en bij een niet-goedgevormde clue (T-8) | `node:test`, tabelgedreven per T-ID |
+| Speelscherm | De UI-eisen van §9. Wat zonder browser te bewijzen is (weergave van bord en dossier, speltoestand, controle), met unit-tests; de rest met E2E | `node:test` en Playwright; testnamen beginnen met het UI-ID |
+| E2E | Een speler kan een puzzel oplossen in de browser; een foute plaatsing wordt niet als opgelost gemeld (G-4); de UI-eisen van §9 die een echte browser vragen (layout, klikken, toetsenbord) | Playwright in CI tegen de gebouwde site (`public/`), lokaal geserveerd. Niet tegen de preview-URL: die staat achter de Vercel-login (besluit V42) |
 
 ---
 
@@ -361,6 +407,19 @@ Genomen op 2026-12-14, bij het uitwerken van het publicatieoordeel.
 | V36 | Wie beoordeelt V-LOGIC, V-MINIMAL en V-DIFFICULTY bij publicatie? | **De verifier, met een eigen implementatie van de denkstappen**, los van de deductie-solver; in v1 alleen voor `makkelijk` (S-4, V-LOGIC, V-MINIMAL) |
 | V37 | Hoe wordt de moeilijkheid bepaald? | **Door het aantal clues dat je in één denkstap moet combineren**. `Makkelijk`: hoogstens twee willekeurige clues, alle clue-typen toegestaan; rij- en kolomstappen tellen niet mee en gebruiken één rij of kolom tegelijk; binnen een denkstap met clues mogen rijen of kolommen wel gecombineerd worden, als dat volgt uit R-PLACE tussen de genoemde personen; R-PLACE geldt in een denkstap alleen tussen de genoemde personen van de gekozen clues; of later ook andere technieken een graad bepalen, hoort bij D-4 (§6.2, D-2, D-3, D-4) |
 
+Genomen op 2026-12-14, bij de refinement van de front end.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V38 | Hoe controleert de browser of een plaatsing de oplossing is? | **Met de clue-predicaten, niet met een hash**: een volledige plaatsing die aan R-PLACE, R-KILL en alle clues voldoet, is door V-UNIQUE de oplossing. Een hash is bij 6×6 in seconden terug te rekenen en verbergt dus niets. De oplossing van een gepubliceerde puzzel gaat nooit naar de client; er komt geen hashformaat (G-4, UI-CHECK) |
+| V39 | Hoe noemt de UI een cel? | **"Rij r, kolom c"**, 1-gebaseerd, in plaats van `R1C1` (R-GRID-3, UI-COORD) |
+| V40 | Hoe verwijzen tests naar eisen aan de UI? | **Een eigen sectie "Speelscherm" (§9) met UI-ID's**. Daarin ook: het geslacht in tekst bij elke persoon, twee letters op het fiche bij gelijke beginletter, rij- en kolomnummers langs de rand, vergrendelen na "Opgelost" en voortgang lokaal bewaren (§9) |
+| V41 | Mogen testpuzzels op de site staan? | **Alleen op de preview, nooit op productie**; daar mag "Toon oplossing". G-4 geldt voor gepubliceerde puzzels (G-4, UI-PREVIEW) |
+| V42 | Waartegen draait E2E? | **In CI tegen de gebouwde site (`public/`), lokaal geserveerd**, niet tegen de preview-URL achter de Vercel-login (§7) |
+| V43 | Fonts | **Zelf hosten**, geen externe fontdienst; een pagina doet geen verzoeken naar andere domeinen (UI-FONTS) |
+| V44 | Hoe luiden de clue-zinnen? | **Vertaaltabel in §4.3**: kamernaam letterlijk met hoofdletter ("Was in de Keuken."); een kamer buiten de kamerlijst krijgt geen zin; vaste werkwoorden en voorzetsels bij C-ON; het slachtoffer bij naam; tel- en rangtelwoorden in letters, met "bovenste/onderste rij" en "linker-/rechterkolom" aan de randen; ontkende G-EMPTY-ROOM is "Er was iemand in …"; een niet-goedgevormde clue geeft een fout met regel-ID in plaats van een zin; de generator gebruikt G-COUNT-ROOM niet met `k = 0` (§4.3, R-CLUE-8, G-6) |
+| V45 | Overige keuzes voor het speelscherm | **Volgens het advies van de refinement**: plaatsen in een bezette rij of kolom mag en de cel is gedimd; geen slepen; geen ongedaan maken in v1; "Wis het bord" zonder bevestiging en met behoud van de vinkjes; het dossier in de volgorde van de puzzel; geen blok "Algemeen" zonder globale clues; als titel de fixturenaam bij testpuzzels en een vaste kop met de datum bij de puzzel van de dag; voortgang van testpuzzels onbeperkt bewaard (§9, §10) |
+
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
 - "Samen met X" (anderen toegestaan) en "alleen met X" (precies met z'n tweeën) zijn aparte clues: C-WITH en C-ALONE-WITH.
@@ -370,8 +429,53 @@ Review-opmerkingen verwerkt in v1.0:
 
 ---
 
-## 9. Buiten scope v1
+## 9. Speelscherm
+
+Eisen aan de pagina waarop een speler een puzzel speelt (besluit V40). Ze gaan over weergave en bediening, niet over de puzzelregels: die staan in §2 tot en met §5. Een test van een eis hieronder begint met het UI-ID dat hij bewijst, net als bij de andere ID's. Teksten tussen aanhalingstekens zijn letterlijk. Cellen staan hier als `[r, c]`, 0-gebaseerd zoals in het formaat; de speler ziet ze 1-gebaseerd (UI-COORD).
+
+### 9.1 Pagina
+- **UI-HEAD**: De kop toont de titel, de graad in woorden ("Makkelijk", "Gemiddeld" of "Moeilijk", uit `difficulty`, D-1) en de rastergrootte ("6 × 6"). Bij een testpuzzel is de titel de naam van de fixture; bij de puzzel van de dag is het een vaste kop met de datum van de puzzel (G-2). Het formaat krijgt geen titelveld (G-5).
+- **UI-PREVIEW**: Testpuzzels (de golden fixtures en andere puzzels uit de repo) staan alleen in een build die niet voor productie is: de preview, en een lokale build voor tests. Een productiebuild bevat geen testpuzzel en geen oplossing. Bij een testpuzzel staat een knop "Toon oplossing (alleen preview)" die alle personen op hun cel uit de oplossing zet (G-4, besluit V41).
+- **UI-FONTS**: De site host haar fonts zelf. Een pagina doet geen enkel netwerkverzoek naar een andere herkomst dan de eigen site (besluit V43).
+- **UI-RULES**: Elke puzzelpagina linkt naar een pagina met de spelregels. Die legt de plaatsingsregel (R-PLACE-1, R-PLACE-2), blokkerende objecten (R-OBJ-1), de moordenaar (R-KILL-1, R-KILL-2) en de begrippen uit §4.1 uit, waaronder "boven/onder/links/rechts" volgens V3 en "niet" volgens R-CLUE-4.
+
+### 9.2 Plattegrond
+- **UI-BOARD**: Het bord toont `N × N` cellen in leesvolgorde (R-GRID-1). Elke cel is een knop. Haar toegankelijke naam noemt de coördinaat (UI-COORD), de kamer, het object en de persoon die er staat, voor zover die er zijn.
+- **UI-COORD**: Een cel heet voor de speler "Rij r, kolom c", 1-gebaseerd: cel `[3, 0]` is "Rij 4, kolom 1" (R-GRID-3, besluit V39). Dat geldt overal waar de UI een cel noemt, ook in de status van een persoon.
+- **UI-AXIS**: Langs de rand van het bord staan de rijnummers (1 tot en met `N`, van boven naar beneden) en de kolomnummers (1 tot en met `N`, van links naar rechts), gelijk aan UI-COORD en T-6.
+- **UI-ROOM**: Elke kamernaam staat precies één keer zichtbaar op het bord, in de eerste cel van de kamer in leesvolgorde. Elke kamer heeft een achtergrondkleur uit een vast palet.
+- **UI-WALL**: Tussen twee orthogonaal aangrenzende cellen staat een dikke lijn als en alleen als ze in verschillende kamers liggen (muur, §4.1). Rond het bord staat ook een dikke lijn. Tussen cellen van dezelfde kamer staat een dunne lijn, ook tussen twee cellen van één object (objecten zijn geen muur).
+- **UI-ICON**: Elke cel met een object toont een icoon van zijn type; een object van meer cellen toont het icoon op elke cel. Elk type uit R-OBJ-CAT heeft een eigen icoon. De toegankelijke naam van de cel noemt de Nederlandse naam van het type (R-OBJ-CAT).
+- **UI-BLOCK**: Een cel met een blokkerend object (R-OBJ-1) is gearceerd, en haar toegankelijke naam eindigt op "hier kan niemand staan". Een lege cel of een cel met een bezetbaar object is niet gearceerd. Een legenda bij het bord verklaart de arcering ("Hier kan niemand staan") en de dikke lijn ("Muur tussen kamers").
+
+### 9.3 Dossier
+- **UI-DOSSIER**: Het dossier heeft een kaart per persoon, in de volgorde van `persons`. Een kaart toont het fiche (UI-CHIP), de naam, de rol in tekst ("Slachtoffer" of "Verdachte"), het geslacht in tekst ("man" of "vrouw", R-PERS-2), de status ("Nog niet geplaatst" of de cel volgens UI-COORD) en de clues van die persoon als zinnen (§4.3), in de volgorde van de puzzel.
+- **UI-GLOBAL**: Globale clues staan als zinnen onder de kop "Algemeen", in de volgorde van `globalClues`, en bij geen enkele persoon (R-CLUE-7). Heeft de puzzel geen globale clues, dan is er geen kop "Algemeen".
+- **UI-CHIP**: Elke persoon heeft een rond fiche met de beginletter van zijn naam, in het dossier en op het bord. Hebben twee of meer personen in de puzzel dezelfde beginletter, dan tonen hun fiches de eerste twee letters ("Lo" en "Lu" voor Lotte en Lucas), en zo nodig meer letters, tot alle fiches in de puzzel verschillen. Het fiche van het slachtoffer heeft een eigen kleur; de rol staat ook in tekst op de kaart (UI-A11Y). Elk fiche heeft de volledige naam als toegankelijke naam.
+- **UI-CLUE-ERROR**: Kan voor een clue geen zin worden gemaakt (T-4, T-8), dan toont de pagina geen half dossier: het bouwen van de pagina faalt met het regel-ID.
+
+### 9.4 Spelen
+- **UI-SELECT**: Een klik op een persoon in het dossier kiest die persoon (de knop is dan ingedrukt, `aria-pressed="true"`); nog een klik heft de keuze op. Er is hoogstens één persoon gekozen.
+- **UI-PLACE**: Is een persoon gekozen, dan zet een klik op een cel zonder blokkerend object hem daar, ook als hij al ergens anders stond (verplaatsen). Staat er al een ander, dan gaat die ander van het bord (R-PLACE-3). Een doorstreping op die cel verdwijnt. Daarna is niemand gekozen. Is niemand gekozen, dan pakt een klik op een cel met een persoon die persoon op: hij gaat van het bord en is gekozen. Slepen is er niet (§10).
+- **UI-BLOCKED-CLICK**: Een klik op een cel met een blokkerend object zet niemand neer en streept niets door; de pagina meldt "Op dit object kan niemand staan." Een gekozen persoon blijft gekozen.
+- **UI-DIM**: Een lege cel in een rij of kolom waar al iemand staat, is gedimd, en haar toegankelijke naam noemt "rij of kolom bezet". De legenda verklaart het dimmen ("Rij of kolom al bezet"). Een persoon in zo'n cel zetten mag wel; de controle (UI-CHECK) keurt de plaatsing dan af.
+- **UI-CROSS**: Is niemand gekozen, dan zet een klik op een lege, niet-blokkerende cel een doorstreping aan of uit. De toegankelijke naam van een doorgestreepte cel eindigt op "doorgestreept".
+- **UI-TICK**: Elke clue-zin in het dossier heeft een afvinkvakje met de zin als toegankelijke naam. Een afgevinkte zin is doorgehaald.
+- **UI-CLEAR**: "Wis het bord" haalt zonder bevestiging alle personen, alle doorstrepingen, de keuze en de melding weg. De vinkjes bij de clues blijven staan.
+- **UI-CHECK**: "Controleer oplossing" controleert de plaatsing volgens G-4. Staan niet alle personen op het bord, dan meldt de pagina "Plaats eerst alle {telwoord(N)} personen." (T-7). Voldoet een volledige plaatsing aan R-PLACE, R-KILL en alle clues, dan meldt de pagina "Opgelost. {moordenaar} stond als enige met {slachtoffer} in {kamer}: {moordenaar} is de moordenaar.", met moordenaar en kamer uit de plaatsing (R-KILL-1, R-KILL-2) en de kamer volgens T-4. Anders meldt de pagina "Dat klopt nog niet. Loop de clues nog eens na." De melding staat in een statusregio (`role="status"`).
+- **UI-LOCK**: Na "Opgelost" is het bord vergrendeld: plaatsen, oppakken, doorstrepen en wissen doen niets meer. Dat blijft zo na herladen (UI-SAVE).
+- **UI-SAVE**: De pagina bewaart plaatsingen, doorstrepingen, vinkjes en of de puzzel is opgelost in de opslag van de browser, apart per puzzel. De keuze van een persoon wordt niet bewaard. Bewaarde gegevens die niet bij deze puzzel horen of ongeldig zijn (geen geldige gegevens, een onbekende persoon, een cel buiten het bord, een persoon op een blokkerende cel, twee personen op één cel), worden genegeerd: het bord begint dan leeg. Werkt de opslag niet, dan is de puzzel gewoon speelbaar, zonder foutmelding. "Wis het bord" wist ook de bewaarde plaatsingen en doorstrepingen. Er gaat niets naar een server. Voortgang van testpuzzels blijft onbeperkt bewaard; voor de puzzel van de dag beslissen we dat later.
+
+### 9.5 Bediening en toegankelijkheid
+- **UI-KEYS**: Alles kan met alleen het toetsenbord. Fiches en knoppen zijn met Tab te bereiken en met Enter of spatie te bedienen. Het bord is één tabstop; de pijltjestoetsen verplaatsen de focus tussen de cellen en stoppen aan de rand. Plaatsingen en meldingen worden via een live-regio aangekondigd.
+- **UI-A11Y**: Informatie staat nooit alleen in kleur: rol, blokkerende cel, gedimde cel en doorstreping staan ook in tekst of in de toegankelijke naam. Elke knop en elk vakje heeft een toegankelijke naam, en de focus is altijd zichtbaar.
+- **UI-MOBILE**: Op een smal scherm (390 CSS-pixels breed) staat het bord boven het dossier, scrolt de pagina niet horizontaal en is elke cel minstens 44 × 44 CSS-pixels. Op een breed scherm (1280 CSS-pixels) staan bord en dossier naast elkaar.
+
+---
+
+## 10. Buiten scope v1
 - Rastergroottes groter dan 6×6 (§8 V1).
 - Variantregels (§8 V6), meerdere rasters per zaak, kenmerken als hoed of bril.
 - Clues over ramen en deuren (de errata noemt "in front of a window", maar zonder definitie).
 - De graden `gemiddeld` en `moeilijk` en welke denkstappen ze toestaan. Het ontwerp houdt er wel rekening mee (§6.4).
+- Op het speelscherm: fiches slepen, ongedaan maken en opnieuw, en de oplossing op een server controleren (besluiten V38 en V45).

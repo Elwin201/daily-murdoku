@@ -24,7 +24,7 @@ vanaf 0 geteld (R-GRID-3). De zinnen bij de clues zijn een leeshulp; de clue zel
 | Persoon | Geslacht | Rol | Clues |
 |---|---|---|---|
 | Henk | m | verdachte | 0: "Stond naast een tafel." (C-BESIDE `table`) |
-| Julia | v | verdachte | 0: "Was in de hal." (C-ROOM `hal`) |
+| Julia | v | verdachte | 0: "Was in de Hal." (C-ROOM `hal`) |
 | Lotte | v | slachtoffer | "Was alleen met de moordenaar." (R-KILL-1) |
 | Lucas | m | verdachte | 0: "Zat in een fauteuil." (C-ON `armchair`) |
 | Pieter | m | verdachte | 0: "Stond in de vijfde kolom." (C-COL `k = 4`) |
@@ -34,8 +34,8 @@ Globale clues:
 
 | # | Clue |
 |---|---|
-| 0 | "Niemand was in de eetkamer." (G-EMPTY-ROOM `eetkamer`) |
-| 1 | "Er was precies één persoon in de keuken." (G-COUNT-ROOM `keuken`, `k = 1`) |
+| 0 | "Niemand was in de Eetkamer." (G-EMPTY-ROOM `eetkamer`) |
+| 1 | "Er was precies één persoon in de Keuken." (G-COUNT-ROOM `keuken`, `k = 1`) |
 
 ## Oplossing
 
@@ -74,7 +74,7 @@ Elke stap was gedwongen, dus de oplossing is uniek.
 
 ## Nodige clue
 
-**Globale clue 1: "Er was precies één persoon in de keuken."** Zonder die clue vervalt stap 6. De stappen 1 tot en met
+**Globale clue 1: "Er was precies één persoon in de Keuken."** Zonder die clue vervalt stap 6. De stappen 1 tot en met
 5 blijven staan: Pieter staat op `[2, 4]` of `[3, 4]`, Julia op `[2, 3]` of `[3, 3]`, in verschillende rijen. Pieter
 kan dan ook op `[2, 4]` staan, in de Keuken bij Henk, met Julia op `[3, 3]`. Stap 7 en 8 gaan daarna net zo.
 
