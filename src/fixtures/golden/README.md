@@ -12,20 +12,41 @@ Dit zijn **data**, geen gedeelde code. Generator en solver gebruiken deze map ni
 - **Wel:** V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON, V-CLUE-NO-REVEAL, V-SOLVABLE, V-UNIQUE, V-KILLER,
   V-CLUE-TRUE en V-CLUE-INFORMATIVE. Samen dekken de fixtures elk clue-type uit de catalogus (spec §4.2), met
   ontkende en globale clues.
-- **Niet:** V-LOGIC, V-DIFFICULTY en V-MINIMAL. Daar stelt deze set geen eis aan.
+- **Ook:** V-LOGIC en V-DIFFICULTY voor de graad `makkelijk`, met fixtures die slagen en één die zakt (zie
+  hieronder).
+- **Niet:** V-MINIMAL. Daar stelt deze set geen eis aan.
 
-### Het veld `difficulty` beweert hier niets
+### Het veld `difficulty` beweert iets
 
-Elke fixture heeft `difficulty: "makkelijk"`, omdat het formaat een waarde verplicht (D-1) en `makkelijk` de enige
-waarde is die v1 publiceert. De waarde **zegt niets over de werkelijke moeilijkheid** van de puzzel: V-DIFFICULTY
-wordt voor deze set niet gecontroleerd, en geen fixture is met de denkstappen van een graad (spec §6.2, §6.4)
-nagerekend.
+Elke fixture heeft `difficulty: "makkelijk"`. De verifier beoordeelt die graad met zijn eigen denkstappen (spec
+§6.2, S-4): een puzzel is `makkelijk` als denkstappen van hoogstens **twee** clues (`k = 2`), plus de rij- en
+kolomstappen, hem volledig oplossen (D-3). Dan haalt hij V-LOGIC en V-DIFFICULTY; anders haalt hij ze allebei niet.
+Er is geen lagere graad dan `makkelijk` (D-5): een puzzel die al met één clue per stap op te lossen is, haalt
+V-DIFFICULTY ook.
 
-**Gebruik deze set dus niet als bewijs van moeilijkheid**, en ook niet als de golden set per graad. Die stelt de
-story van de deductie-solver apart samen.
+| Fixture | Opgelost met `k = 1` | Opgelost met `k = 2` | Opgelost met `k = 3` | V-LOGIC en V-DIFFICULTY |
+|---|---|---|---|---|
+| `tuinhuis-4x4` | ja | ja | ja | `passed` |
+| `landhuis-6x6` | ja | ja | ja | `passed` |
+| `feest-6x6` | nee | ja | ja | `passed`: de fixture die precies `k = 2` vraagt |
+| `atelier-6x6` | nee | nee | ja | **`failed`**: de negatieve fixture |
 
-De deductie bij elke fixture is een redenering van een mens die laat zien dat de oplossing uniek is. Ze gebruikt
-vrij telwerk over kamers en ketens van gevolgtrekkingen, en is dus óók geen bewijs dat de puzzel `makkelijk` is.
+`atelier-6x6` blijft `makkelijk` heten, maar is het niet: hij heeft een denkstap met drie clues nodig. Zo bewijst de
+set ook dat de verifier een te moeilijke puzzel afkeurt (spec §7, Moeilijkheid). Er zijn geen fixtures voor
+`gemiddeld` en `moeilijk`: die graden beoordeelt de verifier nog niet (S-4, D-4).
+
+Per fixture staan de denkstappen in `<naam>.md`, onder **"Denkstappen (k = 2)"**:
+
+- bij een fixture die slaagt een genummerde lijst denkstappen tot elke persoon één cel heeft. Elke stap noemt de
+  gebruikte clues (hoogstens twee) of de ene rij of kolom. Zo'n lijst is een bewijs dat de puzzel `makkelijk` is:
+  een denkstap streept alleen weg en blijft geldig als er later meer weg is, dus wat de verifier aan het eind
+  overhoudt, is hoogstens wat de lijst overhoudt;
+- bij `atelier-6x6` de mogelijke cellen waarop `k = 2` vastloopt, en de stap met drie clues die verder komt. De test
+  vergelijkt die tabel met de uitkomst van de verifier.
+
+De sectie "Deductie" bij elke fixture is iets anders: een redenering van een mens die laat zien dat de oplossing
+uniek is. Ze gebruikt vrij telwerk over kamers en ketens van gevolgtrekkingen, en is dus geen bewijs dat de puzzel
+`makkelijk` is.
 
 ### Geen eis op minimaliteit
 
@@ -39,7 +60,7 @@ plek al vastlegt. Per fixture is wel van **één** clue vastgelegd dat hij nodig
 | `<naam>.puzzle.json` | De puzzel, in het puzzelformaat (spec §6.5) |
 | `<naam>.solution.json` | De bekende oplossing, in het oplossingsformaat (spec §6.5) |
 | `<naam>.golden.json` | De bekende moordenaar en de twee mutaties (zie hieronder) |
-| `<naam>.md` | Plattegrond, clues als zin, oplossing en de handgeschreven deductie |
+| `<naam>.md` | Plattegrond, clues als zin, oplossing, de handgeschreven deductie en de denkstappen met `k = 2` |
 
 `<naam>.golden.json` heeft vier velden:
 
@@ -75,5 +96,9 @@ kolom 0 links (R-GRID-3).
 
 1. Reken de puzzel eerst met de hand door en schrijf de deductie op in `<naam>.md`.
 2. Kies een nodige clue en werk de alternatieve oplossing uit; kies een clue om om te draaien.
-3. Draai `npm test`: de tests in `src/verifier/golden.test.ts` lopen vanzelf over elke `*.puzzle.json` in deze map.
-4. Werk de tabel hierboven bij.
+3. Reken de denkstappen met `k = 2` na (spec §6.2) en schrijf ze op onder "Denkstappen (k = 2)" in `<naam>.md`.
+   Zet het kleinste aantal clues per stap waarmee de puzzel op te lossen is in `MIN_CLUES` in
+   `src/verifier/golden.test.ts`. Zakt de fixture als `makkelijk`, zet hem dan ook in `NOT_EASY` in
+   `src/verifier/golden-mutaties.test.ts`.
+4. Draai `npm test`: de tests in `src/verifier/golden.test.ts` lopen vanzelf over elke `*.puzzle.json` in deze map.
+5. Werk de tabellen hierboven bij.

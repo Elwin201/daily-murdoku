@@ -6,6 +6,12 @@ import { parsePuzzle, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, serializeSolution, validateSolution } from "../model/solution.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
 import {
+  THREE_CLUES_SOLUTION,
+  TWO_CLUES_SOLUTION,
+  threeCluesPuzzle,
+  twoCluesPuzzle,
+} from "./deduce-puzzles-fixture.js";
+import {
   KILL_RULE_SOLUTION,
   TINY_SOLUTION,
   UNIQUE_KILLER,
@@ -22,8 +28,8 @@ import { REQUIREMENTS, verifyPuzzle, type Requirement } from "./verify.js";
 // De puzzels staan getekend in small-puzzles-fixture.ts, met de redenering waarom ze zoveel
 // oplossingen hebben.
 
-/** De eisen die de verifier nog niet controleert. */
-const OUT_OF_SCOPE: Requirement[] = ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"];
+/** De eisen die de verifier met de denkstappen van §6.2 beoordeelt, bij `makkelijk` (S-4). */
+const DEDUCED: Requirement[] = ["V-LOGIC", "V-DIFFICULTY"];
 const STRUCTURAL: Requirement[] = ["V-STRUCT", "V-CLUE-WELLFORMED", "V-CLUE-PER-PERSON", "V-CLUE-NO-REVEAL"];
 
 // --- Precies één oplossing ---
@@ -36,18 +42,20 @@ test("V-UNIQUE: een 4×4-puzzel met precies één oplossing geeft solutionCount 
   assert.equal(result.killer, UNIQUE_KILLER);
 });
 
-test("V-KILLER: bij precies één oplossing staan V-SOLVABLE, V-UNIQUE, V-KILLER, V-CLUE-TRUE en V-CLUE-INFORMATIVE bij passed, met de structurele eisen", () => {
+test("V-KILLER: bij precies één oplossing die de denkstappen met twee clues vinden, staat elke eis bij passed behalve V-MINIMAL (V-LOGIC, V-DIFFICULTY, S-4)", () => {
   const result = verifyPuzzle(uniquePuzzle());
   assert.deepEqual(result.passed, [
     "V-STRUCT",
     "V-SOLVABLE",
     "V-UNIQUE",
     "V-KILLER",
+    "V-LOGIC",
     "V-CLUE-TRUE",
     "V-CLUE-WELLFORMED",
     "V-CLUE-PER-PERSON",
     "V-CLUE-NO-REVEAL",
     "V-CLUE-INFORMATIVE",
+    "V-DIFFICULTY",
   ]);
   assert.deepEqual(result.failed, []);
 });
@@ -59,8 +67,8 @@ test("V-CLUE-TRUE: failingClues geeft voor de gevonden oplossing een lege lijst 
   assert.deepEqual(failingClues(puzzle, solution), []);
 });
 
-test("V-LOGIC: het oordeel noemt V-LOGIC, V-MINIMAL en V-DIFFICULTY als niet gecontroleerd", () => {
-  assert.deepEqual(verifyPuzzle(uniquePuzzle()).notChecked, ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"]);
+test("V-MINIMAL: het oordeel over een geldige makkelijk-puzzel noemt alleen V-MINIMAL als niet gecontroleerd; V-LOGIC en V-DIFFICULTY zijn beoordeeld (S-4)", () => {
+  assert.deepEqual(verifyPuzzle(uniquePuzzle()).notChecked, ["V-MINIMAL"]);
 });
 
 test("S-3: de gevonden oplossing komt door validateSolution en overleeft serialiseren en inlezen ongewijzigd", () => {
@@ -70,6 +78,60 @@ test("S-3: de gevonden oplossing komt door validateSolution en overleeft seriali
   assert.deepEqual(validateSolution(puzzle, solution), []);
   assert.deepEqual(parseSolution(serializeSolution(solution)), { ok: true, value: solution });
 });
+
+// --- De denkstappen: V-LOGIC en V-DIFFICULTY voor makkelijk (S-4) ---
+// De puzzels staan getekend in deduce-puzzles-fixture.ts, met de denkstappen uitgewerkt.
+
+test("V-DIFFICULTY: een makkelijk-puzzel die een denkstap met precies twee clues vraagt, haalt V-LOGIC en V-DIFFICULTY (D-3, S-4)", () => {
+  const result = verifyPuzzle(twoCluesPuzzle());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 1);
+  assert.deepEqual(result.solution, TWO_CLUES_SOLUTION);
+  assert.deepEqual(result.failed, []);
+  assert.deepEqual(result.notChecked, ["V-MINIMAL"]);
+  for (const id of DEDUCED) {
+    assert.ok(result.passed.includes(id), id);
+  }
+});
+
+test("V-DIFFICULTY: een makkelijk-puzzel met één oplossing die een denkstap met drie clues vraagt, haalt V-LOGIC en V-DIFFICULTY niet; V-SOLVABLE, V-UNIQUE en V-KILLER wel (D-3, S-4)", () => {
+  const result = verifyPuzzle(threeCluesPuzzle());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.solutionCount, 1);
+  assert.deepEqual(result.solution, THREE_CLUES_SOLUTION);
+  assert.equal(result.killer, "Bas");
+  assert.deepEqual(result.failed, ["V-LOGIC", "V-DIFFICULTY"]);
+  assert.deepEqual(result.passed, [
+    "V-STRUCT",
+    "V-SOLVABLE",
+    "V-UNIQUE",
+    "V-KILLER",
+    "V-CLUE-TRUE",
+    "V-CLUE-WELLFORMED",
+    "V-CLUE-PER-PERSON",
+    "V-CLUE-NO-REVEAL",
+    "V-CLUE-INFORMATIVE",
+  ]);
+  assert.deepEqual(result.notChecked, ["V-MINIMAL"]);
+});
+
+for (const difficulty of ["gemiddeld", "moeilijk"] as const) {
+  test(`S-4: bij difficulty "${difficulty}" staan V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked, ook als de denkstappen met twee clues de puzzel niet oplossen (besluit V36)`, () => {
+    for (const puzzle of [uniquePuzzle(), threeCluesPuzzle()]) {
+      const easy = verifyPuzzle(puzzle);
+      puzzle.difficulty = difficulty;
+      const result = verifyPuzzle(puzzle);
+      assert.deepEqual(result.errors, []);
+      assert.deepEqual(result.notChecked, ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"]);
+      assert.deepEqual(result.failed, []);
+      // De doorzoeking staat los van de graad: dezelfde oplossing en moordenaar als bij makkelijk.
+      assert.equal(result.solutionCount, 1);
+      assert.deepEqual(result.solution, easy.solution);
+      assert.equal(result.killer, easy.killer);
+      assert.equal(result.checkedPlacements, easy.checkedPlacements);
+    }
+  });
+}
 
 // --- Geen oplossing ---
 
@@ -83,10 +145,11 @@ test("V-SOLVABLE: een verdachte met C-ROOM keuken én C-ROOM keuken ontkend geef
   assert.equal(result.killer, undefined);
 });
 
-test("V-SOLVABLE: zonder oplossing staan V-SOLVABLE, V-UNIQUE en V-KILLER bij failed en V-CLUE-TRUE bij notChecked", () => {
+test("V-SOLVABLE: zonder oplossing staan V-SOLVABLE, V-UNIQUE, V-KILLER, V-LOGIC en V-DIFFICULTY bij failed en V-CLUE-TRUE bij notChecked", () => {
   const result = verifyPuzzle(contradictoryPuzzle());
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
-  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-MINIMAL", "V-DIFFICULTY"]);
+  // Zonder oplossing lossen de denkstappen de puzzel ook niet op (§6.2): V-LOGIC en V-DIFFICULTY falen.
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
+  assert.deepEqual(result.notChecked, ["V-CLUE-TRUE", "V-MINIMAL"]);
   assert.deepEqual(result.passed, [...STRUCTURAL, "V-CLUE-INFORMATIVE"]);
 });
 
@@ -101,7 +164,7 @@ test("V-SOLVABLE: de globale clues tellen mee: is 'niemand was in de garage' onw
   const result = verifyPuzzle(puzzle);
   assert.equal(result.solutionCount, 0);
   assert.equal(result.checkedPlacements, 576);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
 });
 
 test("V-SOLVABLE: bij twee globale clues beslist ook de tweede: 'niemand in de hal' is waar en 'niemand in de garage' onwaar, dus solutionCount 0", () => {
@@ -116,7 +179,7 @@ test("V-SOLVABLE: bij twee globale clues beslist ook de tweede: 'niemand in de h
 
   const result = verifyPuzzle(puzzle);
   assert.equal(result.solutionCount, 0);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
 });
 
 test("S-1: een 4×4-puzzel zonder objecten en zonder oplossing controleert alle (4!)² = 576 volledige plaatsingen", () => {
@@ -152,8 +215,8 @@ test("S-1: fixture all-clue-types-6x6 met 32 clues en zonder oplossing controlee
     checkedPlacements: 237_600,
     uninformativeClues: [],
     passed: [...STRUCTURAL, "V-CLUE-INFORMATIVE"],
-    failed: ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"],
-    notChecked: ["V-LOGIC", "V-CLUE-TRUE", "V-MINIMAL", "V-DIFFICULTY"],
+    failed: ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"],
+    notChecked: ["V-CLUE-TRUE", "V-MINIMAL"],
   });
 });
 
@@ -167,9 +230,10 @@ test("V-UNIQUE: een puzzel met acht oplossingen geeft solutionCount 2, zonder op
   assert.equal(result.killer, undefined);
 });
 
-test("V-UNIQUE: bij meer dan één oplossing staan V-UNIQUE en V-KILLER bij failed, V-SOLVABLE bij passed en V-CLUE-TRUE bij notChecked", () => {
+test("V-UNIQUE: bij meer dan één oplossing staan V-UNIQUE, V-KILLER, V-LOGIC en V-DIFFICULTY bij failed, V-SOLVABLE bij passed en V-CLUE-TRUE bij notChecked", () => {
   const result = verifyPuzzle(manySolutionsPuzzle());
-  assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER"]);
+  // Bij meer dan één oplossing houdt iemand na de denkstappen meer dan één cel (§6.2).
+  assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
   assert.deepEqual(result.passed, [
     "V-STRUCT",
     "V-SOLVABLE",
@@ -178,7 +242,7 @@ test("V-UNIQUE: bij meer dan één oplossing staan V-UNIQUE en V-KILLER bij fail
     "V-CLUE-NO-REVEAL",
     "V-CLUE-INFORMATIVE",
   ]);
-  assert.deepEqual(result.notChecked, ["V-LOGIC", "V-CLUE-TRUE", "V-MINIMAL", "V-DIFFICULTY"]);
+  assert.deepEqual(result.notChecked, ["V-CLUE-TRUE", "V-MINIMAL"]);
 });
 
 test("S-1: de verifier stopt bij de tweede oplossing: checkedPlacements is kleiner dan (4!)² = 576", () => {
@@ -203,7 +267,7 @@ test("R-PLACE-4: staat er een piano op een cel van de enige oplossing, dan is so
   const result = verifyPuzzle(puzzle);
   assert.deepEqual(result.errors, []);
   assert.equal(result.solutionCount, 0);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
 });
 
 test("R-PLACE-4: geen enkele volledige plaatsing gebruikt de cel met de piano: 576 − 4 × (3!)² = 432 plaatsingen (S-1)", () => {
@@ -379,10 +443,10 @@ test("ALG: elke V-eis uit spec §5 staat in precies één van passed, failed en 
         [...list].sort((a, b) => order(a) - order(b)),
       );
     }
-    assert.deepEqual(
-      OUT_OF_SCOPE.filter((id) => !notChecked.includes(id)),
-      [],
-    );
+    // V-MINIMAL controleert de verifier nog niet. V-LOGIC en V-DIFFICULTY zijn bij een geldige
+    // makkelijk-puzzel altijd beoordeeld, met hetzelfde oordeel (S-4, besluit V36).
+    assert.ok(notChecked.includes("V-MINIMAL"));
+    assert.ok(DEDUCED.every((id) => passed.includes(id)) || DEDUCED.every((id) => failed.includes(id)));
   }
 });
 

@@ -5,11 +5,12 @@ import { FORMAT_VERSION, type ValidationError } from "../model/format.js";
 import { puzzleFormatErrors, type Cell, type Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
+import { deduce } from "./deduce.js";
 
 /*
  * De onafhankelijke verifier (spec §6.3). Hij deelt geen code met de generator of de
  * deductie-solver (S-2): alleen het puzzelformaat met zijn validatie (src/model/) en de
- * clue-predicaten (src/clues/).
+ * clue-predicaten (src/clues/). De denkstappen van §6.2 voert hij zelf uit (S-4, deduce.ts).
  */
 
 /** De eisen uit spec §5, in de volgorde van de spec. */
@@ -37,6 +38,9 @@ const STRUCTURAL: readonly Requirement[] = [
   "V-CLUE-NO-REVEAL",
 ];
 
+/** D-3: `makkelijk` is volledig op te lossen met denkstappen van hoogstens twee clues (`k = 2`). */
+const EASY_MAX_CLUES = 2;
+
 /**
  * Het oordeel van de verifier over één puzzel. Elke eis uit §5 staat in precies één van
  * `passed`, `failed` en `notChecked`, in de volgorde van de spec.
@@ -57,9 +61,9 @@ export interface VerifyResult {
   passed: Requirement[];
   failed: Requirement[];
   /**
-   * De eisen waarover de verifier niets zegt: omdat hij ze nog niet controleert (V-LOGIC,
-   * V-MINIMAL en, bij een geldige `difficulty`, V-DIFFICULTY), omdat de puzzel niet is
-   * doorzocht, of omdat er geen unieke oplossing is om de clues in na te gaan (V-CLUE-TRUE).
+   * De eisen waarover de verifier niets zegt: omdat hij ze nog niet controleert (V-MINIMAL,
+   * en bij `gemiddeld` en `moeilijk` ook V-LOGIC en V-DIFFICULTY: S-4), omdat de puzzel niet
+   * is doorzocht, of omdat er geen unieke oplossing is om de clues in na te gaan (V-CLUE-TRUE).
    */
   notChecked: Requirement[];
   /**
@@ -85,14 +89,23 @@ export interface VerifyResult {
 type Verdict = "passed" | "failed";
 
 /**
- * Controleert een puzzel: eerst de structurele validatie, daarna zoekt hij de clues die op
- * dit bord niets zeggen (V-CLUE-INFORMATIVE), telt hij de oplossingen (S-1) en beoordeelt
- * hij V-SOLVABLE, V-UNIQUE, V-KILLER en V-CLUE-TRUE.
+ * Controleert een puzzel: eerst de structurele validatie, daarna de denkstappen van zijn
+ * graad (V-LOGIC en V-DIFFICULTY, S-4). Dan zoekt hij de clues die op dit bord niets zeggen
+ * (V-CLUE-INFORMATIVE), telt hij de oplossingen (S-1) en beoordeelt hij V-SOLVABLE, V-UNIQUE,
+ * V-KILLER en V-CLUE-TRUE.
  *
- * Een puzzel met fouten in `errors` wordt niet doorzocht. Heeft hij niet de vorm van het
- * formaat (G-4, G-5), dan is ook de structurele validatie niet aan de inhoud toegekomen
- * en staat elke eis bij `notChecked`. Een ongeldige `difficulty` (D-1) zet V-DIFFICULTY bij
- * `failed`: zonder geldige graad is er geen niveau waarop de puzzel oplosbaar kan zijn.
+ * V-LOGIC en V-DIFFICULTY beoordeelt hij in v1 alleen voor `makkelijk` (S-4, besluit V36):
+ * allebei gehaald als de denkstappen met hoogstens twee clues de puzzel volledig oplossen
+ * (D-3), anders allebei niet. Er is geen lagere graad dan `makkelijk` (D-5). Het oordeel
+ * staat los van het aantal oplossingen: zonder unieke oplossing lossen de denkstappen de
+ * puzzel nooit op. Bij `gemiddeld` en `moeilijk` staan V-LOGIC en V-DIFFICULTY bij
+ * `notChecked`. V-MINIMAL staat altijd bij `notChecked`.
+ *
+ * Een puzzel met fouten in `errors` wordt niet doorzocht, ook niet met de denkstappen. Heeft
+ * hij niet de vorm van het formaat (G-4, G-5), dan is ook de structurele validatie niet aan
+ * de inhoud toegekomen en staat elke eis bij `notChecked`. Een ongeldige `difficulty` (D-1)
+ * zet V-DIFFICULTY bij `failed`: zonder geldige graad is er geen niveau waarop de puzzel
+ * oplosbaar kan zijn.
  */
 export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
   const verdicts = new Map<Requirement, Verdict>();
@@ -120,6 +133,12 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
   }
   if (errors.length > 0) {
     return notSearched(errors);
+  }
+
+  if (puzzle.difficulty === "makkelijk") {
+    const verdict = deduce(puzzle, EASY_MAX_CLUES).solved ? "passed" : "failed";
+    verdicts.set("V-LOGIC", verdict);
+    verdicts.set("V-DIFFICULTY", verdict);
   }
 
   const uninformativeClues = findUninformativeClues(puzzle);

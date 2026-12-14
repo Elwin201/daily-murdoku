@@ -82,6 +82,56 @@ Koen `[0, 3]`, Femke `[1, 1]`, Tess `[2, 5]`, Eva `[3, 0]`, Ruben `[4, 4]`, Joos
 
 Elke stap was gedwongen, dus de oplossing is uniek.
 
+## Denkstappen (k = 2)
+
+Dit zijn de denkstappen van spec §6.2 waarmee de verifier V-LOGIC en V-DIFFICULTY beoordeelt (S-4). Bij elke stap
+staan de gebruikte clues (hoogstens twee, D-3), of de ene rij of kolom die hij gebruikt. In een stap met clues geldt
+R-PLACE alleen tussen de personen die de gekozen clues noemen. Een rij- of kolomstap zegt "in deze rij (kolom) staat
+precies één persoon" en telt niet als clue.
+
+Stap 14 combineert twee clues; elke andere stap gebruikt er hoogstens één. De puzzel is dus `makkelijk` (D-3), en
+het is de fixture die precies `k = 2` vraagt: met één clue per stap loopt het vast vóór stap 14.
+
+1. **Clue 0 van Femke** ("op een kruk"). Femke staat op `[0, 1]` of `[1, 1]`.
+2. **Kolom 1.** Alle cellen van Femke liggen in kolom 1, dus kolom 1 valt af voor alle anderen.
+3. **Clue 0 van Joost** ("naast een piano"). Naast de piano liggen `[4, 1]`, `[5, 0]` en `[5, 2]`; kolom 1 is van
+   Femke. Joost staat op `[5, 0]` of `[5, 2]`.
+4. **Rij 5.** Alle cellen van Joost liggen in rij 5, dus rij 5 valt af voor alle anderen.
+5. **Clue 0 van Koen** ("niet samen met een vrouw"). Femke staat in de Bar, dus Koen niet.
+6. **Clue 0 van Ruben** ("alleen met Tess"). In hun kamer staan alleen zij tweeën. Dat is niet de Bar (Femke) en niet
+   de Balzaal (Joost), dus de Keuken of de Hal. De clue noemt Ruben en Tess, dus ze staan in verschillende rijen en
+   kolommen: `[0, 5]` valt af, want de enige keukencel buiten rij 0 is `[1, 5]`, in dezelfde kolom. Ruben en Tess
+   staan elk op `[0, 3]`, `[0, 4]`, `[1, 5]`, `[2, 5]`, `[3, 4]`, `[3, 5]`, `[4, 4]` of `[4, 5]`.
+7. **Clue 1 van Ruben** ("vijfde rij"). Ruben staat op `[4, 4]` of `[4, 5]`.
+8. **Rij 4.** Alle cellen van Ruben liggen in rij 4, dus rij 4 valt af voor alle anderen.
+9. **Clue 0 van Ruben** ("alleen met Tess"), opnieuw. Ruben staat in de Hal, dus Tess ook: `[2, 5]`, `[3, 4]` of
+   `[3, 5]`. Verder staat er niemand in de Hal: die drie cellen vallen af voor Eva en Koen.
+10. **Clue 0 van Tess** ("in een hoek"). Van haar drie cellen is alleen `[2, 5]` een hoek van de Hal. Tess staat op
+    `[2, 5]`.
+11. **Rij 2.** De cel van Tess ligt in rij 2, dus rij 2 valt af voor alle anderen.
+12. **Kolom 5.** De cel van Tess ligt in kolom 5, dus kolom 5 valt af voor alle anderen. Ruben staat op `[4, 4]`.
+13. **Kolom 4.** De cel van Ruben ligt in kolom 4, dus kolom 4 valt af voor alle anderen. Eva: `[0, 0]`, `[0, 2]`,
+    `[0, 3]`, `[1, 0]`, `[1, 2]`, `[3, 0]` of `[3, 3]`. Koen: `[0, 3]`, `[3, 0]` of `[3, 3]`.
+14. **De moordregel en clue 0 van Koen** ("niet samen met een vrouw"), samen. De gekozen clues noemen Eva en Koen, dus
+    tussen hen geldt R-PLACE.
+    - Eva staat niet op `[0, 3]` (Keuken). Alleen Koen kan daar nog bij haar staan, maar hij was niet samen met een
+      vrouw.
+    - Eva staat niet op `[3, 3]` (Balzaal). Joost staat altijd in de Balzaal, dus Koen staat er dan niet: Koen op
+      `[0, 3]`, in de kolom van Eva.
+
+    Met alleen de moordregel blijven beide cellen staan: dan mag Koen in de cel of de kolom van Eva staan, en telt
+    zijn eigen clue niet mee. Eva: `[0, 0]`, `[0, 2]`, `[1, 0]`, `[1, 2]` of `[3, 0]`.
+15. **Kolom 3.** Alleen Koen heeft nog een cel in kolom 3, dus Koen staat op `[0, 3]` of `[3, 3]`.
+16. **Globale clue 0** ("geen lege kamer"). Alleen Koen kan nog in de Keuken staan: Eva in de Bar of de Balzaal, Femke
+    in de Bar, Joost in de Balzaal, Ruben en Tess in de Hal. Koen staat op `[0, 3]`.
+17. **Rij 0.** De cel van Koen ligt in rij 0, dus rij 0 valt af voor alle anderen. Femke staat op `[1, 1]`. Eva:
+    `[1, 0]`, `[1, 2]` of `[3, 0]`.
+18. **Rij 1.** De cel van Femke ligt in rij 1, dus rij 1 valt af voor Eva: `[3, 0]`.
+19. **Kolom 0.** De cel van Eva ligt in kolom 0, dus kolom 0 valt af voor Joost: `[5, 2]`.
+
+Elke persoon heeft nu één cel: Koen `[0, 3]`, Femke `[1, 1]`, Tess `[2, 5]`, Eva `[3, 0]`, Ruben `[4, 4]`,
+Joost `[5, 2]`. Dat is de oplossing.
+
 ## Nodige clue
 
 **Clue 1 van Ruben: "Stond in de vijfde rij."** Zonder die clue blijven de stappen 1 tot en met 7 staan, en ook Tess

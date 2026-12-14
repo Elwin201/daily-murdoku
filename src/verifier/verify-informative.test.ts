@@ -107,7 +107,8 @@ test("V-CLUE-INFORMATIVE: 'stond naast een plant' op een bord zonder plant is no
   assert.deepEqual(result.uninformativeClues, []);
   assert.ok(result.passed.includes("V-CLUE-INFORMATIVE"));
   assert.equal(result.solutionCount, 0);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  // Zonder oplossing lossen de denkstappen de puzzel ook niet op: V-LOGIC en V-DIFFICULTY falen (S-4).
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
 });
 
 // --- Welke plaatsingen tellen als tegenvoorbeeld ---
@@ -126,7 +127,7 @@ test("V-CLUE-INFORMATIVE: de andere clues tellen niet: een clue die uit een ande
 test("V-CLUE-INFORMATIVE: twee clues die elkaar tegenspreken zijn allebei informatief, ook al heeft de puzzel geen oplossing (V-SOLVABLE)", () => {
   const result = verifyPuzzle(contradictoryPuzzle());
   assert.deepEqual(result.uninformativeClues, []);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
   assert.ok(result.passed.includes("V-CLUE-INFORMATIVE"));
 });
 
@@ -202,7 +203,14 @@ test("V-CLUE-INFORMATIVE: is elke kamer van een 3×3-puzzel één volledige kolo
     { scope: "global", index: 1 },
   ]);
   assert.equal(result.solutionCount, 0);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-CLUE-INFORMATIVE"]);
+  assert.deepEqual(result.failed, [
+    "V-SOLVABLE",
+    "V-UNIQUE",
+    "V-KILLER",
+    "V-LOGIC",
+    "V-CLUE-INFORMATIVE",
+    "V-DIFFICULTY",
+  ]);
 });
 
 // --- Los van het aantal oplossingen ---
@@ -215,7 +223,8 @@ test("V-CLUE-INFORMATIVE: ook bij een puzzel met meer dan één oplossing staat 
   const result = verifyPuzzle(puzzle);
   assert.equal(result.solutionCount, 2);
   assert.deepEqual(result.uninformativeClues, [{ scope: "person", person: "Bas", index: 1 }]);
-  assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER", "V-CLUE-INFORMATIVE"]);
+  // Bij meer dan één oplossing lossen de denkstappen de puzzel niet op: V-LOGIC en V-DIFFICULTY falen (S-4).
+  assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER", "V-LOGIC", "V-CLUE-INFORMATIVE", "V-DIFFICULTY"]);
 });
 
 test("V-CLUE-INFORMATIVE: een puzzel met meer dan één oplossing en alleen informatieve clues heeft V-CLUE-INFORMATIVE bij passed (V-UNIQUE)", () => {

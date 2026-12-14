@@ -65,6 +65,35 @@ Thijs `[0, 1]`, Emma `[1, 3]`, Noor `[2, 0]`, Bram `[3, 2]`. **Moordenaar: Bram.
 
 Elke stap was gedwongen, dus de oplossing is uniek.
 
+## Denkstappen (k = 2)
+
+Dit zijn de denkstappen van spec §6.2 waarmee de verifier V-LOGIC en V-DIFFICULTY beoordeelt (S-4). Bij elke stap
+staan de gebruikte clues (hoogstens twee, D-3), of de ene rij of kolom die hij gebruikt. In een stap met clues geldt
+R-PLACE alleen tussen de personen die de gekozen clues noemen. Een rij- of kolomstap zegt "in deze rij (kolom) staat
+precies één persoon" en telt niet als clue.
+
+Elke stap hieronder gebruikt hoogstens één clue. De puzzel is dus `makkelijk` (D-3; er is geen lagere graad, D-5).
+
+1. **Clue 0 van Bram** ("naast een plant"). Bram staat op `[1, 2]`, `[2, 3]` of `[3, 2]`.
+2. **Clue 0 van Noor** ("niet in een hoek"). Noor staat op `[0, 1]`, `[0, 2]`, `[2, 0]`, `[2, 3]` of `[3, 2]`: de andere
+   cellen zijn een hoek van hun kamer, of de plant.
+3. **Clue 0 van Thijs** ("precies drie rijen boven Bram"). Thijs staat in rij 0 en Bram in rij 3, dus Bram op `[3, 2]`.
+   De clue noemt Thijs en Bram, dus Thijs staat niet in kolom 2: `[0, 0]`, `[0, 1]` of `[0, 3]`.
+4. **Rij 0.** Alle cellen van Thijs liggen in rij 0, dus rij 0 valt af voor Emma en Noor. Noor: `[2, 0]`, `[2, 3]` of
+   `[3, 2]`.
+5. **Rij 1.** Alleen Emma heeft nog een cel in rij 1, dus Emma staat in rij 1.
+6. **Rij 3.** De cel van Bram ligt in rij 3, dus rij 3 valt af voor Noor: `[2, 0]` of `[2, 3]`.
+7. **Kolom 2.** De cel van Bram ligt in kolom 2, dus kolom 2 valt af voor Emma: `[1, 0]`, `[1, 1]` of `[1, 3]`.
+8. **De moordregel.** Noor staat niet op `[2, 3]`: dan staan Noor en Bram in de Serre. Emma is daar dan met z'n
+   drieën, en in de Hal is zij alleen (Thijs staat in de Keuken). Noor staat op `[2, 0]`.
+9. **Kolom 0.** De cel van Noor ligt in kolom 0, dus kolom 0 valt af voor Emma (`[1, 1]` of `[1, 3]`) en voor Thijs
+   (`[0, 1]` of `[0, 3]`).
+10. **Clue 1 van Bram** ("samen met een vrouw"). Bram staat in de Serre en Noor in de Hal, dus Emma staat in de Serre:
+    `[1, 3]`.
+11. **Kolom 3.** De cel van Emma ligt in kolom 3, dus kolom 3 valt af voor Thijs: `[0, 1]`.
+
+Elke persoon heeft nu één cel: Thijs `[0, 1]`, Emma `[1, 3]`, Noor `[2, 0]`, Bram `[3, 2]`. Dat is de oplossing.
+
 ## Nodige clue
 
 **Clue 1 van Bram: "Was samen met een vrouw."** Zonder die clue vervalt stap 6. De stappen 1 tot en met 5 blijven

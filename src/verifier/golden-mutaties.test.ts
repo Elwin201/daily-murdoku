@@ -57,6 +57,12 @@ function toSolution(placements: Record<string, [number, number]>): Solution {
 /** De eisen die een geldige golden fixture haalt, behalve V-CLUE-INFORMATIVE (die zakt bij een nietszeggende clue). */
 const CORE: Requirement[] = ["V-STRUCT", "V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-CLUE-TRUE"];
 
+/**
+ * De golden fixtures die de denkstappen met hoogstens twee clues niet oplossen (spec §6.2, zie
+ * de README bij de fixtures): zij zakken als `makkelijk` op V-LOGIC en V-DIFFICULTY (S-4).
+ */
+const NOT_EASY = ["atelier-6x6"];
+
 /** Het oordeel van de verifier tegen dat van het orakel voor één puzzel die structureel geldig is. */
 function assertAgreesWithOracle(label: string, oracle: Oracle, raw: RawPuzzle, result: VerifyResult): ReturnType<Oracle["solutions"]> {
   assert.deepEqual(result.errors, [], `${label}: de mutant is structureel ongeldig`);
@@ -166,23 +172,39 @@ for (const fixture of FIXTURES) {
     assert.equal(result.solutionCount, 1);
     assert.equal(placementsKey(result.solution?.placements ?? {}), knownKey);
     assert.equal(result.killer, golden.killer);
-    assert.deepEqual(result.failed, ["V-CLUE-INFORMATIVE"]);
+    // Een clue die altijd waar is, streept in geen denkstap iets weg: het oordeel over V-LOGIC
+    // en V-DIFFICULTY is dat van de fixture zelf.
+    assert.deepEqual(
+      result.failed,
+      NOT_EASY.includes(name) ? ["V-LOGIC", "V-CLUE-INFORMATIVE", "V-DIFFICULTY"] : ["V-CLUE-INFORMATIVE"],
+    );
     for (const requirement of CORE) {
       assert.ok(result.passed.includes(requirement), `${requirement} staat niet bij passed`);
     }
   });
 }
 
-// --- difficulty beweert niets (D-1) ---
+// --- Bij gemiddeld en moeilijk beoordeelt de verifier de denkstap-eisen nog niet (S-4, besluit V36) ---
 
 for (const difficulty of ["gemiddeld", "moeilijk"]) {
-  test(`D-1: golden tuinhuis-4x4 met difficulty "${difficulty}" geeft dezelfde oplossing, moordenaar en V-DIFFICULTY bij notChecked`, () => {
+  test(`S-4: golden tuinhuis-4x4 met difficulty "${difficulty}" geeft dezelfde oplossing en moordenaar als bij makkelijk, met V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked (D-1)`, () => {
     const fixture = FIXTURES.find((candidate) => candidate.name === "tuinhuis-4x4") as RawFixture;
     const base = verifyPuzzle(toPuzzle(fixture.puzzle));
+    // Als makkelijk haalt de fixture V-LOGIC en V-DIFFICULTY; alleen V-MINIMAL is niet beoordeeld.
+    assert.deepEqual(base.failed, []);
+    assert.deepEqual(base.notChecked, ["V-MINIMAL"]);
+
     const raw = toRaw<RawPuzzle>(fixture.puzzle);
     raw.difficulty = difficulty;
     const result = verifyPuzzle(toPuzzle(raw));
-    assert.deepEqual(result, base);
-    assert.ok(result.notChecked.includes("V-DIFFICULTY"));
+    // Alles is gelijk (aantal oplossingen, oplossing, moordenaar, getelde plaatsingen), behalve
+    // dat V-LOGIC en V-DIFFICULTY van passed naar notChecked gaan.
+    assert.deepEqual(result, {
+      ...base,
+      passed: base.passed.filter((id) => id !== "V-LOGIC" && id !== "V-DIFFICULTY"),
+      notChecked: ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"],
+    });
+    assert.equal(result.solutionCount, 1);
+    assert.equal(result.killer, fixture.golden.killer);
   });
 }
