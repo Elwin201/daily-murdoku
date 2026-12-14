@@ -42,7 +42,11 @@ const STRUCTURAL: readonly Requirement[] = [
  * `passed`, `failed` en `notChecked`, in de volgorde van de spec.
  */
 export interface VerifyResult {
-  /** De fouten van `validatePuzzle`. Is deze lijst niet leeg, dan is de puzzel niet doorzocht. */
+  /**
+   * De fouten van `validatePuzzle`. Is deze lijst niet leeg, dan is de puzzel niet doorzocht.
+   * Elke fout zet een eis bij `failed`, behalve een formaatfout (G-4, G-5): dan staat elke
+   * eis bij `notChecked`.
+   */
   errors: ValidationError[];
   /** Het aantal gevonden oplossingen; 2 betekent "twee of meer" (S-1). */
   solutionCount: 0 | 1 | 2;
@@ -54,8 +58,9 @@ export interface VerifyResult {
   failed: Requirement[];
   /**
    * De eisen waarover de verifier niets zegt: omdat hij ze nog niet controleert (V-LOGIC,
-   * V-CLUE-INFORMATIVE, V-MINIMAL, V-DIFFICULTY), omdat de puzzel niet is doorzocht, of
-   * omdat er geen unieke oplossing is om de clues in na te gaan (V-CLUE-TRUE).
+   * V-CLUE-INFORMATIVE, V-MINIMAL en, bij een geldige `difficulty`, V-DIFFICULTY), omdat de
+   * puzzel niet is doorzocht, of omdat er geen unieke oplossing is om de clues in na te
+   * gaan (V-CLUE-TRUE).
    */
   notChecked: Requirement[];
   /** Het aantal volledige plaatsingen dat tegen R-KILL en de clues is gecontroleerd (S-1). */
@@ -70,7 +75,8 @@ type Verdict = "passed" | "failed";
  *
  * Een puzzel met fouten in `errors` wordt niet doorzocht. Heeft hij niet de vorm van het
  * formaat (G-4, G-5), dan is ook de structurele validatie niet aan de inhoud toegekomen
- * en staat elke eis bij `notChecked`.
+ * en staat elke eis bij `notChecked`. Een ongeldige `difficulty` (D-1) zet V-DIFFICULTY bij
+ * `failed`: zonder geldige graad is er geen niveau waarop de puzzel oplosbaar kan zijn.
  */
 export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
   const verdicts = new Map<Requirement, Verdict>();
@@ -88,6 +94,9 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
   const errors = validatePuzzle(puzzle);
   for (const id of STRUCTURAL) {
     verdicts.set(id, errors.some((error) => error.requirement === id) ? "failed" : "passed");
+  }
+  if (errors.some((error) => error.rule === "D-1")) {
+    verdicts.set("V-DIFFICULTY", "failed");
   }
   if (errors.length > 0) {
     return result({ errors, solutionCount: 0, checkedPlacements: 0 });

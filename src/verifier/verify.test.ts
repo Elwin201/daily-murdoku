@@ -235,17 +235,56 @@ for (const { rule, requirement, breakPuzzle } of invalidCases) {
   });
 }
 
-test("D-1: een puzzel met een onbekende difficulty wordt niet doorzocht; de structurele eisen zijn wel gecontroleerd", () => {
+// Besluit van de product owner bij PR #30: een D-1-fout zet V-DIFFICULTY bij failed. Zonder
+// geldige difficulty is er geen niveau waarop de puzzel oplosbaar kan zijn (§5, V-DIFFICULTY).
+const invalidDifficulties: Array<{ name: string; difficulty: string | undefined }> = [
+  { name: "een onbekende difficulty", difficulty: "onmogelijk" },
+  { name: "een ontbrekende difficulty", difficulty: undefined },
+];
+
+for (const { name, difficulty } of invalidDifficulties) {
+  test(`D-1: een puzzel met ${name} wordt niet doorzocht: V-DIFFICULTY bij failed, de structurele eisen bij passed`, () => {
+    const puzzle = uniquePuzzle();
+    (puzzle as { difficulty: string | undefined }).difficulty = difficulty;
+    const result = verifyPuzzle(puzzle);
+    assert.deepEqual(
+      result.errors.map((error) => error.rule),
+      ["D-1"],
+    );
+    assert.equal(result.checkedPlacements, 0);
+    assert.equal(result.solutionCount, 0);
+    assert.equal(result.solution, undefined);
+    assert.equal(result.killer, undefined);
+    assert.deepEqual(result.passed, STRUCTURAL);
+    assert.deepEqual(result.failed, ["V-DIFFICULTY"]);
+    assert.deepEqual(result.notChecked, [
+      "V-SOLVABLE",
+      "V-UNIQUE",
+      "V-KILLER",
+      "V-LOGIC",
+      "V-CLUE-TRUE",
+      "V-CLUE-INFORMATIVE",
+      "V-MINIMAL",
+    ]);
+  });
+}
+
+test("D-1: een onbekende difficulty naast een R-CLUE-5-fout zet V-CLUE-WELLFORMED en V-DIFFICULTY bij failed, in de volgorde van de spec", () => {
   const puzzle = uniquePuzzle();
+  assert.equal(puzzle.persons[2]?.name, "Anna");
+  puzzle.persons[2]?.clues.push({ type: "C-WITH", person: "Anna" });
   (puzzle as { difficulty: string }).difficulty = "onmogelijk";
   const result = verifyPuzzle(puzzle);
   assert.deepEqual(
     result.errors.map((error) => error.rule),
-    ["D-1"],
+    ["D-1", "R-CLUE-5"],
   );
   assert.equal(result.checkedPlacements, 0);
-  assert.deepEqual(result.passed, STRUCTURAL);
-  assert.deepEqual(result.failed, []);
+  assert.deepEqual(result.failed, ["V-CLUE-WELLFORMED", "V-DIFFICULTY"]);
+  assert.deepEqual(
+    result.passed,
+    STRUCTURAL.filter((id) => id !== "V-CLUE-WELLFORMED"),
+  );
 });
 
 test("G-4: een puzzel die niet de vorm van het formaat heeft, wordt niet doorzocht en niets is gecontroleerd", () => {
