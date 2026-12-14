@@ -33,10 +33,25 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  static:
+    name: Statische checks (lint en CVE)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # Ook als de linter faalt: een bekende kwetsbaarheid moet altijd zichtbaar zijn.
+      - run: npm run audit
+        if: ${{ !cancelled() }}
+
   deploy-preview:
     name: Deploy preview (Vercel)
     if: github.event_name == 'pull_request'
-    needs: quality
+    needs: [quality, static]
     runs-on: ubuntu-latest
     environment:
       name: preview
@@ -56,7 +71,7 @@ jobs:
   deploy-production:
     name: Deploy production (Vercel)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: quality
+    needs: [quality, static]
     runs-on: ubuntu-latest
     environment:
       name: production

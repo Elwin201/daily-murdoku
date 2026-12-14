@@ -18,7 +18,7 @@ Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md
    - Draai `npm test` en zie hem **falen om de juiste reden**.
    - Implementeer het minimale om hem te laten slagen.
    - Refactor terwijl alles groen blijft.
-4. **Lokaal controleren:** `npm run typecheck` en `npm test` slagen allebei.
+4. **Lokaal controleren:** `npm run typecheck`, `npm run lint` en `npm test` slagen alle drie. Heb je een dependency toegevoegd of bijgewerkt, draai dan ook `npm run audit`.
 5. **Commit** in kleine stappen met Conventional Commits; vermeld het issue (`Refs #<nr>`).
 6. **Push en open de PR:** `git push origin HEAD:refs/heads/<branch>` (bij een bestaande PR-branch `git push origin HEAD:<branch>`), dan
    `gh pr create --base main --head <branch> --title "<type>: <samenvatting>" --body-file <bestand>`, met deze body:

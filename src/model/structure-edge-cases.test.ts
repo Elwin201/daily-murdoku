@@ -79,7 +79,9 @@ const raggedGrids: Array<{ name: string; mutate: (puzzle: any) => void }> = [
   { name: "de laatste rij heeft 7 cellen", mutate: (p) => p.roomGrid[5].push("bar") },
   { name: "roomGrid heeft 5 rijen van 6 cellen", mutate: (p) => p.roomGrid.pop() },
   { name: "roomGrid is 7×7", mutate: (p) => {
-    p.roomGrid.forEach((row: string[]) => row.push("bar"));
+    p.roomGrid.forEach((row: string[]) => {
+      row.push("bar");
+    });
     p.roomGrid.push(Array(7).fill("bar"));
   } },
   { name: "roomGrid is leeg", mutate: (p) => (p.roomGrid = []) },
@@ -466,7 +468,14 @@ function seededRandom(seed: number): () => number {
 /** Orakel: het aantal samenhangende delen van een verzameling cellen, met union-find in plaats van een flood fill. */
 function componentCount(cells: Array<[number, number]>): number {
   const parent = cells.map((_, index) => index);
-  const find = (x: number): number => (parent[x] === x ? x : (parent[x] = find(parent[x]!)));
+  const find = (x: number): number => {
+    if (parent[x] === x) {
+      return x;
+    }
+    const root = find(parent[x]!);
+    parent[x] = root;
+    return root;
+  };
   cells.forEach(([r1, c1], i) => {
     cells.forEach(([r2, c2], j) => {
       if (Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1) {
@@ -495,7 +504,13 @@ test("R-ROOM-2, R-ROOM-5: voor 2000 willekeurige kamerindelingen (seed 20261212)
     let empty = 0;
     for (const id of roomIds) {
       const cells: Array<[number, number]> = [];
-      roomGrid.forEach((row, r) => row.forEach((value, c) => value === id && cells.push([r, c])));
+      roomGrid.forEach((row, r) => {
+        row.forEach((value, c) => {
+          if (value === id) {
+            cells.push([r, c]);
+          }
+        });
+      });
       if (cells.length === 0) {
         empty++;
       } else if (componentCount(cells) > 1) {

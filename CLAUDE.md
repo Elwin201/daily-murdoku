@@ -20,14 +20,16 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 | Doel | Commando |
 |---|---|
 | Typecheck | `npm run typecheck` |
+| Lint | `npm run lint` |
 | Tests (bouwt eerst) | `npm test` |
+| CVE-check van de dependencies | `npm run audit` |
 | Site bouwen | `npm run build` |
 | Pipeline van een PR volgen | `gh pr checks <nr> --watch` |
 | Fout-log van een run | `gh run view <run-id> --log-failed` |
 
 `gh` staat lokaal in `~/.local/bin/gh`. Staat het niet op het `PATH`, gebruik dan dat volledige pad.
 
-Een wijziging is pas klaar als `npm run typecheck` en `npm test` lokaal slagen, de pipeline op de PR groen is **en** de `reviewer` de laatste commit heeft beoordeeld.
+Een wijziging is pas klaar als `npm run typecheck`, `npm run lint` en `npm test` lokaal slagen, de pipeline op de PR groen is **en** de `reviewer` de laatste commit heeft beoordeeld.
 
 ## Stack en structuur
 - Node.js 26 (`.nvmrc`), TypeScript 7 strict, ES modules (`"type": "module"`, imports met `.js`-extensie).

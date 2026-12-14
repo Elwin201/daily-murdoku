@@ -16,7 +16,7 @@ Input: $ARGUMENTS (een PR-nummer of branch; leeg = de huidige branch).
    - productie is https://daily-murdoku.vercel.app.
 3. **Bij rood:**
    - Haal de fout-log op met `gh run view <run-id> --log-failed`. Zoek de **eerste** echte fout, niet de vervolgfouten.
-   - Reproduceer die fout lokaal met hetzelfde commando (`npm ci`, `npm run typecheck`, `npm test`, `npm run build`).
+   - Reproduceer die fout lokaal met hetzelfde commando (`npm ci`, `npm run typecheck`, `npm run lint`, `npm run audit`, `npm test`, `npm run build`).
    - Deel de oorzaak in:
      - **code of test:** oplossen in de PR;
      - **flaky:** de run één keer opnieuw starten met `gh run rerun <run-id> --failed`. Faalt hij weer, dan is hij niet flaky;

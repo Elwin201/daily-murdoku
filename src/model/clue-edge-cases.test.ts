@@ -539,7 +539,9 @@ test("V-CLUE-NO-REVEAL: twee clues die het slachtoffer noemen geven twee fouten"
 /** Basis 1 met geslachten per persoon (Anna, Bas, Carla, Daan, Eva, Finn) en een C-WITH-GENDER-clue bij `owner`. */
 function genderPuzzle(genders: string, owner: number, gender: string, negated: boolean): any {
   const puzzle = fixture();
-  [...genders].forEach((value, index) => (puzzle.persons[index].gender = value));
+  [...genders].forEach((value, index) => {
+    puzzle.persons[index].gender = value;
+  });
   puzzle.persons[owner].clues.push({ type: "C-WITH-GENDER", gender, negated });
   return puzzle;
 }
@@ -614,14 +616,18 @@ test("R-CLUE-9: twee verdachten die de regel schenden geven twee fouten", () => 
 
 test("R-CLUE-9: andere clue-typen worden niet door de geslachtsverdeling beïnvloed", () => {
   const puzzle = fixture();
-  [..."mmmmmm"].forEach((value, index) => (puzzle.persons[index].gender = value));
+  [..."mmmmmm"].forEach((value, index) => {
+    puzzle.persons[index].gender = value;
+  });
   puzzle.persons[BAS].clues.push({ type: "C-ROOM", room: "keuken" }, { type: "C-WITH", person: "Carla" }, { type: "C-ALONE" });
   assertErrors(puzzle, []);
 });
 
 test("R-CLUE-9: een C-WITH-GENDER in globalClues geeft alleen R-CLUE-7, want er is geen p", () => {
   const puzzle = fixture();
-  [..."mmmmmm"].forEach((value, index) => (puzzle.persons[index].gender = value));
+  [..."mmmmmm"].forEach((value, index) => {
+    puzzle.persons[index].gender = value;
+  });
   puzzle.globalClues.push({ type: "C-WITH-GENDER", gender: "v" });
   assertErrors(puzzle, [["R-CLUE-7", PP]]);
 });

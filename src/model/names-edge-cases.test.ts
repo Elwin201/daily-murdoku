@@ -310,8 +310,12 @@ test("R-NAME-1: een ongeldige naam op elke plek (eerste, middelste, laatste kame
 
 test("R-NAME-1: alle kamers en alle personen ongeldig geeft negen fouten, elk met een eigen plek", () => {
   const puzzle = validPuzzle();
-  puzzle.rooms.forEach((room: any, i: number) => (room.name = `${i}\t`));
-  puzzle.persons.forEach((person: any, i: number) => (person.name = ` ${i}`));
+  puzzle.rooms.forEach((room: any, i: number) => {
+    room.name = `${i}\t`;
+  });
+  puzzle.persons.forEach((person: any, i: number) => {
+    person.name = ` ${i}`;
+  });
   const errors = validatePuzzle(puzzle);
   assert.deepEqual(rulesOf(errors), Array(9).fill("R-NAME-1"));
   for (const path of ["rooms[0]", "rooms[1]", "rooms[2]", ...[0, 1, 2, 3, 4, 5].map((i) => `persons[${i}]`)]) {
@@ -502,12 +506,12 @@ function fixtureTextWithNames(roomName: string, personName: string): string {
   return text.replace('"name": "Bar"', `"name": "${roomName}"`).replace('"name": "Bas"', `"name": "${personName}"`);
 }
 
-const escape = (codePoint: number) => `\\u${codePoint.toString(16).padStart(4, "0")}`;
+const unicodeEscape = (codePoint: number) => `\\u${codePoint.toString(16).padStart(4, "0")}`;
 
 test("R-NAME-1: inlezen houdt namen met witruimte bytegelijk intact; de validatie meldt ze daarna", () => {
   for (const codePoint of WHITESPACE) {
     const c = char(codePoint);
-    const result = parsePuzzle(fixtureTextWithNames(`Bar${escape(codePoint)}`, `${escape(codePoint)}Bas`));
+    const result = parsePuzzle(fixtureTextWithNames(`Bar${unicodeEscape(codePoint)}`, `${unicodeEscape(codePoint)}Bas`));
     assert.ok(result.ok, label(codePoint));
     assert.equal(result.value.rooms[1]!.name, `Bar${c}`, label(codePoint));
     assert.equal(result.value.persons[1]!.name, `${c}Bas`, label(codePoint));
@@ -556,7 +560,9 @@ function puzzleWithRoomName(name: string): any {
 
 function puzzleWithPersonName(name: string): any {
   const puzzle = validPuzzle();
-  puzzle.persons.forEach((person: any, i: number) => (person.name = `Persoon ${i + 1}`));
+  puzzle.persons.forEach((person: any, i: number) => {
+    person.name = `Persoon ${i + 1}`;
+  });
   puzzle.persons[2].name = name;
   return puzzle;
 }
