@@ -108,6 +108,21 @@ test("V-SOLVABLE: de globale clues tellen mee: is 'niemand was in de garage' onw
   assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
 });
 
+test("V-SOLVABLE: bij twee globale clues beslist ook de tweede: 'niemand in de hal' is waar en 'niemand in de garage' onwaar, dus solutionCount 0", () => {
+  // In de enige plaatsing die de clues van de verdachten haalt (UNIQUE_SOLUTION) staan Iris en
+  // Daan in de garage en niemand in de hal: de eerste globale clue is waar, de tweede onwaar.
+  const puzzle = uniquePuzzle();
+  puzzle.globalClues = [
+    { type: "G-EMPTY-ROOM", room: "hal" },
+    { type: "G-EMPTY-ROOM", room: "garage" },
+  ];
+  assert.deepEqual(validatePuzzle(puzzle), []);
+
+  const result = verifyPuzzle(puzzle);
+  assert.equal(result.solutionCount, 0);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+});
+
 test("S-1: een 4×4-puzzel zonder objecten en zonder oplossing controleert alle (4!)² = 576 volledige plaatsingen", () => {
   assert.equal(verifyPuzzle(contradictoryPuzzle()).checkedPlacements, 576);
 });
