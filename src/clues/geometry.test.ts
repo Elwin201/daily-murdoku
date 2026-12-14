@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { Direction } from "../model/clue.js";
 import type { Cell } from "../model/puzzle.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
 import { cellCluesPuzzle } from "./cell-clues-fixture.js";
-import { isBeside, isRoomCorner, objectTypeAt, orthNeighbours, roomAt } from "./geometry.js";
+import { isBeside, isRoomCorner, objectTypeAt, orthNeighbours, roomAt, stepsInDirection } from "./geometry.js";
 
 // De plattegrond staat getekend in cell-clues-fixture.ts.
 const puzzle = cellCluesPuzzle();
@@ -157,4 +158,45 @@ test("C-ROOM-CORNER: een cel buiten het raster is geen hoek, zonder fout", () =>
   for (const cell of [[-1, 0], [0, -1], [6, 5], [5, 6]] satisfies Cell[]) {
     assert.equal(isRoomCorner(puzzle, cell), false, `cel ${JSON.stringify(cell)}`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// §4.1 boven, onder, links en rechts (besluit V3): de bouwsteen van C-DIR en C-OFFSET
+// ---------------------------------------------------------------------------
+
+const directionCases: Array<{ a: Cell; b: Cell; direction: Direction; steps: number }> = [
+  // a [1,4] en b [3,0]: a ligt 2 rijen boven b en 4 kolommen rechts van b.
+  { a: [1, 4], b: [3, 0], direction: "boven", steps: 2 },
+  { a: [1, 4], b: [3, 0], direction: "onder", steps: -2 },
+  { a: [1, 4], b: [3, 0], direction: "links", steps: -4 },
+  { a: [1, 4], b: [3, 0], direction: "rechts", steps: 4 },
+  // Omgekeerd: a [3,0] en b [1,4].
+  { a: [3, 0], b: [1, 4], direction: "boven", steps: -2 },
+  { a: [3, 0], b: [1, 4], direction: "onder", steps: 2 },
+  { a: [3, 0], b: [1, 4], direction: "links", steps: 4 },
+  { a: [3, 0], b: [1, 4], direction: "rechts", steps: -4 },
+];
+
+for (const { a, b, direction, steps } of directionCases) {
+  test(`C-DIR: cel [${a}] ligt ${steps} rijen of kolommen ${direction} cel [${b}]`, () => {
+    assert.equal(stepsInDirection(direction, a, b), steps);
+  });
+}
+
+test("C-DIR: boven en onder tellen alleen rijen, links en rechts alleen kolommen (besluit V3)", () => {
+  for (let col = 0; col < 6; col++) {
+    assert.equal(stepsInDirection("boven", [0, col], [5, 2]), 5, `boven, kolom ${col}`);
+    assert.equal(stepsInDirection("onder", [5, col], [0, 2]), 5, `onder, kolom ${col}`);
+  }
+  for (let row = 0; row < 6; row++) {
+    assert.equal(stepsInDirection("links", [row, 0], [2, 5]), 5, `links, rij ${row}`);
+    assert.equal(stepsInDirection("rechts", [row, 5], [2, 0]), 5, `rechts, rij ${row}`);
+  }
+});
+
+test("C-DIR: twee cellen in dezelfde rij liggen 0 rijen boven en onder elkaar, in dezelfde kolom 0 kolommen links en rechts", () => {
+  assert.equal(stepsInDirection("boven", [2, 0], [2, 5]), 0);
+  assert.equal(stepsInDirection("onder", [2, 0], [2, 5]), 0);
+  assert.equal(stepsInDirection("links", [0, 3], [5, 3]), 0);
+  assert.equal(stepsInDirection("rechts", [0, 3], [5, 3]), 0);
 });

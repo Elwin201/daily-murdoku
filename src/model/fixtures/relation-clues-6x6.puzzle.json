@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "bar", "name": "Bar" },
+    { "id": "hal", "name": "Hal" },
+    { "id": "woonkamer", "name": "Woonkamer" },
+    { "id": "serre", "name": "Serre" }
+  ],
+  "roomGrid": [
+    ["keuken", "keuken", "keuken", "keuken", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "keuken", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "keuken", "bar", "bar"],
+    ["keuken", "keuken", "keuken", "keuken", "hal", "hal"],
+    ["woonkamer", "woonkamer", "woonkamer", "serre", "serre", "serre"],
+    ["woonkamer", "woonkamer", "woonkamer", "serre", "serre", "serre"]
+  ],
+  "objects": [],
+  "persons": [
+    { "name": "Iris", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Anna", "gender": "v", "role": "suspect", "clues": [{ "type": "C-WITH", "person": "Bas" }] },
+    { "name": "Bas", "gender": "m", "role": "suspect", "clues": [{ "type": "C-DIR", "direction": "onder", "person": "Tim" }] },
+    {
+      "name": "Tim",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-OFFSET", "direction": "boven", "person": "Bas", "k": 2 },
+        { "type": "C-ALONE-WITH", "person": "Bas", "negated": true }
+      ]
+    },
+    { "name": "Lotte", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ALONE" }] },
+    { "name": "Daan", "gender": "m", "role": "suspect", "clues": [{ "type": "C-WITH-GENDER", "gender": "v" }] }
+  ],
+  "globalClues": []
+}
