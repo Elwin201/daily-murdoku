@@ -741,7 +741,7 @@ test("ALG: voor elke structurele fout staan de eisen zonder fout bij passed, de 
 
 // --- Algemeen ---
 
-test("ALG: alleen bij precies één oplossing staan solution en killer in het resultaat, en nooit meer dan twee oplossingen", () => {
+test("S-1, V-KILLER: alleen bij precies één oplossing staan solution en killer in het resultaat, en nooit meer dan twee oplossingen", () => {
   const puzzles = [
     uniq4(),
     withClues(uniq4(), "Anna", [{ type: "C-ROOM", room: "keuken" }]),
@@ -853,7 +853,7 @@ function randomPuzzle(next: () => number): Puzzle {
   return build(map, persons, { objects, globalClues });
 }
 
-test("ALG: voor 150 willekeurige kleine puzzels (vaste seed) geeft de verifier dezelfde aantallen, oplossing en moordenaar als het orakel", () => {
+test("S-1, V-UNIQUE, V-KILLER: voor 150 willekeurige kleine puzzels (vaste seed) geeft de verifier dezelfde aantallen, oplossing en moordenaar als het orakel", () => {
   const next = seeded(20261214);
   const seen = { 0: 0, 1: 0, 2: 0 };
   let compared = 0;
