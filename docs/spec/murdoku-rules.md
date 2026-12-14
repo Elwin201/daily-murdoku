@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.5 |
-| Datum | 2026-12-13 |
+| Versie | 1.6 |
+| Datum | 2026-12-14 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
 Elke regel heeft een ID (bijvoorbeeld `R-PLACE-1`). Code en tests verwijzen naar die ID's, zodat je per regel kunt nagaan waar hij is geïmplementeerd en getest. De woorden MOET, MAG en MAG NIET hebben hun gewone, strikte betekenis.
@@ -154,7 +154,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 |---|---|---|---|
 | C-ROOM | In kamer | `room(p) = K` | "Was in de keuken." |
 | C-ON | Op object | `object(cel(p)) = O` (O bezetbaar) | "Zat in een fauteuil." |
-| C-BESIDE | Naast object | `∃ cel b naast cel(p)` met `object(b) = O` | "Stond naast een plant." |
+| C-BESIDE | Naast object | `∃ cel b naast cel(p)` met `object(b) = O`. Het gaat om het objecttype, niet om de instantie: staat `p` op een cel van een object van meer cellen, dan telt een andere cel van datzelfde object mee als die naast `cel(p)` ligt (§4.1) (besluit V33) | "Stond naast een plant." |
 | C-ROW / C-COL | Vaste rij/kolom | `rij(p) = k`, analoog `kol(p) = k`, met `k` binnen het bereik van R-CLUE-8. De zin noemt de rij met "bovenste", "onderste" of een rangtelwoord | "Stond in de onderste rij." |
 | C-ROOM-CORNER | Hoek van de kamer | `cel(p)` is een hoek van `room(p)` | "Stond in een hoek van de kamer." |
 | C-ALONE | Alleen | `#personen in room(p) = 1` | "Was alleen." |
@@ -333,6 +333,12 @@ Genomen op 2026-12-13, bij de refinement van de stories 1c en 1d.
 | # | Vraag | Besluit |
 |---|---|---|
 | V32 | Wat is "witruimte" in R-NAME-1? | **Wat `String.prototype.trim` weghaalt**; harde spatie en BOM wel, zero-width space niet (R-NAME-1) |
+
+Genomen op 2026-12-14, bij de review van story 2a.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V33 | Telt bij C-BESIDE een andere cel van het object waarop `p` zelf staat? | **Ja**: C-BESIDE kijkt naar het objecttype van de buurcel, niet naar de instantie. Wie op een tapijt van twee cellen staat, stond ook naast een tapijt (C-BESIDE) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
