@@ -254,7 +254,7 @@ Parameters per clue-type. `negated` mag bij elk type staan; `negated: true` bij 
 | C-OFFSET | `direction`, `person`, `k` |
 | G-COUNT-ROOM | `room`, `k` |
 
-Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een schending van V-CLUE-WELLFORMED.
+Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een schending van V-CLUE-WELLFORMED. Evenzo is een ontbrekende of ongeldige `difficulty` geen formaatfout maar een schending van V-DIFFICULTY (D-1, besluit V34).
 
 ---
 
@@ -344,7 +344,7 @@ Genomen op 2026-12-14, bij de review van story 3a.
 
 | # | Vraag | Besluit |
 |---|---|---|
-| V34 | Onder welke V-eis valt een ongeldige of ontbrekende `difficulty`? | **V-DIFFICULTY**: zo'n puzzel haalt V-DIFFICULTY niet. De verifier doorzoekt hem niet, net als bij andere structurele fouten (D-1, V-DIFFICULTY) |
+| V34 | Onder welke V-eis valt een ongeldige of ontbrekende `difficulty`? | **V-DIFFICULTY**: zo'n puzzel haalt V-DIFFICULTY niet, en de verifier doorzoekt hem niet. Het is geen formaatfout (G-4) en valt niet onder V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON of V-CLUE-NO-REVEAL; die worden los beoordeeld (D-1, V-DIFFICULTY, §6.5) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
