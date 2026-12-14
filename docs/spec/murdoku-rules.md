@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.8 |
+| Versie | 1.9 |
 | Datum | 2026-12-14 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -181,13 +181,13 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-SOLVABLE**: Er bestaat minstens één oplossing die voldoet aan R-PLACE, R-KILL en alle clues.
 - **V-UNIQUE**: Er bestaat **precies één** zo'n oplossing.
 - **V-KILLER**: In die oplossing is de moordenaar eenduidig bepaald. Dit volgt uit V-UNIQUE en R-KILL, maar wordt apart getest.
-- **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. Een vastgelegde set deductieregels (§6.2) lost de puzzel volledig op. Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
+- **V-LOGIC**: De oplossing is te vinden met **alleen deductie, zonder gokken**. De denkstappen van §6.2 lossen de puzzel volledig op, met hoogstens zoveel gecombineerde clues als zijn graad toestaat (§6.4). Bij `makkelijk` volgt V-LOGIC dus uit V-DIFFICULTY, maar wordt hij apart gerapporteerd (besluit V36). Alle secundaire bronnen noemen dit als kenmerk van een goede Murdoku.
 - **V-CLUE-TRUE**: Elke clue is waar in de oplossing (R-CLUE-1).
 - **V-CLUE-WELLFORMED**: Elke clue verwijst naar een bestaande persoon, kamer of objecttype en voldoet aan R-CLUE-3, R-CLUE-5, R-CLUE-6 en R-CLUE-8. "Bestaand objecttype" betekent: in de catalogus (R-OBJ-CAT), niet per se op dit bord (besluit V14). Daaronder vallen ook een onbekend clue-type, een ontbrekende of verkeerd getypeerde parameter en `negated: true` bij een type zonder ontkende vorm (G-5, §6.5).
 - **V-CLUE-PER-PERSON**: Elke verdachte heeft minstens één clue uit de catalogus. Het slachtoffer heeft er precies één: R-KILL-1 (R-CLUE-0). C-clues staan bij een verdachte en G-clues zijn globaal (R-CLUE-7).
 - **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Dat omvat het verbod op het noemen van het slachtoffer en R-CLUE-9. Beide zijn structureel te controleren, zonder de oplossing.
 - **V-CLUE-INFORMATIVE** (besluit V23): Geen clue is waar in **elke** plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. Zo'n clue geeft de speler geen informatie, bijvoorbeeld "stond niet naast een plant" op een bord zonder plant. Dit geldt voor clues van verdachten en voor globale clues.
-- **V-MINIMAL** (besluiten V4 en V25): als je één clue van een verdachte of één globale clue weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
+- **V-MINIMAL** (besluiten V4 en V25): als je één clue van een verdachte of één globale clue weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel. Een clue is overbodig als de puzzel zonder die clue met de denkstappen van zijn graad (§6.2, §6.4) nog volledig op te lossen is; is hij dat niet, dan is de clue nodig. V-MINIMAL wordt alleen beoordeeld als V-DIFFICULTY gehaald is (besluit V36).
 - **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). Dat in v1 alleen `makkelijk` wordt gepubliceerd, is geen V-eis maar een publicatiepoort (D-1, G-3, besluit V35). Ontbreekt `difficulty` of is het geen van de waarden uit D-1, dan haalt de puzzel V-DIFFICULTY niet (besluit V34).
 
 ---
@@ -201,32 +201,34 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing **niet** mee; controle gebeurt op de server of met een hash.
 - **G-5**: Het formaat is **gesloten** (besluit V31). De velden die het formaat kent, staan in §6.5. Bij het inlezen is elk ander veld, op welk niveau ook, een formaatfout met regel-ID `G-5`. Bij een clue met een bekend type zijn alleen `type`, `negated` en de parameters van dat type toegestaan. Bij een clue met een onbekend type controleert G-5 geen velden naast `type` en `negated`, want zonder bekend type ligt niet vast welke parameters erbij horen; de clue faalt dan alleen op V-CLUE-WELLFORMED (onbekend type). Serialiseren schrijft alleen de velden uit §6.5 weg. Zo kan er geen vrije tekst (R-CLUE-2) of oplossing (G-4) ongemerkt meelopen naar de client.
 
-### 6.2 Deductie-solver (V-LOGIC)
-Deze solver werkt alleen met domeinreductie: hij houdt per persoon de verzameling mogelijke cellen bij en strept cellen weg met vaste regels:
-1. Blokkerende cellen eruit (R-OBJ-1).
-2. Unaire clues: per persoon cellen eruit die de clue schenden.
-3. Rij/kolom: staat een persoon vast, dan gaat zijn rij en kolom weg bij alle anderen.
-4. Verborgen enkelvoud: kan een rij of kolom nog maar door één persoon gevuld worden, dan staat die persoon in die rij of kolom.
-5. Relationele clues: een cel blijft alleen over als er een compatibele cel bij de partner bestaat (arc consistency).
-6. Kamertellingen: R-KILL-1, G-COUNT-ROOM en verwante clues als telbeperkingen.
+### 6.2 Deductie-solver en denkstappen (V-LOGIC)
+De solver werkt alleen met domeinreductie: hij houdt per persoon de verzameling mogelijke cellen bij en streept cellen weg met **denkstappen** (besluit V37). In het begin zijn de mogelijke cellen alle cellen zonder blokkerend object (R-OBJ-1).
 
-Lost hij de puzzel niet volledig op, dan geldt de puzzel als "vereist gokken" en is V-LOGIC niet gehaald.
+- **Clue**: elke clue van een verdachte, elke globale clue en de moordregel R-KILL-1 telt als één clue.
+- **Genoemde personen** van een clue: bij een clue van een verdachte de verdachte zelf, plus de persoon die de clue noemt (C-WITH, C-ALONE-WITH, C-DIR, C-OFFSET); bij R-KILL-1 het slachtoffer. Een globale clue noemt geen persoon.
+- **Denkstap met clues**: kies hoogstens `k` willekeurige clues, van wie ook. Bekijk plaatsingen waarin **elke** persoon op een mogelijke cel van zichzelf staat. Daarbij geldt R-PLACE (verschillende rijen, kolommen en cellen) alleen tussen de genoemde personen van de gekozen clues; voor de andere personen telt alleen waar ze nog kunnen staan. Een cel valt weg voor een persoon als er **geen** zo'n plaatsing bestaat die aan de gekozen clues voldoet met die persoon in die cel. Voorbeeld met `k = 2`: een clue van Anna zelf en een clue van Bas samen laten voor Anna nog maar één cel over. Voorbeeld met `k = 1`: staat het slachtoffer vast in de keuken en kan verder alleen Bas nog in de keuken staan, dan staat Bas in de keuken (R-KILL-1). Zo werkt een clue die over iedereen in een kamer gaat als één eenvoudige stap, en niet als een zoektocht over alle rijen en kolommen (besluit V37).
+- **Denkstap met een rij of kolom**: de regel "in deze rij (kolom) staat precies één persoon" mag per rij of kolom worden toegepast, zonder clue en zonder dat hij meetelt voor `k`. Kan geen ander dan Anna nog in rij `r` staan, dan vallen Anna's mogelijke cellen buiten rij `r` weg. Liggen alle mogelijke cellen van een persoon in rij `r`, dan valt rij `r` af voor alle anderen. Analoog voor kolommen. Twee of meer rijen of kolommen tegelijk combineren (bijvoorbeeld twee personen die samen alleen nog rij 2 en 3 kunnen vullen) is geen denkstap van deze soort. Binnen een denkstap met clues mag dat wel, als het volgt uit R-PLACE tussen de genoemde personen van de gekozen clues: dan telt het als een stap met die clues.
+- **Volgorde**: een denkstap streept alleen cellen weg en blijft geldig als er later meer weg is. De uitkomst is daarom het punt waarop geen denkstap nog iets wegstreept, ongeacht de volgorde waarin ze worden gezet. Twee implementaties die dezelfde `k` gebruiken, komen zo op hetzelfde uit.
+- **Opgelost**: de puzzel is opgelost als elke persoon precies één mogelijke cel heeft en die plaatsing aan R-PLACE, R-KILL en alle clues voldoet. Heeft een persoon geen mogelijke cel meer, of voldoet de plaatsing niet, dan is de puzzel niet opgelost.
 
-De solver krijgt als parameter **welke deductieregels hij mag gebruiken**. Zo bepaalt dezelfde solver ook de moeilijkheidsgraad (§6.4). Elke stap die hij zet, logt hij met de gebruikte regel. Die log is later bruikbaar als hint-functie en maakt in tests zichtbaar waarom een puzzel een bepaalde graad heeft.
+Lost hij de puzzel met de `k` van zijn graad niet volledig op, dan is V-LOGIC niet gehaald.
+
+De solver krijgt `k` als parameter. Zo bepaalt dezelfde solver ook de moeilijkheidsgraad (§6.4). Elke stap die hij zet, logt hij met de gebruikte clues of de gebruikte rij of kolom. Die log is later bruikbaar als hint-functie en maakt in tests zichtbaar waarom een puzzel een bepaalde graad heeft.
 
 ### 6.3 Onafhankelijke verifier (V-UNIQUE)
 - **S-1**: Een **tweede, zo eenvoudig mogelijke** implementatie: backtracking die personen één voor één op een bezetbare cel in een nog vrije rij en kolom zet. Pas bij een volledige plaatsing controleert hij R-KILL en alle clues. Hij telt de oplossingen en stopt bij 2. Hij doorzoekt alleen een puzzel zonder formaatfouten (G-4, G-5) en zonder validatiefouten (V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON, V-CLUE-NO-REVEAL, en een ontbrekende of ongeldige `difficulty`, besluit V34); bij zo'n fout worden de eisen die een doorzoeking vragen niet beoordeeld. Een geldige `gemiddeld`- of `moeilijk`-puzzel wordt wel doorzocht: de publicatiepoort van D-1 (besluit V35) speelt hier geen rol.
 - **S-2**: De verifier deelt **geen** code met de generator of de deductie-solver. Alleen het puzzelformaat en de clue-predicaten mogen gedeeld zijn, en die hebben hun eigen tests. Tot het puzzelformaat horen ook de objectcatalogus en de namen- en kamerlijst (R-NAME-3). Tot het puzzelformaat horen ook de structurele validatie (V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON en V-CLUE-NO-REVEAL) en de controle van R-PLACE bij een oplossing (besluit V21). Zo kan een bug in de generator zichzelf niet goedkeuren.
+- **S-4**: De verifier beoordeelt V-DIFFICULTY, V-LOGIC en V-MINIMAL met een **eigen** implementatie van de denkstappen (§6.2), los van de deductie-solver (S-2). In v1 doet hij dat alleen voor `makkelijk`; bij `gemiddeld` en `moeilijk` blijven deze eisen niet beoordeeld tot D-4 beslist is (besluit V36).
 - **S-3**: Is de deductie-oplossing niet gelijk aan de oplossing van de verifier, dan is dat een fout en wordt de puzzel afgekeurd.
 
 ### 6.4 Moeilijkheidsgraad
 In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zijn voor meer graden, zonder dat het model of het formaat later hoeft te veranderen.
 
 - **D-1**: Elke puzzel heeft een veld `difficulty`. Mogelijke waarden: `makkelijk`, `gemiddeld`, `moeilijk`, exact en hoofdlettergevoelig. Een ontbrekende of andere waarde schendt V-DIFFICULTY (besluit V34). In v1 wordt alleen `makkelijk` gegenereerd en gepubliceerd. Dat laatste is een publicatiepoort (G-3, besluit V35): een geldige puzzel met `gemiddeld` of `moeilijk` haalt V-DIFFICULTY als hij op dat niveau klopt, maar wordt in v1 niet gepubliceerd.
-- **D-2**: De graad wordt bepaald door **welke deductieregels nodig zijn** om de puzzel op te lossen, niet door een gevoel of door het aantal clues. Een puzzel heeft graad X als hij met de regels van graad X volledig oplosbaar is, en niet met die van een lagere graad.
-- **D-3**: **Makkelijk** = oplosbaar met alleen de regels 1 tot en met 4 uit §6.2, plus relationele clues waarvan de partner al vaststaat. Elke stap is dan direct af te lezen uit één clue of uit de rij/kolom-regel. Er zijn geen ketens van redeneringen en er is geen telwerk over kamers nodig, behalve de afsluitende moordregel.
-- **D-4**: Welke regels bij `gemiddeld` en `moeilijk` horen, beslissen we later met speeltests. Andere knoppen die de graad beïnvloeden (rastergrootte, aantal en soort clues) zijn generatorparameters, geen hardgecodeerde waarden.
-- **D-5**: `generate(seed, difficulty)` krijgt de graad als parameter. De verifier controleert V-DIFFICULTY: hij weigert een puzzel die met de regels van zijn graad niet oplosbaar is, en ook een puzzel die al met de regels van een lagere graad oplosbaar is.
+- **D-2**: De graad wordt bepaald door **hoeveel clues je in één denkstap moet combineren** (§6.2) om de puzzel op te lossen, niet door een gevoel of door het aantal clues in de puzzel. Hoe meer clues je moet combineren, hoe moeilijker. Een puzzel heeft graad X als hij met de denkstappen van graad X volledig oplosbaar is, en niet met die van een lagere graad (besluit V37).
+- **D-3**: **Makkelijk** = volledig op te lossen met denkstappen van hoogstens **twee** clues (`k = 2`), bijvoorbeeld een clue van een persoon zelf samen met een clue van een ander, plus de rij- en kolomstappen van §6.2. Alle clue-typen mogen voorkomen. Aannames of uitproberen ("stel dat Anna hier staat") zijn nooit nodig (besluit V37).
+- **D-4**: Welke `k` bij `gemiddeld` en `moeilijk` hoort, en of daar ook andere technieken bij mogen (zoals twee rijen of kolommen combineren als losse stap, zonder clue), beslissen we later met speeltests. De graad gaat in de eerste plaats over het aantal gecombineerde clues (D-2). Andere knoppen die de graad beïnvloeden (rastergrootte, aantal en soort clues) zijn generatorparameters, geen hardgecodeerde waarden.
+- **D-5**: `generate(seed, difficulty)` krijgt de graad als parameter. De verifier controleert V-DIFFICULTY: hij weigert een puzzel die met de denkstappen van zijn graad niet oplosbaar is, en ook een puzzel die al met die van een lagere graad oplosbaar is. Bij `makkelijk` is er geen lagere graad.
 
 ### 6.5 Puzzelformaat (G-4, G-5)
 Dit zijn alle velden van formaatversie 1. Een veld dat hier niet staat, is onbekend (G-5). De sleutels van `placements` in de oplossing zijn persoonsnamen: dat zijn gegevens, geen velden.
@@ -266,10 +268,10 @@ Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een sc
 | Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Een R-regel schendt daarbij altijd ook de V-eis waar hij onder valt. Uitzondering zijn de publicatiepoorten (`N = 6` uit R-GRID-2, R-NAME-2 en alleen `makkelijk` uit D-1): die vallen onder geen V-eis en worden getest met de publicatiecontrole van G-3, niet met de structurele validatie. Andere uitzonderingen zijn onder andere: een fixture voor V-SOLVABLE schendt altijd ook V-UNIQUE, V-KILLER is niet los te schenden (hij volgt uit V-UNIQUE en R-KILL), een fixture voor R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, R-PLACE-4 ook R-OBJ-1, R-CLUE-3 maakt de puzzel ook onoplosbaar (V-SOLVABLE) en R-CLUE-6 de clue ook niet-informatief (V-CLUE-INFORMATIVE); de verifier meldt dan alleen V-CLUE-WELLFORMED, omdat hij een structureel ongeldige puzzel niet doorzoekt (S-1). R-OBJ-2, R-KILL-3 en R-CLUE-4 zijn toestemmingen of definities en hebben geen ongeldige fixture; die bewijzen tests met een geldig geval | Handgemaakte puzzel-fixtures in JSON |
 | Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
 | Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
-| Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing | Onderdeel van de property-test |
-| Moeilijkheid | Elke gegenereerde puzzel is oplosbaar met alleen de regels van zijn `difficulty` (V-DIFFICULTY); fixtures die regels van een hogere graad nodig hebben worden voor `makkelijk` afgekeurd | Golden fixtures per graad, plus de stappenlog van de solver |
+| Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing (S-3); deductie-solver en de denkstappen van de verifier (S-4) geven dezelfde uitkomst (opgelost ja of nee, en dezelfde mogelijke cellen aan het eind) | Onderdeel van de property-test |
+| Moeilijkheid | Elke gegenereerde puzzel is oplosbaar met de denkstappen van zijn `difficulty` (V-DIFFICULTY); fixtures die een denkstap met drie of meer clues nodig hebben, worden voor `makkelijk` afgekeurd | Golden fixtures per graad, plus de stappenlog van de solver |
 | Determinisme | Dezelfde seed geeft een bytegelijke puzzel; vaste snapshots voor een paar datums | Snapshottest |
-| Mutatie | Een als nodig aangemerkte clue weglaten moet de uniciteit breken, en een clue met een ontkende vorm omdraaien moet de bekende oplossing verwerpen. Een overbodige clue weglaten hoeft niets te breken; de enige clue van een verdachte weglaten maakt de puzzel structureel ongeldig (R-CLUE-0) | Bewijst dat de tests werkelijk iets controleren |
+| Mutatie | Een als nodig aangemerkte clue weglaten moet de uniciteit breken of de puzzel niet meer op zijn graad oplosbaar maken (V-MINIMAL), en een clue met een ontkende vorm omdraaien moet de bekende oplossing verwerpen. Een overbodige clue weglaten hoeft niets te breken; de enige clue van een verdachte weglaten maakt de puzzel structureel ongeldig (R-CLUE-0) | Bewijst dat de tests werkelijk iets controleren |
 | Pipeline-poort | De puzzels voor de komende 30 dagen worden in CI gegenereerd en geverifieerd vóór een deploy | Job in `pipeline.yml` |
 | E2E | Een speler kan de puzzel van vandaag oplossen in de browser; een foute plaatsing wordt niet als opgelost gemeld | Playwright tegen de preview-URL |
 
@@ -352,6 +354,13 @@ Genomen op 2026-12-14, bij de refinement van story 3d.
 |---|---|---|
 | V35 | Is "alleen `makkelijk` publiceren" een publicatiepoort? | **Ja**: naast `N = 6` en de namenlijst controleert de verifier bij publicatie dat `difficulty` `makkelijk` is. Net als de andere poorten valt dit onder geen V-eis (D-1, G-3, §7) |
 
+Genomen op 2026-12-14, bij het uitwerken van het publicatieoordeel.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V36 | Wie beoordeelt V-LOGIC, V-MINIMAL en V-DIFFICULTY bij publicatie? | **De verifier, met een eigen implementatie van de denkstappen**, los van de deductie-solver; in v1 alleen voor `makkelijk` (S-4, V-LOGIC, V-MINIMAL) |
+| V37 | Hoe wordt de moeilijkheid bepaald? | **Door het aantal clues dat je in één denkstap moet combineren**. `Makkelijk`: hoogstens twee willekeurige clues, alle clue-typen toegestaan; rij- en kolomstappen tellen niet mee en gebruiken één rij of kolom tegelijk; binnen een denkstap met clues mogen rijen of kolommen wel gecombineerd worden, als dat volgt uit R-PLACE tussen de genoemde personen; R-PLACE geldt in een denkstap alleen tussen de genoemde personen van de gekozen clues; of later ook andere technieken een graad bepalen, hoort bij D-4 (§6.2, D-2, D-3, D-4) |
+
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
 - "Samen met X" (anderen toegestaan) en "alleen met X" (precies met z'n tweeën) zijn aparte clues: C-WITH en C-ALONE-WITH.
@@ -365,4 +374,4 @@ Review-opmerkingen verwerkt in v1.0:
 - Rastergroottes groter dan 6×6 (§8 V1).
 - Variantregels (§8 V6), meerdere rasters per zaak, kenmerken als hoed of bril.
 - Clues over ramen en deuren (de errata noemt "in front of a window", maar zonder definitie).
-- De graden `gemiddeld` en `moeilijk` en hun deductieregels. Het ontwerp houdt er wel rekening mee (§6.4).
+- De graden `gemiddeld` en `moeilijk` en welke denkstappen ze toestaan. Het ontwerp houdt er wel rekening mee (§6.4).
