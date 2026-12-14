@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.6 |
+| Versie | 1.7 |
 | Datum | 2026-12-14 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -188,7 +188,7 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 - **V-CLUE-NO-REVEAL**: Geen clue verraadt de moordenaar rechtstreeks (zie §4.2, regel onder de catalogus). Dat omvat het verbod op het noemen van het slachtoffer en R-CLUE-9. Beide zijn structureel te controleren, zonder de oplossing.
 - **V-CLUE-INFORMATIVE** (besluit V23): Geen clue is waar in **elke** plaatsing op dit bord die voldoet aan R-PLACE en R-KILL. Zo'n clue geeft de speler geen informatie, bijvoorbeeld "stond niet naast een plant" op een bord zonder plant. Dit geldt voor clues van verdachten en voor globale clues.
 - **V-MINIMAL** (besluiten V4 en V25): als je één clue van een verdachte of één globale clue weglaat, is de puzzel niet meer uniek of niet meer oplosbaar op de gevraagde moeilijkheid. Er zijn dus geen overbodige clues. Uitzondering: de **enige** clue van een verdachte blijft altijd staan, omdat R-CLUE-0 voorgaat. De moordregel van het slachtoffer valt hier buiten, want die is een vaste regel.
-- **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). In v1 is dat altijd `makkelijk`.
+- **V-DIFFICULTY**: De puzzel is oplosbaar op het niveau dat hij als `difficulty` aangeeft (§6.4). In v1 is dat altijd `makkelijk`. Ontbreekt `difficulty` of is het geen van de waarden uit D-1, dan haalt de puzzel V-DIFFICULTY niet (besluit V34).
 
 ---
 
@@ -222,7 +222,7 @@ De solver krijgt als parameter **welke deductieregels hij mag gebruiken**. Zo be
 ### 6.4 Moeilijkheidsgraad
 In v1 genereren we alleen **makkelijke** puzzels. Het ontwerp moet wel klaar zijn voor meer graden, zonder dat het model of het formaat later hoeft te veranderen.
 
-- **D-1**: Elke puzzel heeft een veld `difficulty`. Mogelijke waarden: `makkelijk`, `gemiddeld`, `moeilijk`. In v1 wordt alleen `makkelijk` gegenereerd en gepubliceerd.
+- **D-1**: Elke puzzel heeft een veld `difficulty`. Mogelijke waarden: `makkelijk`, `gemiddeld`, `moeilijk`, exact en hoofdlettergevoelig. Een ontbrekende of andere waarde schendt V-DIFFICULTY (besluit V34). In v1 wordt alleen `makkelijk` gegenereerd en gepubliceerd.
 - **D-2**: De graad wordt bepaald door **welke deductieregels nodig zijn** om de puzzel op te lossen, niet door een gevoel of door het aantal clues. Een puzzel heeft graad X als hij met de regels van graad X volledig oplosbaar is, en niet met die van een lagere graad.
 - **D-3**: **Makkelijk** = oplosbaar met alleen de regels 1 tot en met 4 uit §6.2, plus relationele clues waarvan de partner al vaststaat. Elke stap is dan direct af te lezen uit één clue of uit de rij/kolom-regel. Er zijn geen ketens van redeneringen en er is geen telwerk over kamers nodig, behalve de afsluitende moordregel.
 - **D-4**: Welke regels bij `gemiddeld` en `moeilijk` horen, beslissen we later met speeltests. Andere knoppen die de graad beïnvloeden (rastergrootte, aantal en soort clues) zijn generatorparameters, geen hardgecodeerde waarden.
@@ -254,7 +254,7 @@ Parameters per clue-type. `negated` mag bij elk type staan; `negated: true` bij 
 | C-OFFSET | `direction`, `person`, `k` |
 | G-COUNT-ROOM | `room`, `k` |
 
-Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een schending van V-CLUE-WELLFORMED.
+Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een schending van V-CLUE-WELLFORMED. Evenzo is een ontbrekende of ongeldige `difficulty` geen formaatfout maar een schending van V-DIFFICULTY (D-1, besluit V34).
 
 ---
 
@@ -339,6 +339,12 @@ Genomen op 2026-12-14, bij de review van story 2a.
 | # | Vraag | Besluit |
 |---|---|---|
 | V33 | Telt bij C-BESIDE een andere cel van het object waarop `p` zelf staat? | **Ja**: C-BESIDE kijkt naar het objecttype van de buurcel, niet naar de instantie. Wie op een tapijt van twee cellen staat, stond ook naast een tapijt (C-BESIDE) |
+
+Genomen op 2026-12-14, bij de review van story 3a.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V34 | Onder welke V-eis valt een ongeldige of ontbrekende `difficulty`? | **V-DIFFICULTY**: zo'n puzzel haalt V-DIFFICULTY niet, en de verifier doorzoekt hem niet. Het is geen formaatfout (G-4) en valt niet onder V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON of V-CLUE-NO-REVEAL; die worden los beoordeeld (D-1, V-DIFFICULTY, §6.5) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
