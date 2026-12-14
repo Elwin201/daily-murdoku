@@ -890,3 +890,143 @@ test("ALG: voor 150 willekeurige kleine puzzels (vaste seed) geeft de verifier d
   assert.ok(compared >= 60, `alleen ${compared} puzzels vergeleken, ${rejected} afgekeurd`);
   assert.ok(seen[0] >= 5 && seen[1] >= 5 && seen[2] >= 5, JSON.stringify(seen));
 });
+
+// --- D-1: een ongeldige difficulty zet V-DIFFICULTY bij failed (besluit product owner, PR #30) ---
+
+const INVALID_DIFFICULTIES: unknown[] = ["Makkelijk", "", "makkelijk ", 1, null, false, undefined];
+
+test("D-1: elke ongeldige difficulty (hoofdletter, leeg, spatie, getal, null, onwaar, ontbrekend) geeft V-DIFFICULTY bij failed en geen doorzoeking, ook als het orakel één oplossing ziet", () => {
+  for (const difficulty of INVALID_DIFFICULTIES) {
+    const puzzle = uniq4();
+    (puzzle as { difficulty: unknown }).difficulty = difficulty;
+    assert.equal(oracle(puzzle).count, 1);
+    const result = verifyPuzzle(puzzle);
+    const label = JSON.stringify(difficulty) ?? "undefined";
+    assert.deepEqual(
+      result.errors.map((e) => e.rule),
+      ["D-1"],
+      label,
+    );
+    assert.deepEqual(result.failed, ["V-DIFFICULTY"], label);
+    assert.deepEqual(result.passed, STRUCTURAL_REQUIREMENTS, label);
+    assert.equal(result.checkedPlacements, 0, label);
+    assert.equal(result.solutionCount, 0, label);
+    assert.equal(result.solution, undefined, label);
+    assert.equal(result.killer, undefined, label);
+    assert.ok(!result.notChecked.includes("V-DIFFICULTY"), label);
+  }
+});
+
+test("D-1: makkelijk, gemiddeld en moeilijk zijn geldige waarden: de puzzel wordt doorzocht en V-DIFFICULTY staat bij notChecked, niet bij failed", () => {
+  for (const difficulty of ["makkelijk", "gemiddeld", "moeilijk"] as const) {
+    const puzzle = uniq4();
+    puzzle.difficulty = difficulty;
+    const result = verifyPuzzle(puzzle);
+    assert.deepEqual(result.errors, [], difficulty);
+    assert.equal(result.solutionCount, 1, difficulty);
+    assert.deepEqual(result.failed, [], difficulty);
+    assert.ok(result.notChecked.includes("V-DIFFICULTY"), difficulty);
+    assert.ok(!result.passed.includes("V-DIFFICULTY"), difficulty);
+  }
+});
+
+test("D-1: een ongeldige difficulty naast een structurele fout (R-ROOM-2) of een ontbrekende clue (R-CLUE-0) zet beide eisen bij failed, in de volgorde van de spec", () => {
+  const broken = uniq4();
+  const roomRow = broken.roomGrid[3];
+  assert.ok(roomRow !== undefined);
+  roomRow[0] = "keuken";
+  (broken as { difficulty: unknown }).difficulty = "onmogelijk";
+  const structResult = verifyPuzzle(broken);
+  assert.deepEqual(structResult.errors.map((e) => e.rule).sort(), ["D-1", "R-ROOM-2"]);
+  assert.deepEqual(structResult.failed, ["V-STRUCT", "V-DIFFICULTY"]);
+  assert.deepEqual(
+    structResult.passed,
+    STRUCTURAL_REQUIREMENTS.filter((id) => id !== "V-STRUCT"),
+  );
+  assert.equal(structResult.checkedPlacements, 0);
+
+  const noClue = withClues(uniq4(), "Anna", []);
+  (noClue as { difficulty: unknown }).difficulty = undefined;
+  const clueResult = verifyPuzzle(noClue);
+  assert.deepEqual(clueResult.errors.map((e) => e.rule).sort(), ["D-1", "R-CLUE-0"]);
+  assert.deepEqual(clueResult.failed, ["V-CLUE-PER-PERSON", "V-DIFFICULTY"]);
+  assert.equal(clueResult.checkedPlacements, 0);
+});
+
+test("G-5: een onbekend veld naast een ongeldige difficulty is een formaatfout: niets is gecontroleerd en V-DIFFICULTY staat bij notChecked", () => {
+  const puzzle = uniq4();
+  (puzzle as { difficulty: unknown }).difficulty = "onmogelijk";
+  (puzzle as unknown as Record<string, unknown>)["oplossing"] = "geheim";
+  const result = verifyPuzzle(puzzle);
+  assert.deepEqual(
+    result.errors.map((e) => e.rule),
+    ["G-5"],
+  );
+  assert.deepEqual(result.passed, []);
+  assert.deepEqual(result.failed, []);
+  assert.deepEqual(result.notChecked, [...REQUIREMENTS]);
+  assert.equal(result.checkedPlacements, 0);
+});
+
+test("ALG: een fout in errors zonder formaatfout (G-4, G-5) zet minstens één eis bij failed; een formaatfout laat passed en failed leeg; V-DIFFICULTY staat bij failed precies als errors een D-1-fout bevat", () => {
+  const roomBroken = uniq4();
+  const roomRow = roomBroken.roomGrid[3];
+  assert.ok(roomRow !== undefined);
+  roomRow[0] = "keuken";
+  const selfRef = uniq4();
+  selfRef.persons[2]?.clues.push({ type: "C-WITH", person: "Bas", negated: true });
+  const revealing = uniq4();
+  revealing.persons[2]?.clues.push({ type: "C-WITH-GENDER", gender: "m", negated: true });
+  const nameBroken = uniq4();
+  const bas = nameBroken.persons[2];
+  assert.ok(bas !== undefined);
+  bas.name = "Bas ";
+  const badDifficulty = uniq4();
+  (badDifficulty as { difficulty: unknown }).difficulty = "onmogelijk";
+  const missingDifficulty = uniq4();
+  (missingDifficulty as { difficulty: unknown }).difficulty = undefined;
+  const unknownField = uniq4();
+  (unknownField as unknown as Record<string, unknown>)["extra"] = 1;
+  const notAGrid = uniq4();
+  (notAGrid as { roomGrid: unknown }).roomGrid = "geen lijst";
+  const puzzles = [
+    uniq4(),
+    n3(at(N3_THREE, 0), at(N3_THREE, 1)),
+    n2([
+      { type: "C-ROW", k: 0 },
+      { type: "C-ROOM", room: "hal" },
+    ]),
+    withClues(uniq4(), "Anna", [{ type: "C-ROOM", room: "keuken", negated: true }]),
+    roomBroken,
+    selfRef,
+    revealing,
+    withClues(uniq4(), "Anna", []),
+    nameBroken,
+    badDifficulty,
+    missingDifficulty,
+    unknownField,
+    notAGrid,
+  ];
+  let withErrors = 0;
+  for (const [index, puzzle] of puzzles.entries()) {
+    const result = verifyPuzzle(puzzle);
+    const formatError = result.errors.some((e) => e.rule === "G-4" || e.rule === "G-5");
+    const label = `puzzel ${index}`;
+    if (formatError) {
+      assert.deepEqual(result.passed, [], label);
+      assert.deepEqual(result.failed, [], label);
+    } else if (result.errors.length > 0) {
+      assert.ok(result.failed.length > 0, label);
+    }
+    if (result.errors.length > 0) {
+      withErrors++;
+      assert.equal(result.checkedPlacements, 0, label);
+    }
+    assert.equal(
+      result.failed.includes("V-DIFFICULTY"),
+      result.errors.some((e) => e.rule === "D-1"),
+      label,
+    );
+  }
+  assert.equal(withErrors, 9);
+});
