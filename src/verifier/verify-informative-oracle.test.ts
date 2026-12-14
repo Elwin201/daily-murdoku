@@ -335,6 +335,8 @@ interface BoardCase {
   placements?: number;
   /** Het aantal oplossingen volgens het orakel. */
   solutions?: number;
+  /** Bovengrens in ms voor één volledige verifyPuzzle, voor borden met veel plaatsingen. */
+  maxMs?: number;
 }
 
 const p = (person: string, index: number): ClueRef => ({ scope: "person", person, index });
@@ -521,6 +523,8 @@ const cases: BoardCase[] = [
     name: "SIX: een 6×6-bord met drie kamers van twee rijen: alleen 'zat niet op een bank' en 'was niet alleen' zijn niet-informatief",
     puzzle: six(),
     expected: [p("Anna", 1), p("Daan", 0)],
+    // 518.400 plaatsingen: de opsomming moet ruim binnen deze grens klaar zijn.
+    maxMs: 15_000,
   },
 ];
 
@@ -537,7 +541,7 @@ function assertVerdict(puzzle: Puzzle, expected: ClueRef[]): void {
   assert.ok(result.uninformativeClues.every((ref) => ref.scope === "global" || ref.person !== victimName));
 }
 
-for (const { name, puzzle, expected, placements, solutions } of cases) {
+for (const { name, puzzle, expected, placements, solutions, maxMs } of cases) {
   const ids: Record<string, string> = {
     D2: "V-CLUE-INFORMATIVE, R-KILL-1",
     L4: "V-CLUE-INFORMATIVE, R-PLACE-1, R-KILL-1",
@@ -561,7 +565,12 @@ for (const { name, puzzle, expected, placements, solutions } of cases) {
         assert.equal(oracle.solutions, solutions, "aantal oplossingen volgens het orakel");
       }
     }
+    const started = performance.now();
     assertVerdict(puzzle, expected);
+    const elapsed = performance.now() - started;
+    if (maxMs !== undefined) {
+      assert.ok(elapsed < maxMs, `${elapsed} ms`);
+    }
     if (solutions !== undefined) {
       assert.equal(verifyPuzzle(puzzle).solutionCount, Math.min(solutions, 2));
     }
@@ -569,13 +578,11 @@ for (const { name, puzzle, expected, placements, solutions } of cases) {
 }
 
 test("V-CLUE-INFORMATIVE, R-KILL-1: de moordregel staat ook niet in de lijst als hij in elke plaatsing waar is (D2) of bij 0 plaatsingen (BLK3)", () => {
-  for (const puzzle of [d2([{ type: "C-ROW", k: 0 }]), blk3(), six()]) {
+  for (const puzzle of [d2([{ type: "C-ROW", k: 0 }]), blk3()]) {
     const refs = verifyPuzzle(puzzle).uninformativeClues;
     assert.ok(!refs.some((ref) => ref.scope === "person" && ref.person === "Ben"));
   }
 });
-
-// --- R-PLACE-1/2, R-KILL-1: een plaatsing die de moordregel schendt, telt niet als tegenvoorbeeld ---
 
 // --- Onafhankelijk orakel als property-test, met een vaste seed ---
 
@@ -1069,14 +1076,7 @@ test("D-1, V-CLUE-INFORMATIVE: de andere geldige graden (gemiddeld, moeilijk) wo
   }
 });
 
-// --- Prestatie en algemene eigenschappen ---
-
-test("V-CLUE-INFORMATIVE: een 6×6-bord met 518.400 plaatsingen is binnen een redelijke tijd klaar", { timeout: 30_000 }, () => {
-  const started = performance.now();
-  const result = verifyPuzzle(six());
-  assert.deepEqual(result.uninformativeClues, [p("Anna", 1), p("Daan", 0)]);
-  assert.ok(performance.now() - started < 15_000, `${performance.now() - started} ms`);
-});
+// --- Algemene eigenschappen ---
 
 test("ALG: verifyPuzzle wijzigt een puzzel niet en geeft twee keer hetzelfde resultaat, ook met een diep bevroren puzzel", () => {
   const deepFreeze = (value: unknown): void => {
