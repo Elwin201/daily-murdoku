@@ -154,7 +154,7 @@ Clues horen bij een persoon. Daarnaast kunnen er **globale clues** zijn, die nie
 |---|---|---|---|
 | C-ROOM | In kamer | `room(p) = K` | "Was in de keuken." |
 | C-ON | Op object | `object(cel(p)) = O` (O bezetbaar) | "Zat in een fauteuil." |
-| C-BESIDE | Naast object | `∃ cel b naast cel(p)` met `object(b) = O`. Het gaat om het objecttype, niet om de instantie: staat `p` op een cel van een object van meer cellen, dan telt een andere cel van datzelfde object als buur (besluit V33) | "Stond naast een plant." |
+| C-BESIDE | Naast object | `∃ cel b naast cel(p)` met `object(b) = O`. Het gaat om het objecttype, niet om de instantie: staat `p` op een cel van een object van meer cellen, dan telt een andere cel van datzelfde object mee als die naast `cel(p)` ligt (§4.1) (besluit V33) | "Stond naast een plant." |
 | C-ROW / C-COL | Vaste rij/kolom | `rij(p) = k`, analoog `kol(p) = k`, met `k` binnen het bereik van R-CLUE-8. De zin noemt de rij met "bovenste", "onderste" of een rangtelwoord | "Stond in de onderste rij." |
 | C-ROOM-CORNER | Hoek van de kamer | `cel(p)` is een hoek van `room(p)` | "Stond in een hoek van de kamer." |
 | C-ALONE | Alleen | `#personen in room(p) = 1` | "Was alleen." |
