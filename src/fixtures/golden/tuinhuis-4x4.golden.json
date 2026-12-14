@@ -1,0 +1,14 @@
+{
+  "killer": "Bram",
+  "neededClue": { "scope": "person", "person": "Bram", "index": 1 },
+  "alternativeSolution": {
+    "formatVersion": 1,
+    "placements": {
+      "Thijs": [0, 3],
+      "Emma": [1, 1],
+      "Noor": [2, 0],
+      "Bram": [3, 2]
+    }
+  },
+  "flippedClue": { "scope": "person", "person": "Thijs", "index": 0 }
+}

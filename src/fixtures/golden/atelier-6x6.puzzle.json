@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "slaapkamer", "name": "Slaapkamer" },
+    { "id": "atelier", "name": "Atelier" },
+    { "id": "werkkamer", "name": "Werkkamer" },
+    { "id": "garage", "name": "Garage" },
+    { "id": "kelder", "name": "Kelder" }
+  ],
+  "roomGrid": [
+    ["slaapkamer", "slaapkamer", "slaapkamer", "atelier", "atelier", "atelier"],
+    ["slaapkamer", "slaapkamer", "slaapkamer", "atelier", "atelier", "atelier"],
+    ["slaapkamer", "werkkamer", "werkkamer", "werkkamer", "werkkamer", "atelier"],
+    ["garage", "werkkamer", "werkkamer", "werkkamer", "werkkamer", "kelder"],
+    ["garage", "garage", "kelder", "kelder", "kelder", "kelder"],
+    ["garage", "garage", "kelder", "kelder", "kelder", "kelder"]
+  ],
+  "objects": [],
+  "persons": [
+    {
+      "name": "Anna",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [{ "type": "C-OFFSET", "direction": "boven", "person": "Bas", "k": 4 }]
+    },
+    {
+      "name": "Bas",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [{ "type": "C-OFFSET", "direction": "rechts", "person": "Karin", "k": 1 }]
+    },
+    {
+      "name": "Daan",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [{ "type": "C-DIR", "direction": "boven", "person": "Anna" }, { "type": "C-ALONE" }]
+    },
+    {
+      "name": "Karin",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-WITH", "person": "Bas" },
+        { "type": "C-ALONE-WITH", "person": "Bas", "negated": true }
+      ]
+    },
+    {
+      "name": "Maud",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [{ "type": "C-DIR", "direction": "onder", "person": "Karin", "negated": true }]
+    },
+    { "name": "Victor", "gender": "m", "role": "victim", "clues": [{ "type": "R-KILL-1" }] }
+  ],
+  "globalClues": []
+}

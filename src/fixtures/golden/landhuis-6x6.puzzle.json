@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    { "id": "woonkamer", "name": "Woonkamer" },
+    { "id": "keuken", "name": "Keuken" },
+    { "id": "hal", "name": "Hal" },
+    { "id": "bibliotheek", "name": "Bibliotheek" },
+    { "id": "eetkamer", "name": "Eetkamer" },
+    { "id": "serre", "name": "Serre" }
+  ],
+  "roomGrid": [
+    ["woonkamer", "woonkamer", "woonkamer", "keuken", "keuken", "keuken"],
+    ["woonkamer", "woonkamer", "woonkamer", "keuken", "keuken", "keuken"],
+    ["woonkamer", "woonkamer", "hal", "hal", "keuken", "keuken"],
+    ["bibliotheek", "bibliotheek", "hal", "hal", "serre", "serre"],
+    ["bibliotheek", "bibliotheek", "hal", "eetkamer", "eetkamer", "serre"],
+    ["bibliotheek", "bibliotheek", "eetkamer", "eetkamer", "eetkamer", "serre"]
+  ],
+  "objects": [
+    { "type": "table", "cells": [[0, 4]] },
+    { "type": "sofa", "cells": [[1, 1], [1, 2]] },
+    { "type": "armchair", "cells": [[4, 1]] },
+    { "type": "table", "cells": [[5, 3]] }
+  ],
+  "persons": [
+    { "name": "Henk", "gender": "m", "role": "suspect", "clues": [{ "type": "C-BESIDE", "object": "table" }] },
+    { "name": "Julia", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ROOM", "room": "hal" }] },
+    { "name": "Lotte", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    { "name": "Lucas", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ON", "object": "armchair" }] },
+    { "name": "Pieter", "gender": "m", "role": "suspect", "clues": [{ "type": "C-COL", "k": 4 }] },
+    { "name": "Sophie", "gender": "v", "role": "suspect", "clues": [{ "type": "C-ON", "object": "sofa" }] }
+  ],
+  "globalClues": [
+    { "type": "G-EMPTY-ROOM", "room": "eetkamer" },
+    { "type": "G-COUNT-ROOM", "room": "keuken", "k": 1 }
+  ]
+}
