@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OBJECT_CATALOG, type ObjectType } from "../model/catalog.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
+import { validatePuzzle } from "../model/validate-puzzle.js";
 import { puzzleFromMap, suspect, victim } from "../verifier/small-puzzles-fixture.js";
 import { solve } from "./solve.js";
 
@@ -315,4 +316,113 @@ test("L-8: E4: een clue-stap met één clue, dan een rijstap en dan een kolomsta
   const zero = solve(puzzle, 0);
   assert.deepEqual(zero.steps, []);
   assert.equal(zero.candidates[0]!.length, 7);
+});
+
+/*
+ * E5: een persoon zonder mogelijke cellen, naast iemand die er nog wel heeft (besluit V49).
+ * 3×3, de bar is [1,1] en [1,2]:
+ *
+ *        c0 c1 c2
+ *   r0    K  K  K
+ *   r1    K  B  B
+ *   r2    K  K  K
+ *
+ * Anna "was in de Keuken" en "was alleen", Bas "stond niet in de bovenste rij" (zijn clue komt
+ * niet aan bod), Iris is het slachtoffer. Met k = 1:
+ * 1. Rij- en kolomstappen doen nog niets: iedereen heeft alle 9 cellen.
+ * 2. Anna's eerste clue: ze verliest de bar, [1,1] en [1,2]. Daarna doet geen rij of kolom
+ *    iets: in elke rij en kolom kan iedereen nog staan, en niemand zit vast in één rij of kolom.
+ * 3. Anna's tweede clue ("was alleen") noemt alleen Anna, maar telt wie er in haar kamer staat.
+ *    Anna staat in de keuken, dus Bas en Iris staan daar niet: ze verliezen elk de 7 cellen van
+ *    de keuken en houden [1,1] en [1,2]. Anna verliest niets: op elke keukencel kan ze alleen zijn.
+ * 4. Rij 0: geen ander dan Anna kan er nog staan, dus Anna verliest haar cellen buiten rij 0:
+ *    [1,0], [2,0], [2,1] en [2,2].
+ * 5. Rij 0 doet nu niets meer. Rij 1: alle cellen van Bas liggen in rij 1 en alle cellen van
+ *    Iris ook, dus rij 1 valt af voor allebei (zoals in E1): ze verliezen [1,1] en [1,2].
+ * 6. De stand is nu gemengd: Bas en Iris hebben geen cel meer, Anna nog [0,0], [0,1] en [0,2].
+ *    Rij 0: Bas heeft geen mogelijke cellen, dus ze liggen allemaal in rij 0, en rij 0 valt af
+ *    voor Anna (V49). Zonder V49 streept rij 0 hier niets weg: Anna is de enige die er kan
+ *    staan en ze kan nergens anders meer staan. De solver komt dan pas bij rij 1 iets tegen
+ *    (niemand kan er nog staan, dus Anna verliest alles buiten rij 1).
+ * 7. Iedereen is leeg (L-10) en er valt niets meer weg te strepen.
+ *
+ * V49 is hier aan de log te zien (stap 6 is rij 0, niet rij 1) en niet aan de eindstand. Dat kan
+ * bij deze solver niet anders. Een clue-stap zonder plaatsing streept bij iedereen alles weg
+ * (L-4), dus naast iemand met cellen raakt een persoon alleen leeg in een rij- of kolomstap, en
+ * dan met minstens twee tegelijk (stap 5). In die rij of kolom kan daarna niemand meer staan,
+ * en dan verliest iedereen de rest ook volgens de eerste zin van L-5 (zoals in E3).
+ */
+test("L-5: E5: een persoon zonder mogelijke cellen laat een rij afvallen voor wie nog cellen heeft: zijn Bas en Iris leeg, dan streept de rijstap met rij 0 de laatste cellen van Anna weg (besluit V49)", () => {
+  const puzzle = puzzleFromMap(
+    ["KKK", "KBB", "KKK"],
+    [
+      suspect("Anna", "v", [{ type: "C-ROOM", room: "keuken" }, { type: "C-ALONE" }]),
+      suspect("Bas", "m", [{ type: "C-ROW", k: 0, negated: true }]),
+      victim("Iris", "v"),
+    ],
+  );
+  assert.deepEqual(validatePuzzle(puzzle), []);
+  const kitchen: Cell[] = [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [1, 0],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ];
+  const bar: Cell[] = [
+    [1, 1],
+    [1, 2],
+  ];
+  const topRow: Cell[] = [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+  ];
+  for (const k of [1, 2]) {
+    const result = solve(puzzle, k);
+    assert.deepEqual(
+      result.steps,
+      [
+        { kind: "clues", clues: [{ scope: "person", person: "Anna", index: 0 }], struck: [{ person: "Anna", cells: bar }] },
+        {
+          kind: "clues",
+          clues: [{ scope: "person", person: "Anna", index: 1 }],
+          struck: [
+            { person: "Bas", cells: kitchen },
+            { person: "Iris", cells: kitchen },
+          ],
+        },
+        {
+          kind: "row",
+          index: 0,
+          struck: [
+            {
+              person: "Anna",
+              cells: [
+                [1, 0],
+                [2, 0],
+                [2, 1],
+                [2, 2],
+              ],
+            },
+          ],
+        },
+        {
+          kind: "row",
+          index: 1,
+          struck: [
+            { person: "Bas", cells: bar },
+            { person: "Iris", cells: bar },
+          ],
+        },
+        // V49: Bas en Iris zijn leeg, Anna heeft alleen de bovenste rij nog.
+        { kind: "row", index: 0, struck: [{ person: "Anna", cells: topRow }] },
+      ],
+      `k = ${k}`,
+    );
+    assert.equal(result.solved, false, `k = ${k}`);
+    assert.deepEqual(result.candidates, [[], [], []], `k = ${k}`);
+  }
 });

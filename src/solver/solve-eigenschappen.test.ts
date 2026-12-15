@@ -356,7 +356,7 @@ test("L-6: solver en denkstappen van de verifier komen ook op 5×5 en 6×6 op he
   assert.ok(solvedCount >= 8, `${solvedCount} opgelost`);
 });
 
-test("D-5: smallestK en solve kijken niet naar difficulty: dezelfde uitkomst voor makkelijk, gemiddeld en moeilijk, ook bij een ontbrekende of ongeldige waarde", () => {
+test("D-2: de kleinste k volgt uit de denkstappen, niet uit het veld difficulty: smallestK en solve geven dezelfde uitkomst voor makkelijk, gemiddeld en moeilijk, ook bij een ontbrekende of ongeldige waarde", () => {
   const puzzle = GOLDEN.find(({ name }) => name === "tuinhuis-4x4")!.puzzle;
   const base = smallestK(puzzle, 3);
   assert.equal(base.k, 1);
