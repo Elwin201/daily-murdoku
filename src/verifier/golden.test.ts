@@ -16,8 +16,8 @@ import { verifyPuzzle, type Requirement, type VerifyResult } from "./verify.js";
  * De golden fixtures van de verifier (spec §7, Golden en Mutatie): handgemaakte puzzels met
  * een bekende oplossing en moordenaar, in src/fixtures/golden/. De deductie waarom de
  * oplossing uniek is, staat per fixture in <naam>.md, met de denkstappen van §6.2 voor
- * `makkelijk`. De README daar zegt wat de set wel en niet bewijst (geen V-MINIMAL) en welke
- * fixture als `makkelijk` slaagt of zakt (§7, Moeilijkheid).
+ * `makkelijk`. De README daar zegt wat de set bewijst en welke fixture als `makkelijk` slaagt
+ * of zakt (§7, Moeilijkheid). De fixtures die slagen zijn ook minimaal (V-MINIMAL).
  *
  * De tests lopen over elke fixture in die map. Een 6×6-puzzel doorzoeken kost tijd, dus het
  * oordeel over de ongewijzigde puzzel wordt per fixture één keer berekend.
@@ -35,8 +35,8 @@ function verified(fixture: GoldenFixture): VerifyResult {
 }
 
 /**
- * De eisen die elke golden fixture haalt. V-LOGIC en V-DIFFICULTY hangen af van de fixture
- * (zie `MIN_CLUES`); over V-MINIMAL zegt de set niets.
+ * De eisen die elke golden fixture haalt. V-LOGIC, V-MINIMAL en V-DIFFICULTY hangen af van de
+ * fixture (zie `MIN_CLUES`).
  */
 const GOLDEN_REQUIREMENTS: Requirement[] = [
   "V-STRUCT",
@@ -112,8 +112,8 @@ for (const fixture of FIXTURES) {
 
   test(`V-KILLER: golden ${name}: V-SOLVABLE, V-UNIQUE, V-KILLER, V-CLUE-TRUE en V-CLUE-INFORMATIVE staan bij passed, met de structurele eisen`, () => {
     const result = verified(fixture);
-    // Geen deepEqual op de hele lijst: V-LOGIC en V-DIFFICULTY hangen af van de fixture en
-    // staan in een eigen test hieronder.
+    // Geen deepEqual op de hele lijst: V-LOGIC, V-MINIMAL en V-DIFFICULTY hangen af van de
+    // fixture en staan in een eigen test hieronder.
     for (const requirement of GOLDEN_REQUIREMENTS) {
       assert.ok(result.passed.includes(requirement), `${requirement} staat niet bij passed`);
     }
@@ -148,10 +148,11 @@ for (const fixture of FIXTURES) {
     }
   });
 
-  test(`V-DIFFICULTY: golden ${name}: difficulty is "makkelijk" en V-LOGIC en V-DIFFICULTY staan bij ${easy ? "passed" : "failed"}; alleen V-MINIMAL staat bij notChecked (D-3, D-5, S-4)`, () => {
+  test(`V-DIFFICULTY: golden ${name}: difficulty is "makkelijk" en V-LOGIC en V-DIFFICULTY staan bij ${easy ? "passed" : "failed"}; V-MINIMAL staat bij ${easy ? "passed, want geen clue is overbodig" : "notChecked"} (D-3, D-5, S-4, besluit V36)`, () => {
     assert.equal(puzzle.difficulty, "makkelijk");
     const result = verified(fixture);
-    // Elke eis die de fixture al haalde, haalt hij nog steeds; V-LOGIC en V-DIFFICULTY komen erbij.
+    // Een fixture die als makkelijk slaagt, haalt alle 12 eisen. Zakt hij op V-DIFFICULTY, dan
+    // wordt V-MINIMAL niet beoordeeld (besluit V36).
     assert.deepEqual(result.passed, [
       "V-STRUCT",
       "V-SOLVABLE",
@@ -163,10 +164,11 @@ for (const fixture of FIXTURES) {
       "V-CLUE-PER-PERSON",
       "V-CLUE-NO-REVEAL",
       "V-CLUE-INFORMATIVE",
-      ...(easy ? (["V-DIFFICULTY"] as const) : []),
+      ...(easy ? (["V-MINIMAL", "V-DIFFICULTY"] as const) : []),
     ]);
     assert.deepEqual(result.failed, easy ? [] : ["V-LOGIC", "V-DIFFICULTY"]);
-    assert.deepEqual(result.notChecked, ["V-MINIMAL"]);
+    assert.deepEqual(result.notChecked, easy ? [] : ["V-MINIMAL"]);
+    assert.deepEqual(result.redundantClues, []);
   });
 
   test(`S-4: golden ${name}: voor maxClues 0 tot en met 3 blijft de cel van elke persoon in de bekende oplossing mogelijk, strepen meer clues per stap minstens zoveel weg en maakt de volgorde in de puzzel niet uit`, () => {

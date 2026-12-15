@@ -103,6 +103,38 @@ export const UNIQUE_SOLUTION: Solution = {
 export const UNIQUE_KILLER = "Daan";
 
 /**
+ * `uniquePuzzle` zonder overbodige clue, met dezelfde oplossing (`UNIQUE_SOLUTION`) en
+ * moordenaar Daan. Er is geen globale clue, en Daan "stond onder Iris" en "stond precies twee
+ * kolommen rechts van Bas" in plaats van "derde kolom".
+ *
+ * Met de hand: Anna staat op [0,1]. Bas staat in de keuken, maar rij 0 en kolom 1 zijn bezet:
+ * [1,0]. Daan staat twee kolommen rechts van Bas, in kolom 2; voor Iris blijft kolom 3. Daan
+ * staat onder Iris: Iris [2,3], Daan [3,2], samen in de garage.
+ *
+ * Twee clues zijn hier logisch overbodig, maar vallen buiten V-MINIMAL (§5):
+ * - De enige clue van Bas (R-CLUE-0). Zonder "was in de keuken": Daan staat twee kolommen
+ *   rechts van Bas, dus Bas in kolom 0 of 1; kolom 1 is van Anna, dus Bas in kolom 0, Daan in
+ *   kolom 2 en Iris in kolom 3. Staat Iris op [1,3] in de bar, dan kan niemand bij haar staan
+ *   (Bas staat in kolom 0, Daan in kolom 2). Dus Iris [2,3] en Daan [3,2], en Bas [1,0].
+ * - De moordregel. Zonder R-KILL-1 volgt alles al uit de clues van de verdachten, zoals in
+ *   de redenering hierboven.
+ */
+export function minimalPuzzle(): Puzzle {
+  return puzzleFromMap(QUADRANTS, [
+    suspect("Bas", "m", [{ type: "C-ROOM", room: "keuken" }]),
+    victim("Iris", "v"),
+    suspect("Anna", "v", [
+      { type: "C-ROW", k: 0 },
+      { type: "C-COL", k: 1 },
+    ]),
+    suspect("Daan", "m", [
+      { type: "C-DIR", direction: "onder", person: "Iris" },
+      { type: "C-OFFSET", direction: "rechts", person: "Bas", k: 2 },
+    ]),
+  ]);
+}
+
+/**
  * Geen oplossing: `uniquePuzzle`, maar Bas "was in de keuken" én "was niet in de keuken".
  * Er zijn geen objecten, dus er zijn (4!)² = 576 volledige plaatsingen.
  */

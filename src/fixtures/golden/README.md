@@ -12,9 +12,8 @@ Dit zijn **data**, geen gedeelde code. Generator en solver gebruiken deze map ni
 - **Wel:** V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON, V-CLUE-NO-REVEAL, V-SOLVABLE, V-UNIQUE, V-KILLER,
   V-CLUE-TRUE en V-CLUE-INFORMATIVE. Samen dekken de fixtures elk clue-type uit de catalogus (spec §4.2), met
   ontkende en globale clues.
-- **Ook:** V-LOGIC en V-DIFFICULTY voor de graad `makkelijk`, met fixtures die slagen en één die zakt (zie
-  hieronder).
-- **Niet:** V-MINIMAL. Daar stelt deze set geen eis aan.
+- **Ook:** V-LOGIC, V-DIFFICULTY en V-MINIMAL voor de graad `makkelijk`, met fixtures die slagen en één die zakt
+  (zie hieronder).
 
 ### Het veld `difficulty` beweert iets
 
@@ -24,12 +23,12 @@ kolomstappen, hem volledig oplossen (D-3). Dan haalt hij V-LOGIC en V-DIFFICULTY
 Er is geen lagere graad dan `makkelijk` (D-5): een puzzel die al met één clue per stap op te lossen is, haalt
 V-DIFFICULTY ook.
 
-| Fixture | Opgelost met `k = 1` | Opgelost met `k = 2` | Opgelost met `k = 3` | V-LOGIC en V-DIFFICULTY |
-|---|---|---|---|---|
-| `tuinhuis-4x4` | ja | ja | ja | `passed` |
-| `landhuis-6x6` | ja | ja | ja | `passed` |
-| `feest-6x6` | nee | ja | ja | `passed`: de fixture die precies `k = 2` vraagt |
-| `atelier-6x6` | nee | nee | ja | **`failed`**: de negatieve fixture |
+| Fixture | Opgelost met `k = 1` | Opgelost met `k = 2` | Opgelost met `k = 3` | V-LOGIC en V-DIFFICULTY | V-MINIMAL |
+|---|---|---|---|---|---|
+| `tuinhuis-4x4` | ja | ja | ja | `passed` | `passed` |
+| `landhuis-6x6` | ja | ja | ja | `passed` | `passed` |
+| `feest-6x6` | nee | ja | ja | `passed`: de fixture die precies `k = 2` vraagt | `passed` |
+| `atelier-6x6` | nee | nee | ja | **`failed`**: de negatieve fixture | `notChecked` |
 
 `atelier-6x6` blijft `makkelijk` heten, maar is het niet: hij heeft een denkstap met drie clues nodig. Zo bewijst de
 set ook dat de verifier een te moeilijke puzzel afkeurt (spec §7, Moeilijkheid). Er zijn geen fixtures voor
@@ -48,10 +47,28 @@ De sectie "Deductie" bij elke fixture is iets anders: een redenering van een men
 uniek is. Ze gebruikt vrij telwerk over kamers en ketens van gevolgtrekkingen, en is dus geen bewijs dat de puzzel
 `makkelijk` is.
 
-### Geen eis op minimaliteit
+### De makkelijke fixtures zijn minimaal
 
-Een clue mag overbodig zijn. Elke verdachte heeft minstens één clue (R-CLUE-0), ook als de rest van de puzzel zijn
-plek al vastlegt. Per fixture is wel van **één** clue vastgelegd dat hij nodig is (zie hieronder).
+De verifier beoordeelt V-MINIMAL met dezelfde denkstappen (spec §5, S-4): een clue is overbodig als de puzzel
+zonder die clue met `k = 2` nog volledig op te lossen is. Hij laat daarvoor elke clue van een verdachte met
+minstens twee clues en elke globale clue één voor één weg. De enige clue van een verdachte blijft altijd staan
+(R-CLUE-0), ook als de rest van de puzzel zijn plek al vastlegt, en de moordregel ook. V-MINIMAL wordt alleen
+beoordeeld als V-DIFFICULTY gehaald is (besluit V36).
+
+| Fixture | Clues die mogen worden weggelaten | Zonder die clue | V-MINIMAL |
+|---|---|---|---|
+| `tuinhuis-4x4` | Bram 0 en 1 | elk: twee oplossingen | `passed` |
+| `landhuis-6x6` | globaal 0 en 1 | elk: twee oplossingen | `passed` |
+| `feest-6x6` | Ruben 0 en 1, globaal 0 | elk: twee oplossingen | `passed` |
+| `atelier-6x6` | Daan 0 en 1, Karin 0 en 1 | elk: twee oplossingen | `notChecked`: hij zakt op V-DIFFICULTY |
+
+Elke clue die mag worden weggelaten, is in deze fixtures zelfs nodig voor de **uniciteit**: zonder die clue vindt
+de zoektocht van de verifier (S-1) een tweede oplossing, en dan kunnen de denkstappen de puzzel nooit oplossen. Het
+oordeel `passed` hangt hier dus niet af van de juistheid van de denkstappen. De tests staan in
+`src/verifier/verify-minimal.test.ts`.
+
+Een puzzel met een overbodige clue is geen aparte golden fixture. Zulke gevallen zijn mutaties in de tests: een
+fixture met een clue erbij (een dubbele clue, een tweede globale clue of een nietszeggende clue).
 
 ## Bestanden per fixture
 
@@ -100,5 +117,10 @@ kolom 0 links (R-GRID-3).
    Zet het kleinste aantal clues per stap waarmee de puzzel op te lossen is in `MIN_CLUES` in
    `src/verifier/golden.test.ts`. Zakt de fixture als `makkelijk`, zet hem dan ook in `NOT_EASY` in
    `src/verifier/golden-mutaties.test.ts`.
-4. Draai `npm test`: de tests in `src/verifier/golden.test.ts` lopen vanzelf over elke `*.puzzle.json` in deze map.
-5. Werk de tabellen hierboven bij.
+4. Een nieuwe `makkelijk`-fixture die V-DIFFICULTY haalt, is **minimaal** (V-MINIMAL): ga van elke clue van een
+   verdachte met minstens twee clues en van elke globale clue na dat de puzzel zonder die clue niet meer met `k = 2`
+   op te lossen is. Zet de fixture in `EASY_GOLDEN` en zijn weglaatbare clues in `GOLDEN_OMITTABLE` in
+   `src/verifier/verify-minimal.test.ts`. Een negatief geval voor V-MINIMAL is een mutatie in de tests, geen
+   golden fixture.
+5. Draai `npm test`: de tests in `src/verifier/golden.test.ts` lopen vanzelf over elke `*.puzzle.json` in deze map.
+6. Werk de tabellen hierboven bij.

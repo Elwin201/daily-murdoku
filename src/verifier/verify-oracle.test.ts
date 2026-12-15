@@ -4,7 +4,7 @@ import type { Clue, PersonClue } from "../model/clue.js";
 import type { ObjectType } from "../model/catalog.js";
 import type { Cell, Gender, Person, Puzzle, PuzzleObject } from "../model/puzzle.js";
 import { validateSolution } from "../model/solution.js";
-import { REQUIREMENTS, verifyPuzzle, type Requirement } from "./verify.js";
+import { REQUIREMENTS, verifyPuzzle, type Requirement, type VerifyResult } from "./verify.js";
 
 /*
  * Aanvullende tests voor de verifier, tegen een eigen orakel. Het orakel telt de oplossingen
@@ -228,6 +228,27 @@ function uniq4(): Puzzle {
 
 const UNIQ4_PLACEMENT: Placement = { Ben: [0, 0], Anna: [1, 1], Bas: [2, 3], Eva: [3, 2] };
 
+/**
+ * De overbodige clues van UNIQ4 (V-MINIMAL), met de hand: zonder elk van deze clues volgt de
+ * oplossing nog stap voor stap uit de andere.
+ * - Anna "was in de keuken": de enige stoel staat al in de keuken.
+ * - Bas "was niet in de keuken": rij 2 en kolom 3 leggen hem al vast op (2,3).
+ * - Eva "was in de garage": Anna en Bas bezetten rij 1 en 2 en kolom 1 en 3; Eva staat onder
+ *   Ben, dus in rij 3, en (3,0) is de tafel: (3,2).
+ * - Eva "stond onder Ben": in de garage blijft naast Bas alleen (3,2) over.
+ * - Globaal "precies twee in de garage": dat volgt al uit de plekken van Bas en Eva.
+ * De andere drie zijn nodig. Zonder de stoelclue kunnen Anna en Ben op vier manieren in de
+ * keuken staan; zonder "kolom 3" kan Bas ook op (2,2) met Eva op (3,3); zonder "rij 2" kan Bas
+ * ook op (3,3) met Eva op (2,2).
+ */
+const UNIQ4_REDUNDANT: VerifyResult["redundantClues"] = [
+  { scope: "person", person: "Anna", index: 0 },
+  { scope: "person", person: "Bas", index: 2 },
+  { scope: "person", person: "Eva", index: 0 },
+  { scope: "person", person: "Eva", index: 1 },
+  { scope: "global", index: 0 },
+];
+
 /** De 3×3-plattegrond van de moordregeltests: K = keuken, H = hal, B = bar. */
 const N3_MAP = ["KKH", "BKK", "BBK"];
 
@@ -283,10 +304,11 @@ test("V-UNIQUE: de uitkomst hangt niet af van de volgorde van de personen (alle 
   }
 });
 
-test("V-KILLER: bij een unieke oplossing staan precies de eisen die de verifier controleert bij passed en zijn alle 12 eisen verdeeld", () => {
+test("V-KILLER: bij een unieke oplossing staan precies de eisen die de puzzel haalt bij passed en zijn alle 12 eisen verdeeld: UNIQ4 zakt alleen op V-MINIMAL", () => {
   // UNIQ4 is met één clue per denkstap op te lossen: Anna zit op de enige stoel, Bas staat in
   // rij 2 en kolom 3, voor Eva blijft in de garage alleen (3,2) en voor Ben alleen (0,0). De
-  // verifier beoordeelt V-LOGIC en V-DIFFICULTY dus als gehaald (S-4); alleen V-MINIMAL niet.
+  // verifier beoordeelt V-LOGIC en V-DIFFICULTY dus als gehaald (S-4). Vijf clues zijn
+  // overbodig (zie UNIQ4_REDUNDANT), dus V-MINIMAL is niet gehaald.
   const result = verifyPuzzle(uniq4());
   const expectedPassed: Requirement[] = [
     "V-STRUCT",
@@ -302,8 +324,9 @@ test("V-KILLER: bij een unieke oplossing staan precies de eisen die de verifier 
     "V-DIFFICULTY",
   ];
   assert.deepEqual(result.passed, expectedPassed);
-  assert.deepEqual(result.failed, []);
-  assert.deepEqual(result.notChecked, ["V-MINIMAL"]);
+  assert.deepEqual(result.failed, ["V-MINIMAL"]);
+  assert.deepEqual(result.notChecked, []);
+  assert.deepEqual(result.redundantClues, UNIQ4_REDUNDANT);
 });
 
 test("V-CLUE-TRUE: draait een enkele clue om, dan telt de verifier net zoveel oplossingen als het orakel", () => {
@@ -766,13 +789,17 @@ test("S-1, V-KILLER: alleen bij precies één oplossing staan solution en killer
     assert.equal(result.killer !== undefined, result.solutionCount === 1);
     const lists = [...result.passed, ...result.failed, ...result.notChecked];
     assert.deepEqual([...lists].sort(), [...REQUIREMENTS].sort());
-    assert.ok(result.notChecked.includes("V-MINIMAL"));
     // S-4: V-LOGIC en V-DIFFICULTY zijn bij deze makkelijk-puzzels beoordeeld. UNIQ4 lossen de
     // denkstappen op; zonder unieke oplossing lossen ze een puzzel nooit op.
     const deduced = result.solutionCount === 1 ? result.passed : result.failed;
     for (const id of ["V-LOGIC", "V-DIFFICULTY"] as const) {
       assert.ok(deduced.includes(id), id);
     }
+    // V-MINIMAL is alleen beoordeeld als V-DIFFICULTY gehaald is (besluit V36): bij UNIQ4, die
+    // overbodige clues heeft. Bij de andere drie staat hij bij notChecked, zonder overbodige clues.
+    const minimal = result.solutionCount === 1 ? result.failed : result.notChecked;
+    assert.ok(minimal.includes("V-MINIMAL"));
+    assert.deepEqual(result.redundantClues, result.solutionCount === 1 ? UNIQ4_REDUNDANT : []);
     assert.ok(!result.notChecked.includes("V-CLUE-INFORMATIVE"));
   }
 });
@@ -940,13 +967,22 @@ test("D-1: makkelijk, gemiddeld en moeilijk zijn geldige waarden: de puzzel word
     const result = verifyPuzzle(puzzle);
     assert.deepEqual(result.errors, [], difficulty);
     assert.equal(result.solutionCount, 1, difficulty);
-    assert.deepEqual(result.failed, [], difficulty);
     // UNIQ4 is met één clue per denkstap op te lossen, dus makkelijk (D-3, D-5).
     const judged = difficulty === "makkelijk" ? result.passed : result.notChecked;
     for (const id of ["V-LOGIC", "V-DIFFICULTY"] as const) {
       assert.ok(judged.includes(id), `${difficulty}: ${id}`);
     }
-    assert.ok(result.notChecked.includes("V-MINIMAL"), difficulty);
+    // Als makkelijk zakt UNIQ4 alleen op V-MINIMAL, door zijn overbodige clues. Bij gemiddeld en
+    // moeilijk is V-MINIMAL niet beoordeeld en worden die clues niet gemeld (besluit V36).
+    if (difficulty === "makkelijk") {
+      assert.deepEqual(result.failed, ["V-MINIMAL"], difficulty);
+      assert.deepEqual(result.notChecked, [], difficulty);
+      assert.deepEqual(result.redundantClues, UNIQ4_REDUNDANT, difficulty);
+    } else {
+      assert.deepEqual(result.failed, [], difficulty);
+      assert.deepEqual(result.notChecked, ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"], difficulty);
+      assert.deepEqual(result.redundantClues, [], difficulty);
+    }
   }
 });
 

@@ -10,7 +10,8 @@ import { deduce } from "./deduce.js";
 /*
  * De onafhankelijke verifier (spec §6.3). Hij deelt geen code met de generator of de
  * deductie-solver (S-2): alleen het puzzelformaat met zijn validatie (src/model/) en de
- * clue-predicaten (src/clues/). De denkstappen van §6.2 voert hij zelf uit (S-4, deduce.ts).
+ * clue-predicaten (src/clues/). De denkstappen van §6.2 voert hij zelf uit (S-4, deduce.ts):
+ * daarmee beoordeelt hij V-LOGIC, V-DIFFICULTY en V-MINIMAL.
  */
 
 /** De eisen uit spec §5, in de volgorde van de spec. */
@@ -61,9 +62,10 @@ export interface VerifyResult {
   passed: Requirement[];
   failed: Requirement[];
   /**
-   * De eisen waarover de verifier niets zegt: omdat hij ze nog niet controleert (V-MINIMAL,
-   * en bij `gemiddeld` en `moeilijk` ook V-LOGIC en V-DIFFICULTY: S-4), omdat de puzzel niet
-   * is doorzocht, of omdat er geen unieke oplossing is om de clues in na te gaan (V-CLUE-TRUE).
+   * De eisen waarover de verifier niets zegt: omdat hij ze nog niet controleert (bij
+   * `gemiddeld` en `moeilijk` V-LOGIC, V-MINIMAL en V-DIFFICULTY: S-4), omdat de puzzel niet
+   * is doorzocht, omdat V-DIFFICULTY niet gehaald is (V-MINIMAL, besluit V36), of omdat er
+   * geen unieke oplossing is om de clues in na te gaan (V-CLUE-TRUE).
    */
   notChecked: Requirement[];
   /**
@@ -84,22 +86,35 @@ export interface VerifyResult {
    * doorzocht), dan is de lijst leeg.
    */
   uninformativeClues: ClueRef[];
+  /**
+   * V-MINIMAL: de overbodige clues. Dat zijn de clues van verdachten en de globale clues
+   * zonder welke de denkstappen van de graad de puzzel nog volledig oplossen (§5, §6.2).
+   * De enige clue van een verdachte en de moordregel R-KILL-1 staan er nooit in.
+   * De volgorde is die van de puzzel: per persoon zijn clues, daarna de globale clues.
+   * Staat V-MINIMAL bij `notChecked`, dan is de lijst leeg.
+   */
+  redundantClues: ClueRef[];
 }
 
 type Verdict = "passed" | "failed";
 
 /**
  * Controleert een puzzel: eerst de structurele validatie, daarna de denkstappen van zijn
- * graad (V-LOGIC en V-DIFFICULTY, S-4). Dan zoekt hij de clues die op dit bord niets zeggen
- * (V-CLUE-INFORMATIVE), telt hij de oplossingen (S-1) en beoordeelt hij V-SOLVABLE, V-UNIQUE,
- * V-KILLER en V-CLUE-TRUE.
+ * graad (V-LOGIC, V-DIFFICULTY en V-MINIMAL, S-4). Dan zoekt hij de clues die op dit bord
+ * niets zeggen (V-CLUE-INFORMATIVE), telt hij de oplossingen (S-1) en beoordeelt hij
+ * V-SOLVABLE, V-UNIQUE, V-KILLER en V-CLUE-TRUE.
  *
  * V-LOGIC en V-DIFFICULTY beoordeelt hij in v1 alleen voor `makkelijk` (S-4, besluit V36):
  * allebei gehaald als de denkstappen met hoogstens twee clues de puzzel volledig oplossen
  * (D-3), anders allebei niet. Er is geen lagere graad dan `makkelijk` (D-5). Het oordeel
  * staat los van het aantal oplossingen: zonder unieke oplossing lossen de denkstappen de
  * puzzel nooit op. Bij `gemiddeld` en `moeilijk` staan V-LOGIC en V-DIFFICULTY bij
- * `notChecked`. V-MINIMAL staat altijd bij `notChecked`.
+ * `notChecked`.
+ *
+ * V-MINIMAL beoordeelt hij alleen als V-DIFFICULTY gehaald is (besluit V36), in v1 dus alleen
+ * bij een `makkelijk`-puzzel die de denkstappen oplossen: gehaald als geen clue overbodig is
+ * (`redundantClues`), anders niet. In elk ander geval staat V-MINIMAL bij `notChecked`. Het
+ * oordeel staat los van V-CLUE-INFORMATIVE: beide worden apart berekend.
  *
  * Een puzzel met fouten in `errors` wordt niet doorzocht, ook niet met de denkstappen. Heeft
  * hij niet de vorm van het formaat (G-4, G-5), dan is ook de structurele validatie niet aan
@@ -109,10 +124,13 @@ type Verdict = "passed" | "failed";
  */
 export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
   const verdicts = new Map<Requirement, Verdict>();
+  // Leeg zolang V-MINIMAL niet beoordeeld is.
+  let redundantClues: ClueRef[] = [];
   const result = (
     fields: Pick<VerifyResult, "errors" | "solutionCount" | "checkedPlacements" | "uninformativeClues">,
   ): VerifyResult => ({
     ...fields,
+    redundantClues,
     passed: REQUIREMENTS.filter((id) => verdicts.get(id) === "passed"),
     failed: REQUIREMENTS.filter((id) => verdicts.get(id) === "failed"),
     notChecked: REQUIREMENTS.filter((id) => !verdicts.has(id)),
@@ -139,6 +157,10 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
     const verdict = deduce(puzzle, EASY_MAX_CLUES).solved ? "passed" : "failed";
     verdicts.set("V-LOGIC", verdict);
     verdicts.set("V-DIFFICULTY", verdict);
+    if (verdict === "passed") {
+      redundantClues = findRedundantClues(puzzle, EASY_MAX_CLUES);
+      verdicts.set("V-MINIMAL", redundantClues.length === 0 ? "passed" : "failed");
+    }
   }
 
   const uninformativeClues = findUninformativeClues(puzzle);
@@ -288,4 +310,52 @@ function findUninformativeClues(puzzle: Puzzle): ClueRef[] {
     return pending.length > 0;
   });
   return pending.map(({ ref }) => ref);
+}
+
+/**
+ * V-MINIMAL: de overbodige clues, in de volgorde van de puzzel. Een clue is overbodig als de
+ * denkstappen met hoogstens `maxClues` clues, de `k` van de graad, de puzzel zonder die clue
+ * nog volledig oplossen (§5, §6.2). Beoordeeld worden de clues van een verdachte met minstens
+ * twee clues en alle globale clues (besluit V25). De enige clue van een verdachte blijft
+ * altijd staan (R-CLUE-0, besluit V4), en de moordregel R-KILL-1 van het slachtoffer is een
+ * vaste regel: die twee worden nooit weggelaten.
+ *
+ * Elke weglating begint opnieuw bij het begin van §6.2, op een kopie van de puzzel zonder die
+ * ene clue. De mogelijke cellen van de volledige puzzel zijn berekend mét de weggelaten clue
+ * en zijn dus geen geldig beginpunt.
+ *
+ * Een nieuwe zoektocht naar oplossingen (S-1) is niet nodig. Een denkstap streept nooit de cel
+ * van een oplossing weg, dus lossen de denkstappen de verkleinde puzzel op, dan heeft die
+ * precies één oplossing: die van de volledige puzzel.
+ *
+ * Gaat uit van een puzzel die door `validatePuzzle` is gekomen. De kopie zonder één clue
+ * komt daar ook door: de verdachte houdt minstens één clue, en geen structurele eis hangt
+ * verder af van het aantal clues.
+ */
+function findRedundantClues(puzzle: Puzzle, maxClues: number): ClueRef[] {
+  /** `clues` zonder de clue op `index`, als nieuwe lijst. */
+  const without = <T>(clues: T[], index: number): T[] => clues.filter((_, other) => other !== index);
+  const isRedundant = (reduced: Puzzle): boolean => deduce(reduced, maxClues).solved;
+  const redundant: ClueRef[] = [];
+  for (const person of puzzle.persons) {
+    // De moordregel van het slachtoffer valt erbuiten, en de enige clue van een verdachte
+    // blijft staan. Het slachtoffer heeft na validatie precies één clue (R-CLUE-0), maar de
+    // moordregel blijft om een eigen reden weg: daarom staat de rol er apart bij.
+    if (person.role !== "suspect" || person.clues.length < 2) {
+      continue;
+    }
+    person.clues.forEach((_, index) => {
+      const lessClues = { ...person, clues: without(person.clues, index) };
+      const persons = puzzle.persons.map((other) => (other === person ? lessClues : other));
+      if (isRedundant({ ...puzzle, persons })) {
+        redundant.push({ scope: "person", person: person.name, index });
+      }
+    });
+  }
+  puzzle.globalClues.forEach((_, index) => {
+    if (isRedundant({ ...puzzle, globalClues: without(puzzle.globalClues, index) })) {
+      redundant.push({ scope: "global", index });
+    }
+  });
+  return redundant;
 }
