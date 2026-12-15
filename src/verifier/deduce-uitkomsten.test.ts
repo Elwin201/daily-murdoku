@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Clue } from "../model/clue.js";
+import { CLUE_PARAMETERS, type Clue } from "../model/clue.js";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
 import { deduce, type DeduceResult } from "./deduce.js";
@@ -344,11 +344,11 @@ test("S-4: elk clue-type uit de catalogus komt in minstens één puzzel van de u
       }
     }
   }
-  // Letterlijk uit spec §4.2 (en R-KILL-1).
-  const catalogue = [
-    "C-ROOM", "C-ON", "C-BESIDE", "C-ROW", "C-COL", "C-ROOM-CORNER", "C-ALONE", "C-WITH", "C-ALONE-WITH",
-    "C-WITH-GENDER", "C-DIR", "C-OFFSET", "G-COUNT-ROOM", "G-EMPTY-ROOM", "G-NO-EMPTY", "R-KILL-1",
-  ];
+  // De catalogus uit het puzzelformaat (§4.2 en R-KILL-1): een nieuw clue-type telt hier vanzelf mee.
+  const catalogue = Object.keys(CLUE_PARAMETERS);
+  for (const type of ["C-ROOM", "G-NO-EMPTY", "R-KILL-1"]) {
+    assert.ok(catalogue.includes(type), `${type} ontbreekt in de catalogus`);
+  }
   assert.deepEqual(catalogue.filter((type) => !types.has(type)), []);
   // De ontkende vorm komt in elk geval voor bij deze typen.
   for (const type of ["C-ROOM-CORNER", "C-WITH-GENDER", "C-DIR", "C-ALONE-WITH", "C-ALONE", "C-OFFSET"]) {

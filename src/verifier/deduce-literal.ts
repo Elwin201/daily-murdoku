@@ -1,5 +1,6 @@
 import { holds, holdsGlobal, holdsKillRule } from "../clues/holds.js";
 import { isOccupiable } from "../model/catalog.js";
+import type { PersonClue } from "../model/clue.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 
@@ -18,19 +19,55 @@ interface LiteralClue {
   isTrueIn: (placement: Solution) => boolean;
 }
 
+/**
+ * §6.2, genoemde personen: wie een clue bij een persoon noemt, per clue-type. "eigenaar" is de
+ * persoon bij wie de clue staat: de verdachte, of bij R-KILL-1 het slachtoffer. Een globale
+ * clue staat bij niemand en noemt niemand; daar valt per type niets te kiezen.
+ *
+ * Een eigen tabel, die niets deelt met die van deduce.ts: zo blijft de vergelijking
+ * onafhankelijk. Komt er een clue-type voor een persoon bij, dan faalt de typecheck tot het
+ * hier een keuze heeft.
+ */
+const NAMED = {
+  "C-ROOM": "eigenaar",
+  "C-ON": "eigenaar",
+  "C-BESIDE": "eigenaar",
+  "C-ROW": "eigenaar",
+  "C-COL": "eigenaar",
+  "C-ROOM-CORNER": "eigenaar",
+  "C-ALONE": "eigenaar",
+  "C-WITH": "eigenaar en persoon",
+  "C-ALONE-WITH": "eigenaar en persoon",
+  "C-WITH-GENDER": "eigenaar",
+  "C-DIR": "eigenaar en persoon",
+  "C-OFFSET": "eigenaar en persoon",
+  "R-KILL-1": "eigenaar",
+} as const satisfies Record<PersonClue["type"], "eigenaar" | "eigenaar en persoon">;
+
+/** De clue-typen die volgens `NAMED` naast de eigenaar hun parameter `person` noemen. */
+type TypeWithPerson = {
+  [Type in PersonClue["type"]]: (typeof NAMED)[Type] extends "eigenaar en persoon" ? Type : never;
+}[PersonClue["type"]];
+
+/** Het type erachter komt uit `NAMED`: bij een type zonder parameter `person` faalt de typecheck in `literalClues`. */
+function namesOwnerAndPerson(clue: PersonClue): clue is Extract<PersonClue, { type: TypeWithPerson }> {
+  return NAMED[clue.type] === "eigenaar en persoon";
+}
+
 function literalClues(puzzle: Puzzle): LiteralClue[] {
   const clues: LiteralClue[] = [];
   for (const person of puzzle.persons) {
     for (const clue of person.clues) {
+      const named = namesOwnerAndPerson(clue) ? [person.name, clue.person] : [person.name];
       if (clue.type === "R-KILL-1") {
-        clues.push({ named: [person.name], isTrueIn: (placement) => holdsKillRule(puzzle, placement) });
+        clues.push({ named, isTrueIn: (placement) => holdsKillRule(puzzle, placement) });
       } else {
-        const named = "person" in clue ? [person.name, clue.person] : [person.name];
         clues.push({ named, isTrueIn: (placement) => holds(clue, person.name, puzzle, placement) });
       }
     }
   }
   for (const clue of puzzle.globalClues) {
+    // Een globale clue noemt geen persoon (§6.2).
     clues.push({ named: [], isTrueIn: (placement) => holdsGlobal(clue, puzzle, placement) });
   }
   return clues;
