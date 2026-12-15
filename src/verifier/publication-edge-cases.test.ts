@@ -134,7 +134,7 @@ for (const [label, value] of [
   ["[6]", [6]],
   ["ontbreekt", undefined],
 ] as Array<[string, unknown]>) {
-  test(`R-GRID-2: een size die ${label} is, is geen 6 en komt niet door de poort (formaatfout, geen exception)`, () => {
+  test(`G-4: een size die ${label} is, is een formaatfout: de poort gooit niet en geeft alleen die, geen R-GRID-2`, () => {
     const puzzle = landhuis() as any;
     if (value === undefined) {
       delete puzzle.size;
@@ -209,7 +209,7 @@ for (const gender of ["x", "M", "V", ""]) {
 }
 
 for (const gender of [undefined, null, 1]) {
-  test(`R-NAME-2: een geslacht dat ${String(gender)} is, is een formaatfout en de poort geeft alleen die`, () => {
+  test(`G-4: een geslacht dat ${String(gender)} is, is een formaatfout en de poort geeft alleen die, geen R-NAME-2`, () => {
     const puzzle = landhuis() as any;
     if (gender === undefined) {
       delete puzzle.persons[0].gender;
@@ -315,7 +315,7 @@ test("R-NAME-2: elke kamernaam uit §2.5 is geen persoonsnaam", () => {
 });
 
 for (const name of [42, null, {}, ["Henk"], ["Anna"]]) {
-  test(`R-NAME-2: een persoonsnaam ${JSON.stringify(name)} (geen tekst) is een formaatfout, de poort gooit niet en geeft alleen die`, () => {
+  test(`G-4: een persoonsnaam ${JSON.stringify(name)} (geen tekst) is een formaatfout, de poort gooit niet en geeft alleen die, geen R-NAME-2`, () => {
     const puzzle = withPerson(name);
     const errors = publicationErrors(puzzle);
     assert.deepEqual(errors, puzzleFormatErrors(puzzle));
@@ -337,6 +337,26 @@ test("R-NAME-2: de rol doet er niet toe: ook het slachtoffer moet een naam uit d
   assert.ok(errors.some((error) => error.message.includes(`persons[${victimIndex}]`)));
   assert.ok(errors.some((error) => error.message.includes(`persons[${suspectIndex}]`)));
 });
+
+for (const [fixture, name, listed, other] of [
+  ["landhuis-6x6", "Lotte", "v", "m"],
+  ["atelier-6x6", "Victor", "m", "v"],
+] as const) {
+  test(`R-NAME-2: de rol doet er niet toe: het slachtoffer ${name} (${listed} in de namenlijst) met geslacht ${other} wordt geweigerd (${fixture})`, () => {
+    const puzzle = golden(fixture);
+    const victimIndex = puzzle.persons.findIndex((person) => person.role === "victim");
+    const victim = puzzle.persons[victimIndex]!;
+    assert.equal(victim.name, name);
+    assert.equal(victim.gender, listed);
+    assert.deepEqual(publicationErrors(puzzle), []);
+
+    victim.gender = other;
+    const error = single(publicationErrors(puzzle), "R-NAME-2");
+    assert.ok(error.message.includes(`persons[${victimIndex}]`), error.message);
+    assert.ok(error.message.includes(name), error.message);
+    assert.match(error.message, /geslacht/);
+  });
+}
 
 test("R-NAME-2: de poort controleert geen uniciteit van namen (R-PERS-2) en geen aantal personen (R-PERS-1)", () => {
   const twice = landhuis();
@@ -410,7 +430,7 @@ for (const name of PROTOTYPE_NAMES) {
 }
 
 for (const name of [42, null, {}, ["Keuken"]]) {
-  test(`R-NAME-2: een kamernaam ${JSON.stringify(name)} (geen tekst) is een formaatfout, de poort gooit niet en geeft alleen die`, () => {
+  test(`G-4: een kamernaam ${JSON.stringify(name)} (geen tekst) is een formaatfout, de poort gooit niet en geeft alleen die, geen R-NAME-2`, () => {
     const puzzle = withRoomName(name);
     const errors = publicationErrors(puzzle);
     assert.deepEqual(errors, puzzleFormatErrors(puzzle));
@@ -419,11 +439,19 @@ for (const name of [42, null, {}, ["Keuken"]]) {
 }
 
 test("R-NAME-2: een kamer met een naam uit de lijst en het id van een andere naam is toegestaan, een goed id met een foute naam niet", () => {
-  const puzzle = landhuis();
-  const room = puzzle.rooms[1]!;
-  assert.equal(room.id, "keuken");
-  room.name = "Zolder";
-  single(publicationErrors(puzzle), "R-NAME-2");
+  // Het id "keuken" met de naam van een andere kamer uit de lijst: alleen de naam telt.
+  const otherName = landhuis();
+  assert.equal(otherName.rooms[1]!.id, "keuken");
+  assert.ok(ROOMS.includes("Kelder"));
+  otherName.rooms[1]!.name = "Kelder";
+  assert.deepEqual(publicationErrors(otherName), []);
+
+  // Het id "keuken" met een naam buiten de lijst: het goede id redt de naam niet.
+  const wrongName = landhuis();
+  assert.equal(wrongName.rooms[1]!.id, "keuken");
+  wrongName.rooms[1]!.name = "Zolder";
+  const error = single(publicationErrors(wrongName), "R-NAME-2");
+  assert.ok(error.message.includes("rooms[1]"), error.message);
 });
 
 test("R-NAME-2: het pad van een kamermelding is de index in rooms: de eerste en de laatste kamer", () => {

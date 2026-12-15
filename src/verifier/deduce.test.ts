@@ -384,7 +384,10 @@ test("V-LOGIC: opgelost betekent de unieke oplossing: geeft deduce met maxClues 
       continue;
     }
     solved++;
-    const verdict = verifyPuzzle(puzzle);
+    // Deze test leest alleen de doorzoeking (S-1): solutionCount en solution. Die hangen niet af van
+    // de graad. Bij `gemiddeld` beoordeelt de verifier V-LOGIC, V-DIFFICULTY en V-MINIMAL niet
+    // (S-4, besluit V36), dus betaalt busyPuzzle hier niet de V-MINIMAL-ronde van ruim twee seconden.
+    const verdict = verifyPuzzle({ ...puzzle, difficulty: "gemiddeld" });
     assert.equal(verdict.solutionCount, 1, name);
     assert.deepEqual(result.solution, verdict.solution, name);
     assert.deepEqual(
