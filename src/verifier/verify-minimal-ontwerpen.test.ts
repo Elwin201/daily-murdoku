@@ -234,7 +234,7 @@ const MINIMAL: Case[] = [
 
 // --- De puzzels uit src/fixtures/minimal/ontwerpen.json zijn geldig ---
 
-test("V-STRUCT: elke eigen puzzel van de tester voor V-MINIMAL is structureel geldig", () => {
+test("ALG: de fixtures van deze test kloppen: elke eigen puzzel van de tester voor V-MINIMAL is structureel geldig", () => {
   for (const { name, puzzle } of [...WITH_REDUNDANT, ...MINIMAL]) {
     assert.deepEqual(validatePuzzle(puzzle), [], name);
   }
@@ -349,8 +349,9 @@ test("D-3: Bas' derde clue in de 4×4-puzzel met Bens enige logisch overbodige c
   assert.equal(deduce(reduced, 3).solved, true);
 });
 
-test("D-3, V-MINIMAL: een clue met k = 3 overbodig noemen is niet toegestaan: k3puz4 met Bas' eerste clue twee keer vraagt drie clues per stap, dus V-DIFFICULTY zakt en V-MINIMAL staat bij notChecked, terwijl bij k = 3 beide kopieën overbodig zouden zijn", () => {
+test("V-MINIMAL: zonder gehaalde V-DIFFICULTY is er geen oordeel over V-MINIMAL (besluit V36): k3puz4 met Bas' eerste clue twee keer vraagt drie clues per stap, dus V-DIFFICULTY staat bij failed, V-MINIMAL bij notChecked en redundantClues is leeg, ook al zijn beide kopieën met k = 3 overbodig", () => {
   // De kopieën zijn pas overbodig met drie clues per denkstap: dat is niet de graad van `makkelijk`.
+  // De puzzel haalt V-DIFFICULTY dus niet, en dan wordt V-MINIMAL niet beoordeeld (besluit V36).
   for (const ref of [personClue("Bas", 0), personClue("Bas", 1)]) {
     const reduced = withoutClue(K3PUZ4_BAS_TWICE, ref);
     assert.equal(deduce(reduced, 2).solved, false, describeRef(ref));

@@ -187,7 +187,7 @@ test("R-NAME-1: witruimte tussen andere tekens of tussen onzichtbare tekens die 
 
 test("R-NAME-1: sweep over U+0000 t/m U+FFFF: precies de 25 tekens uit de spec zijn witruimte, aan begin en aan eind", () => {
   // De kleinste puzzel (2×2, R-GRID-2, elke rij een kamer) houdt elke validatie goedkoop. Een
-  // aanroep valideert twee kamer- en twee persoonsnamen tegelijk, dus twee tekens per vorm;
+  // aanroep valideert twee kamer- en twee persoonsnamen tegelijk, alle vier met hetzelfde teken;
   // elke fout noemt zijn plek, zodat per teken zichtbaar blijft welke naam faalt.
   const puzzle = {
     formatVersion: 1,
