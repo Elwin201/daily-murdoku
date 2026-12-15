@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **v1.0**: review-opmerkingen en besluiten (§8) verwerkt |
-| Versie | 1.12 |
+| Versie | 1.13 |
 | Datum | 2026-12-15 |
 | Doel | Eenduidige, testbare definitie van een geldige Murdoku-puzzel, zodat generator, solver en tests hetzelfde contract delen |
 
@@ -34,7 +34,7 @@ Er bestaat geen openbare officiële regeltekst. De officiële site citeert allee
 
 ### 2.1 Raster
 - **R-GRID-1**: Het raster is vierkant: `N × N` cellen.
-- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen. Het puzzelformaat, de structurele validatie en de verifier accepteren elke `N ≥ 2`, zodat tests ook kleine rasters kunnen gebruiken. De generator dwingt in v1 `N = 6` af (besluit V8), en bij publicatie controleert de verifier dat de puzzel de rastergrootte van v1 heeft (G-3, besluit V26).
+- **R-GRID-2**: In v1 is `N = 6` (besluit V1). Grotere rasters komen later; de code MOET `N` als parameter behandelen en geen 6 hardcoderen. Het puzzelformaat, de structurele validatie en de verifier accepteren elke `N ≥ 2`, zodat tests ook kleine rasters kunnen gebruiken. De generator accepteert in v1 alleen `N = 4` tot en met `N = 6` (besluit V55): zo blijven tests met een klein raster goedkoop en is te toetsen dat hij geen 6 hardcodeert. Bij publicatie geldt `N = 6`: de verifier controleert zelf dat de puzzel de rastergrootte van v1 heeft (G-3, besluit V26).
 - **R-GRID-3**: Een cel heeft coördinaten `(r, c)` met `0 ≤ r, c < N`. Rij 0 is de bovenste rij en kolom 0 de linkerkolom. In de UI tonen we een cel 1-gebaseerd als "Rij r, kolom c": cel `(3, 0)` heet "Rij 4, kolom 1" (UI-COORD, besluit V39).
 
 ### 2.2 Kamers
@@ -240,10 +240,11 @@ Een puzzel is **geldig** als en alleen als aan alle onderstaande eisen is voldaa
 ### 6.1 Generator
 - **G-1**: De generator is **deterministisch**: `generate(seed)` geeft voor dezelfde seed en dezelfde versie altijd dezelfde puzzel.
 - **G-2**: De dagelijkse seed wordt afgeleid van de datum: `seed = "daily-murdoku:" + YYYY-MM-DD`. De datum is de **lokale datum in `Europe/Amsterdam`** (besluit V2): de puzzel wisselt om 00:00 Amsterdamse tijd, ook rond zomer- en wintertijd.
-- **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. Bij afkeuring probeert hij een afgeleide seed (`seed + ":" + poging`), tot een maximum aantal pogingen. Lukt het dan nog niet, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26), dat de namen uit de lijsten komen (R-NAME-2, besluit V29) en dat `difficulty` `makkelijk` is (D-1, besluit V35); hij vertrouwt daarvoor niet op de generator.
+- **G-3**: De generator publiceert alleen een puzzel die door de **onafhankelijke verifier** (§6.3) als geldig is beoordeeld. De eerste poging gebruikt `seed` zelf. Bij afkeuring probeert hij een afgeleide seed: de tweede poging gebruikt `seed + ":1"`, de derde `seed + ":2"`, enzovoort (besluit V53). Levert de generator bij een poging geen puzzel op, dan telt dat als een afgekeurde poging en volgt de volgende afgeleide seed (besluit V54). Het maximum aantal pogingen telt alle pogingen, ook de eerste en ook een poging zonder puzzel: met een maximum van drie zijn dat `seed`, `seed + ":1"` en `seed + ":2"`. Is na het maximum nog geen puzzel goedgekeurd, dan faalt hij hard en publiceert hij niets. Bij publicatie controleert de verifier zelf ook dat `N = 6` (R-GRID-2, besluit V26), dat de namen uit de lijsten komen (R-NAME-2, besluit V29) en dat `difficulty` `makkelijk` is (D-1, besluit V35); hij vertrouwt daarvoor niet op de generator.
 - **G-4**: De puzzel en zijn oplossing worden opgeslagen in een versie-gebonden, serialiseerbaar formaat (JSON met schema). De client krijgt de oplossing van een gepubliceerde puzzel **nooit** mee, in geen enkele vorm. De browser controleert een plaatsing van de speler met de clue-predicaten: een volledige plaatsing is goed als ze voldoet aan R-PLACE, R-KILL en alle clues van de puzzel. Door V-UNIQUE is zo'n plaatsing precies de oplossing (besluit V38). Een hash van de oplossing gebruiken we niet: een 6×6-puzzel heeft hooguit 6! × 6! = 518.400 plaatsingen, dus een hash is in de browser in seconden terug te rekenen en verbergt niets wat de puzzel zelf niet ook prijsgeeft. Testpuzzels op de preview zijn geen gepubliceerde puzzels en mogen hun oplossing wel meegeven (UI-PREVIEW, besluit V41).
 - **G-5**: Het formaat is **gesloten** (besluit V31). De velden die het formaat kent, staan in §6.5. Bij het inlezen is elk ander veld, op welk niveau ook, een formaatfout met regel-ID `G-5`. Bij een clue met een bekend type zijn alleen `type`, `negated` en de parameters van dat type toegestaan. Bij een clue met een onbekend type controleert G-5 geen velden naast `type` en `negated`, want zonder bekend type ligt niet vast welke parameters erbij horen; de clue faalt dan alleen op V-CLUE-WELLFORMED (onbekend type). Serialiseren schrijft alleen de velden uit §6.5 weg. Zo kan er geen vrije tekst (R-CLUE-2) of oplossing (G-4) ongemerkt meelopen naar de client.
 - **G-6**: De generator gebruikt G-COUNT-ROOM niet met `k = 0`; voor een lege kamer gebruikt hij G-EMPTY-ROOM. Een puzzel met G-COUNT-ROOM en `k = 0` blijft geldig (R-CLUE-8) en heeft een eigen zin (§4.3, besluit V44).
+- **G-7**: De generator maakt geen puzzel waarin de enige clue van een verdachte overbodig is (besluit V56): heeft een verdachte precies één clue, dan lossen de denkstappen van de graad (§6.2, §6.4) de puzzel zonder die clue niet meer op. Dit is een regel voor de generator, geen geldigheidseis uit §5. V-MINIMAL en zijn uitzondering (besluit V4) blijven ongewijzigd: de enige clue van een verdachte blijft staan, omdat R-CLUE-0 voorgaat. Een puzzel waarin zo'n clue overbodig is, blijft dus geldig, en de verifier controleert G-7 niet. De puzzel zonder die clue schendt R-CLUE-0 en dient alleen om deze regel na te gaan; de denkstappen (L-1 tot en met L-7) vragen geen clue per persoon en zijn er dus op toe te passen.
 
 ### 6.2 Deductie-solver en denkstappen (V-LOGIC)
 De onderdelen hieronder hebben een ID met het voorvoegsel `L-` (besluit V46).
@@ -312,11 +313,11 @@ Een ontbrekende of verkeerd getypeerde parameter is geen formaatfout maar een sc
 | Unit | Elk clue-predicaat (C-*, G-*) in waar, onwaar en randgevallen; begrippen uit §4.1 (naast over een kamermuur, hoeken, randen) | `node:test`, tabelgedreven per regel-ID |
 | Unit | Validatie: elke R- en V-regel heeft minstens één **ongeldige** fixture die precies die regel schendt. Een R-regel schendt daarbij altijd ook de V-eis waar hij onder valt. Uitzondering zijn de publicatiepoorten (`N = 6` uit R-GRID-2, R-NAME-2 en alleen `makkelijk` uit D-1): die vallen onder geen V-eis en worden getest met de publicatiecontrole van G-3, niet met de structurele validatie. Andere uitzonderingen zijn onder andere: een fixture voor V-SOLVABLE schendt altijd ook V-UNIQUE, V-KILLER is niet los te schenden (hij volgt uit V-UNIQUE en R-KILL), een fixture voor R-PLACE-3 schendt altijd ook R-PLACE-1 en R-PLACE-2, R-PLACE-4 ook R-OBJ-1, R-CLUE-3 maakt de puzzel ook onoplosbaar (V-SOLVABLE) en R-CLUE-6 de clue ook niet-informatief (V-CLUE-INFORMATIVE); de verifier meldt dan alleen V-CLUE-WELLFORMED, omdat hij een structureel ongeldige puzzel niet doorzoekt (S-1). R-OBJ-2, R-KILL-3 en R-CLUE-4 zijn toestemmingen of definities en hebben geen ongeldige fixture; die bewijzen tests met een geldig geval | Handgemaakte puzzel-fixtures in JSON |
 | Golden | Een set handgemaakte puzzels met bekende oplossing en moordenaar | Solver en verifier moeten exact die oplossing vinden |
-| Property-based | Voor ≥ 1000 willekeurige seeds per `N`: de gegenereerde puzzel haalt alle V-eisen | `fast-check`; seeds van mislukte runs worden golden fixtures |
+| Property-based | Voor ≥ 1000 willekeurige seeds per `N` die de generator accepteert (`N = 4` tot en met `6`, R-GRID-2): de gegenereerde puzzel haalt alle V-eisen, en de enige clue van een verdachte is er niet overbodig (G-7) | `fast-check`; seeds van mislukte runs worden opgenomen in een vaste lijst regressieseeds |
 | Kruiscontrole | Deductie-solver en brute-force verifier geven dezelfde oplossing (S-3); deductie-solver en de denkstappen van de verifier (S-4) geven dezelfde uitkomst (opgelost ja of nee, en dezelfde mogelijke cellen aan het eind, L-6) | Onderdeel van de property-test |
 | Moeilijkheid | Elke gegenereerde puzzel is oplosbaar met de denkstappen van zijn `difficulty` (V-DIFFICULTY); fixtures die een denkstap met drie of meer clues nodig hebben, worden voor `makkelijk` afgekeurd | Golden fixtures per graad, plus de stappenlog van de solver |
 | Determinisme | Dezelfde seed geeft een bytegelijke puzzel; vaste snapshots voor een paar datums | Snapshottest |
-| Mutatie | Een als nodig aangemerkte clue weglaten moet de uniciteit breken of de puzzel niet meer op zijn graad oplosbaar maken (V-MINIMAL), en een clue met een ontkende vorm omdraaien moet de bekende oplossing verwerpen. Een overbodige clue weglaten hoeft niets te breken; de enige clue van een verdachte weglaten maakt de puzzel structureel ongeldig (R-CLUE-0) | Bewijst dat de tests werkelijk iets controleren |
+| Mutatie | Een als nodig aangemerkte clue weglaten moet de uniciteit breken of de puzzel niet meer op zijn graad oplosbaar maken (V-MINIMAL), en een clue met een ontkende vorm omdraaien moet de bekende oplossing verwerpen. Een overbodige clue weglaten hoeft niets te breken; de enige clue van een verdachte weglaten maakt de puzzel structureel ongeldig (R-CLUE-0), en bij een gegenereerde puzzel lossen de denkstappen van zijn graad hem dan ook niet meer op (G-7) | Bewijst dat de tests werkelijk iets controleren |
 | Pipeline-poort | De puzzels voor de komende 30 dagen worden in CI gegenereerd en geverifieerd vóór een deploy | Job in `pipeline.yml` |
 | Clue-zinnen | Elke rij van de vertaaltabel (§4.3), positief en ontkend; de randen en getallen van T-6 en T-7; geen twee clues met dezelfde zin bij namen uit de lijsten (T-9); een fout met regel-ID bij een kamer buiten de kamerlijst (T-4) en bij een niet-goedgevormde clue (T-8) | `node:test`, tabelgedreven per T-ID |
 | Speelscherm | De UI-eisen van §9. Wat zonder browser te bewijzen is (weergave van bord en dossier, speltoestand, controle), met unit-tests; de rest met E2E. Een productiebuild bevat geen testpuzzel en geen oplossing, en een preview-build wel de golden fixtures (UI-BUILD, UI-PREVIEW) | `node:test` en Playwright; testnamen beginnen met het UI-ID |
@@ -342,7 +343,7 @@ Genomen op 2026-12-11, bij de refinement van de eerste engine-stories.
 
 | # | Vraag | Besluit |
 |---|---|---|
-| V8 | Welke `N` accepteren formaat en verifier? | **Elke `N ≥ 2`**; de generator dwingt in v1 6 af (R-GRID-2) |
+| V8 | Welke `N` accepteren formaat en verifier? | **Elke `N ≥ 2`**; de generator dwingt in v1 6 af (R-GRID-2). Het deel over de generator is herzien in V55 |
 | V9 | Objecttypen in het formaat | **Engelse identifiers**, kast en boekenplank apart (R-OBJ-CAT) |
 | V10 | Objecten over meerdere cellen | **Orthogonaal samenhangend**, elk type mag het (R-OBJ-3) |
 | V11 | Lege kamers en unieke namen | **Kamer heeft minstens één cel**; namen zijn hoofdlettergevoelig uniek (R-ROOM-3, R-ROOM-5, R-PERS-2) |
@@ -436,7 +437,17 @@ Genomen op 2026-12-15, bij de review van story 5a.
 
 | # | Vraag | Besluit |
 |---|---|---|
-| V52 | Wat streept één denkstap met een rij of kolom weg in een tegenstrijdige stand, bijvoorbeeld als twee personen allebei alleen nog in dezelfde rij kunnen staan? | **De letterlijke lezing van L-5**: beide zinnen gelden op de mogelijke cellen van vóór de stap, en de stap streept elke cel weg die volgens een van beide wegvalt. Meer streept de stap niet weg, ook niet een cel waarvoor geen verdeling met precies één persoon in de rij bestaat; zo'n verdeling zoeken is geen denkstap van deze soort. De eindstand is in beide lezingen gelijk (L-6); alleen de stappenlog verschilt (L-5, L-8) |
+| V52 | Wat streept één denkstap met een rij of kolom weg in een tegenstrijdige stand, bijvoorbeeld als twee personen allebei alleen nog in dezelfde rij kunnen staan? | **De letterlijke lezing van L-5**: beide zinnen gelden op de mogelijke cellen van vóór de stap, en de stap streept elke cel weg die volgens een van beide wegvalt. Meer streept de stap niet weg, ook niet een cel waarvoor geen verdeling met precies één persoon in de rij bestaat; zo'n verdeling zoeken is geen rij- of kolomstap (L-5). De eindstand is in beide lezingen gelijk (L-6, L-10); alleen de stappenlog verschilt (L-5, L-8) |
+
+Genomen op 2026-12-15, bij de refinement van de generator.
+
+| # | Vraag | Besluit |
+|---|---|---|
+| V53 | Vanaf welk nummer tellen de pogingen van G-3? | **De eerste poging gebruikt `seed` zelf**, daarna `seed + ":1"`, `seed + ":2"`, enzovoort. Het maximum aantal pogingen telt alle pogingen, ook de eerste (G-3) |
+| V54 | Wat als de generator bij een poging geen puzzel oplevert? | **Dat telt als een afgekeurde poging**: de volgende afgeleide seed volgt, en de poging telt mee voor het maximum (G-3) |
+| V55 | Welke `N` accepteert de generator? | **`N = 4` tot en met `6`**, zodat tests goedkoop zijn en "geen 6 hardcoderen" toetsbaar is. Bij publicatie geldt `N = 6`; dat controleert de verifier zelf (V26). Dit herziet het deel van V8 over de generator (R-GRID-2, G-3, §7) |
+| V56 | Mag in een gegenereerde puzzel de enige clue van een verdachte overbodig zijn? | **Nee, de generator maakt zo'n puzzel niet**: zonder die clue lossen de denkstappen van de graad de puzzel niet meer op. Het is een generatorregel, geen geldigheidseis: V-MINIMAL en zijn uitzondering (V4) blijven ongewijzigd, R-CLUE-0 gaat voor, en de verifier controleert het niet (G-7, V-MINIMAL, §7) |
+| V57 | Wat gebeurt er met de seeds van mislukte runs van de property-test? | **Ze komen in een vaste lijst regressieseeds**, niet bij de golden fixtures: een mislukte seed geeft geen geldige puzzel, en golden fixtures zijn geldige puzzels (§7) |
 
 Review-opmerkingen verwerkt in v1.0:
 - Richtingen heten "boven / onder / links / rechts" in plaats van windrichtingen.
