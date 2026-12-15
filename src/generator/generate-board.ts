@@ -207,7 +207,8 @@ function nameRooms(random: Random, grid: Grid, roomOf: readonly number[]): { roo
  * willekeurige naam uit de namenlijst, met het geslacht van de lijst. Het slachtoffer krijgt
  * de moordregel als enige clue (R-CLUE-0); de verdachten hebben nog geen clues.
  *
- * De personen staan op naam. De volgorde zegt zo niets over wie waar staat.
+ * De personen staan op alfabetische volgorde van hun naam. De volgorde zegt zo niets over
+ * wie waar staat.
  */
 function nameStanding(random: Random, grid: Grid, hidden: HiddenPlacement): Array<{ person: Person; cell: Cell }> {
   const names = random.shuffle(PERSON_NAMES);

@@ -145,69 +145,95 @@ test("R-PLACE-4: ook op een vol bord (N = 4, zes objecten van twee cellen) staat
   }
 });
 
+/**
+ * De aanroep geeft een RangeError waarvan de melding de knop noemt. De melding telt mee: een
+ * RangeError die toevallig dieper in de generator ontstaat, is geen controle van de knoppen.
+ */
+function assertRangeError(params: Partial<GeneratorParams>, message: RegExp): void {
+  assert.throws(
+    () => generateBoard("6a:1", params),
+    (error: unknown) => {
+      assert.ok(error instanceof RangeError, `${JSON.stringify(params)} gaf ${String(error)}`);
+      assert.match(error.message, message, JSON.stringify(params));
+      return true;
+    },
+  );
+}
+
 test("ALG: een minimum aantal kamers boven het maximum geeft een RangeError", () => {
-  assert.throws(() => generateBoard("6a:1", { minRooms: 6, maxRooms: 5 }), RangeError);
-  assert.throws(() => generateBoard("6a:1", { minRooms: DEFAULT_PARAMS.maxRooms + 1 }), RangeError);
-  assert.throws(() => generateBoard("6a:1", { maxRooms: DEFAULT_PARAMS.minRooms - 1 }), RangeError);
+  assertRangeError({ minRooms: 6, maxRooms: 5 }, /minRooms \(6\) is groter dan maxRooms \(5\)/);
+  assertRangeError({ minRooms: DEFAULT_PARAMS.maxRooms + 1 }, /minRooms .* is groter dan maxRooms/);
+  assertRangeError({ minRooms: 3, maxRooms: 2 }, /minRooms .* is groter dan maxRooms/);
 });
 
 test("ALG: minder dan 2 kamers geeft een RangeError (R-ROOM-4)", () => {
   for (const minRooms of [1, 0, -2]) {
-    assert.throws(() => generateBoard("6a:1", { minRooms }), RangeError, `minRooms ${minRooms}`);
-    assert.throws(() => generateBoard("6a:1", { minRooms, maxRooms: minRooms }), RangeError, `maxRooms ${minRooms}`);
+    assertRangeError({ minRooms }, /minRooms is -?\d; een bord heeft minstens 2 kamers/);
+    assertRangeError({ minRooms, maxRooms: minRooms }, /minRooms is -?\d; een bord heeft minstens 2 kamers/);
   }
+  // Ook een maximum onder de 2 kan niet: dan ligt het minimum erboven of zelf onder de 2.
+  assertRangeError({ maxRooms: 1 }, /minRooms .* is groter dan maxRooms/);
 });
 
 test("ALG: meer kamers dan er namen zijn of dan er op het raster passen geeft een RangeError", () => {
-  assert.throws(() => generateBoard("6a:1", { maxRooms: ROOM_NAMES.length + 1 }), RangeError);
+  assertRangeError({ maxRooms: ROOM_NAMES.length + 1 }, /maxRooms is 21; bij N = 6 zijn er hooguit 20 kamers mogelijk/);
   // De kamer van het slachtoffer heeft twee personen in verschillende rijen en kolommen, en
   // dus minstens drie cellen (R-KILL-1, R-PLACE-1, R-PLACE-2, R-ROOM-2): hooguit N² − 2 kamers.
-  assert.throws(() => generateBoard("6a:1", { size: 4, maxRooms: 15 }), RangeError);
+  assertRangeError({ size: 4, maxRooms: 15 }, /maxRooms is 15; bij N = 4 zijn er hooguit 14 kamers mogelijk/);
   assert.doesNotThrow(() => generateBoard("6a:1", { size: 4, maxRooms: 14 }));
+  assert.doesNotThrow(() => generateBoard("6a:1", { maxRooms: ROOM_NAMES.length }));
 });
 
 test("ALG: vindt de generator binnen zijn maximum aantal pogingen geen bord, dan gooit hij een fout en geeft hij geen bord", () => {
   // Op 4×4 met 14 kamers kan alleen een kamer van drie cellen in een hoek twee personen
-  // bevatten (R-KILL-1). Bij deze seed komt zo'n indeling met een passende plaatsing niet
-  // voor binnen het maximum; de seed is gevonden door te zoeken, niet berekend.
+  // bevatten (R-KILL-1). Bij ongeveer 1 op de 300 seeds komt zo'n indeling met een passende
+  // plaatsing niet voor binnen het maximum. De test zoekt de eerste seed waarbij dat gebeurt,
+  // zodat hij niet aan één toevallige seed hangt.
   const params = { size: 4, minRooms: 14, maxRooms: 14 };
-  assert.throws(
-    () => generateBoard("6a:831", params),
-    (error: unknown) => {
-      assert.ok(error instanceof Error && !(error instanceof RangeError));
-      assert.match(error.message, /geen bord gevonden/);
-      return true;
-    },
-  );
-  // Met de standaardknoppen geeft dezelfde seed gewoon een bord.
-  assert.doesNotThrow(() => generateBoard("6a:831"));
-  assert.doesNotThrow(() => generateBoard("6a:831", { size: 4 }));
+  let failure: { seed: string; error: unknown } | undefined;
+  for (let index = 1; index <= 2000 && failure === undefined; index++) {
+    const seed = `geen-bord:${index}`;
+    let board: ReturnType<typeof generateBoard>;
+    try {
+      board = generateBoard(seed, params);
+    } catch (error) {
+      failure = { seed, error };
+      continue;
+    }
+    // Geeft de generator wel een bord, dan is het een geldig bord.
+    assert.equal(board.puzzle.rooms.length, 14, seed);
+    assert.deepEqual(unexpectedRules(board), [], seed);
+    assert.deepEqual(validateSolution(board.puzzle, board.solution), [], seed);
+  }
+  assert.ok(failure !== undefined, "geen van de 2000 seeds gaf een fout");
+  const { seed, error } = failure;
+  assert.ok(error instanceof Error && !(error instanceof RangeError), `${seed}: ${String(error)}`);
+  assert.match(error.message, /^geen bord gevonden/, seed);
+
+  // Dezelfde seed geeft dezelfde fout (G-1), en met de standaardknoppen gewoon een bord.
+  assert.throws(() => generateBoard(seed, params), /^Error: geen bord gevonden/);
+  assert.doesNotThrow(() => generateBoard(seed));
+  assert.doesNotThrow(() => generateBoard(seed, { size: 4 }));
 });
 
 test("ALG: een ongeldig aantal of een ongeldige grootte van objecten geeft een RangeError", () => {
-  const invalid: Array<Partial<GeneratorParams>> = [
-    { minObjects: 5, maxObjects: 4 },
-    { minObjects: -1 },
-    { maxObjectCells: 0 },
-    // Meer objectcellen dan er cellen zonder persoon zijn: 4 × 4 − 4 = 12.
-    { size: 4, maxObjects: 7, maxObjectCells: 2 },
-    { size: 6, minObjects: 31, maxObjects: 31, maxObjectCells: 1 },
-  ];
-  for (const params of invalid) {
-    assert.throws(() => generateBoard("6a:1", params), RangeError, JSON.stringify(params));
-  }
+  assertRangeError({ minObjects: 5, maxObjects: 4 }, /minObjects \(5\) is groter dan maxObjects \(4\)/);
+  assertRangeError({ minObjects: DEFAULT_PARAMS.maxObjects + 1 }, /minObjects .* is groter dan maxObjects/);
+  assertRangeError({ minObjects: -1 }, /minObjects is -1/);
+  assertRangeError({ maxObjectCells: 0 }, /maxObjectCells is 0/);
+  assertRangeError({ maxObjectCells: -2 }, /maxObjectCells is -2/);
+  // Meer objectcellen dan er cellen zonder persoon zijn: 4 × 4 − 4 = 12 en 6 × 6 − 6 = 30.
+  assertRangeError({ size: 4, maxObjects: 7, maxObjectCells: 2 }, /maxObjects × maxObjectCells is 14; bij N = 4 .* 12 cellen/);
+  assertRangeError({ size: 6, minObjects: 31, maxObjects: 31, maxObjectCells: 1 }, /is 31; bij N = 6 .* 30 cellen/);
   assert.doesNotThrow(() => generateBoard("6a:1", { size: 6, minObjects: 30, maxObjects: 30, maxObjectCells: 1 }));
+  assert.doesNotThrow(() => generateBoard("6a:1", { size: 4, maxObjects: 6, maxObjectCells: 2 }));
 });
 
 test("ALG: een knop die geen geheel getal is geeft een RangeError", () => {
   const knobs = ["minRooms", "maxRooms", "minObjects", "maxObjects", "maxObjectCells"] as const;
   for (const knob of knobs) {
     for (const value of [2.5, Number.NaN, Number.POSITIVE_INFINITY, "3", null, undefined]) {
-      assert.throws(
-        () => generateBoard("6a:1", { [knob]: value as number }),
-        RangeError,
-        `${knob}: ${String(value)}`,
-      );
+      assertRangeError({ [knob]: value as number }, new RegExp(`^${knob} moet een geheel getal zijn`));
     }
   }
 });
