@@ -284,24 +284,26 @@ test("V-UNIQUE: de uitkomst hangt niet af van de volgorde van de personen (alle 
 });
 
 test("V-KILLER: bij een unieke oplossing staan precies de eisen die de verifier controleert bij passed en zijn alle 12 eisen verdeeld", () => {
+  // UNIQ4 is met één clue per denkstap op te lossen: Anna zit op de enige stoel, Bas staat in
+  // rij 2 en kolom 3, voor Eva blijft in de garage alleen (3,2) en voor Ben alleen (0,0). De
+  // verifier beoordeelt V-LOGIC en V-DIFFICULTY dus als gehaald (S-4); alleen V-MINIMAL niet.
   const result = verifyPuzzle(uniq4());
   const expectedPassed: Requirement[] = [
     "V-STRUCT",
     "V-SOLVABLE",
     "V-UNIQUE",
     "V-KILLER",
+    "V-LOGIC",
     "V-CLUE-TRUE",
     "V-CLUE-WELLFORMED",
     "V-CLUE-PER-PERSON",
     "V-CLUE-NO-REVEAL",
     "V-CLUE-INFORMATIVE",
+    "V-DIFFICULTY",
   ];
   assert.deepEqual(result.passed, expectedPassed);
   assert.deepEqual(result.failed, []);
-  assert.deepEqual(
-    result.notChecked,
-    REQUIREMENTS.filter((id) => !expectedPassed.includes(id)),
-  );
+  assert.deepEqual(result.notChecked, ["V-MINIMAL"]);
 });
 
 test("V-CLUE-TRUE: draait een enkele clue om, dan telt de verifier net zoveel oplossingen als het orakel", () => {
@@ -342,7 +344,8 @@ test("V-SOLVABLE: een clue die waar is voor niemand (Eva ook niet in de garage) 
   assert.equal(result.solution, undefined);
   assert.equal(result.killer, undefined);
   assert.equal(result.checkedPlacements, 432);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  // Zonder oplossing lossen de denkstappen de puzzel ook niet op: V-LOGIC en V-DIFFICULTY falen (S-4).
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
   assert.ok(result.notChecked.includes("V-CLUE-TRUE"));
   assert.ok(!result.passed.includes("V-CLUE-TRUE"));
 });
@@ -362,7 +365,8 @@ test("V-UNIQUE: twee oplossingen met dezelfde moordenaar geven solutionCount 2 e
   assert.equal(result.solutionCount, 2);
   assert.equal(result.solution, undefined);
   assert.equal(result.killer, undefined);
-  assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER"]);
+  // Bij twee oplossingen houdt iemand na de denkstappen twee cellen: V-LOGIC en V-DIFFICULTY falen (S-4).
+  assert.deepEqual(result.failed, ["V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
   assert.ok(result.passed.includes("V-SOLVABLE"));
   assert.ok(result.notChecked.includes("V-CLUE-TRUE"));
 });
@@ -495,7 +499,7 @@ test("R-KILL-1: staat het slachtoffer in elke plaatsing die de clues haalt allee
   checkOracle(puzzle, 0, 36);
   const result = verifyPuzzle(puzzle);
   assert.equal(result.solutionCount, 0);
-  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER"]);
+  assert.deepEqual(result.failed, ["V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-LOGIC", "V-DIFFICULTY"]);
 });
 
 test("R-KILL-1: een 2×2-puzzel waarin de moordregel de tweede van twee plaatsingen afkeurt, geeft Anna als moordenaar", () => {
@@ -749,6 +753,12 @@ test("S-1, V-KILLER: alleen bij precies één oplossing staan solution en killer
     n3([{ type: "C-ROW", k: 0 }], [{ type: "C-COL", k: 0 }]),
     n2([{ type: "C-ROW", k: 0 }, { type: "C-ROOM", room: "hal" }]),
   ];
+  // UNIQ4 heeft één oplossing; zonder de stoelclue van Anna zijn het er meer, net als bij de
+  // 3×3-puzzel; de 2×2-puzzel heeft er geen (de hal is alleen (1,1), in rij 1).
+  assert.deepEqual(
+    puzzles.map((puzzle) => Math.min(oracle(puzzle).count, 2)),
+    [1, 2, 2, 0],
+  );
   for (const puzzle of puzzles) {
     const result = verifyPuzzle(puzzle);
     assert.ok(result.solutionCount <= 2);
@@ -756,8 +766,12 @@ test("S-1, V-KILLER: alleen bij precies één oplossing staan solution en killer
     assert.equal(result.killer !== undefined, result.solutionCount === 1);
     const lists = [...result.passed, ...result.failed, ...result.notChecked];
     assert.deepEqual([...lists].sort(), [...REQUIREMENTS].sort());
-    for (const id of ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"] as const) {
-      assert.ok(result.notChecked.includes(id), id);
+    assert.ok(result.notChecked.includes("V-MINIMAL"));
+    // S-4: V-LOGIC en V-DIFFICULTY zijn bij deze makkelijk-puzzels beoordeeld. UNIQ4 lossen de
+    // denkstappen op; zonder unieke oplossing lossen ze een puzzel nooit op.
+    const deduced = result.solutionCount === 1 ? result.passed : result.failed;
+    for (const id of ["V-LOGIC", "V-DIFFICULTY"] as const) {
+      assert.ok(deduced.includes(id), id);
     }
     assert.ok(!result.notChecked.includes("V-CLUE-INFORMATIVE"));
   }
@@ -919,7 +933,7 @@ test("D-1: elke ongeldige difficulty (hoofdletter, leeg, spatie, getal, null, on
   }
 });
 
-test("D-1: makkelijk, gemiddeld en moeilijk zijn geldige waarden: de puzzel wordt doorzocht en V-DIFFICULTY staat bij notChecked, niet bij failed", () => {
+test("D-1: makkelijk, gemiddeld en moeilijk zijn geldige waarden: de puzzel wordt doorzocht en V-DIFFICULTY staat niet bij failed; bij makkelijk is hij gehaald, bij gemiddeld en moeilijk niet beoordeeld (S-4)", () => {
   for (const difficulty of ["makkelijk", "gemiddeld", "moeilijk"] as const) {
     const puzzle = uniq4();
     puzzle.difficulty = difficulty;
@@ -927,8 +941,12 @@ test("D-1: makkelijk, gemiddeld en moeilijk zijn geldige waarden: de puzzel word
     assert.deepEqual(result.errors, [], difficulty);
     assert.equal(result.solutionCount, 1, difficulty);
     assert.deepEqual(result.failed, [], difficulty);
-    assert.ok(result.notChecked.includes("V-DIFFICULTY"), difficulty);
-    assert.ok(!result.passed.includes("V-DIFFICULTY"), difficulty);
+    // UNIQ4 is met één clue per denkstap op te lossen, dus makkelijk (D-3, D-5).
+    const judged = difficulty === "makkelijk" ? result.passed : result.notChecked;
+    for (const id of ["V-LOGIC", "V-DIFFICULTY"] as const) {
+      assert.ok(judged.includes(id), `${difficulty}: ${id}`);
+    }
+    assert.ok(result.notChecked.includes("V-MINIMAL"), difficulty);
   }
 });
 
@@ -970,7 +988,7 @@ test("G-5: een onbekend veld naast een ongeldige difficulty is een formaatfout: 
   assert.equal(result.checkedPlacements, 0);
 });
 
-test("ALG: een fout in errors zonder formaatfout (G-4, G-5) zet minstens één eis bij failed; een formaatfout laat passed en failed leeg; V-DIFFICULTY staat bij failed precies als errors een D-1-fout bevat", () => {
+test("ALG: een fout in errors zonder formaatfout (G-4, G-5) zet minstens één eis bij failed; een formaatfout laat passed en failed leeg; V-DIFFICULTY staat bij failed precies als errors een D-1-fout bevat, of als de denkstappen een puzzel zonder fouten niet oplossen", () => {
   const roomBroken = uniq4();
   const roomRow = roomBroken.roomGrid[3];
   assert.ok(roomRow !== undefined);
@@ -1024,11 +1042,21 @@ test("ALG: een fout in errors zonder formaatfout (G-4, G-5) zet minstens één e
       withErrors++;
       assert.equal(result.checkedPlacements, 0, label);
     }
+    // Met een fout in errors is de puzzel niet doorzocht, ook niet met de denkstappen (S-1):
+    // dan faalt V-DIFFICULTY alleen op D-1. Zonder fouten beslissen de denkstappen (S-4). De
+    // eerste twee puzzels hebben één oplossing, die met één clue per denkstap te vinden is;
+    // de derde en vierde hebben geen unieke oplossing, en dan lossen de denkstappen niets op.
+    const notEasy = index === 2 || index === 3;
+    if (index < 4) {
+      assert.deepEqual(result.errors, [], label);
+      assert.equal(oracle(puzzle).count === 1, !notEasy, label);
+    }
     assert.equal(
       result.failed.includes("V-DIFFICULTY"),
-      result.errors.some((e) => e.rule === "D-1"),
+      result.errors.some((e) => e.rule === "D-1") || notEasy,
       label,
     );
+    assert.equal(result.failed.includes("V-LOGIC"), notEasy, label);
   }
   assert.equal(withErrors, 9);
 });

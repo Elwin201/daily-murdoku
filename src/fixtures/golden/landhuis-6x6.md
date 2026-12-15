@@ -72,6 +72,45 @@ Henk `[0, 5]`, Sophie `[1, 2]`, Julia `[2, 3]`, Pieter `[3, 4]`, Lucas `[4, 1]`,
 
 Elke stap was gedwongen, dus de oplossing is uniek.
 
+## Denkstappen (k = 2)
+
+Dit zijn de denkstappen van spec §6.2 waarmee de verifier V-LOGIC en V-DIFFICULTY beoordeelt (S-4). Bij elke stap
+staan de gebruikte clues (hoogstens twee, D-3), of de ene rij of kolom die hij gebruikt. In een stap met clues geldt
+R-PLACE alleen tussen de personen die de gekozen clues noemen. Een rij- of kolomstap zegt "in deze rij (kolom) staat
+precies één persoon" en telt niet als clue.
+
+Elke stap hieronder gebruikt hoogstens één clue. De puzzel is dus `makkelijk` (D-3; er is geen lagere graad, D-5).
+
+1. **Clue 0 van Henk** ("naast een tafel"). Henk staat op `[0, 3]`, `[0, 5]` of `[1, 4]` (Keuken), of op `[4, 3]`,
+   `[5, 2]` of `[5, 4]` (Eetkamer).
+2. **Clue 0 van Julia** ("in de hal"). Julia staat op `[2, 2]`, `[2, 3]`, `[3, 2]`, `[3, 3]` of `[4, 2]`.
+3. **Clue 0 van Lucas** ("in een fauteuil"). Lucas staat op `[4, 1]`.
+4. **Kolom 1.** De cel van Lucas ligt in kolom 1, dus kolom 1 valt af voor alle anderen.
+5. **Rij 4.** De cel van Lucas ligt in rij 4, dus rij 4 valt af voor alle anderen. Henk verliest `[4, 3]`, Julia
+   `[4, 2]`.
+6. **Clue 0 van Pieter** ("vijfde kolom"). Pieter staat op `[1, 4]`, `[2, 4]`, `[3, 4]` of `[5, 4]`; `[0, 4]` is een
+   tafel en rij 4 is van Lucas.
+7. **Kolom 4.** Alle cellen van Pieter liggen in kolom 4, dus kolom 4 valt af voor alle anderen. Henk: `[0, 3]`,
+   `[0, 5]` of `[5, 2]`.
+8. **Clue 0 van Sophie** ("op een bank"). De bank is `[1, 1]` en `[1, 2]`; kolom 1 is van Lucas. Sophie staat op
+   `[1, 2]`.
+9. **Rij 1.** De cel van Sophie ligt in rij 1, dus rij 1 valt af voor alle anderen. Pieter: `[2, 4]`, `[3, 4]` of
+   `[5, 4]`.
+10. **Kolom 2.** De cel van Sophie ligt in kolom 2, dus kolom 2 valt af voor alle anderen. Henk: `[0, 3]` of `[0, 5]`.
+    Julia: `[2, 3]` of `[3, 3]`.
+11. **Kolom 3.** Alle cellen van Julia liggen in kolom 3, dus kolom 3 valt af voor alle anderen. Henk staat op
+    `[0, 5]`.
+12. **Rij 0.** De cel van Henk ligt in rij 0, dus rij 0 valt af voor Lotte.
+13. **Kolom 5.** De cel van Henk ligt in kolom 5, dus kolom 5 valt af voor Lotte. Voor Lotte zijn nu de kolommen 1
+    tot en met 5 en de rijen 0, 1 en 4 afgevallen: `[2, 0]`, `[3, 0]` of `[5, 0]`.
+14. **Globale clue 0** ("niemand in de eetkamer"). Pieter staat niet op `[5, 4]`: `[2, 4]` of `[3, 4]`.
+15. **Rij 5.** Alleen Lotte heeft nog een cel in rij 5, dus Lotte staat op `[5, 0]`.
+16. **Globale clue 1** ("precies één persoon in de keuken"). Henk staat in de Keuken, dus Pieter niet: `[3, 4]`.
+17. **Rij 3.** De cel van Pieter ligt in rij 3, dus rij 3 valt af voor Julia: `[2, 3]`.
+
+Elke persoon heeft nu één cel: Henk `[0, 5]`, Sophie `[1, 2]`, Julia `[2, 3]`, Pieter `[3, 4]`, Lucas `[4, 1]`,
+Lotte `[5, 0]`. Dat is de oplossing.
+
 ## Nodige clue
 
 **Globale clue 1: "Er was precies één persoon in de Keuken."** Zonder die clue vervalt stap 6. De stappen 1 tot en met

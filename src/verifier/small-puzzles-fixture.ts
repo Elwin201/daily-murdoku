@@ -15,10 +15,12 @@ const ROOMS: Record<string, Room> = {
   B: { id: "bar", name: "Bar" },
   H: { id: "hal", name: "Hal" },
   G: { id: "garage", name: "Garage" },
+  S: { id: "serre", name: "Serre" },
+  W: { id: "werkkamer", name: "Werkkamer" },
 };
 
-/** Een puzzel uit een plattegrond met één letter per kamer (K, B, H of G). */
-function puzzleFromMap(
+/** Een puzzel uit een plattegrond met één letter per kamer (K, B, H, G, S of W). */
+export function puzzleFromMap(
   map: string[],
   persons: Person[],
   globalClues: GlobalClue[] = [],
@@ -43,11 +45,11 @@ function puzzleFromMap(
   };
 }
 
-function suspect(name: string, gender: "m" | "v", clues: PersonClue[]): Person {
+export function suspect(name: string, gender: "m" | "v", clues: PersonClue[]): Person {
   return { name, gender, role: "suspect", clues };
 }
 
-function victim(name: string, gender: "m" | "v"): Person {
+export function victim(name: string, gender: "m" | "v"): Person {
   return { name, gender, role: "victim", clues: [{ type: "R-KILL-1" }] };
 }
 

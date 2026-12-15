@@ -1,0 +1,182 @@
+{
+  "_uitleg": "Uitkomsten van een onafhankelijke, letterlijke uitvoering van spec §6.2 (wegwerp-orakel van de tester, niet uit src/), per puzzel en per maxClues k = 0..3. candidates staan per persoonsnaam, cellen [r, c] op rij en dan kolom gesorteerd. Alleen voor deduce-uitkomsten.test.ts. solutionsBruteForce zijn alle plaatsingen die voldoen aan R-PLACE, R-KILL en alle clues (alleen de designs). De puzzel 'perf' is geldig maar niet uniek en bedoeld als zwaar geval; alleen zijn bekende plaatsing is vastgelegd.",
+  "designs": {
+    "piano3": {
+      "puzzle": {"formatVersion":1,"difficulty":"makkelijk","objects":[{"type":"piano","cells":[[1,1]]},{"type":"rug","cells":[[2,2]]}],"globalClues":[],"size":3,"rooms":[{"id":"keuken","name":"Keuken"},{"id":"hal","name":"Hal"}],"roomGrid":[["keuken","keuken","keuken"],["hal","hal","hal"],["hal","hal","hal"]],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-ROOM","room":"keuken"}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-ROOM","room":"hal"}]},{"name":"Eva","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]}]},
+      "solutionsBruteForce": [{"Anna":[0,0],"Bas":[1,2],"Eva":[2,1]},{"Anna":[0,0],"Bas":[2,1],"Eva":[1,2]},{"Anna":[0,1],"Bas":[1,0],"Eva":[2,2]},{"Anna":[0,1],"Bas":[1,2],"Eva":[2,0]},{"Anna":[0,1],"Bas":[2,0],"Eva":[1,2]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[1,0],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,2],[2,0],[2,1],[2,2]],"Eva":[[0,0],[0,1],[0,2],[1,0],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2]],"Bas":[[1,0],[1,2],[2,0],[2,1],[2,2]],"Eva":[[1,0],[1,2],[2,0],[2,1],[2,2]]}},
+        "k2": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2]],"Bas":[[1,0],[1,2],[2,0],[2,1],[2,2]],"Eva":[[1,0],[1,2],[2,0],[2,1],[2,2]]}},
+        "k3": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2]],"Bas":[[1,0],[1,2],[2,0],[2,1],[2,2]],"Eva":[[1,0],[1,2],[2,0],[2,1],[2,2]]}}
+      }
+    },
+    "kill4": {
+      "puzzle": {"formatVersion":1,"difficulty":"makkelijk","objects":[],"globalClues":[],"size":4,"rooms":[{"id":"keuken","name":"Keuken"},{"id":"hal","name":"Hal"}],"roomGrid":[["keuken","keuken","hal","hal"],["keuken","hal","hal","hal"],["hal","hal","hal","hal"],["hal","hal","hal","hal"]],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-ROW","k":2},{"type":"C-COL","k":2}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-DIR","direction":"links","person":"Cees"}]},{"name":"Cees","gender":"m","role":"suspect","clues":[{"type":"C-ROW","k":3},{"type":"C-COL","k":3}]},{"name":"Eva","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]}]},
+      "solutionsBruteForce": [{"Anna":[2,2],"Bas":[0,1],"Cees":[3,3],"Eva":[1,0]},{"Anna":[2,2],"Bas":[1,0],"Cees":[3,3],"Eva":[0,1]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Bas":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Cees":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Eva":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]]}},
+        "k1": {"solved":false,"candidates":{"Anna":[[2,2]],"Bas":[[0,0],[0,1],[1,0]],"Cees":[[3,3]],"Eva":[[0,0],[0,1],[1,0]]}},
+        "k2": {"solved":false,"candidates":{"Anna":[[2,2]],"Bas":[[0,1],[1,0]],"Cees":[[3,3]],"Eva":[[0,1],[1,0]]}},
+        "k3": {"solved":false,"candidates":{"Anna":[[2,2]],"Bas":[[0,1],[1,0]],"Cees":[[3,3]],"Eva":[[0,1],[1,0]]}}
+      }
+    },
+    "garage3": {
+      "puzzle": {"formatVersion":1,"difficulty":"makkelijk","objects":[],"globalClues":[{"type":"G-EMPTY-ROOM","room":"garage"}],"size":3,"rooms":[{"id":"keuken","name":"Keuken"},{"id":"hal","name":"Hal"},{"id":"garage","name":"Garage"}],"roomGrid":[["keuken","keuken","keuken"],["keuken","hal","hal"],["keuken","hal","garage"]],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-ALONE","negated":true}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-ROOM-CORNER"}]},{"name":"Eva","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]}]},
+      "solutionsBruteForce": [{"Anna":[0,1],"Bas":[1,2],"Eva":[2,0]},{"Anna":[0,2],"Bas":[1,1],"Eva":[2,0]},{"Anna":[0,2],"Bas":[2,1],"Eva":[1,0]},{"Anna":[1,0],"Bas":[2,1],"Eva":[0,2]},{"Anna":[1,2],"Bas":[0,0],"Eva":[2,1]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Eva":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1]],"Bas":[[0,0],[0,2],[1,1],[1,2],[2,0],[2,1]],"Eva":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1]]}},
+        "k2": {"solved":false,"candidates":{"Anna":[[0,1],[0,2],[1,0],[1,2],[2,0],[2,1]],"Bas":[[0,0],[0,2],[1,1],[1,2],[2,0],[2,1]],"Eva":[[0,1],[0,2],[1,0],[1,2],[2,0],[2,1]]}},
+        "k3": {"solved":false,"candidates":{"Anna":[[0,1],[0,2],[1,0],[1,2],[2,0],[2,1]],"Bas":[[0,0],[1,1],[1,2],[2,1]],"Eva":[[0,1],[0,2],[1,0],[1,2],[2,0],[2,1]]}}
+      }
+    },
+    "tworows2": {
+      "puzzle": {"formatVersion":1,"difficulty":"makkelijk","objects":[],"globalClues":[],"size":4,"rooms":[{"id":"links","name":"Woonkamer"},{"id":"rechts","name":"Keuken"},{"id":"onder","name":"Hal"}],"roomGrid":[["links","links","rechts","rechts"],["links","links","rechts","rechts"],["onder","onder","onder","onder"],["onder","onder","onder","onder"]],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-ROOM","room":"links"}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-ROOM","room":"rechts"}]},{"name":"Cees","gender":"m","role":"suspect","clues":[{"type":"C-ALONE","negated":true}]},{"name":"Eva","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]}]},
+      "solutionsBruteForce": [{"Anna":[0,0],"Bas":[1,2],"Cees":[2,1],"Eva":[3,3]},{"Anna":[0,0],"Bas":[1,2],"Cees":[2,3],"Eva":[3,1]},{"Anna":[0,0],"Bas":[1,2],"Cees":[3,1],"Eva":[2,3]},{"Anna":[0,0],"Bas":[1,2],"Cees":[3,3],"Eva":[2,1]},{"Anna":[0,0],"Bas":[1,3],"Cees":[2,1],"Eva":[3,2]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Bas":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Cees":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Eva":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]]}},
+        "k1": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[1,0],[1,1]],"Bas":[[0,2],[0,3],[1,2],[1,3]],"Cees":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Eva":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]]}},
+        "k2": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[1,0],[1,1]],"Bas":[[0,2],[0,3],[1,2],[1,3]],"Cees":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Eva":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]]}},
+        "k3": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[1,0],[1,1]],"Bas":[[0,2],[0,3],[1,2],[1,3]],"Cees":[[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Eva":[[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]]}}
+      }
+    },
+    "n2": {
+      "puzzle": {"formatVersion":1,"difficulty":"makkelijk","objects":[],"globalClues":[],"size":2,"rooms":[{"id":"x","name":"Keuken"},{"id":"y","name":"Hal"}],"roomGrid":[["x","y"],["x","x"]],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-ROW","k":0}]},{"name":"Eva","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]}]},
+      "solutionsBruteForce": [{"Anna":[0,0],"Eva":[1,1]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[1,0],[1,1]],"Eva":[[0,0],[0,1],[1,0],[1,1]]}},
+        "k1": {"solved":true,"candidates":{"Anna":[[0,0]],"Eva":[[1,1]]}},
+        "k2": {"solved":true,"candidates":{"Anna":[[0,0]],"Eva":[[1,1]]}},
+        "k3": {"solved":true,"candidates":{"Anna":[[0,0]],"Eva":[[1,1]]}}
+      }
+    },
+    "k1puz": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k1","name":"Kamer k1"},{"id":"k0","name":"Kamer k0"}],"roomGrid":[["k1","k0","k1"],["k1","k1","k1"],["k1","k1","k1"]],"objects":[],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-OFFSET","direction":"onder","person":"Bas","k":1}]},{"name":"Ben","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"rechts","person":"Bas","k":1}]},{"name":"Bas","gender":"m","role":"victim","clues":[{"type":"R-KILL-1"}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Anna":[2,2],"Ben":[0,1],"Bas":[1,0]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":true,"candidates":{"Anna":[[2,2]],"Ben":[[0,1]],"Bas":[[1,0]]}},
+        "k2": {"solved":true,"candidates":{"Anna":[[2,2]],"Ben":[[0,1]],"Bas":[[1,0]]}},
+        "k3": {"solved":true,"candidates":{"Anna":[[2,2]],"Ben":[[0,1]],"Bas":[[1,0]]}}
+      }
+    },
+    "k2puz": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k0","name":"Kamer k0"},{"id":"k1","name":"Kamer k1"}],"roomGrid":[["k0","k0","k0"],["k1","k1","k1"],["k1","k1","k1"]],"objects":[],"persons":[{"name":"Anna","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Ben","gender":"m","role":"suspect","clues":[{"type":"C-ALONE","negated":true}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"links","person":"Anna","k":2},{"type":"C-OFFSET","direction":"boven","person":"Ben","k":1,"negated":true}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Anna":[1,2],"Ben":[2,1],"Bas":[0,0]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Anna":[[0,2],[1,2],[2,2]],"Ben":[[0,1],[1,1],[2,1]],"Bas":[[0,0],[1,0],[2,0]]}},
+        "k2": {"solved":true,"candidates":{"Anna":[[1,2]],"Ben":[[2,1]],"Bas":[[0,0]]}},
+        "k3": {"solved":true,"candidates":{"Anna":[[1,2]],"Ben":[[2,1]],"Bas":[[0,0]]}}
+      }
+    },
+    "k3puz": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k1","name":"Kamer k1"},{"id":"k0","name":"Kamer k0"}],"roomGrid":[["k1","k1","k0"],["k1","k0","k0"],["k1","k1","k1"]],"objects":[],"persons":[{"name":"Ben","gender":"m","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-OFFSET","direction":"rechts","person":"Ben","k":2}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-DIR","direction":"boven","person":"Ben"}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Ben":[2,0],"Anna":[1,2],"Bas":[0,1]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Ben":[[1,0],[2,0]],"Anna":[[0,2],[1,2],[2,2]],"Bas":[[0,1],[1,1]]}},
+        "k2": {"solved":false,"candidates":{"Ben":[[1,0],[2,0]],"Anna":[[0,2],[1,2],[2,2]],"Bas":[[0,1],[1,1]]}},
+        "k3": {"solved":true,"candidates":{"Ben":[[2,0]],"Anna":[[1,2]],"Bas":[[0,1]]}}
+      }
+    },
+    "rule1": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k0","name":"Kamer k0"},{"id":"k1","name":"Kamer k1"}],"roomGrid":[["k0","k0","k1"],["k1","k1","k1"],["k1","k1","k1"]],"objects":[],"persons":[{"name":"Ben","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"boven","person":"Daan","k":2}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"links","person":"Daan","k":1}]},{"name":"Daan","gender":"m","role":"victim","clues":[{"type":"R-KILL-1"}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Ben":[0,0],"Bas":[1,1],"Daan":[2,2]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Daan":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":true,"candidates":{"Ben":[[0,0]],"Bas":[[1,1]],"Daan":[[2,2]]}},
+        "k2": {"solved":true,"candidates":{"Ben":[[0,0]],"Bas":[[1,1]],"Daan":[[2,2]]}},
+        "k3": {"solved":true,"candidates":{"Ben":[[0,0]],"Bas":[[1,1]],"Daan":[[2,2]]}}
+      }
+    },
+    "rule2": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k1","name":"Kamer k1"},{"id":"k0","name":"Kamer k0"}],"roomGrid":[["k1","k0","k0"],["k1","k0","k0"],["k0","k0","k0"]],"objects":[],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-ROW","k":1},{"type":"C-OFFSET","direction":"links","person":"Ben","k":2,"negated":true}]},{"name":"Ben","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"links","person":"Eva","k":1,"negated":true}]},{"name":"Eva","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Anna":[1,1],"Ben":[0,0],"Eva":[2,2]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Eva":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Anna":[[1,0],[1,1],[1,2]],"Ben":[[0,0],[0,1],[0,2],[2,0],[2,1],[2,2]],"Eva":[[0,0],[0,1],[0,2],[2,0],[2,1],[2,2]]}},
+        "k2": {"solved":true,"candidates":{"Anna":[[1,1]],"Ben":[[0,0]],"Eva":[[2,2]]}},
+        "k3": {"solved":true,"candidates":{"Anna":[[1,1]],"Ben":[[0,0]],"Eva":[[2,2]]}}
+      }
+    },
+    "k2puz4": {
+      "puzzle": {"formatVersion":1,"size":4,"difficulty":"makkelijk","rooms":[{"id":"k0","name":"Kamer k0"},{"id":"k1","name":"Kamer k1"},{"id":"k2","name":"Kamer k2"}],"roomGrid":[["k0","k1","k1","k1"],["k0","k1","k1","k1"],["k1","k1","k1","k2"],["k1","k1","k1","k1"]],"objects":[],"persons":[{"name":"Ben","gender":"m","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-DIR","direction":"onder","person":"Ben"}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"rechts","person":"Anna","k":1}]},{"name":"Daan","gender":"m","role":"suspect","clues":[{"type":"C-DIR","direction":"boven","person":"Ben"}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Ben":[1,1],"Anna":[3,2],"Bas":[2,3],"Daan":[0,0]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Ben":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Anna":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Bas":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Daan":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]]}},
+        "k1": {"solved":false,"candidates":{"Ben":[[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3]],"Anna":[[2,0],[2,1],[2,2],[3,0],[3,1],[3,2]],"Bas":[[0,1],[0,2],[0,3],[1,1],[1,2],[1,3],[2,1],[2,2],[2,3],[3,1],[3,2],[3,3]],"Daan":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3]]}},
+        "k2": {"solved":true,"candidates":{"Ben":[[1,1]],"Anna":[[3,2]],"Bas":[[2,3]],"Daan":[[0,0]]}},
+        "k3": {"solved":true,"candidates":{"Ben":[[1,1]],"Anna":[[3,2]],"Bas":[[2,3]],"Daan":[[0,0]]}}
+      }
+    },
+    "k3puz4": {
+      "puzzle": {"formatVersion":1,"size":4,"difficulty":"makkelijk","rooms":[{"id":"k0","name":"Kamer k0"},{"id":"k2","name":"Kamer k2"},{"id":"k1","name":"Kamer k1"}],"roomGrid":[["k0","k0","k2","k1"],["k0","k0","k2","k1"],["k0","k2","k2","k1"],["k2","k2","k2","k1"]],"objects":[],"persons":[{"name":"Ben","gender":"m","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-ROOM","room":"k2"}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"links","person":"Anna","k":2,"negated":true},{"type":"C-OFFSET","direction":"boven","person":"Ben","k":2}]},{"name":"Eva","gender":"v","role":"suspect","clues":[{"type":"C-OFFSET","direction":"onder","person":"Ben","k":1}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Ben":[2,0],"Anna":[1,2],"Bas":[0,1],"Eva":[3,3]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Ben":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Anna":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Bas":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]],"Eva":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3]]}},
+        "k1": {"solved":false,"candidates":{"Ben":[[2,0],[2,1],[2,3]],"Anna":[[1,2]],"Bas":[[0,1],[0,3]],"Eva":[[3,0],[3,1],[3,3]]}},
+        "k2": {"solved":false,"candidates":{"Ben":[[2,0],[2,1],[2,3]],"Anna":[[1,2]],"Bas":[[0,1],[0,3]],"Eva":[[3,0],[3,1],[3,3]]}},
+        "k3": {"solved":true,"candidates":{"Ben":[[2,0]],"Anna":[[1,2]],"Bas":[[0,1]],"Eva":[[3,3]]}}
+      }
+    },
+    "zero": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k1","name":"Kamer k1"},{"id":"k0","name":"Kamer k0"}],"roomGrid":[["k1","k1","k0"],["k1","k0","k0"],["k1","k1","k1"]],"objects":[],"persons":[{"name":"Ben","gender":"m","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-OFFSET","direction":"rechts","person":"Ben","k":2}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"boven","person":"Ben","k":1}]}],"globalClues":[]},
+      "solutionsBruteForce": [],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Ben":[[1,0],[2,0]],"Anna":[[0,2],[1,2],[2,2]],"Bas":[[0,1],[1,1]]}},
+        "k2": {"solved":false,"candidates":{"Ben":[[1,0],[2,0]],"Anna":[[0,2],[2,2]],"Bas":[[0,1],[1,1]]}},
+        "k3": {"solved":false,"candidates":{"Ben":[],"Anna":[],"Bas":[]}}
+      }
+    },
+    "two": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k0","name":"Kamer k0"},{"id":"k1","name":"Kamer k1"}],"roomGrid":[["k0","k0","k0"],["k1","k1","k1"],["k1","k1","k1"]],"objects":[],"persons":[{"name":"Anna","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Ben","gender":"m","role":"suspect","clues":[{"type":"C-ALONE"}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"links","person":"Anna","k":2},{"type":"C-OFFSET","direction":"boven","person":"Ben","k":1,"negated":true}]}],"globalClues":[]},
+      "solutionsBruteForce": [{"Anna":[1,2],"Ben":[0,1],"Bas":[2,0]},{"Anna":[2,2],"Ben":[0,1],"Bas":[1,0]}],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Anna":[[0,2],[1,2],[2,2]],"Ben":[[0,1],[1,1],[2,1]],"Bas":[[0,0],[1,0],[2,0]]}},
+        "k2": {"solved":false,"candidates":{"Anna":[[1,2],[2,2]],"Ben":[[0,1]],"Bas":[[1,0],[2,0]]}},
+        "k3": {"solved":false,"candidates":{"Anna":[[1,2],[2,2]],"Ben":[[0,1]],"Bas":[[1,0],[2,0]]}}
+      }
+    },
+    "zerowipe": {
+      "puzzle": {"formatVersion":1,"size":3,"difficulty":"makkelijk","rooms":[{"id":"k1","name":"Kamer k1"},{"id":"k0","name":"Kamer k0"}],"roomGrid":[["k1","k1","k0"],["k1","k0","k0"],["k1","k1","k1"]],"objects":[],"persons":[{"name":"Ben","gender":"m","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-OFFSET","direction":"rechts","person":"Ben","k":2}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-DIR","direction":"boven","person":"Ben"},{"type":"C-DIR","direction":"onder","person":"Ben"}]}],"globalClues":[]},
+      "solutionsBruteForce": [],
+      "expected": {
+        "k0": {"solved":false,"candidates":{"Ben":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Anna":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],"Bas":[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]}},
+        "k1": {"solved":false,"candidates":{"Ben":[],"Anna":[],"Bas":[]}},
+        "k2": {"solved":false,"candidates":{"Ben":[],"Anna":[],"Bas":[]}},
+        "k3": {"solved":false,"candidates":{"Ben":[],"Anna":[],"Bas":[]}}
+      }
+    }
+  },
+  "golden": {
+    "tuinhuis-4x4": {
+      "k0": {"solved":false,"candidates":{"Bram":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,3],[3,0],[3,1],[3,2],[3,3]],"Emma":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,3],[3,0],[3,1],[3,2],[3,3]],"Noor":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,3],[3,0],[3,1],[3,2],[3,3]],"Thijs":[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,3],[3,0],[3,1],[3,2],[3,3]]}},
+      "k1": {"solved":true,"candidates":{"Bram":[[3,2]],"Emma":[[1,3]],"Noor":[[2,0]],"Thijs":[[0,1]]}},
+      "k2": {"solved":true,"candidates":{"Bram":[[3,2]],"Emma":[[1,3]],"Noor":[[2,0]],"Thijs":[[0,1]]}},
+      "k3": {"solved":true,"candidates":{"Bram":[[3,2]],"Emma":[[1,3]],"Noor":[[2,0]],"Thijs":[[0,1]]}}
+    },
+    "landhuis-6x6": {
+      "k0": {"solved":false,"candidates":{"Henk":[[0,0],[0,1],[0,2],[0,3],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,4],[5,5]],"Julia":[[0,0],[0,1],[0,2],[0,3],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,4],[5,5]],"Lotte":[[0,0],[0,1],[0,2],[0,3],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,4],[5,5]],"Lucas":[[0,0],[0,1],[0,2],[0,3],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,4],[5,5]],"Pieter":[[0,0],[0,1],[0,2],[0,3],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,4],[5,5]],"Sophie":[[0,0],[0,1],[0,2],[0,3],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,4],[5,5]]}},
+      "k1": {"solved":true,"candidates":{"Henk":[[0,5]],"Julia":[[2,3]],"Lotte":[[5,0]],"Lucas":[[4,1]],"Pieter":[[3,4]],"Sophie":[[1,2]]}},
+      "k2": {"solved":true,"candidates":{"Henk":[[0,5]],"Julia":[[2,3]],"Lotte":[[5,0]],"Lucas":[[4,1]],"Pieter":[[3,4]],"Sophie":[[1,2]]}},
+      "k3": {"solved":true,"candidates":{"Henk":[[0,5]],"Julia":[[2,3]],"Lotte":[[5,0]],"Lucas":[[4,1]],"Pieter":[[3,4]],"Sophie":[[1,2]]}}
+    },
+    "feest-6x6": {
+      "k0": {"solved":false,"candidates":{"Eva":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,5],[2,0],[2,1],[2,2],[2,3],[2,5],[3,0],[3,1],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,2],[5,3],[5,4],[5,5]],"Femke":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,5],[2,0],[2,1],[2,2],[2,3],[2,5],[3,0],[3,1],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,2],[5,3],[5,4],[5,5]],"Joost":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,5],[2,0],[2,1],[2,2],[2,3],[2,5],[3,0],[3,1],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,2],[5,3],[5,4],[5,5]],"Koen":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,5],[2,0],[2,1],[2,2],[2,3],[2,5],[3,0],[3,1],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,2],[5,3],[5,4],[5,5]],"Ruben":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,5],[2,0],[2,1],[2,2],[2,3],[2,5],[3,0],[3,1],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,2],[5,3],[5,4],[5,5]],"Tess":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,5],[2,0],[2,1],[2,2],[2,3],[2,5],[3,0],[3,1],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,2],[5,3],[5,4],[5,5]]}},
+      "k1": {"solved":false,"candidates":{"Eva":[[0,0],[0,2],[0,3],[1,0],[1,2],[3,0],[3,3]],"Femke":[[0,1],[1,1]],"Joost":[[5,0],[5,2]],"Koen":[[0,3],[3,0],[3,3]],"Ruben":[[4,4]],"Tess":[[2,5]]}},
+      "k2": {"solved":true,"candidates":{"Eva":[[3,0]],"Femke":[[1,1]],"Joost":[[5,2]],"Koen":[[0,3]],"Ruben":[[4,4]],"Tess":[[2,5]]}},
+      "k3": {"solved":true,"candidates":{"Eva":[[3,0]],"Femke":[[1,1]],"Joost":[[5,2]],"Koen":[[0,3]],"Ruben":[[4,4]],"Tess":[[2,5]]}}
+    },
+    "atelier-6x6": {
+      "k0": {"solved":false,"candidates":{"Anna":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]],"Bas":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]],"Daan":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]],"Karin":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]],"Maud":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]],"Victor":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]]}},
+      "k1": {"solved":false,"candidates":{"Anna":[[1,0],[1,1],[1,2],[1,3],[1,4],[1,5]],"Bas":[[5,1],[5,3],[5,4],[5,5]],"Daan":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5]],"Karin":[[3,0],[4,0],[4,2],[4,3],[4,4]],"Maud":[[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5]],"Victor":[[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5]]}},
+      "k2": {"solved":false,"candidates":{"Anna":[[1,0],[1,1],[1,2],[1,3],[1,4],[1,5]],"Bas":[[5,1],[5,3],[5,4],[5,5]],"Daan":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5]],"Karin":[[3,0],[4,0],[4,2],[4,3],[4,4]],"Maud":[[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5]],"Victor":[[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,2],[4,3],[4,4],[4,5]]}},
+      "k3": {"solved":true,"candidates":{"Anna":[[1,1]],"Bas":[[5,3]],"Daan":[[0,4]],"Karin":[[4,2]],"Maud":[[3,5]],"Victor":[[2,0]]}}
+    }
+  },
+  "perf": { "puzzle": {"formatVersion":1,"size":6,"difficulty":"makkelijk","rooms":[{"id":"k4","name":"Kamer k4"},{"id":"k0","name":"Kamer k0"},{"id":"k1","name":"Kamer k1"},{"id":"k5","name":"Kamer k5"},{"id":"k2","name":"Kamer k2"},{"id":"k3","name":"Kamer k3"}],"roomGrid":[["k4","k4","k0","k0","k0","k0"],["k4","k4","k0","k0","k0","k0"],["k4","k4","k4","k1","k0","k0"],["k4","k4","k1","k1","k0","k0"],["k4","k5","k2","k2","k3","k3"],["k5","k5","k5","k3","k3","k3"]],"objects":[],"persons":[{"name":"Anna","gender":"v","role":"suspect","clues":[{"type":"C-OFFSET","direction":"onder","person":"Bas","k":3,"negated":true},{"type":"C-OFFSET","direction":"links","person":"Daan","k":3,"negated":true}]},{"name":"Ben","gender":"m","role":"suspect","clues":[{"type":"C-OFFSET","direction":"links","person":"Eva","k":3,"negated":true},{"type":"C-OFFSET","direction":"links","person":"Anna","k":5,"negated":true}]},{"name":"Bas","gender":"m","role":"suspect","clues":[{"type":"C-ALONE"},{"type":"C-ALONE"}]},{"name":"Eva","gender":"v","role":"victim","clues":[{"type":"R-KILL-1"}]},{"name":"Daan","gender":"m","role":"suspect","clues":[{"type":"C-DIR","direction":"rechts","person":"Eva"},{"type":"C-WITH-GENDER","gender":"m","negated":true}]},{"name":"Emma","gender":"v","role":"suspect","clues":[{"type":"C-ALONE","negated":true},{"type":"C-WITH-GENDER","gender":"m"}]}],"globalClues":[{"type":"G-COUNT-ROOM","room":"k4","k":2},{"type":"G-COUNT-ROOM","room":"k0","k":2},{"type":"G-COUNT-ROOM","room":"k1","k":1}]}, "knownSolution": {"Anna":[4,0],"Ben":[3,2],"Bas":[5,4],"Eva":[2,1],"Daan":[1,5],"Emma":[0,3]} }
+}
