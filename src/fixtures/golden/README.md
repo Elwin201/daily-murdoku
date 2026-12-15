@@ -5,7 +5,9 @@ regressieset van de onafhankelijke verifier (spec §6.3): de verifier moet bij e
 oplossing en de bekende moordenaar vinden. De tests staan in `src/verifier/golden.test.ts`; ze lezen de fixtures in
 met `src/verifier/golden-fixtures.ts`.
 
-Dit zijn **data**, geen gedeelde code. Generator en solver gebruiken deze map niet (spec S-2).
+Dit zijn **data**, geen gedeelde code. De code van generator en solver gebruikt deze map niet (spec S-2). De
+tests van de deductie-solver (`src/solver/solve.test.ts` en `solve-kruiscontrole.test.ts`) lezen dezelfde fixtures
+wel in: solver en verifier moeten exact dezelfde oplossing vinden (spec §7, "Golden"; S-3).
 
 ## Waar deze set wel en niet voor is
 

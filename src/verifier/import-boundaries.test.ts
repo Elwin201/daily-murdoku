@@ -158,3 +158,69 @@ test("ALG: de controle op het orakel ziet een import uit src/clues/, src/model/ 
     "verifier/golden-orakel.ts -> ./verify.js",
   ]);
 });
+
+/*
+ * De deductie-solver (src/solver/, spec §6.2) staat aan de andere kant van dezelfde grens
+ * (S-2): hij gebruikt alleen het puzzelformaat en de clue-predicaten, en de verifier, het
+ * formaat en de predicaten gebruiken niets van hem. Alleen de testbestanden van de solver
+ * roepen de verifier aan, voor de kruiscontrole (§7).
+ */
+const SOLVER_ALLOWED = ["node:", "solver", "model", "clues"];
+
+test("S-2: src/solver/ importeert alleen uit node:, src/solver/, src/model/ en src/clues/, dus niets uit de verifier", () => {
+  assert.deepEqual(forbiddenImportsIn("solver", SOLVER_ALLOWED), []);
+});
+
+test("S-2: de controle ziet de solver en zijn imports: solve.ts bestaat, testbestanden tellen niet mee en de solver gebruikt de gedeelde clue-predicaten", () => {
+  const files = sourceFiles("solver");
+  assert.ok(files.includes("solver/solve.ts"));
+  assert.deepEqual(
+    files.filter((file) => file.endsWith(".test.ts")),
+    [],
+  );
+  const imports = files.flatMap((file) =>
+    importSpecifiers(readFileSync(new URL(file, SRC), "utf8")).map((specifier) => ({
+      specifier,
+      target: importTarget(file, specifier),
+    })),
+  );
+  // Een clue betekent in een denkstap hetzelfde als overal: het predicaat komt uit src/clues/.
+  assert.ok(imports.some(({ specifier }) => specifier === "../clues/holds.js"));
+  assert.ok(imports.some(({ target }) => target === "clues"));
+  assert.ok(imports.some(({ target }) => target === "model"));
+});
+
+test("S-2: de controle op de solver ziet een import uit de verifier, uit een generator en uit een pakket", () => {
+  const source = [
+    'import { holds } from "../clues/holds.js";',
+    'import type { Puzzle } from "../model/puzzle.js";',
+    'import { deduce } from "../verifier/deduce.js";',
+    'import type { VerifyResult } from "../verifier/verify.js";',
+    'import { generate } from "../generator/generate.js";',
+    'import fc from "fast-check";',
+    'import { helper } from "./helper.js";',
+  ].join("\n");
+  assert.deepEqual(forbiddenImports("solver/solve.ts", source, SOLVER_ALLOWED), [
+    "solver/solve.ts -> ../verifier/deduce.js",
+    "solver/solve.ts -> ../verifier/verify.js",
+    "solver/solve.ts -> ../generator/generate.js",
+    "solver/solve.ts -> fast-check",
+  ]);
+});
+
+test("S-2: src/model/ en src/clues/ mogen niet uit src/solver/ importeren", () => {
+  const source = 'import { solve } from "../solver/solve.js";';
+  assert.deepEqual(forbiddenImports("model/puzzle.ts", source, ["node:", "model", "clues"]), [
+    "model/puzzle.ts -> ../solver/solve.js",
+  ]);
+  assert.deepEqual(forbiddenImports("clues/holds.ts", source, ["node:", "model", "clues"]), [
+    "clues/holds.ts -> ../solver/solve.js",
+  ]);
+});
+
+test("ALG: de willekeurige puzzels voor de solvertests importeren alleen uit src/model/, dus niet uit de solver, de predicaten of de verifier", () => {
+  assert.ok(sourceFiles("solver").includes("solver/random-puzzles-fixture.ts"));
+  const source = readFileSync(new URL("solver/random-puzzles-fixture.ts", SRC), "utf8");
+  assert.deepEqual(forbiddenImports("solver/random-puzzles-fixture.ts", source, ["model"]), []);
+  assert.ok(importSpecifiers(source).length > 0);
+});
