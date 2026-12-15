@@ -7,7 +7,9 @@ met `src/verifier/golden-fixtures.ts`.
 
 Dit zijn **data**, geen gedeelde code. De code van generator en solver gebruikt deze map niet (spec S-2). De
 tests van de deductie-solver (`src/solver/solve.test.ts` en `solve-kruiscontrole.test.ts`) lezen dezelfde fixtures
-wel in: solver en verifier moeten exact dezelfde oplossing vinden (spec §7, "Golden"; S-3).
+wel in: solver en verifier moeten exact dezelfde oplossing vinden (spec §7, "Golden"; S-3). De tests van de
+generator (`src/generator/*.test.ts`) gebruiken het bord en de oplossing van elke fixture als invoer voor de
+kandidaatclues.
 
 ## Waar deze set wel en niet voor is
 
