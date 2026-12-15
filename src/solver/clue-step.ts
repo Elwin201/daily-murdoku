@@ -1,6 +1,6 @@
 import type { ClueRef } from "../clues/failing-clues.js";
 import { holds, holdsGlobal, holdsKillRule } from "../clues/holds.js";
-import type { ClueType } from "../model/clue.js";
+import type { Clue, ClueType } from "../model/clue.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { at, type Candidates, type Strikes } from "./candidates.js";
@@ -35,10 +35,15 @@ interface ClueTraits {
   byGender: boolean;
 }
 
-const OWN_CELL: ClueTraits = { namesPerson: false, counts: "none", byGender: false };
-const TWO_CELLS: ClueTraits = { namesPerson: true, counts: "none", byGender: false };
+const OWN_CELL = { namesPerson: false, counts: "none", byGender: false } as const satisfies ClueTraits;
+const TWO_CELLS = { namesPerson: true, counts: "none", byGender: false } as const satisfies ClueTraits;
 
-/** De eigenschappen per clue-type (§4.2), van de solver zelf: hij deelt ze niet met de verifier (S-2). */
+/**
+ * De eigenschappen per clue-type (§4.2), van de solver zelf: hij deelt ze niet met de verifier
+ * (S-2). `satisfies Record<ClueType, …>`: komt er een clue-type bij, dan faalt de typecheck tot
+ * het hier staat. De solver leest de drie eigenschappen alleen uit deze tabel: via
+ * `namesPerson`, `countsByGender` en `countsInClueRoom` hieronder, en via `traits.counts`.
+ */
 export const CLUE_TRAITS = {
   "C-ROOM": OWN_CELL,
   "C-ON": OWN_CELL,
@@ -57,6 +62,36 @@ export const CLUE_TRAITS = {
   "G-EMPTY-ROOM": { namesPerson: false, counts: "clueRoom", byGender: false },
   "G-NO-EMPTY": { namesPerson: false, counts: "everyRoom", byGender: false },
 } as const satisfies Record<ClueType, ClueTraits>;
+
+/** De clue-typen waarbij de eigenschap `Trait` in `CLUE_TRAITS` de waarde `Value` heeft. */
+type TypeWith<Trait extends keyof ClueTraits, Value extends ClueTraits[Trait]> = {
+  [Type in ClueType]: (typeof CLUE_TRAITS)[Type][Trait] extends Value ? Type : never;
+}[ClueType];
+
+/*
+ * Wat de solver uit `CLUE_TRAITS` afleidt als hij een clue klaarzet. Het type achter elk
+ * antwoord komt uit dezelfde tabel: staat daar `namesPerson: true` bij een clue-type zonder
+ * parameter `person`, `byGender: true` bij een type zonder `gender` of `counts: "clueRoom"`
+ * bij een type zonder `room`, dan faalt de typecheck waar die parameter wordt gelezen. Daarom
+ * `Clue & { type: … }` en niet `Extract`: `Extract` laat een type dat zijn vorm met een ander
+ * deelt (C-ALONE met C-ROOM-CORNER) stil vallen, zodat de fout niet opvalt. De omgekeerde fout,
+ * `false` bij een type dat de parameter wel heeft, vangt clue-step.test.ts.
+ */
+
+/** Noemt `clue` volgens `CLUE_TRAITS` een tweede persoon (L-3)? */
+function namesPerson(clue: Clue): clue is Clue & { type: TypeWith<"namesPerson", true> } {
+  return CLUE_TRAITS[clue.type].namesPerson;
+}
+
+/** Telt `clue` volgens `CLUE_TRAITS` alleen personen met het geslacht van de clue? */
+function countsByGender(clue: Clue): clue is Clue & { type: TypeWith<"byGender", true> } {
+  return CLUE_TRAITS[clue.type].byGender;
+}
+
+/** Telt `clue` volgens `CLUE_TRAITS` in de kamer die hij noemt? */
+function countsInClueRoom(clue: Clue): clue is Clue & { type: TypeWith<"counts", "clueRoom"> } {
+  return CLUE_TRAITS[clue.type].counts === "clueRoom";
+}
 
 /** Eén clue van de puzzel, klaargezet voor de denkstappen. */
 interface PreparedClue {
@@ -133,43 +168,42 @@ export class ClueSteps {
     const roomIndex = new Map(puzzle.rooms.map((room, index) => [room.id, index]));
     const everyone = (): boolean => true;
 
+    /** Zet een clue klaar: wie hij noemt, waar hij telt en wie hij meetelt, komt uit `CLUE_TRAITS`. */
+    const prepare = (clue: Clue, ref: ClueRef, owner: number, clueHolds: PreparedClue["holds"]): PreparedClue => {
+      const other = namesPerson(clue) ? (personIndex.get(clue.person) ?? -1) : -1;
+      return {
+        ref,
+        traits: CLUE_TRAITS[clue.type],
+        owner,
+        other,
+        // L-3: de eigenaar (een globale clue heeft er geen) en de persoon die de clue noemt.
+        named: [owner, other].filter((person) => person >= 0),
+        room: countsInClueRoom(clue) ? (roomIndex.get(clue.room) ?? -1) : -1,
+        counted: countsByGender(clue) ? (candidate) => puzzle.persons[candidate]?.gender === clue.gender : everyone,
+        holds: clueHolds,
+        table: undefined,
+        truth: new Map(),
+      };
+    };
+
     const clues: PreparedClue[] = [];
     puzzle.persons.forEach((person, owner) => {
       person.clues.forEach((clue, index) => {
-        const traits: ClueTraits = CLUE_TRAITS[clue.type];
-        const other = "person" in clue ? (personIndex.get(clue.person) ?? -1) : -1;
-        clues.push({
-          ref: { scope: "person", person: person.name, index },
-          traits,
-          owner,
-          other,
-          named: other < 0 ? [owner] : [owner, other],
-          room: -1,
-          counted:
-            clue.type === "C-WITH-GENDER" ? (candidate) => puzzle.persons[candidate]?.gender === clue.gender : everyone,
-          // De moordregel is de clue van het slachtoffer (R-CLUE-0, L-2).
-          holds:
+        clues.push(
+          prepare(
+            clue,
+            { scope: "person", person: person.name, index },
+            owner,
+            // De moordregel is de clue van het slachtoffer (R-CLUE-0, L-2).
             clue.type === "R-KILL-1"
               ? (solution) => holdsKillRule(puzzle, solution)
               : (solution) => holds(clue, person.name, puzzle, solution),
-          table: undefined,
-          truth: new Map(),
-        });
+          ),
+        );
       });
     });
     puzzle.globalClues.forEach((clue, index) => {
-      clues.push({
-        ref: { scope: "global", index },
-        traits: CLUE_TRAITS[clue.type],
-        owner: -1,
-        other: -1,
-        named: [],
-        room: "room" in clue ? (roomIndex.get(clue.room) ?? -1) : -1,
-        counted: everyone,
-        holds: (solution) => holdsGlobal(clue, puzzle, solution),
-        table: undefined,
-        truth: new Map(),
-      });
+      clues.push(prepare(clue, { scope: "global", index }, -1, (solution) => holdsGlobal(clue, puzzle, solution)));
     });
     this.clues = clues;
 
