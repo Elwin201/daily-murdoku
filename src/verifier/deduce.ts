@@ -2,6 +2,7 @@ import { failingClues } from "../clues/failing-clues.js";
 import { roomAt } from "../clues/geometry.js";
 import { holds, holdsGlobal, holdsKillRule } from "../clues/holds.js";
 import { isOccupiable } from "../model/catalog.js";
+import type { Clue, ClueType } from "../model/clue.js";
 import { FORMAT_VERSION } from "../model/format.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import { validateSolution, type Solution } from "../model/solution.js";
@@ -37,20 +38,63 @@ interface StepClue {
    * die de clue noemt; bij R-KILL-1 het slachtoffer; bij een globale clue niemand.
    */
   named: number[];
-  /**
-   * Leest het predicaat de kamer van iedere persoon? Zo niet, dan leest het alleen de cellen
-   * van de genoemde personen (zie `holds`).
-   */
+  /** Leest het predicaat de kamer van iedere persoon (`StepTraits`)? */
   readsEveryRoom: boolean;
   /** Is de clue waar in de plaatsing? */
   isTrueIn: (placement: Solution) => boolean;
 }
 
+/** Wat een denkstap van één clue-type moet weten (§6.2). */
+interface StepTraits {
+  /**
+   * Noemt de clue naast de persoon bij wie hij staat nog een persoon: zijn parameter `person`?
+   * De genoemde personen (§6.2) volgen daaruit en uit de plaats van de clue: een clue van een
+   * verdachte en de moordregel noemen ook de persoon bij wie ze staan, een globale clue niet.
+   */
+  namesPerson: boolean;
+  /**
+   * Leest het predicaat de kamer van iedere persoon, omdat het telt wie er in een kamer
+   * staat? Zo niet, dan leest het alleen de cellen van de genoemde personen (zie `holds`).
+   */
+  readsEveryRoom: boolean;
+}
+
 /**
- * De clue-typen van een verdachte waarvan het predicaat telt wie er in een kamer staat, en
- * dus ook de cel leest van personen die de clue niet noemt.
+ * De twee keuzes van `StepTraits` voor elk clue-type. `satisfies Record<ClueType, …>`: komt er
+ * een clue-type bij, dan faalt de typecheck tot beide keuzes hier expliciet zijn gemaakt.
  */
-const COUNTS_ROOMMATES: readonly string[] = ["C-ALONE", "C-ALONE-WITH", "C-WITH-GENDER"];
+export const CLUE_STEP_TRAITS = {
+  "C-ROOM": { namesPerson: false, readsEveryRoom: false },
+  "C-ON": { namesPerson: false, readsEveryRoom: false },
+  "C-BESIDE": { namesPerson: false, readsEveryRoom: false },
+  "C-ROW": { namesPerson: false, readsEveryRoom: false },
+  "C-COL": { namesPerson: false, readsEveryRoom: false },
+  "C-ROOM-CORNER": { namesPerson: false, readsEveryRoom: false },
+  "C-ALONE": { namesPerson: false, readsEveryRoom: true },
+  "C-WITH": { namesPerson: true, readsEveryRoom: false },
+  "C-ALONE-WITH": { namesPerson: true, readsEveryRoom: true },
+  "C-WITH-GENDER": { namesPerson: false, readsEveryRoom: true },
+  "C-DIR": { namesPerson: true, readsEveryRoom: false },
+  "C-OFFSET": { namesPerson: true, readsEveryRoom: false },
+  "G-COUNT-ROOM": { namesPerson: false, readsEveryRoom: true },
+  "G-EMPTY-ROOM": { namesPerson: false, readsEveryRoom: true },
+  "G-NO-EMPTY": { namesPerson: false, readsEveryRoom: true },
+  "R-KILL-1": { namesPerson: false, readsEveryRoom: true },
+} as const satisfies Record<ClueType, StepTraits>;
+
+/** De clue-typen die volgens `CLUE_STEP_TRAITS` een persoon noemen. */
+type PersonNamingType = {
+  [Type in ClueType]: (typeof CLUE_STEP_TRAITS)[Type]["namesPerson"] extends true ? Type : never;
+}[ClueType];
+
+/**
+ * Noemt `clue` volgens `CLUE_STEP_TRAITS` een persoon? Het type erachter komt uit dezelfde
+ * tabel: staat daar `namesPerson: true` bij een type zonder parameter `person`, dan faalt de
+ * typecheck waar `clue.person` wordt gelezen.
+ */
+function namesPerson(clue: Clue): clue is Extract<Clue, { type: PersonNamingType }> {
+  return CLUE_STEP_TRAITS[clue.type].namesPerson;
+}
 
 /**
  * Past de denkstappen van spec §6.2 toe tot geen denkstap nog een cel wegstreept: denkstappen
@@ -132,23 +176,30 @@ function initialCandidates(puzzle: Puzzle): Cell[][] {
 /** §6.2: elke clue van een verdachte, elke globale clue en de moordregel R-KILL-1 telt als één clue. */
 function stepClues(puzzle: Puzzle): StepClue[] {
   const indexOf = (name: string): number => puzzle.persons.findIndex((person) => person.name === name);
+  /** De persoon die de clue zelf noemt, als hij er een noemt. */
+  const mentioned = (clue: Clue): number[] => (namesPerson(clue) ? [indexOf(clue.person)] : []);
   const clues: StepClue[] = [];
   puzzle.persons.forEach((person, owner) => {
     for (const clue of person.clues) {
-      if (clue.type === "R-KILL-1") {
-        // De moordregel is de clue van het slachtoffer (R-CLUE-0) en noemt het slachtoffer.
-        clues.push({ named: [owner], readsEveryRoom: true, isTrueIn: (placement) => holdsKillRule(puzzle, placement) });
-      } else {
-        clues.push({
-          named: "person" in clue ? [owner, indexOf(clue.person)] : [owner],
-          readsEveryRoom: COUNTS_ROOMMATES.includes(clue.type),
-          isTrueIn: (placement) => holds(clue, person.name, puzzle, placement),
-        });
-      }
+      clues.push({
+        // Een clue van een verdachte noemt de verdachte zelf; de moordregel is de clue van het
+        // slachtoffer (R-CLUE-0) en noemt het slachtoffer.
+        named: [owner, ...mentioned(clue)],
+        readsEveryRoom: CLUE_STEP_TRAITS[clue.type].readsEveryRoom,
+        isTrueIn:
+          clue.type === "R-KILL-1"
+            ? (placement) => holdsKillRule(puzzle, placement)
+            : (placement) => holds(clue, person.name, puzzle, placement),
+      });
     }
   });
   for (const clue of puzzle.globalClues) {
-    clues.push({ named: [], readsEveryRoom: true, isTrueIn: (placement) => holdsGlobal(clue, puzzle, placement) });
+    clues.push({
+      // Een globale clue staat bij niemand.
+      named: mentioned(clue),
+      readsEveryRoom: CLUE_STEP_TRAITS[clue.type].readsEveryRoom,
+      isTrueIn: (placement) => holdsGlobal(clue, puzzle, placement),
+    });
   }
   return clues;
 }
@@ -244,10 +295,11 @@ interface Variable {
  *    heeft elke cel van hem steun; bestaat die niet, dan geen enkele. Hij doet dus niet mee
  *    in de zoektocht.
  * 2. Niet genoemd maar wel gelezen. De predicaten die de cel lezen van een persoon die ze
- *    niet noemen (C-ALONE, C-ALONE-WITH, C-WITH-GENDER, de globale clues en R-KILL-1),
- *    kijken alleen in welke kamer hij staat, en R-PLACE geldt niet voor hem. Twee plaatsingen
- *    die alleen verschillen in zijn cel binnen dezelfde kamer, voldoen dus allebei of geen
- *    van beide. Eén cel per kamer is genoeg, en de steun geldt voor al zijn cellen in die kamer.
+ *    niet noemen (`readsEveryRoom` in `CLUE_STEP_TRAITS`: C-ALONE, C-ALONE-WITH,
+ *    C-WITH-GENDER, de globale clues en R-KILL-1), kijken alleen in welke kamer hij staat, en
+ *    R-PLACE geldt niet voor hem. Twee plaatsingen die alleen verschillen in zijn cel binnen
+ *    dezelfde kamer, voldoen dus allebei of geen van beide. Eén cel per kamer is genoeg, en
+ *    de steun geldt voor al zijn cellen in die kamer.
  * 3. Vroeg beoordelen. Een clue wordt beoordeeld zodra alle personen staan wier cel zijn
  *    predicaat leest; wat daarna wordt geplaatst, verandert zijn waarde niet. Is hij onwaar,
  *    dan voldoet geen plaatsing die zo begint.

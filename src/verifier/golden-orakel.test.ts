@@ -30,8 +30,8 @@ import { loadGoldenFixtures } from "./golden-fixtures.js";
  * doen.
  *
  * Wat deze tests niet bewijzen: dat de handgeschreven deductie in <naam>.md klopt (daar is
- * alleen een rooktest voor), V-LOGIC en V-DIFFICULTY (die beoordeelt de verifier met zijn
- * eigen denkstappen, zie golden.test.ts) of V-MINIMAL (buiten scope, zie README).
+ * alleen een rooktest voor), of V-LOGIC, V-DIFFICULTY en V-MINIMAL (die beoordeelt de verifier
+ * met zijn eigen denkstappen, zie golden.test.ts en verify-minimal.test.ts).
  */
 const FIXTURES = readRawFixtures();
 

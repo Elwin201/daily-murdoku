@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { roomAt } from "../clues/geometry.js";
+import { CLUE_PARAMETERS, type ClueParameter } from "../model/clue.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
-import { deduce, type DeduceResult } from "./deduce.js";
+import { CLUE_STEP_TRAITS, deduce, type DeduceResult } from "./deduce.js";
 import {
   BUSY_SOLUTION,
   KILL_STEP_CANDIDATES,
@@ -423,6 +425,28 @@ test("S-4: staat er door de clues voor iemand geen cel meer open, dan houdt niem
   // meer, en dan steunt geen enkele plaatsing nog een cel van een ander.
   const puzzle = contradictoryPuzzle();
   assert.deepEqual(deduce(puzzle, 1).candidates, [[], [], [], []]);
+});
+
+// --- De keuzes per clue-type ---
+
+test("S-4: de denkstappen leggen voor elk clue-type uit CLUE_PARAMETERS precies één keuze vast: of het naast de eigenaar een persoon noemt (als en alleen als het de parameter person heeft) en of het de kamer van iedereen leest (§6.2, genoemde personen)", () => {
+  assert.deepEqual(Object.keys(CLUE_STEP_TRAITS).sort(), Object.keys(CLUE_PARAMETERS).sort());
+  for (const [type, parameters] of Object.entries(CLUE_PARAMETERS)) {
+    const traits: { namesPerson: boolean; readsEveryRoom: boolean } | undefined = Object.entries(CLUE_STEP_TRAITS).find(
+      ([key]) => key === type,
+    )?.[1];
+    assert.ok(traits !== undefined, type);
+    const hasPerson = (parameters as readonly ClueParameter[]).includes("person");
+    assert.equal(traits.namesPerson, hasPerson, type);
+    assert.equal(typeof traits.readsEveryRoom, "boolean", type);
+  }
+});
+
+test("S-4: deduce.ts leidt de genoemde personen en de gelezen kamers alleen uit die tabel af: geen 'person in clue' en geen losse lijst COUNTS_ROOMMATES meer", () => {
+  // tsc kopieert de bron niet naar dist/: het pad loopt vanuit dist/verifier/ terug naar src/.
+  const source = readFileSync(new URL("../../src/verifier/deduce.ts", import.meta.url), "utf8");
+  assert.ok(!/["']person["']\s+in\s/.test(source), '"person" in ...');
+  assert.ok(!source.includes("COUNTS_ROOMMATES"), "COUNTS_ROOMMATES");
 });
 
 // --- Snelheid ---

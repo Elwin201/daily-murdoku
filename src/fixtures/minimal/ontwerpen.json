@@ -1,0 +1,418 @@
+{
+ "omschrijving": "Puzzels van de tester voor V-MINIMAL (story #43). De uitkomsten zijn berekend met een eigen uitvoering van spec §6.2 (de k van de graad) en een brute-force teller; ze staan als verwachting in verify-minimal-ontwerpen.test.ts.",
+ "designs": {
+  "seed6-gempty-4x4": {
+   "formatVersion": 1,
+   "size": 4,
+   "difficulty": "makkelijk",
+   "rooms": [
+    {
+     "id": "k2",
+     "name": "Kamer k2"
+    },
+    {
+     "id": "k0",
+     "name": "Kamer k0"
+    },
+    {
+     "id": "k1",
+     "name": "Kamer k1"
+    }
+   ],
+   "roomGrid": [
+    [
+     "k2",
+     "k0",
+     "k0",
+     "k0"
+    ],
+    [
+     "k1",
+     "k0",
+     "k0",
+     "k0"
+    ],
+    [
+     "k1",
+     "k1",
+     "k0",
+     "k0"
+    ],
+    [
+     "k1",
+     "k1",
+     "k0",
+     "k0"
+    ]
+   ],
+   "objects": [],
+   "persons": [
+    {
+     "name": "Ben",
+     "gender": "m",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-OFFSET",
+       "direction": "rechts",
+       "person": "Daan",
+       "k": 1,
+       "negated": true
+      }
+     ]
+    },
+    {
+     "name": "Bas",
+     "gender": "m",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-OFFSET",
+       "direction": "onder",
+       "person": "Daan",
+       "k": 3,
+       "negated": true
+      },
+      {
+       "type": "C-OFFSET",
+       "direction": "onder",
+       "person": "Ben",
+       "k": 2
+      }
+     ]
+    },
+    {
+     "name": "Daan",
+     "gender": "m",
+     "role": "victim",
+     "clues": [
+      {
+       "type": "R-KILL-1"
+      }
+     ]
+    },
+    {
+     "name": "Anna",
+     "gender": "v",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-OFFSET",
+       "direction": "boven",
+       "person": "Daan",
+       "k": 2,
+       "negated": true
+      },
+      {
+       "type": "C-COL",
+       "k": 0
+      }
+     ]
+    }
+   ],
+   "globalClues": [
+    {
+     "type": "G-EMPTY-ROOM",
+     "room": "k2"
+    }
+   ]
+  },
+  "seed95-4x4": {
+   "formatVersion": 1,
+   "size": 4,
+   "difficulty": "makkelijk",
+   "rooms": [
+    {
+     "id": "k1",
+     "name": "Kamer k1"
+    },
+    {
+     "id": "k2",
+     "name": "Kamer k2"
+    },
+    {
+     "id": "k0",
+     "name": "Kamer k0"
+    }
+   ],
+   "roomGrid": [
+    [
+     "k1",
+     "k2",
+     "k2",
+     "k2"
+    ],
+    [
+     "k1",
+     "k1",
+     "k0",
+     "k0"
+    ],
+    [
+     "k1",
+     "k0",
+     "k0",
+     "k0"
+    ],
+    [
+     "k1",
+     "k0",
+     "k0",
+     "k0"
+    ]
+   ],
+   "objects": [],
+   "persons": [
+    {
+     "name": "Ben",
+     "gender": "m",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-OFFSET",
+       "direction": "links",
+       "person": "Anna",
+       "k": 2,
+       "negated": true
+      }
+     ]
+    },
+    {
+     "name": "Bas",
+     "gender": "m",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-ALONE",
+       "negated": true
+      },
+      {
+       "type": "C-ROOM-CORNER",
+       "negated": true
+      },
+      {
+       "type": "C-OFFSET",
+       "direction": "rechts",
+       "person": "Ben",
+       "k": 2
+      }
+     ]
+    },
+    {
+     "name": "Daan",
+     "gender": "m",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-DIR",
+       "direction": "boven",
+       "person": "Anna",
+       "negated": true
+      },
+      {
+       "type": "C-DIR",
+       "direction": "links",
+       "person": "Anna"
+      }
+     ]
+    },
+    {
+     "name": "Anna",
+     "gender": "v",
+     "role": "victim",
+     "clues": [
+      {
+       "type": "R-KILL-1"
+      }
+     ]
+    }
+   ],
+   "globalClues": []
+  },
+  "seed33-sole-global-3x3": {
+   "formatVersion": 1,
+   "size": 3,
+   "difficulty": "makkelijk",
+   "rooms": [
+    {
+     "id": "k0",
+     "name": "Kamer k0"
+    },
+    {
+     "id": "k1",
+     "name": "Kamer k1"
+    }
+   ],
+   "roomGrid": [
+    [
+     "k0",
+     "k1",
+     "k1"
+    ],
+    [
+     "k0",
+     "k1",
+     "k1"
+    ],
+    [
+     "k0",
+     "k0",
+     "k1"
+    ]
+   ],
+   "objects": [],
+   "persons": [
+    {
+     "name": "Anna",
+     "gender": "v",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-OFFSET",
+       "direction": "onder",
+       "person": "Emma",
+       "k": 1
+      }
+     ]
+    },
+    {
+     "name": "Eva",
+     "gender": "v",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-OFFSET",
+       "direction": "rechts",
+       "person": "Anna",
+       "k": 1
+      }
+     ]
+    },
+    {
+     "name": "Emma",
+     "gender": "v",
+     "role": "victim",
+     "clues": [
+      {
+       "type": "R-KILL-1"
+      }
+     ]
+    }
+   ],
+   "globalClues": [
+    {
+     "type": "G-COUNT-ROOM",
+     "room": "k0",
+     "k": 1
+    }
+   ]
+  },
+  "seed53-sole-global-4x4": {
+   "formatVersion": 1,
+   "size": 4,
+   "difficulty": "makkelijk",
+   "rooms": [
+    {
+     "id": "k0",
+     "name": "Kamer k0"
+    },
+    {
+     "id": "k2",
+     "name": "Kamer k2"
+    },
+    {
+     "id": "k1",
+     "name": "Kamer k1"
+    }
+   ],
+   "roomGrid": [
+    [
+     "k0",
+     "k0",
+     "k2",
+     "k2"
+    ],
+    [
+     "k1",
+     "k1",
+     "k2",
+     "k1"
+    ],
+    [
+     "k1",
+     "k1",
+     "k1",
+     "k1"
+    ],
+    [
+     "k1",
+     "k1",
+     "k1",
+     "k1"
+    ]
+   ],
+   "objects": [],
+   "persons": [
+    {
+     "name": "Anna",
+     "gender": "v",
+     "role": "victim",
+     "clues": [
+      {
+       "type": "R-KILL-1"
+      }
+     ]
+    },
+    {
+     "name": "Ben",
+     "gender": "m",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-DIR",
+       "direction": "rechts",
+       "person": "Eva"
+      }
+     ]
+    },
+    {
+     "name": "Bas",
+     "gender": "m",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-COL",
+       "k": 2
+      },
+      {
+       "type": "C-DIR",
+       "direction": "boven",
+       "person": "Eva"
+      }
+     ]
+    },
+    {
+     "name": "Eva",
+     "gender": "v",
+     "role": "suspect",
+     "clues": [
+      {
+       "type": "C-OFFSET",
+       "direction": "onder",
+       "person": "Bas",
+       "k": 2,
+       "negated": true
+      }
+     ]
+    }
+   ],
+   "globalClues": [
+    {
+     "type": "G-COUNT-ROOM",
+     "room": "k2",
+     "k": 1
+    }
+   ]
+  }
+ }
+}

@@ -10,6 +10,7 @@ import {
   contradictoryPuzzle,
   killRulePuzzle,
   manySolutionsPuzzle,
+  minimalPuzzle,
   tiny2x2,
   uniquePuzzle,
   unsolvable3x3,
@@ -36,6 +37,9 @@ const TABLE_ON_HALL: PuzzleObject = {
   ],
 };
 
+/** De globale clue "niemand was in de hal" van `uniquePuzzle`: overbodig, want de andere clues leggen de oplossing al vast (V-MINIMAL). */
+const HALL_EMPTY: ClueRef = { scope: "global", index: 0 };
+
 /** Zet `clue` achteraan bij de verdachte `name`. */
 function addClue(puzzle: Puzzle, name: string, clue: SuspectClue): void {
   const person = puzzle.persons.find((candidate) => candidate.name === name);
@@ -45,16 +49,29 @@ function addClue(puzzle: Puzzle, name: string, clue: SuspectClue): void {
 
 // --- Alleen informatieve clues ---
 
-test("V-CLUE-INFORMATIVE: de 4×4-puzzel met precies één oplossing heeft geen niet-informatieve clues en V-CLUE-INFORMATIVE staat bij passed", () => {
+test("V-CLUE-INFORMATIVE: de 4×4-puzzel met precies één oplossing heeft geen niet-informatieve clues en V-CLUE-INFORMATIVE staat bij passed; zijn globale clue is wel overbodig (V-MINIMAL)", () => {
   const result = verifyPuzzle(uniquePuzzle());
   assert.deepEqual(result.uninformativeClues, []);
   assert.ok(result.passed.includes("V-CLUE-INFORMATIVE"));
+  // "Niemand was in de hal" is informatief (er zijn plaatsingen met iemand in de hal) maar
+  // overbodig: de andere clues leggen de oplossing al vast. De twee eisen staan los van elkaar.
+  assert.deepEqual(result.failed, ["V-MINIMAL"]);
+  assert.deepEqual(result.redundantClues, [HALL_EMPTY]);
+});
+
+test("V-CLUE-INFORMATIVE: minimalPuzzle, zonder die globale clue, heeft geen niet-informatieve en geen overbodige clues: niets staat bij failed", () => {
+  const result = verifyPuzzle(minimalPuzzle());
+  assert.deepEqual(result.uninformativeClues, []);
+  assert.deepEqual(result.redundantClues, []);
   assert.deepEqual(result.failed, []);
 });
 
 // --- Een clue die op dit bord altijd waar is ---
 
-const uninformativeCases: Array<{ name: string; puzzle: () => Puzzle; expected: ClueRef }> = [
+// Elke puzzel hieronder is `uniquePuzzle` met één clue die altijd waar is. Die clue is ook
+// overbodig (V-MINIMAL): zonder hem lossen de denkstappen de puzzel net zo op. `redundant` is
+// de hele lijst overbodige clues, met "niemand was in de hal" erbij.
+const uninformativeCases: Array<{ name: string; puzzle: () => Puzzle; expected: ClueRef; redundant: ClueRef[] }> = [
   {
     name: "bij een verdachte 'stond niet naast een plant' op een bord zonder plant",
     puzzle: () => {
@@ -63,6 +80,7 @@ const uninformativeCases: Array<{ name: string; puzzle: () => Puzzle; expected: 
       return puzzle;
     },
     expected: { scope: "person", person: "Anna", index: 2 },
+    redundant: [{ scope: "person", person: "Anna", index: 2 }, HALL_EMPTY],
   },
   {
     name: "bij een verdachte 'zat niet op een bank' op een bord zonder bank",
@@ -72,23 +90,26 @@ const uninformativeCases: Array<{ name: string; puzzle: () => Puzzle; expected: 
       return puzzle;
     },
     expected: { scope: "person", person: "Daan", index: 2 },
+    redundant: [{ scope: "person", person: "Daan", index: 2 }, HALL_EMPTY],
   },
   {
     name: "globaal 'niemand was in de hal' terwijl alle cellen van de hal blokkerend zijn",
     puzzle: () => uniquePuzzle([TABLE_ON_HALL]),
-    expected: { scope: "global", index: 0 },
+    expected: HALL_EMPTY,
+    redundant: [HALL_EMPTY],
   },
 ];
 
-for (const { name, puzzle: build, expected } of uninformativeCases) {
-  test(`V-CLUE-INFORMATIVE: ${name} staat als enige in uninformativeClues en V-CLUE-INFORMATIVE staat bij failed`, () => {
+for (const { name, puzzle: build, expected, redundant } of uninformativeCases) {
+  test(`V-CLUE-INFORMATIVE: ${name} staat als enige in uninformativeClues en V-CLUE-INFORMATIVE staat bij failed, naast V-MINIMAL`, () => {
     const puzzle = build();
     assert.deepEqual(validatePuzzle(puzzle), []);
 
     const result = verifyPuzzle(puzzle);
     assert.deepEqual(result.errors, []);
     assert.deepEqual(result.uninformativeClues, [expected]);
-    assert.deepEqual(result.failed, ["V-CLUE-INFORMATIVE"]);
+    assert.deepEqual(result.failed, ["V-CLUE-INFORMATIVE", "V-MINIMAL"]);
+    assert.deepEqual(result.redundantClues, redundant);
     assert.ok(!result.notChecked.includes("V-CLUE-INFORMATIVE"));
     // De clue is altijd waar en verandert de oplossing dus niet.
     assert.equal(result.solutionCount, 1);
@@ -156,7 +177,10 @@ test("V-CLUE-INFORMATIVE: een plaatsing die de moordregel schendt, telt niet als
 
   const result = verifyPuzzle(puzzle);
   assert.deepEqual(result.uninformativeClues, [{ scope: "person", person: "Bas", index: 1 }]);
-  assert.deepEqual(result.failed, ["V-CLUE-INFORMATIVE"]);
+  // De clue is ook overbodig (V-MINIMAL): zonder hem is dit tiny2x2, die de denkstappen
+  // oplossen. "Bovenste rij" is nodig: zonder die clue kan Bas ook op [1,0] staan.
+  assert.deepEqual(result.failed, ["V-CLUE-INFORMATIVE", "V-MINIMAL"]);
+  assert.deepEqual(result.redundantClues, [{ scope: "person", person: "Bas", index: 1 }]);
   assert.equal(result.solutionCount, 1);
 });
 

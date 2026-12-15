@@ -162,7 +162,7 @@ for (const fixture of FIXTURES) {
     assert.equal(killer(mutant, alternative), expected.killer);
   });
 
-  test(`V-CLUE-INFORMATIVE: golden ${name} met een toegevoegde nietszeggende clue ("niet naast een X", X staat niet op het bord): de verifier wijst precies die clue aan en laat de rest staan`, () => {
+  test(`V-CLUE-INFORMATIVE: golden ${name} met een toegevoegde nietszeggende clue ("niet naast een X", X staat niet op het bord): de verifier wijst precies die clue aan, ook als overbodig (V-MINIMAL), en laat de rest staan`, () => {
     const { puzzle: raw, added } = withMeaninglessClue(fixture);
     const mutant = toPuzzle(raw);
     assert.deepEqual(validatePuzzle(mutant), []);
@@ -173,11 +173,18 @@ for (const fixture of FIXTURES) {
     assert.equal(placementsKey(result.solution?.placements ?? {}), knownKey);
     assert.equal(result.killer, golden.killer);
     // Een clue die altijd waar is, streept in geen denkstap iets weg: het oordeel over V-LOGIC
-    // en V-DIFFICULTY is dat van de fixture zelf.
-    assert.deepEqual(
-      result.failed,
-      NOT_EASY.includes(name) ? ["V-LOGIC", "V-CLUE-INFORMATIVE", "V-DIFFICULTY"] : ["V-CLUE-INFORMATIVE"],
-    );
+    // en V-DIFFICULTY is dat van de fixture zelf. Bij een makkelijke fixture is de clue daarom
+    // ook overbodig, als enige: de fixture zelf is minimaal. Zakt de fixture op V-DIFFICULTY,
+    // dan wordt V-MINIMAL niet beoordeeld (besluit V36).
+    if (NOT_EASY.includes(name)) {
+      assert.deepEqual(result.failed, ["V-LOGIC", "V-CLUE-INFORMATIVE", "V-DIFFICULTY"]);
+      assert.deepEqual(result.notChecked, ["V-MINIMAL"]);
+      assert.deepEqual(result.redundantClues, []);
+    } else {
+      assert.deepEqual(result.failed, ["V-CLUE-INFORMATIVE", "V-MINIMAL"]);
+      assert.deepEqual(result.notChecked, []);
+      assert.deepEqual(result.redundantClues, [added]);
+    }
     for (const requirement of CORE) {
       assert.ok(result.passed.includes(requirement), `${requirement} staat niet bij passed`);
     }
@@ -190,18 +197,19 @@ for (const difficulty of ["gemiddeld", "moeilijk"]) {
   test(`S-4: golden tuinhuis-4x4 met difficulty "${difficulty}" geeft dezelfde oplossing en moordenaar als bij makkelijk, met V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked (D-1)`, () => {
     const fixture = FIXTURES.find((candidate) => candidate.name === "tuinhuis-4x4") as RawFixture;
     const base = verifyPuzzle(toPuzzle(fixture.puzzle));
-    // Als makkelijk haalt de fixture V-LOGIC en V-DIFFICULTY; alleen V-MINIMAL is niet beoordeeld.
+    // Als makkelijk haalt de fixture alle 12 eisen, ook V-MINIMAL.
     assert.deepEqual(base.failed, []);
-    assert.deepEqual(base.notChecked, ["V-MINIMAL"]);
+    assert.deepEqual(base.notChecked, []);
+    assert.deepEqual(base.redundantClues, []);
 
     const raw = toRaw<RawPuzzle>(fixture.puzzle);
     raw.difficulty = difficulty;
     const result = verifyPuzzle(toPuzzle(raw));
     // Alles is gelijk (aantal oplossingen, oplossing, moordenaar, getelde plaatsingen), behalve
-    // dat V-LOGIC en V-DIFFICULTY van passed naar notChecked gaan.
+    // dat V-LOGIC, V-MINIMAL en V-DIFFICULTY van passed naar notChecked gaan.
     assert.deepEqual(result, {
       ...base,
-      passed: base.passed.filter((id) => id !== "V-LOGIC" && id !== "V-DIFFICULTY"),
+      passed: base.passed.filter((id) => id !== "V-LOGIC" && id !== "V-MINIMAL" && id !== "V-DIFFICULTY"),
       notChecked: ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"],
     });
     assert.equal(result.solutionCount, 1);
