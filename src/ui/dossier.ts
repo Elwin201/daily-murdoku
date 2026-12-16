@@ -1,0 +1,100 @@
+import type { Gender, Person, Puzzle, Role } from "../model/puzzle.js";
+import { chipLabels, renderChip } from "./chip.js";
+import { clueSentence } from "./clue-sentence.js";
+import { escapeHtml } from "./html.js";
+
+/*
+ * Het dossier (spec §9.3): een kaart per persoon met zijn clues als zinnen, en de globale
+ * clues apart onder "Algemeen". De stijl staat in dossier-css.ts, die van het fiche in
+ * chip-css.ts.
+ *
+ * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, en
+ * bouwt de HTML als tekst, zonder DOM.
+ */
+
+/** UI-DOSSIER: de rol in tekst. */
+const ROLE_TEXT: Record<Role, string> = { victim: "Slachtoffer", suspect: "Verdachte" };
+
+/** UI-DOSSIER: het geslacht in tekst (R-PERS-2). */
+const GENDER_TEXT: Record<Gender, string> = { m: "man", v: "vrouw" };
+
+/** UI-DOSSIER: de status van een persoon die nog niet op het bord staat. */
+const STATUS_NOT_PLACED = "Nog niet geplaatst";
+
+/** Een lijst clue-zinnen (§4.3), in de gegeven volgorde. Elke zin is een `li` met class `clue`. */
+function clueList(sentences: readonly string[]): string {
+  const items = sentences.map((sentence) => `<li class="clue">${escapeHtml(sentence)}</li>`);
+  return ['<ul class="clues">', ...items, "</ul>"].join("\n");
+}
+
+/** UI-DOSSIER: de kaart van één persoon. `label` is wat er op zijn fiche staat (UI-CHIP). */
+function personCard(person: Person, label: string, puzzle: Puzzle): string {
+  // `Object.hasOwn`: de waarden komen uit JSON, dus ook "toString" mag geen tekst opleveren.
+  if (!Object.hasOwn(ROLE_TEXT, person.role) || !Object.hasOwn(GENDER_TEXT, person.gender)) {
+    throw new Error(
+      `R-PERS-2: ${JSON.stringify(person.name)} heeft rol ${JSON.stringify(person.role)} en geslacht ${JSON.stringify(person.gender)}; het dossier kent alleen victim of suspect en m of v`,
+    );
+  }
+  // UI-CLUE-ERROR: is er voor een clue geen zin (T-4, T-8), dan gooit `clueSentence` een fout
+  // met het regel-ID en komt er geen kaart.
+  const sentences = person.clues.map((clue) => clueSentence(clue, person.name, puzzle));
+  const name = escapeHtml(person.name);
+  return [
+    `<li class="person-card" data-person="${name}">`,
+    '<div class="person-head">',
+    renderChip(person, label),
+    '<div class="person-id">',
+    `<h3 class="person-name">${name}</h3>`,
+    '<p class="person-meta">',
+    `<span class="person-role">${ROLE_TEXT[person.role]}</span>`,
+    `<span class="person-gender">${GENDER_TEXT[person.gender]}</span>`,
+    "</p>",
+    "</div>",
+    `<p class="person-status">${STATUS_NOT_PLACED}</p>`,
+    "</div>",
+    clueList(sentences),
+    "</li>",
+  ].join("\n");
+}
+
+/**
+ * Het dossier van een puzzel als HTML (spec §9.3). Er staat nog niemand op het bord.
+ *
+ * - UI-DOSSIER: een `li` met class `person-card` per persoon, in de volgorde van `persons`,
+ *   met `data-person` (de naam). Een kaart toont het fiche (UI-CHIP, `.chip`), de naam
+ *   (`.person-name`), de rol (`.person-role`: "Slachtoffer" of "Verdachte"), het geslacht
+ *   (`.person-gender`: "man" of "vrouw"), de status (`.person-status`: "Nog niet geplaatst") en
+ *   de clues van de persoon als zinnen (§4.3): een `li` met class `clue` per clue, in de
+ *   volgorde van de puzzel.
+ * - UI-GLOBAL: heeft de puzzel globale clues, dan volgt na de kaarten het blok `.global-clues`
+ *   met de kop "Algemeen" en de zinnen, in de volgorde van `globalClues`. Zonder globale clues
+ *   is er geen blok en geen kop.
+ * - UI-CLUE-ERROR: kan voor een clue geen zin worden gemaakt (T-4, T-8), dan gooit de functie
+ *   de `ClueSentenceError` met het regel-ID: er komt geen half dossier terug.
+ *
+ * De kop "Het dossier" komt uit de mock-up; de spec vraagt hem niet. Heeft een persoon een rol
+ * of geslacht buiten het formaat (R-PERS-2), dan gooit de functie ook een fout. De puzzel zelf
+ * verandert niet.
+ */
+export function renderDossier(puzzle: Puzzle): string {
+  const labels = chipLabels(puzzle.persons.map((person) => person.name));
+  const cards = puzzle.persons.map((person, index) => personCard(person, labels[index] ?? person.name, puzzle));
+  const globalSentences = puzzle.globalClues.map((clue) => clueSentence(clue, null, puzzle));
+
+  // UI-GLOBAL: zonder globale clues geen kop "Algemeen".
+  const globals =
+    globalSentences.length === 0
+      ? []
+      : ['<div class="global-clues">', '<h3 class="global-title">Algemeen</h3>', clueList(globalSentences), "</div>"];
+
+  return [
+    '<section class="dossier" aria-label="Dossier">',
+    '<h2 class="dossier-title">Het dossier</h2>',
+    '<ul class="person-cards">',
+    ...cards,
+    "</ul>",
+    ...globals,
+    "</section>",
+    "",
+  ].join("\n");
+}
