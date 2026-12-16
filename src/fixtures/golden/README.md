@@ -11,6 +11,10 @@ wel in: solver en verifier moeten exact dezelfde oplossing vinden (spec §7, "Go
 generator (`src/generator/*.test.ts`) gebruiken het bord en de oplossing van elke fixture als invoer voor de
 kandidaatclues.
 
+De golden fixtures zijn ook de **testpuzzels van de preview-site** (spec UI-PREVIEW): een preview-build maakt van
+elke `<naam>.puzzle.json` in deze map een pagina met bord en dossier, en zet een link ernaar op de startpagina
+(UI-INDEX). Zie "Op de preview-site" hieronder.
+
 ## Waar deze set wel en niet voor is
 
 - **Wel:** V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON, V-CLUE-NO-REVEAL, V-SOLVABLE, V-UNIQUE, V-KILLER,
@@ -109,9 +113,24 @@ Beide mutaties laten de puzzel structureel geldig. `neededClue` is daarom nooit 
 
 Elke fixture heeft daarnaast de moordregel R-KILL-1 als enige clue van het slachtoffer (R-CLUE-0).
 
-De namen van personen en kamers komen uit de lijsten van spec §2.5. Dat is hier een keuze, geen eis: R-NAME-2 is een
-publicatiepoort en geldt niet voor fixtures. Cellen staan overal als `[r, c]`, vanaf 0 geteld, met rij 0 bovenaan en
-kolom 0 links (R-GRID-3).
+De namen van personen en kamers komen uit de lijsten van spec §2.5, en elke persoon heeft het geslacht dat de
+namenlijst noemt. Voor de golden fixtures is dat een **eis** (UI-PREVIEW): het zijn de testpuzzels van de preview-site,
+en alleen een kamer uit de kamerlijst heeft een lidwoord voor de clue-zinnen (T-4). R-NAME-2 zelf blijft een
+publicatiepoort en geldt niet voor andere fixtures. De test staat in `src/test-puzzles.test.ts`. Cellen staan overal
+als `[r, c]`, vanaf 0 geteld, met rij 0 bovenaan en kolom 0 links (R-GRID-3).
+
+## Op de preview-site
+
+Een preview-build (`VERCEL_ENV=preview`, spec UI-BUILD) leest deze map met `src/test-puzzles.ts` en maakt per fixture
+de pagina `testpuzzels/<naam>.html`; de naam van de fixture is de titel (UI-HEAD). Een productiebuild leest deze map
+niet en bevat geen testpuzzel en geen oplossing (G-4). Lokaal bekijk je de pagina's met `npm run build:preview` en
+`npm run serve`.
+
+De build leest elke puzzel en oplossing in met `parsePuzzle` en `parseSolution` en controleert ze met `validatePuzzle`
+en `validateSolution`. Is een fixture niet in te lezen of niet geldig, ontbreekt zijn oplossing, of is er voor een
+clue geen zin te maken (UI-CLUE-ERROR), dan **faalt de preview-build** met de naam van de fixture en het regel-ID. Dat
+geldt ook voor een ontbrekende of ongeldige `difficulty` (V-DIFFICULTY, besluit V34). De build verifieert de puzzel
+niet: `atelier-6x6`, die als `makkelijk` zakt, staat gewoon op de preview.
 
 ## Een fixture toevoegen of wijzigen
 
@@ -128,3 +147,5 @@ kolom 0 links (R-GRID-3).
    golden fixture.
 5. Draai `npm test`: de tests in `src/verifier/golden.test.ts` lopen vanzelf over elke `*.puzzle.json` in deze map.
 6. Werk de tabellen hierboven bij.
+7. De fixture krijgt vanzelf een pagina op de preview-site. Gebruik alleen namen uit de lijsten van spec §2.5 en
+   bekijk de pagina met `npm run build:preview` en `npm run serve`.
