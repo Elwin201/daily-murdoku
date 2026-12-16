@@ -9,8 +9,14 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 
 ## Werkafspraken
 - Werk altijd op een feature-branch en lever op via een pull request. Push nooit direct naar `main`.
-- **Merge nooit een PR.** Mergen is een beslissing van de mens.
-- **Elke PR en elke nieuwe commit op een PR gaat langs de `reviewer` voordat de PR naar de mens gaat**, ook docs-only PR's. Een aanpassing van alleen de titel of beschrijving telt niet. Bij een story komt de reviewer na de tester (zie "Volgorde per story"). De hoofdsessie start de reviewer, ook als een subagent de PR maakte of pushte; subagents kunnen zelf geen andere agent starten.
+- **Mergen mag alleen de hoofdsessie, en alleen als alles groen is en er niets te beslissen valt.** Een subagent merget nooit. De hoofdsessie merget een PR met `gh pr merge <nr> --merge` als al het volgende geldt:
+  1. Het laatste oordeel van de `reviewer` gaat over de laatste commit van de PR en luidt "Klaar om te mergen". Punten onder "Overweeg" houden de merge niet tegen; noteer ze voor een latere PR.
+  2. Bij een story heeft de `tester` zijn fase *uitvoeren* afgerond en geen openstaande fout gemeld.
+  3. De pipeline is groen op de laatste commit.
+  4. De PR bevat geen beslissing voor de mens: hij wijzigt niets in `docs/spec/`, `CLAUDE.md`, `.claude/agents/`, `.claude/skills/` of `.claude/settings.json`, en er staan geen open vragen in de PR-beschrijving, de reviews of de reacties.
+
+  Geldt een van deze punten niet, dan legt de hoofdsessie de PR aan de mens voor. Meld na elke merge kort aan de mens welke PR is gemerged.
+- **Elke PR en elke nieuwe commit op een PR gaat langs de `reviewer` voordat hij wordt gemerged**, ook docs-only PR's. Een aanpassing van alleen de titel of beschrijving telt niet. Bij een story komt de reviewer na de tester (zie "Volgorde per story"). De hoofdsessie start de reviewer, ook als een subagent de PR maakte of pushte; subagents kunnen zelf geen andere agent starten.
 - Commitberichten volgen Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`) in het Nederlands.
 - Test-first: schrijf of wijzig eerst de test die het gedrag vastlegt en zie hem falen. Implementeer daarna.
 - Houd PR's klein: één story of één samenhangende wijziging per PR.

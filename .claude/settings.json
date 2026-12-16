@@ -9,8 +9,6 @@
       "Bash(npm run audit)"
     ],
     "deny": [
-      "Bash(gh pr merge *)",
-      "Bash(~/.local/bin/gh pr merge *)",
       "Bash(git push --force *)",
       "Bash(git push -f *)",
       "Bash(git push origin main *)",

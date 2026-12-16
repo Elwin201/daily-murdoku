@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Beoordeel een pull request op correctheid tegen de Murdoku-spec, testkwaliteit en de afspraken in CLAUDE.md, en plaats de bevindingen als review-commentaar op GitHub. Gebruik bij "review", "beoordeel PR #N" of voordat de mens een PR merget.
+description: Beoordeel een pull request op correctheid tegen de Murdoku-spec, testkwaliteit en de afspraken in CLAUDE.md, en plaats de bevindingen als review-commentaar op GitHub. Gebruik bij "review", "beoordeel PR #N" of voordat een PR wordt gemerged.
 argument-hint: "<PR-nummer>"
 ---
 
@@ -39,8 +39,11 @@ Plaats één review als commentaar, met de body via stdin (de reviewer schrijft 
 ### Overweeg
 - ...
 
+### Vraag aan de mens
+- <alleen als er iets te beslissen valt, bijvoorbeeld een spec-vraag; laat de kop anders weg>
+
 ### Gecontroleerd en in orde
 - <welke spec-ID's en acceptatiecriteria je hebt nagelopen>
 ```
 
-Gebruik **nooit** `--approve` en merge **nooit**. Goedkeuren en mergen doet de mens.
+Gebruik **nooit** `--approve` en merge **nooit**. Mergen doet de hoofdsessie op basis van je oordeel, of de mens (CLAUDE.md, werkafspraken). Is er iets dat de mens moet beslissen, zet het dan onder de kop "Vraag aan de mens"; dan merget de hoofdsessie niet zelf.
