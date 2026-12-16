@@ -5,6 +5,7 @@ import { OBJECT_CATALOG, type ObjectType } from "../model/catalog.js";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
 import { BOARD_CSS, LINE_WIDTH_PX, ROOM_PALETTE, WALL_WIDTH_PX } from "./board-css.js";
+import { generateBoard } from "../generator/generate-board.js";
 import { cellCoordinate, renderBoard } from "./board.js";
 
 /*
@@ -690,4 +691,348 @@ test("ALG: een object met een type buiten de catalogus geeft een fout en geen ha
   const puzzle = puzzle2x2();
   puzzle.objects = [{ type: "lamp" as ObjectType, cells: [[0, 1]] }];
   assert.throws(() => renderBoard(puzzle), /"lamp"/);
+});
+
+// ---------------------------------------------------------------------------
+// Aanvulling van de tester (story F2a): eigenschappen over veel borden
+//
+// Eén orakel, uitgeschreven uit de spec en de roomGrid en objecten van de puzzel zelf, dat
+// elk bord naast de golden fixtures legt: handgemaakte borden met randgevallen, en borden
+// van de generator uit testseeds ("preview:1" tot en met "preview:10", nooit een seed van
+// G-2, V58). `generateBoard` is hier alleen een bron van afwisselende, structureel geldige
+// plattegronden; hij maakt de borden, niet de verwachting.
+// ---------------------------------------------------------------------------
+
+/** Een bord met deze kamers, deze indeling en deze objecten; de personen doen voor de plattegrond niet mee. */
+function boardOf(rooms: Array<[id: string, name: string]>, roomGrid: string[][], objects: Puzzle["objects"] = []): Puzzle {
+  return {
+    ...puzzle2x2(),
+    size: roomGrid.length,
+    rooms: rooms.map(([id, name]) => ({ id, name })),
+    roomGrid,
+    objects,
+  };
+}
+
+/** Links de kamer "w", rechts de kamer "e", op een bord van N × N (N ≥ 2). */
+function twoRoomBoard(size: number, objects: Puzzle["objects"] = []): Puzzle {
+  const half = Math.floor(size / 2);
+  const row = Array.from({ length: size }, (_, c) => (c < half ? "w" : "e"));
+  return boardOf([["w", "West"], ["e", "Oost"]], Array.from({ length: size }, () => [...row]), objects);
+}
+
+/**
+ * Een L-vormige kamer A waarvan de eerste cel in leesvolgorde, [0, 2], niet in de eerste
+ * kolom ligt: in kolomvolgorde is [1, 0] de eerste. Binnenhoek van de L: [0, 1] is van B.
+ */
+function lShapedBoard(): Puzzle {
+  return boardOf(
+    [["a", "Atelier"], ["b", "Bar"], ["c", "Hal"], ["d", "Garage"]],
+    [
+      ["b", "b", "a", "c"],
+      ["a", "a", "a", "c"],
+      ["d", "d", "d", "c"],
+      ["d", "d", "d", "c"],
+    ],
+  );
+}
+
+/**
+ * Negen kamers van één cel, in `rooms` in een andere volgorde dan hun eerste cel, met ids
+ * die niet oplopen. De negende kamer krijgt weer kleur 0 (V62).
+ */
+function nineRoomsBoard(): Puzzle {
+  const ids = ["z9", "y8", "x7", "w6", "v5", "u4", "t3", "s2", "r1"];
+  const names = ["Keuken", "Hal", "Bar", "Serre", "Kelder", "Garage", "Atelier", "Washok", "Kantoor"];
+  // Kamer i ligt op cel (8 - i) in leesvolgorde.
+  const grid = [0, 1, 2].map((r) => [0, 1, 2].map((c) => ids[8 - (r * 3 + c)] ?? ""));
+  return boardOf(ids.map((id, index) => [id, names[index] ?? ""]), grid);
+}
+
+/** Kamernamen waar HTML en attributen over struikelen: elk teken dat escapen vraagt. */
+function hostileNamesBoard(): Puzzle {
+  return boardOf(
+    [["a", "A&B"], ["b", "Tom's"], ["c", 'Bar" onclick="alert(1)'], ["d", "<b>vet</b>"]],
+    [
+      ["a", "a", "b", "b"],
+      ["a", "a", "b", "b"],
+      ["c", "c", "d", "d"],
+      ["c", "c", "d", "d"],
+    ],
+  );
+}
+
+/** Op elke cel van tuinhuis-4x4 hoogstens één object; meer cellen bij elkaar in één kamer. */
+function everyTypeAsTwoCellObject(type: ObjectType): Puzzle {
+  // [2, 0] en [2, 1] liggen allebei in de Hal.
+  return puzzleWithObject(type, [[2, 0], [2, 1]]);
+}
+
+const SPEC_TYPE = new Map(SPEC_OBJECTS.map(([type, name, blocking]) => [type, { name, blocking }]));
+
+/** Alle borden waar het orakel op wordt losgelaten, met een naam voor in de testnaam. */
+function boardsUnderTest(): Array<[name: string, puzzle: Puzzle]> {
+  const boards: Array<[string, Puzzle]> = GOLDEN_NAMES.map((name) => [name, golden(name)]);
+  boards.push(["testpuzzel 2×2", puzzle2x2()]);
+  boards.push(["L-vormige kamer", lShapedBoard()]);
+  boards.push(["negen kamers van één cel", nineRoomsBoard()]);
+  boards.push(["kamernamen met HTML-tekens", hostileNamesBoard()]);
+  for (const size of [2, 3, 5, 7, 10, 12]) boards.push([`twee kamers op ${size}×${size}`, twoRoomBoard(size)]);
+  // Twee aangrenzende objecten van hetzelfde type in één kamer, en een blokkerend object naast een andere kamer.
+  boards.push(["twee aangrenzende kasten in één kamer", { ...golden("tuinhuis-4x4"), objects: [{ type: "cabinet", cells: [[2, 0]] }, { type: "cabinet", cells: [[2, 1]] }] }]);
+  boards.push(["blokkerend object aan een muur", { ...golden("tuinhuis-4x4"), objects: [{ type: "tv", cells: [[1, 1], [2, 1]] }] }]);
+  boards.push(["object op de eerste cel van een kamer", { ...golden("tuinhuis-4x4"), objects: [{ type: "bed", cells: [[1, 0]] }, { type: "barrel", cells: [[0, 0]] }] }]);
+  for (const [type] of SPEC_OBJECTS) boards.push([`tweecellig object van type ${type}`, everyTypeAsTwoCellObject(type)]);
+  for (const size of [4, 5, 6]) {
+    for (let index = 1; index <= 10; index++) {
+      boards.push([`generator preview:${index} op ${size}×${size}`, generateBoard(`preview:${index}`, { size }).puzzle]);
+    }
+  }
+  return boards;
+}
+
+const BOARDS = boardsUnderTest();
+
+/** Alles wat het orakel van één bord eist, in één keer; elke eis noemt zijn spec-ID in de melding. */
+function assertBoardMatchesSpec(puzzle: Puzzle): void {
+  const n = puzzle.size;
+  const html = renderBoard(puzzle);
+  const buttons = cells(html);
+
+  // UI-BOARD: N² knoppen, en niets anders is een knop; leesvolgorde.
+  assert.equal(buttons.length, n * n, "UI-BOARD: aantal cellen");
+  assert.equal(count(html, "<button"), n * n, "UI-BOARD: alleen cellen zijn knoppen");
+
+  const typeAt = new Map<string, ObjectType>();
+  for (const object of puzzle.objects) for (const [r, c] of object.cells) typeAt.set(`${r},${c}`, object.type);
+  const roomIndex = (r: number, c: number): number => puzzle.rooms.findIndex((room) => room.id === puzzle.roomGrid[r]?.[c]);
+
+  const seenRooms = new Set<number>();
+  const firstCellOf = new Map<number, string>();
+  const names = new Set<string>();
+  buttons.forEach((button, index) => {
+    const r = Math.floor(index / n);
+    const c = index % n;
+    const at = `[${r}, ${c}]`;
+    assert.equal(button.attrs["data-row"], String(r), `UI-BOARD: data-row van ${at}`);
+    assert.equal(button.attrs["data-col"], String(c), `UI-BOARD: data-col van ${at}`);
+
+    // UI-BOARD, UI-COORD, UI-BLOCK: de volledige toegankelijke naam, uitgeschreven uit de spec.
+    const room = puzzle.rooms[roomIndex(r, c)];
+    assert.ok(room, `de kamer van ${at}`);
+    const type = typeAt.get(`${r},${c}`);
+    const spec = type === undefined ? undefined : SPEC_TYPE.get(type);
+    const expected = [`Rij ${r + 1}, kolom ${c + 1}`, room.name];
+    if (spec !== undefined) expected.push(spec.name);
+    if (spec?.blocking) expected.push("hier kan niemand staan");
+    assert.equal(nameOf(button), expected.join(", "), `UI-BOARD/UI-COORD/UI-BLOCK: naam van ${at}`);
+    assert.ok(!names.has(nameOf(button)), `UI-COORD: dubbele naam ${nameOf(button)}`);
+    names.add(nameOf(button));
+
+    // UI-BLOCK: gearceerd precies bij een blokkerend object (R-OBJ-1, R-OBJ-2).
+    assert.equal(button.classes.includes("blocked"), spec?.blocking === true, `UI-BLOCK: arcering van ${at}`);
+
+    // UI-ICON: een icoon van het eigen type op elke cel met een object, anders geen.
+    assert.deepEqual(iconsIn(button), type === undefined ? [] : [type], `UI-ICON: iconen van ${at}`);
+
+    // UI-ROOM: kleur i mod 8 op de plaats van de kamer in rooms.
+    assert.deepEqual(colorClasses(button), [`room-color-${roomIndex(r, c) % 8}`], `UI-ROOM: kleur van ${at}`);
+
+    // UI-ROOM: de zichtbare naam staat op de eerste cel van de kamer in leesvolgorde, en alleen daar.
+    const shown = withClass(button.inner, "room-name");
+    const isFirst = !seenRooms.has(roomIndex(r, c));
+    seenRooms.add(roomIndex(r, c));
+    if (isFirst) firstCellOf.set(roomIndex(r, c), at);
+    assert.deepEqual(shown.map((label) => unescapeHtml(label.inner)), isFirst ? [room.name] : [], `UI-ROOM: naam op ${at}`);
+
+    // UI-WALL: dik boven/links precies als de buur in een andere kamer ligt; aan de rand niets.
+    const above = r > 0 && puzzle.roomGrid[r - 1]?.[c] !== puzzle.roomGrid[r]?.[c];
+    const left = c > 0 && puzzle.roomGrid[r]?.[c - 1] !== puzzle.roomGrid[r]?.[c];
+    assert.equal(button.classes.includes("wall-top"), above, `UI-WALL: boven ${at}`);
+    assert.equal(button.classes.includes("wall-left"), left, `UI-WALL: links van ${at}`);
+    assert.deepEqual(
+      button.classes.filter((name) => !["cell", "blocked", "wall-top", "wall-left"].includes(name) && !name.startsWith("room-color-")),
+      [],
+      `ALG: onverwachte klasse op ${at}`,
+    );
+  });
+  assert.equal(seenRooms.size, puzzle.rooms.length, "UI-ROOM: elke kamer heeft een cel");
+  assert.equal(withClass(html, "room-name").length, puzzle.rooms.length, "UI-ROOM: elke naam precies één keer");
+
+  // UI-AXIS: 1 tot en met N, in volgorde, geen tekstsortering.
+  const numbers = Array.from({ length: n }, (_, index) => String(index + 1));
+  assert.deepEqual(axisNumbers(html, "axis-cols"), numbers, "UI-AXIS: kolommen");
+  assert.deepEqual(axisNumbers(html, "axis-rows"), numbers, "UI-AXIS: rijen");
+
+  // UI-BLOCK: de legenda staat er altijd, ook zonder objecten.
+  const legend = withClass(html, "legend");
+  assert.equal(legend.length, 1, "UI-BLOCK: legenda");
+  assert.deepEqual(
+    elements(legend[0]?.inner ?? "", "li").map((item) => visibleText(item.inner).trim()),
+    ["Hier kan niemand staan", "Muur tussen kamers"],
+  );
+
+  // ALG: niets dat uitvoert of iets van buiten ophaalt, en geen dubbele id's.
+  // De waarden van attributen en de tekst tussen de tags zijn data (een kamernaam mag "onclick=" zeggen, ge-escapet);
+  // alleen de tags en de namen van hun attributen mogen niets uitvoeren of ophalen.
+  const markup = [...html.matchAll(/<[^>]*>/g)].map((tag) => tag[0].replace(/="[^"]*"/g, '=""')).join("");
+  assert.doesNotMatch(markup, /<script|<iframe|<img|<link|<style|<use|<image|\son\w+\s*=|\bhref=|\bsrc=|\bxlink/i, "ALG: geen script of extern verzoek");
+  assert.doesNotMatch(html.replace(/="[^"]*"/g, '=""'), /https?:|javascript:|\/\//i, "ALG: geen URL");
+  const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]);
+  assert.equal(new Set(ids).size, ids.length, "ALG: dubbele id's");
+}
+
+for (const [name, puzzle] of BOARDS) {
+  test(`UI-BOARD: ${name}: elke cel, naam, kleur, muur, icoon, arcering en nummer klopt met de puzzel (orakel uit de spec)`, () => {
+    assertBoardMatchesSpec(puzzle);
+  });
+}
+
+test("UI-BOARD: het orakel dekt borden van 2 tot en met 12 cellen breed, met 1 tot en met 18 objecttypen en tot en met 9 kamers", () => {
+  const sizes = new Set(BOARDS.map(([, puzzle]) => puzzle.size));
+  for (const size of [2, 3, 4, 5, 6, 7, 10, 12]) assert.ok(sizes.has(size), `geen bord van ${size}`);
+  const types = new Set(BOARDS.flatMap(([, puzzle]) => puzzle.objects.map((object) => object.type)));
+  assert.equal(types.size, 18);
+  assert.ok(BOARDS.some(([, puzzle]) => puzzle.rooms.length === 9));
+  assert.ok(BOARDS.filter(([name]) => name.startsWith("generator")).length === 30);
+});
+
+test("UI-COORD: op een bord van 10 × 10 heet de laatste cel 'Rij 10, kolom 10' en is 'kolom 1' geen beginstuk van 'kolom 10'", () => {
+  const puzzle = twoRoomBoard(10);
+  const buttons = cells(renderBoard(puzzle));
+  assert.equal(nameOf(buttons[0] as Element), "Rij 1, kolom 1, West");
+  assert.equal(nameOf(buttons[9] as Element), "Rij 1, kolom 10, Oost");
+  assert.equal(nameOf(buttons[90] as Element), "Rij 10, kolom 1, West");
+  assert.equal(nameOf(buttons[99] as Element), "Rij 10, kolom 10, Oost");
+  assert.equal(cellCoordinate([9, 9]), "Rij 10, kolom 10");
+  assert.equal(cellCoordinate([0, 0]), "Rij 1, kolom 1");
+  assert.equal(cellCoordinate([3, 0]), "Rij 4, kolom 1");
+});
+
+test("UI-AXIS: bij N = 10 staan de nummers numeriek gesorteerd (1, 2, ... 9, 10), niet als tekst (1, 10, 2, ...)", () => {
+  const html = renderBoard(twoRoomBoard(10));
+  assert.deepEqual(axisNumbers(html, "axis-cols"), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  assert.deepEqual(axisNumbers(html, "axis-rows"), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+});
+
+test("UI-ROOM: de eerste cel van een L-vormige kamer is de eerste in leesvolgorde, [0, 2], niet de eerste in kolomvolgorde, [1, 0]", () => {
+  const html = renderBoard(lShapedBoard());
+  assert.deepEqual(cellsShowing(html, 4, "Atelier"), ["0,2"]);
+  assert.deepEqual(cellsShowing(html, 4, "Bar"), ["0,0"]);
+  assert.deepEqual(cellsShowing(html, 4, "Garage"), ["2,0"]);
+  assert.deepEqual(cellsShowing(html, 4, "Hal"), ["0,3"]);
+});
+
+test("UI-WALL: een muur loopt alleen langs een zijde: in een L-vormige kamer is de binnenhoek diagonaal geen muur", () => {
+  const html = renderBoard(lShapedBoard());
+  // Atelier [0, 2] en [1, 1] raken elkaar alleen diagonaal; [0, 1] (Bar) ligt in de binnenhoek van de L.
+  assert.equal(thickBetween(html, 4, [0, 1], [0, 2]), true);
+  assert.equal(thickBetween(html, 4, [0, 1], [1, 1]), true);
+  assert.equal(thickBetween(html, 4, [0, 2], [1, 2]), false);
+  assert.equal(thickBetween(html, 4, [1, 1], [1, 2]), false);
+  // Elke cel van de rij eronder, [2, 0] tot en met [2, 2], heeft een muur boven zich, de Garage niet onderling.
+  for (const c of [0, 1, 2]) assert.equal(thickBetween(html, 4, [1, c], [2, c]), true);
+  assert.equal(thickBetween(html, 4, [2, 0], [3, 0]), false);
+});
+
+test("UI-WALL: een kamer van één cel heeft aan elke zijde die niet de rand is een muur", () => {
+  const html = renderBoard(nineRoomsBoard());
+  // Het midden [1, 1]: vier buren, vier muren.
+  assert.equal(thickBetween(html, 3, [0, 1], [1, 1]), true);
+  assert.equal(thickBetween(html, 3, [1, 0], [1, 1]), true);
+  assert.equal(thickBetween(html, 3, [1, 1], [1, 2]), true);
+  assert.equal(thickBetween(html, 3, [1, 1], [2, 1]), true);
+});
+
+test("UI-ROOM: negen kamers in een andere volgorde dan hun eerste cel: kleur volgt rooms, de negende krijgt weer kleur 0", () => {
+  const puzzle = nineRoomsBoard();
+  const html = renderBoard(puzzle);
+  // Kamer i (index in rooms) ligt op cel 8 - i in leesvolgorde.
+  const expected = Array.from({ length: 9 }, (_, cell) => [`room-color-${(8 - cell) % 8}`]);
+  assert.deepEqual(cells(html).map(colorClasses), expected);
+  assert.deepEqual(colorClasses(cellAt(html, 3, [2, 2])), ["room-color-0"], "kamer 0");
+  assert.deepEqual(colorClasses(cellAt(html, 3, [0, 0])), ["room-color-0"], "kamer 8 deelt kleur 0 met kamer 0");
+  assert.deepEqual(colorClasses(cellAt(html, 3, [0, 1])), ["room-color-7"], "kamer 7");
+});
+
+test("UI-ICON: een tweecellig object toont op beide cellen hetzelfde icoon en zijn naam, en de lijn ertussen is dun (R-OBJ-3)", () => {
+  for (const [type, name, blocking] of SPEC_OBJECTS) {
+    const html = renderBoard(everyTypeAsTwoCellObject(type));
+    const first = cellAt(html, 4, [2, 0]);
+    const second = cellAt(html, 4, [2, 1]);
+    for (const button of [first, second]) {
+      assert.deepEqual(iconsIn(button), [type], type);
+      assert.ok(nameOf(button).includes(`, ${name}`), nameOf(button));
+      assert.equal(nameOf(button).endsWith(", hier kan niemand staan"), blocking, nameOf(button));
+    }
+    assert.equal(elements(first.inner, "svg")[0]?.inner, elements(second.inner, "svg")[0]?.inner, type);
+    assert.equal(thickBetween(html, 4, [2, 0], [2, 1]), false, type);
+  }
+});
+
+test("UI-ICON: het icoon van een type is op elke plek op het bord hetzelfde", () => {
+  const drawing = (cell: Cell): string | undefined =>
+    elements(cellAt(renderBoard(puzzleWithObject("fireplace", [cell])), 4, cell).inner, "svg")[0]?.inner;
+  assert.ok(drawing([0, 0]));
+  for (const cell of [[0, 3], [1, 1], [3, 0], [3, 3]] as Cell[]) assert.equal(drawing(cell), drawing([0, 0]), cell.join());
+});
+
+test("UI-BLOCK: de legenda staat er ook bij een bord zonder enig object, en bevat geen knop", () => {
+  const html = renderBoard(twoRoomBoard(3));
+  const legend = withClass(html, "legend");
+  assert.equal(legend.length, 1);
+  assert.equal(count(legend[0]?.inner ?? "", "<button"), 0);
+  assert.equal(count(html, "<svg"), 0);
+});
+
+test("UI-BOARD: er staat geen persoon op het bord: geen naam of fiche van een persoon in de HTML", () => {
+  for (const name of GOLDEN_NAMES) {
+    const puzzle = golden(name);
+    const html = renderBoard(puzzle);
+    for (const person of puzzle.persons) {
+      assert.doesNotMatch(html, new RegExp(`(?<![\\p{L}])${person.name}(?![\\p{L}])`, "u"), `${name}: ${person.name}`);
+    }
+    assert.doesNotMatch(html, /aria-pressed|chip|fiche/i);
+  }
+});
+
+test("ALG: kamernamen met & ' \" < > komen ongeschonden terug na het lezen van de HTML, zonder extra elementen of attributen", () => {
+  const puzzle = hostileNamesBoard();
+  const html = renderBoard(puzzle);
+  assert.equal(cells(html).length, 16);
+  assert.ok(!html.includes("<b>"), "een naam is als HTML in de pagina gekomen");
+  assert.ok(!html.includes('onclick="'));
+  for (const room of puzzle.rooms) {
+    assert.equal(cellsShowing(html, 4, room.name).length, 1, room.name);
+  }
+  for (const cell of cells(html)) {
+    assert.deepEqual(Object.keys(cell.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "type"], nameOf(cell));
+  }
+  assert.equal(nameOf(cellAt(html, 4, [0, 0])), "Rij 1, kolom 1, A&B");
+  assert.equal(nameOf(cellAt(html, 4, [0, 2])), "Rij 1, kolom 3, Tom's");
+  assert.equal(nameOf(cellAt(html, 4, [2, 0])), 'Rij 3, kolom 1, Bar" onclick="alert(1)');
+  assert.equal(nameOf(cellAt(html, 4, [2, 2])), "Rij 3, kolom 3, <b>vet</b>");
+});
+
+/** Maakt een object en alles erin onveranderbaar, zodat elke wijziging een TypeError geeft. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    for (const inner of Object.values(value)) deepFreeze(inner);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+test("ALG: renderBoard wijzigt zijn invoer niet: ook een diep bevroren puzzel geeft dezelfde HTML als een gewone", () => {
+  for (const [name, puzzle] of BOARDS) {
+    const plain = renderBoard(puzzle);
+    assert.equal(renderBoard(deepFreeze(structuredClone(puzzle))), plain, name);
+  }
+});
+
+test("ALG: de kamers hoeven niet gesorteerd of in de volgorde van het bord te staan: renderBoard sorteert rooms niet", () => {
+  const puzzle = nineRoomsBoard();
+  const before = puzzle.rooms.map((room) => room.id);
+  renderBoard(puzzle);
+  assert.deepEqual(puzzle.rooms.map((room) => room.id), before);
 });
