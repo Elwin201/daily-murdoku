@@ -109,8 +109,11 @@ export function candidateClues(puzzle: Puzzle, solution: Solution, params: Candi
   return { suspects, globalClues };
 }
 
-/** D-4: de toegestane typen als verzameling. Een onbekend type of de moordregel geeft een RangeError. */
-function allowedTypes(clueTypes: readonly string[]): ReadonlySet<string> {
+/**
+ * D-4: de toegestane typen als verzameling. Een onbekend type of de moordregel geeft een
+ * RangeError. Ook te gebruiken om `clueTypes` te controleren voordat er een bord is.
+ */
+export function allowedTypes(clueTypes: readonly string[]): ReadonlySet<string> {
   const known: readonly string[] = CANDIDATE_CLUE_TYPES;
   for (const type of clueTypes) {
     if (!known.includes(type)) {
