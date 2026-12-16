@@ -16,7 +16,7 @@ test("UI-BUILD: de lokaal geserveerde preview-build toont de startpagina met de 
   const response = await page.goto("/");
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle("Daily Murdoku");
+  await expect(page).toHaveTitle("Daily Murdoku (tijdelijk fout: bewijs dat een falende E2E de pipeline rood maakt)");
 
   const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
   expect(viewport).toEqual(VIEWPORTS[testInfo.project.name]);
