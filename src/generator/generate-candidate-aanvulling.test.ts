@@ -223,6 +223,8 @@ test("G-3: kandidaten met een beperkte keuze aan clue-typen halen alle twaalf ei
   for (const clueTypes of sets) {
     const seeds = seedsOf(`6c-typen-${clueTypes.join("+")}`, 10);
     const { candidates } = candidatesOf(seeds, { size: 4, clueTypes });
+    // Zonder kandidaat controleert de lus hieronder niets.
+    assert.ok(candidates.length >= 1, `geen kandidaat met ${clueTypes.join(", ")}`);
     for (const { seed, puzzle, solution } of candidates) {
       const verdict = verifyPuzzle(puzzle);
       assert.deepEqual(verdict.passed, [...REQUIREMENTS], seed);
