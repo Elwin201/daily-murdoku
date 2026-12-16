@@ -1,12 +1,17 @@
 import { defineConfig } from "@playwright/test";
+import { e2eTarget, LOCAL_PORT } from "./src/e2e-target.js";
 
 /*
- * E2E-tests (spec §7, rij "E2E", besluit V42): Playwright tegen de preview-build in
- * public/, lokaal geserveerd. Bouw eerst met `npm run build:preview`, draai dan
- * `npm run test:e2e`.
+ * E2E-tests (spec §7, rij "E2E"; UI-BUILD; besluit V69).
+ *
+ * - Lokaal: Playwright tegen de preview-build in public/, lokaal geserveerd. Bouw eerst met
+ *   `npm run build:preview`, draai dan `npm run test:e2e`.
+ * - In CI: tegen de preview-deploy op Vercel. De pipeline geeft de URL van die deploy mee in
+ *   `E2E_BASE_URL` en het geheim voor de Vercel-login in `VERCEL_AUTOMATION_BYPASS_SECRET`.
+ *   Dan start er geen lokale server. Ontbreekt het geheim, dan stopt Playwright hier, vóór
+ *   de eerste test (src/e2e-target.ts).
  */
-const PORT = 4173;
-const BASE_URL = `http://127.0.0.1:${PORT}/`;
+const target = e2eTarget(process.env);
 
 export default defineConfig({
   // Alleen *.spec.ts onder e2e/. Playwright mag nooit een unit-test (*.test.ts) laden: die
@@ -15,15 +20,20 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
   forbidOnly: process.env.CI !== undefined,
+  // Geen HTML-rapport en geen trace: een trace legt request-headers vast, dus ook het
+  // geheim voor de Vercel-login (besluit V69).
   reporter: process.env.CI !== undefined ? [["github"], ["list"]] : "list",
-  use: { baseURL: BASE_URL },
-  // De lokale server (src/serve-site.ts) serveert public/ zolang de tests draaien.
-  webServer: {
-    command: "npm run serve",
-    env: { PORT: String(PORT) },
-    url: BASE_URL,
-    reuseExistingServer: process.env.CI === undefined,
-  },
+  use: { baseURL: target.baseURL, trace: "off" },
+  // Lokaal serveert de lokale server (src/serve-site.ts) public/ zolang de tests draaien.
+  // Tegen een externe basis-URL start er geen server.
+  webServer: target.external
+    ? undefined
+    : {
+        command: "npm run serve",
+        env: { PORT: String(LOCAL_PORT) },
+        url: target.baseURL,
+        reuseExistingServer: process.env.CI === undefined,
+      },
   // Alleen Chromium, in de twee viewports van UI-MOBILE.
   projects: [
     { name: "chromium-390x844", use: { browserName: "chromium", viewport: { width: 390, height: 844 } } },

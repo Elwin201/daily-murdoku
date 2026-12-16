@@ -1,21 +1,24 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.js";
 
 /*
- * Rooktest van de E2E-opzet (spec §7, rij "E2E"): Playwright opent de preview-build uit
- * public/ via de lokale server, in elk van de twee viewports van UI-MOBILE. De namen van
- * de projecten staan in playwright.config.ts.
+ * Rooktest van de E2E-opzet (spec §7, rij "E2E"; besluit V69): Playwright opent de
+ * preview, in elk van de twee viewports van UI-MOBILE. In CI is dat de preview-deploy op
+ * Vercel, lokaal de preview-build uit public/ via de lokale server. De namen van de
+ * projecten staan in playwright.config.ts.
  */
 const VIEWPORTS: Record<string, { width: number; height: number }> = {
   "chromium-390x844": { width: 390, height: 844 },
   "chromium-1280x800": { width: 1280, height: 800 },
 };
 
-test("UI-BUILD: de lokaal geserveerde preview-build toont de startpagina met de titel Daily Murdoku", async ({
-  page,
-}, testInfo) => {
+test("UI-BUILD: de preview toont de startpagina met de titel Daily Murdoku", async ({ page, baseURL }, testInfo) => {
   const response = await page.goto("/");
 
   expect(response?.status()).toBe(200);
+  // De pagina komt van de basis-URL zelf: geen redirect naar een andere herkomst, zoals de
+  // loginpagina van Vercel.
+  expect(baseURL).toBeDefined();
+  expect(new URL(page.url()).origin).toBe(new URL(baseURL ?? "").origin);
   await expect(page).toHaveTitle("Daily Murdoku");
 
   const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));

@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 /*
- * De afhankelijkheden in .github/workflows/pipeline.yml rond de job `e2e` (spec §7, rij
- * "E2E"; UI-BUILD; V42; de deploys wachten op de E2E-tests). De pipeline zelf draait
- * hier niet. Er is geen YAML-parser als dependency, dus leest een kleine extractie de
- * onderdelen die de tests nodig hebben: per job `needs`, `if`, `env` en de stappen. Die
- * extractie kent alleen de vormen die de pipeline gebruikt (zie de eerste tests) en geeft
- * een fout als ze iets tegenkomt dat ze niet leest, zodat een nieuwe vorm niet stil
- * door de controles glipt.
+ * De opbouw van .github/workflows/pipeline.yml rond de E2E-tests (spec §7, rij "E2E";
+ * UI-BUILD; besluiten V69 en V70): de E2E draait tegen de preview-deploy van de run, de
+ * productie-deploy wacht daarop, en op main wordt geen run geannuleerd. De pipeline zelf
+ * draait hier niet; de scripts die hij aanroept, hebben hun eigen tests
+ * (pipeline-scripts.test.ts). Er is geen YAML-parser als dependency, dus leest een kleine
+ * extractie de onderdelen die de tests nodig hebben: per job `needs`, `if`, de stappen en
+ * velden als `env`, `outputs`, `concurrency` en `permissions`. Die extractie kent alleen de
+ * vormen die de pipeline gebruikt (zie de eerste tests) en geeft een fout als ze iets
+ * tegenkomt dat ze niet leest, zodat een nieuwe vorm niet stil door de controles glipt.
  */
 
 interface Step {
@@ -20,9 +22,13 @@ interface Step {
 interface Job {
   fields: Record<string, string>;
   needs: string[];
-  env: Record<string, string>;
+  /** De velden van een job die zelf weer sleutels en waarden hebben, zoals `env` en `concurrency`. */
+  maps: Record<string, Record<string, string>>;
   steps: Step[];
 }
+
+/** De velden van een job die de extractie als sleutels en waarden leest. */
+const JOB_MAPS = ["env", "outputs", "concurrency", "permissions", "environment"];
 
 function unquote(value: string): string {
   const match = /^(["'])(.*)\1$/.exec(value);
@@ -44,7 +50,8 @@ function parseJobs(text: string): Record<string, Job> {
   assert.notEqual(start, -1, "geen sectie jobs:");
   const jobs: Record<string, Job> = {};
   let job: Job | undefined;
-  let mode: "none" | "skip" | "needs" | "env" | "steps" = "none";
+  let mode: "none" | "needs" | "map" | "steps" = "none";
+  let jobMap: Record<string, string> = {};
   let step: Step | undefined;
   let stepMap: string | undefined;
 
@@ -56,7 +63,7 @@ function parseJobs(text: string): Record<string, Job> {
 
     if (indent === 2) {
       assert.ok(keyValue && keyValue[2] === undefined, `onbekende regel op jobniveau: ${line}`);
-      job = { fields: {}, needs: [], env: {}, steps: [] };
+      job = { fields: {}, needs: [], maps: {}, steps: [] };
       jobs[keyValue[1]!] = job;
       mode = "none";
       continue;
@@ -72,9 +79,11 @@ function parseJobs(text: string): Record<string, Job> {
       else if (key === "needs") {
         if (value === undefined) mode = "needs";
         else job.needs = inlineList(value);
-      } else if (key === "env" && value === undefined) mode = "env";
-      else if (value === undefined && (key === "environment" || key === "permissions")) mode = "skip";
-      else if (value !== undefined) job.fields[key] = unquote(value);
+      } else if (value === undefined && JOB_MAPS.includes(key)) {
+        mode = "map";
+        jobMap = {};
+        job.maps[key] = jobMap;
+      } else if (value !== undefined) job.fields[key] = unquote(value);
       continue;
     }
 
@@ -82,9 +91,9 @@ function parseJobs(text: string): Record<string, Job> {
       const item = /^- (.+)$/.exec(body)?.[1];
       assert.ok(item, `onbekende regel in needs: ${line}`);
       job.needs.push(unquote(item.trim()));
-    } else if (mode === "env") {
-      assert.ok(keyValue?.[2] !== undefined, `onbekende regel in env: ${line}`);
-      job.env[keyValue[1]!] = unquote(keyValue[2]);
+    } else if (mode === "map") {
+      assert.ok(indent === 6 && keyValue?.[2] !== undefined, `onbekende regel in een veld van een job: ${line}`);
+      jobMap[keyValue[1]!] = unquote(keyValue[2]);
     } else if (mode === "steps") {
       const item = /^- (.+)$/.exec(body)?.[1];
       if (indent === 6 && item !== undefined) {
@@ -110,17 +119,36 @@ function parseJobs(text: string): Record<string, Job> {
           step.maps[stepMap]![keyValue[1]!] = unquote(keyValue[2]);
         }
       }
-    } else if (mode !== "skip") {
-      // In mode "skip" (`environment:`, `permissions:`) staan regels die de tests niet nodig hebben.
+    } else {
       assert.fail(`regel met inspringing ${indent} onder een veld dat de extractie niet leest: ${line}`);
     }
   }
   return jobs;
 }
 
+/** Leest een veld met sleutels en waarden op het hoogste niveau van de workflow, zoals `concurrency`. */
+function parseTopLevelMap(text: string, key: string): Record<string, string> {
+  const lines = text.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  const start = lines.indexOf(`${key}:`);
+  assert.notEqual(start, -1, `geen veld ${key}: op het hoogste niveau`);
+  const map: Record<string, string> = {};
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith(" ")) break;
+    const keyValue = /^ {2}([A-Za-z0-9_.-]+):\s+(.*)$/.exec(line);
+    assert.ok(keyValue, `onbekende regel in ${key}: ${line}`);
+    map[keyValue[1]!] = unquote(keyValue[2]!);
+  }
+  return map;
+}
+
 const WORKFLOW_TEXT = readFileSync(new URL("../.github/workflows/pipeline.yml", import.meta.url), "utf8");
+/** De workflow zonder volledige commentaarregels. */
+const WORKFLOW_CODE = WORKFLOW_TEXT.split("\n")
+  .filter((line) => !line.trim().startsWith("#"))
+  .join("\n");
 const JOBS = parseJobs(WORKFLOW_TEXT);
 const DEPLOYS = ["deploy-preview", "deploy-production"];
+const MAIN_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
 
 function job(name: string): Job {
   const found = JOBS[name];
@@ -130,6 +158,20 @@ function job(name: string): Job {
 
 const runs = (name: string): string[] =>
   job(name).steps.flatMap((step) => (step.fields.run === undefined ? [] : [step.fields.run]));
+
+const allRuns = (): string[] => Object.keys(JOBS).flatMap((name) => runs(name));
+
+/** De plaats van de eerste stap van een job die aan `match` voldoet; faalt als die stap er niet is. */
+function stepIndex(name: string, match: (step: Step) => boolean, what: string): number {
+  const found = job(name).steps.findIndex(match);
+  assert.notEqual(found, -1, `de job ${name} mist de stap: ${what}`);
+  return found;
+}
+
+function assertInOrder(order: number[]): void {
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.equal(new Set(order).size, order.length);
+}
 
 // --- De extractie zelf --------------------------------------------------------------
 
@@ -182,7 +224,7 @@ test("ALG: de pipeline-extractie leest stappen met uses, run, with, env, if en c
       "  a: b",
     ].join("\n"),
   );
-  assert.deepEqual(jobs.a?.env, { K: "v" });
+  assert.deepEqual(jobs.a?.maps.env, { K: "v" });
   assert.equal(jobs.a?.steps.length, 4);
   assert.equal(jobs.a?.steps[0]?.fields.uses, "actions/checkout@v7");
   assert.deepEqual(jobs.a?.steps[1]?.maps.with, { "node-version-file": ".nvmrc" });
@@ -192,35 +234,62 @@ test("ALG: de pipeline-extractie leest stappen met uses, run, with, env, if en c
   assert.deepEqual(Object.keys(jobs), ["a", "b"]);
 });
 
+test("ALG: de pipeline-extractie leest outputs, concurrency, permissions en environment van een job", () => {
+  const jobs = parseJobs(
+    [
+      "jobs:",
+      "  a:",
+      "    concurrency:",
+      "      group: g",
+      "      queue: max",
+      "    permissions:",
+      "      issues: write",
+      "    environment:",
+      "      name: preview",
+      `      url: \${{ steps.deploy.outputs.url }}`,
+      "    outputs:",
+      `      url: \${{ steps.deploy.outputs.url }}`,
+      "    runs-on: x",
+    ].join("\n"),
+  );
+  assert.deepEqual(jobs.a?.maps, {
+    concurrency: { group: "g", queue: "max" },
+    permissions: { issues: "write" },
+    environment: { name: "preview", url: `\${{ steps.deploy.outputs.url }}` },
+    outputs: { url: `\${{ steps.deploy.outputs.url }}` },
+  });
+  assert.equal(jobs.a?.fields["runs-on"], "x");
+});
+
+test("ALG: de pipeline-extractie leest een veld met sleutels en waarden op het hoogste niveau", () => {
+  const text = ["name: P", "# commentaar", "concurrency:", "  group: 'g'", "  cancel-in-progress: true", "jobs:", "  a:"].join("\n");
+  assert.deepEqual(parseTopLevelMap(text, "concurrency"), { group: "g", "cancel-in-progress": "true" });
+  assert.throws(() => parseTopLevelMap(text, "permissions"));
+  assert.throws(() => parseTopLevelMap(["concurrency:", "  group:", "    x: y"].join("\n"), "concurrency"));
+});
+
 test("ALG: de pipeline-extractie weigert een vorm die ze niet leest in plaats van hem over te slaan", () => {
   assert.throws(() => parseJobs(["jobs:", "  a:", "    steps:", "      - run: |", "          echo hoi"].join("\n")));
   assert.throws(() => parseJobs(["jobs:", "  a:", "    strategy:", "      matrix: x"].join("\n")));
+  assert.throws(() => parseJobs(["jobs:", "  a:", "    concurrency:", "      group:", "        x: y"].join("\n")));
   assert.throws(() => parseJobs("name: zonder jobs"));
 });
 
-// --- De job e2e -------------------------------------------------------------------
+// --- De job e2e: tegen de preview-deploy (V69) ---------------------------------------
 
-test("UI-BUILD: de job e2e doorloopt in volgorde checkout, Node uit .nvmrc, npm ci, Chromium, preview-build en E2E", () => {
-  const steps = job("e2e").steps;
-  const index = (match: (step: Step) => boolean, what: string): number => {
-    const found = steps.findIndex(match);
-    assert.notEqual(found, -1, `de job e2e mist de stap: ${what}`);
-    return found;
-  };
-  const checkout = index((s) => s.fields.uses?.startsWith("actions/checkout@") ?? false, "checkout");
-  const node = index((s) => s.fields.uses?.startsWith("actions/setup-node@") ?? false, "setup-node");
-  const install = index((s) => s.fields.run === "npm ci", "npm ci");
-  const browser = index((s) => /\bplaywright install\b/.test(s.fields.run ?? ""), "playwright install");
-  const build = index(
-    (s) => s.fields.run === "npm run build:preview" || s.fields.run === "VERCEL_ENV=preview npm run build",
-    "preview-build",
-  );
-  const test = index((s) => s.fields.run === "npm run test:e2e", "npm run test:e2e");
+const isE2eTest = (step: Step): boolean => step.fields.run === "npm run test:e2e";
+const buildsPreview = (command: string): boolean => /build:preview|VERCEL_ENV=preview/.test(command);
 
-  const order = [checkout, node, install, browser, build, test];
-  assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.equal(new Set(order).size, order.length);
-  assert.equal(steps[node]?.maps.with?.["node-version-file"], ".nvmrc");
+test("UI-BUILD: de job e2e doorloopt in volgorde checkout, Node uit .nvmrc, npm ci, Chromium en de E2E-tests", () => {
+  const checkout = stepIndex("e2e", (s) => s.fields.uses?.startsWith("actions/checkout@") ?? false, "checkout");
+  const node = stepIndex("e2e", (s) => s.fields.uses?.startsWith("actions/setup-node@") ?? false, "setup-node");
+  const install = stepIndex("e2e", (s) => s.fields.run === "npm ci", "npm ci");
+  const browser = stepIndex("e2e", (s) => /\bplaywright install\b/.test(s.fields.run ?? ""), "playwright install");
+  const test = stepIndex("e2e", isE2eTest, "npm run test:e2e");
+
+  assertInOrder([checkout, node, install, browser, test]);
+  assert.equal(job("e2e").steps[node]?.maps.with?.["node-version-file"], ".nvmrc");
+  assert.equal(job("e2e").steps.filter(isE2eTest).length, 1);
 });
 
 test("ALG: de job e2e installeert alleen Chromium, geen andere browsers", () => {
@@ -230,19 +299,47 @@ test("ALG: de job e2e installeert alleen Chromium, geen andere browsers", () => 
   assert.doesNotMatch(installs[0]!, /firefox|webkit|msedge|chrome-beta/);
 });
 
-test("UI-BUILD: de job e2e bouwt nergens een productiebuild", () => {
-  const environment = JSON.stringify(job("e2e"));
-  for (const [, value] of environment.matchAll(/VERCEL_ENV[=":\s]+([A-Za-z]+)/g)) {
-    assert.equal(value, "preview", "VERCEL_ENV in de job e2e is niet preview");
-  }
-  assert.ok(!/production/i.test(environment), "de job e2e noemt production");
-  assert.ok(!/--prod\b/.test(environment), "de job e2e bouwt met --prod");
+test("UI-BUILD: de job e2e wacht op deploy-preview en test de deploy-URL die deploy-preview in die run als output geeft (V69)", () => {
+  assert.deepEqual(job("e2e").needs, ["deploy-preview"]);
+  const test = job("e2e").steps[stepIndex("e2e", isE2eTest, "npm run test:e2e")]!;
+  assert.equal(test.maps.env?.E2E_BASE_URL, `\${{ needs.deploy-preview.outputs.url }}`);
+
+  // Die output is de URL die `vercel deploy` in de stap `deploy` teruggeeft.
+  const preview = job("deploy-preview");
+  assert.deepEqual(preview.maps.outputs, { url: `\${{ steps.deploy.outputs.url }}` });
+  const deploy = preview.steps.filter((step) => step.fields.id === "deploy");
+  assert.equal(deploy.length, 1);
+  assert.equal(
+    deploy[0]?.fields.run,
+    `echo "url=$(vercel deploy --prebuilt --token=\${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"`,
+  );
 });
 
-test("ALG: de job e2e gebruikt geen secrets en praat niet met Vercel: E2E draait nooit tegen de preview-URL", () => {
+test("UI-BUILD: de job e2e noemt geen vaste URL en geen productie: alleen de deploy-URL van de run (V69)", () => {
   const everything = JSON.stringify(job("e2e"));
-  assert.ok(!/secrets\./.test(everything), "de job e2e gebruikt een secret");
-  assert.ok(!/\bvercel\b/i.test(everything.replace(/VERCEL_ENV/g, "")), "de job e2e noemt vercel");
+  assert.doesNotMatch(everything, /https?:\/\//, "de job e2e noemt een vaste URL");
+  assert.doesNotMatch(everything, /vercel\.app/i, "de job e2e noemt een vercel.app-adres");
+  assert.doesNotMatch(everything, /production|--prod\b/i, "de job e2e noemt productie");
+  assert.equal(job("e2e").maps.env, undefined, "de job e2e zet variabelen voor alle stappen");
+});
+
+test("UI-BUILD: in CI draait de E2E niet meer tegen public/: geen preview-build en geen lokale server (V69)", () => {
+  for (const command of runs("e2e")) {
+    assert.ok(!buildsPreview(command), `de job e2e bouwt een preview: ${command}`);
+    assert.doesNotMatch(command, /npm run (build|serve|start)\b|serve-site|dist\//, `de job e2e bouwt of serveert zelf: ${command}`);
+  }
+  // Geen enkele job bouwt een preview-build en draait er daarna de E2E-tests op.
+  for (const name of Object.keys(JOBS)) {
+    const commands = runs(name);
+    assert.ok(
+      !(commands.some(buildsPreview) && commands.some((command) => /test:e2e|playwright test/.test(command))),
+      `de job ${name} bouwt een preview-build en draait de E2E-tests`,
+    );
+  }
+  // De E2E-tests draaien alleen in de job e2e.
+  for (const name of Object.keys(JOBS).filter((other) => other !== "e2e")) {
+    for (const command of runs(name)) assert.doesNotMatch(command, /test:e2e|playwright test/, name);
+  }
 });
 
 test("ALG: een falende E2E blijft de pipeline rood maken: geen continue-on-error, geen || true", () => {
@@ -252,23 +349,170 @@ test("ALG: een falende E2E blijft de pipeline rood maken: geen continue-on-error
   for (const command of runs("e2e")) {
     assert.doesNotMatch(command, /\|\||;\s*true|set \+e|--pass-with-no-tests/, command);
   }
-  // De E2E-job slaat nooit zichzelf over, op geen enkele gebeurtenis.
+  // De E2E-job slaat nooit zichzelf of een stap over, op geen enkele gebeurtenis.
   assert.equal(e2e.fields.if, undefined);
-  for (const step of e2e.steps) {
-    if (step.fields.if !== undefined) assert.match(step.fields.uses ?? "", /^actions\/upload-artifact@/);
-  }
+  for (const step of e2e.steps) assert.equal(step.fields.if, undefined);
 });
 
-// --- De deploys wachten op E2E -----------------------------------------------------
+// --- Het geheim voor de Vercel-login (V69) -------------------------------------------
+
+test("ALG: het geheim voor de Vercel-login staat één keer in de pipeline: in de env van de stap npm run test:e2e (V69)", () => {
+  const name = "VERCEL_AUTOMATION_BYPASS_SECRET";
+  const lines = WORKFLOW_CODE.split("\n").filter((line) => line.includes(name));
+  assert.deepEqual(
+    lines.map((line) => line.trim()),
+    [`${name}: \${{ secrets.${name} }}`],
+  );
+
+  const test = job("e2e").steps[stepIndex("e2e", isE2eTest, "npm run test:e2e")]!;
+  assert.equal(test.maps.env?.[name], `\${{ secrets.${name} }}`);
+  assert.deepEqual(Object.keys(test.maps.env ?? {}).sort(), ["E2E_BASE_URL", name]);
+  // Niet op het niveau van de job of de workflow: dan krijgen npm ci en playwright install het ook.
+  for (const other of Object.values(JOBS)) assert.equal(other.maps.env?.[name], undefined);
+  assert.equal(parseTopLevelMap(WORKFLOW_TEXT, "env")[name], undefined);
+});
+
+test("ALG: geen stap echoot het geheim of zet het in een URL of query-parameter (V69)", () => {
+  for (const command of allRuns()) {
+    assert.doesNotMatch(command, /VERCEL_AUTOMATION_BYPASS_SECRET|x-vercel-protection-bypass/i, command);
+  }
+  assert.doesNotMatch(WORKFLOW_CODE, /x-vercel-protection-bypass/i);
+  // De E2E-stap is precies `npm run test:e2e`, zonder vlag die een trace of rapport aanzet.
+  for (const command of allRuns()) assert.doesNotMatch(command, /--trace|--reporter|--debug|DEBUG=/, command);
+});
+
+test("ALG: de pipeline uploadt geen uitvoer van Playwright: geen enkele job uploadt een artefact (V69)", () => {
+  assert.doesNotMatch(WORKFLOW_CODE, /upload-artifact|upload-pages-artifact|actions\/cache\/save/);
+  for (const found of Object.values(JOBS)) {
+    for (const step of found.steps) assert.doesNotMatch(step.fields.uses ?? "", /upload|artifact/i);
+  }
+  for (const command of allRuns()) assert.doesNotMatch(command, /test-results|playwright-report/, command);
+});
+
+// --- De deploys (V70) --------------------------------------------------------------
+
+test("UI-BUILD: deploy-preview draait bij een PR en bij een push naar main, na quality en static en niet na e2e (V70)", () => {
+  const preview = job("deploy-preview");
+  assert.equal(preview.fields.if, undefined, "deploy-preview slaat een gebeurtenis over");
+  assert.deepEqual([...preview.needs].sort(), ["quality", "static"]);
+  assert.match(WORKFLOW_CODE, /^on:\n {2}pull_request:\n {4}branches: \[main\]\n {2}push:\n {4}branches: \[main\]\n/m);
+});
+
+test("UI-BUILD: deploy-preview maakt een preview-deploy, nooit een productie-deploy (V70)", () => {
+  const commands = runs("deploy-preview");
+  const pull = commands.indexOf(`vercel pull --yes --environment=preview --token=\${{ secrets.VERCEL_TOKEN }}`);
+  const build = commands.indexOf(`vercel build --token=\${{ secrets.VERCEL_TOKEN }}`);
+  const deploy = commands.findIndex((command) => /\bvercel deploy --prebuilt\b/.test(command));
+  assert.ok(pull !== -1 && build !== -1 && deploy !== -1, commands.join(" | "));
+  assertInOrder([pull, build, deploy]);
+  assert.doesNotMatch(JSON.stringify(job("deploy-preview")), /--prod\b|production/i);
+});
+
+test("UI-BUILD: deploy-production draait alleen bij een push naar main en wacht op de E2E-tests (V70)", () => {
+  const production = job("deploy-production");
+  assert.equal(production.fields.if, MAIN_PUSH);
+  assert.ok(production.needs.includes("e2e"), "deploy-production wacht niet op e2e");
+  assert.ok(!production.needs.includes("e2e-issue"), "deploy-production wacht op de issue-job");
+});
+
+test("UI-PREVIEW: deploy-production maakt een eigen productiebuild van de commit en zet de geteste preview nooit door (V70)", () => {
+  const commands = runs("deploy-production");
+  const pull = commands.indexOf(`vercel pull --yes --environment=production --token=\${{ secrets.VERCEL_TOKEN }}`);
+  const build = commands.indexOf(`vercel build --prod --token=\${{ secrets.VERCEL_TOKEN }}`);
+  const deploy = commands.indexOf(
+    `echo "url=$(vercel deploy --prebuilt --prod --token=\${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"`,
+  );
+  assert.ok(pull !== -1 && build !== -1 && deploy !== -1, commands.join(" | "));
+  assertInOrder([pull, build, deploy]);
+  assert.equal(commands.filter((command) => /\bvercel deploy\b/.test(command)).length, 1);
+
+  // De preview met testpuzzels gaat nooit zelf naar productie: niet promoten, niet aliassen,
+  // en deploy-production kent de URL van de preview niet eens.
+  for (const command of allRuns()) {
+    assert.doesNotMatch(command, /\bvercel\s+(promote|alias|rollback|redeploy)\b/, command);
+  }
+  assert.doesNotMatch(JSON.stringify(job("deploy-production")), /deploy-preview|E2E_BASE_URL|environment=preview/);
+});
 
 for (const name of DEPLOYS) {
-  test(`ALG: ${name} heeft alleen de gewone voorwaarde van de gebeurtenis en slaat een rode E2E niet over`, () => {
+  test(`ALG: ${name} draait nooit ondanks een rode job waar hij op wacht: geen always(), failure(), cancelled() of continue-on-error (V70)`, () => {
     const deploy = job(name);
-    assert.ok(deploy.needs.includes("e2e"), `${name} wacht niet op e2e`);
     // always(), failure() en cancelled() laten een deploy draaien ondanks een rode needs-job.
     for (const value of [deploy.fields.if ?? "", ...deploy.steps.map((step) => step.fields.if ?? "")]) {
       assert.doesNotMatch(value, /always\(\)|failure\(\)|cancelled\(\)|success\(\)/, `if: ${value}`);
     }
     assert.equal(deploy.fields["continue-on-error"], undefined);
+    for (const step of deploy.steps) assert.equal(step.fields["continue-on-error"], undefined);
+    for (const command of runs(name)) assert.doesNotMatch(command, /\|\||;\s*true|set \+e/, command);
   });
 }
+
+// --- Concurrency (V70) --------------------------------------------------------------
+
+test("ALG: op main heeft elke run een eigen concurrency-groep; bij een PR annuleert een nieuwere push de oudere run (V70)", () => {
+  // Bij een PR is de groep de ref van de PR, anders het nummer van de run: op main wacht
+  // er dus nooit een run op een andere, en wordt er ook geen wachtende run geannuleerd.
+  assert.deepEqual(parseTopLevelMap(WORKFLOW_TEXT, "concurrency"), {
+    group: `pipeline-\${{ github.event_name == 'pull_request' && github.ref || github.run_id }}`,
+    "cancel-in-progress": `\${{ github.event_name == 'pull_request' }}`,
+  });
+});
+
+test("ALG: de productie-deploys lopen na elkaar in een eigen concurrency-groep en geen ervan wordt geannuleerd (V70)", () => {
+  // queue: max laat alle wachtende deploys staan; zonder die regel annuleert GitHub een
+  // wachtende deploy zodra er een nieuwere bij komt. Geen cancel-in-progress.
+  assert.deepEqual(job("deploy-production").maps.concurrency, { group: "deploy-production", queue: "max" });
+  for (const [name, other] of Object.entries(JOBS)) {
+    if (name === "deploy-production") continue;
+    assert.equal(other.maps.concurrency, undefined, `de job ${name} heeft een eigen concurrency-groep`);
+    assert.equal(other.fields.concurrency, undefined, `de job ${name} heeft een eigen concurrency-groep`);
+  }
+});
+
+test("ALG: deploy-production kijkt eerst of zijn commit nog de laatste van main is, en bouwt en deployt alleen dan (V70)", () => {
+  const steps = job("deploy-production").steps;
+  const checkout = stepIndex("deploy-production", (s) => s.fields.uses?.startsWith("actions/checkout@") ?? false, "checkout");
+  const check = stepIndex("deploy-production", (s) => s.fields.run === "bash .github/scripts/main-head.sh", "main-head.sh");
+  assertInOrder([checkout, check]);
+  const id = steps[check]?.fields.id;
+  assert.ok(id, "de stap met main-head.sh heeft geen id");
+  // De controle zelf en alles ervoor draaien altijd; faalt de controle, dan is de job rood.
+  for (const step of steps.slice(0, check + 1)) assert.equal(step.fields.if, undefined);
+  // Elke stap erna draait alleen als de commit nog de laatste van main is.
+  const later = steps.slice(check + 1);
+  for (const step of later) assert.equal(step.fields.if, `steps.${id}.outputs.latest == 'true'`, JSON.stringify(step));
+  assert.ok(later.filter((step) => /\bvercel\b/.test(step.fields.run ?? "")).length >= 4, "de stappen van Vercel staan niet na de controle");
+  for (const step of steps.slice(0, check + 1)) assert.doesNotMatch(step.fields.run ?? "", /\bvercel\b/);
+});
+
+// --- Het issue bij een rode E2E op main (V70) -----------------------------------------
+
+test("ALG: alleen een falende job e2e bij een push naar main maakt een issue, niet een PR of een rode preview-deploy (V70)", () => {
+  const issue = job("e2e-issue");
+  assert.deepEqual(issue.needs, ["e2e"]);
+  // failure() laat de job draaien na een rode job; needs.e2e.result is alleen 'failure' als
+  // e2e zelf faalde, niet als hij is overgeslagen omdat deploy-preview rood was.
+  assert.equal(issue.fields.if, `failure() && needs.e2e.result == 'failure' && ${MAIN_PUSH}`);
+  assert.equal(issue.fields["continue-on-error"], undefined);
+
+  const create = issue.steps.filter((step) => step.fields.run !== undefined);
+  assert.equal(create.length, 1);
+  assert.equal(create[0]?.fields.run, "bash .github/scripts/e2e-issue.sh");
+  assert.deepEqual(create[0]?.maps.env, { GH_TOKEN: `\${{ github.token }}` });
+  assert.equal(create[0]?.fields.if, undefined);
+  assert.ok(issue.steps[0]?.fields.uses?.startsWith("actions/checkout@"), "de issue-job haalt het script niet op");
+});
+
+test("ALG: alleen de issue-job mag issues schrijven; de rest van de workflow blijft bij contents: read (V70)", () => {
+  assert.deepEqual(parseTopLevelMap(WORKFLOW_TEXT, "permissions"), { contents: "read" });
+  assert.deepEqual(job("e2e-issue").maps.permissions, { contents: "read", issues: "write" });
+  for (const [name, other] of Object.entries(JOBS)) {
+    if (name === "e2e-issue") continue;
+    assert.equal(other.maps.permissions, undefined, `de job ${name} heeft eigen rechten`);
+    assert.equal(other.fields.permissions, undefined, `de job ${name} heeft eigen rechten`);
+  }
+});
+
+test("ALG: geen job wacht op de issue-job, dus een issue houdt niets tegen en maakt niets groen (V70)", () => {
+  for (const [name, other] of Object.entries(JOBS)) assert.ok(!other.needs.includes("e2e-issue"), name);
+});

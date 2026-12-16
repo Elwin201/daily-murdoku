@@ -6,8 +6,11 @@ on:
   push:
     branches: [main]
 
+# Bij een PR annuleert een nieuwere push de oudere run. Op main wordt geen run geannuleerd
+# (spec 1.16, besluit V70): daar is de groep per run uniek, zodat er nooit een run op een
+# andere wacht. GitHub houdt per groep maar één wachtende run vast en annuleert de vorige.
 concurrency:
-  group: pipeline-${{ github.ref }}
+  group: pipeline-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -48,28 +51,16 @@ jobs:
       - run: npm run audit
         if: ${{ !cancelled() }}
 
-  e2e:
-    name: E2E (Playwright tegen de preview-build)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run build:preview
-      - run: npm run test:e2e
-
   deploy-preview:
     name: Deploy preview (Vercel)
-    if: github.event_name == 'pull_request'
-    # De deploy wacht op de E2E-tests (issue #63, vraag V-f; besluit V67 in spec 1.15).
-    needs: [quality, static, e2e]
+    # Bij een PR en bij een push naar main: de E2E-tests draaien tegen deze deploy (spec 1.16,
+    # besluiten V69 en V70). De deploy wacht daarom niet op de E2E-tests.
+    needs: [quality, static]
     runs-on: ubuntu-latest
     environment:
       name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    outputs:
       url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@v7
@@ -83,23 +74,78 @@ jobs:
       - id: deploy
         run: echo "url=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
 
-  deploy-production:
-    name: Deploy production (Vercel)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # De deploy wacht op de E2E-tests (issue #63, vraag V-f; besluit V67 in spec 1.15).
-    needs: [quality, static, e2e]
+  e2e:
+    name: E2E (Playwright tegen de preview-deploy)
+    # Tegen de preview-deploy van deze run, niet tegen een lokaal geserveerde build (V69).
+    needs: [deploy-preview]
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      # Het geheim voor de Vercel-login staat alleen in deze stap. Playwright stuurt het als
+      # header mee, alleen naar de herkomst van de preview (e2e/fixtures.ts). Er komt geen
+      # trace of rapport, en deze job uploadt niets: daar zou het geheim in kunnen staan.
+      - run: npm run test:e2e
+        env:
+          E2E_BASE_URL: ${{ needs.deploy-preview.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+
+  e2e-issue:
+    name: Issue bij een rode E2E op main
+    # Alleen als de job e2e zelf faalt bij een push naar main (V70). Niet bij een PR, en niet
+    # als e2e is overgeslagen omdat de preview-deploy rood was.
+    if: failure() && needs.e2e.result == 'failure' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/e2e-issue.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  deploy-production:
+    name: Deploy production (Vercel)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Productie wacht op de E2E-tests tegen de preview-deploy van dezelfde commit (V70). Het
+    # is een eigen productiebuild van die commit, zonder testpuzzels: de geteste preview
+    # gaat nooit zelf naar productie.
+    needs: [e2e]
+    runs-on: ubuntu-latest
+    # De productie-deploys lopen na elkaar. Met queue: max blijft elke wachtende deploy
+    # staan; geen ervan wordt geannuleerd (V70).
+    concurrency:
+      group: deploy-production
+      queue: max
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+      # Alleen de laatste commit van main gaat naar productie: zo zet een oudere commit
+      # productie nooit over een nieuwere heen (V70). Is de commit van deze run dat niet meer,
+      # dan slaat de job de stappen hieronder over en slaagt hij. Mislukt de controle zelf,
+      # dan is de job rood en deployt hij niet.
+      - id: head
+        run: bash .github/scripts/main-head.sh
+      - uses: actions/setup-node@v7
+        if: steps.head.outputs.latest == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
       - run: npm install --global vercel@${{ env.VERCEL_CLI_VERSION }}
+        if: steps.head.outputs.latest == 'true'
       - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        if: steps.head.outputs.latest == 'true'
       - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        if: steps.head.outputs.latest == 'true'
       - id: deploy
         run: echo "url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
+        if: steps.head.outputs.latest == 'true'
