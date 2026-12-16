@@ -48,4 +48,4 @@ Beoordeeld op commit <volledige sha van de head die je hebt bekeken>.
 - <welke spec-ID's en acceptatiecriteria je hebt nagelopen>
 ```
 
-Gebruik **nooit** `--approve` en merge **nooit**. Mergen doet de hoofdsessie op basis van je oordeel, of de mens (CLAUDE.md, werkafspraken). Is er iets dat de mens moet beslissen, zet het dan onder de kop "Vraag aan de mens"; dan merget de hoofdsessie niet zelf.
+Gebruik **nooit** `--approve` en merge **nooit**. Mergen doet de hoofdsessie op basis van je oordeel, of de mens (CLAUDE.md, werkafspraken). Is er iets dat de mens moet beslissen, zet het dan onder de kop "Vraag aan de mens"; dan merget de hoofdsessie niet zelf, tot de mens de vraag heeft beantwoord (CLAUDE.md, voorwaarde 4).
