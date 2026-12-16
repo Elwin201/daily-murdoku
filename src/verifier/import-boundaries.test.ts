@@ -224,3 +224,130 @@ test("ALG: de willekeurige puzzels voor de solvertests importeren alleen uit src
   assert.deepEqual(forbiddenImports("solver/random-puzzles-fixture.ts", source, ["model"]), []);
   assert.ok(importSpecifiers(source).length > 0);
 });
+
+/*
+ * De generator (src/generator/, spec §6.1) staat ook aan de andere kant van de grens (S-2):
+ * hij gebruikt het puzzelformaat, de clue-predicaten en eventueel de deductie-solver, maar
+ * nooit de verifier. Wat de verifier beoordeelt (bijvoorbeeld V-CLUE-INFORMATIVE), rekent hij
+ * zelf uit. Omgekeerd gebruiken de verifier, de solver, het formaat en de predicaten niets
+ * van de generator. Alleen de testbestanden van de generator roepen de verifier aan, als
+ * onafhankelijk orakel.
+ *
+ * Testhulp hoort ook niet in de generator: geen fixture-bestand (`*-fixture.ts`, de
+ * fixture-lezers) en niets uit een map `fixtures/`.
+ */
+const GENERATOR_ALLOWED = ["node:", "generator", "model", "clues", "solver"];
+
+/** De imports van `file` die naar testhulp wijzen: een bestand met "fixture" in de naam of iets in een map `fixtures/`. */
+function fixtureImports(file: string, source: string): string[] {
+  return importSpecifiers(source)
+    .filter((specifier) => {
+      if (!specifier.startsWith(".")) {
+        return false;
+      }
+      const segments = posix.normalize(posix.join(posix.dirname(file), specifier)).split("/");
+      return segments.slice(0, -1).includes("fixtures") || (segments.at(-1) ?? "").includes("fixture");
+    })
+    .map((specifier) => `${file} -> ${specifier}`);
+}
+
+/** De imports in de niet-testbestanden van `dir` die naar src/generator/ wijzen. */
+function generatorImportsIn(dir: string): string[] {
+  return sourceFiles(dir).flatMap((file) =>
+    importSpecifiers(readFileSync(new URL(file, SRC), "utf8"))
+      .filter((specifier) => importTarget(file, specifier) === "generator")
+      .map((specifier) => `${file} -> ${specifier}`),
+  );
+}
+
+test("S-2: src/generator/ importeert alleen uit node:, src/generator/, src/model/, src/clues/ en src/solver/, dus niets uit de verifier", () => {
+  assert.deepEqual(forbiddenImportsIn("generator", GENERATOR_ALLOWED), []);
+});
+
+test("S-2: src/generator/ importeert geen testhulp: geen fixture-bestand en niets uit een map fixtures/", () => {
+  const found = sourceFiles("generator").flatMap((file) => fixtureImports(file, readFileSync(new URL(file, SRC), "utf8")));
+  assert.deepEqual(found, []);
+});
+
+test("S-2: src/verifier/, src/solver/, src/model/ en src/clues/ importeren niets uit src/generator/", () => {
+  for (const dir of ["verifier", "solver", "model", "clues"]) {
+    assert.deepEqual(generatorImportsIn(dir), [], dir);
+  }
+});
+
+test("S-2: de controle ziet de generator en zijn imports: candidate-clues.ts bestaat, testbestanden tellen niet mee en de generator gebruikt de gedeelde clue-predicaten", () => {
+  const files = sourceFiles("generator");
+  assert.ok(files.includes("generator/candidate-clues.ts"));
+  assert.deepEqual(
+    files.filter((file) => file.endsWith(".test.ts")),
+    [],
+  );
+  const imports = files.flatMap((file) =>
+    importSpecifiers(readFileSync(new URL(file, SRC), "utf8")).map((specifier) => ({
+      specifier,
+      target: importTarget(file, specifier),
+    })),
+  );
+  // Een clue betekent voor de generator hetzelfde als overal: het predicaat komt uit src/clues/.
+  assert.ok(imports.some(({ specifier }) => specifier === "../clues/holds.js"));
+  assert.ok(imports.some(({ target }) => target === "model"));
+  assert.ok(imports.some(({ target }) => target === "generator"));
+});
+
+test("S-2: de controle op de generator ziet een import uit de verifier, uit src/fixtures/ en uit een pakket, en laat de solver toe", () => {
+  const source = [
+    'import { holds } from "../clues/holds.js";',
+    'import type { Puzzle } from "../model/puzzle.js";',
+    'import { solve } from "../solver/solve.js";',
+    'import { verifyPuzzle } from "../verifier/verify.js";',
+    'import type { Requirement } from "../verifier/verify.js";',
+    'import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";',
+    'import landhuis from "../fixtures/golden/landhuis-6x6.puzzle.json" with { type: "json" };',
+    'import fc from "fast-check";',
+    'import { placementWitnesses } from "./placement-witnesses.js";',
+  ].join("\n");
+  assert.deepEqual(forbiddenImports("generator/candidate-clues.ts", source, GENERATOR_ALLOWED), [
+    "generator/candidate-clues.ts -> ../verifier/verify.js",
+    "generator/candidate-clues.ts -> ../verifier/verify.js",
+    "generator/candidate-clues.ts -> ../verifier/golden-fixtures.js",
+    "generator/candidate-clues.ts -> ../fixtures/golden/landhuis-6x6.puzzle.json",
+    "generator/candidate-clues.ts -> fast-check",
+  ]);
+});
+
+test("S-2: de controle op testhulp ziet een fixture-bestand in elke map, een fixture-lezer en een map fixtures/, en laat gewone bestanden door", () => {
+  const source = [
+    'import { holds } from "../clues/holds.js";',
+    'import { solve } from "../solver/solve.js";',
+    'import { board } from "../clues/board-fixture.js";',
+    'import { randomPuzzle } from "../solver/random-puzzles-fixture.js";',
+    'import { readFixture } from "../model/fixture-loader.js";',
+    'import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";',
+    'import { boards } from "./boards-fixture.js";',
+    'import house from "../model/fixtures/house-6x6.puzzle.json" with { type: "json" };',
+    'import landhuis from "../fixtures/golden/landhuis-6x6.puzzle.json" with { type: "json" };',
+    'import { readFileSync } from "node:fs";',
+  ].join("\n");
+  assert.deepEqual(fixtureImports("generator/candidate-clues.ts", source), [
+    "generator/candidate-clues.ts -> ../clues/board-fixture.js",
+    "generator/candidate-clues.ts -> ../solver/random-puzzles-fixture.js",
+    "generator/candidate-clues.ts -> ../model/fixture-loader.js",
+    "generator/candidate-clues.ts -> ../verifier/golden-fixtures.js",
+    "generator/candidate-clues.ts -> ./boards-fixture.js",
+    "generator/candidate-clues.ts -> ../model/fixtures/house-6x6.puzzle.json",
+    "generator/candidate-clues.ts -> ../fixtures/golden/landhuis-6x6.puzzle.json",
+  ]);
+});
+
+test("S-2: de controle op imports uit de generator ziet ze in de verifier, de solver, het formaat en de predicaten", () => {
+  const source = 'import { candidateClues } from "../generator/candidate-clues.js";';
+  for (const [file, allowed] of [
+    ["verifier/verify.ts", ["node:", "verifier", "model", "clues"]],
+    ["solver/solve.ts", SOLVER_ALLOWED],
+    ["model/puzzle.ts", ["node:", "model", "clues"]],
+    ["clues/holds.ts", ["node:", "model", "clues"]],
+  ] as const) {
+    assert.deepEqual(forbiddenImports(file, source, [...allowed]), [`${file} -> ../generator/candidate-clues.js`]);
+    assert.equal(importTarget(file, "../generator/candidate-clues.js"), "generator");
+  }
+});
