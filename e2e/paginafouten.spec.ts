@@ -33,7 +33,7 @@ test("ALG: een pagina die niet in de build staat geeft 404 en niet de startpagin
   await expect(page).not.toHaveTitle("Daily Murdoku");
 });
 
-test("UI-MOBILE: de E2E draait alleen in Chromium, in precies de twee projecten van de viewports", async ({
+test("ALG: de E2E draait alleen in Chromium, in precies de twee projecten van de viewports", async ({
   browserName,
 }, testInfo) => {
   expect(browserName).toBe("chromium");

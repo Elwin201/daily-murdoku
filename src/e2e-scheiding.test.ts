@@ -110,7 +110,7 @@ function list(): Listing {
 }
 
 /** Een testnaam begint met het regel-ID dat hij bewijst, of met ALG (CLAUDE.md). */
-const TEST_NAME = /^(ALG|UI-[A-Z]+(-[A-Z]+)*):/;
+const TEST_NAME = /^(ALG|[A-Z]+(-[A-Z0-9]+)+):/;
 
 /** Alle bestanden onder e2e/, als pad vanaf de root. */
 function e2eFiles(): string[] {
@@ -204,7 +204,7 @@ test("ALG: een gestart proces dat blijft hangen wordt na de tijdgrens afgebroken
   assert.throws(() => listWith(readConfig(), {}, () => killed), /afgebroken/);
 });
 
-test("UI-MOBILE: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports", () => {
+test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports", () => {
   const report = list();
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.config.projects.map((project) => project.name).sort(), [
@@ -221,6 +221,15 @@ test("UI-MOBILE: Playwright vindt alleen de specs onder e2e/, elk in precies de 
   assert.ok(specs.length >= 1, "Playwright vindt geen enkele test");
   for (const spec of specs) {
     assert.deepEqual(spec.tests.map((t) => t.projectName).sort(), ["chromium-1280x800", "chromium-390x844"], spec.title);
+  }
+});
+
+test("ALG: de controle op testnamen laat ALG en elk regel-ID toe, en niets anders", () => {
+  for (const title of ["ALG: x", "UI-MOBILE: x", "UI-BLOCKED-CLICK: x", "G-4: x", "R-PLACE-1: x", "V-CLUE-NO-REVEAL: x", "T-9: x"]) {
+    assert.match(title, TEST_NAME);
+  }
+  for (const title of ["de startpagina laadt", "ui-mobile: x", "UI-MOBILE x", "UI: x", "G4: x", "-4: x", "UI-: x", " ALG: x", "ALG : x"]) {
+    assert.doesNotMatch(title, TEST_NAME);
   }
 });
 
@@ -281,7 +290,7 @@ test("UI-BUILD: de gewone build blijft een productiebuild en Vercel bouwt met de
   assert.equal(vercel.outputDirectory, "public");
 });
 
-test("UI-MOBILE: de Playwright-configuratie noemt alleen Chromium en de twee viewports van de spec", () => {
+test("ALG: de Playwright-configuratie noemt alleen Chromium en de twee viewports van de spec", () => {
   const config = readFileSync(at("playwright.config.ts"), "utf8");
   assert.deepEqual([...config.matchAll(/browserName:\s*"(\w+)"/g)].map((match) => match[1]), ["chromium", "chromium"]);
   assert.doesNotMatch(config, /devices\[|firefox|webkit/);
