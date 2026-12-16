@@ -407,7 +407,7 @@ function runSteps(job: string, outputs: Record<string, string>, failing?: string
 
 const vercelSteps = (steps: StepInfo[]): string[] => steps.filter((step) => /\bvercel\b/.test(step.run ?? "")).map((step) => step.run ?? "");
 
-test("UI-BUILD: deploy-production bouwt en deployt als zijn commit de laatste van main is (V70)", () => {
+test("ALG: deploy-production bouwt en deployt als zijn commit de laatste van main is (V70)", () => {
   const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "true" });
   assert.equal(failed, false);
   assert.equal(steps.length, JOBS["deploy-production"]!.steps.length, "een stap is overgeslagen");
@@ -416,20 +416,20 @@ test("UI-BUILD: deploy-production bouwt en deployt als zijn commit de laatste va
   assert.ok(commands.some((command) => /vercel deploy --prebuilt --prod/.test(command)));
 });
 
-test("UI-BUILD: deploy-production slaat alle stappen van Vercel over en slaagt als zijn commit niet meer de laatste van main is (V70)", () => {
+test("ALG: deploy-production slaat alle stappen van Vercel over en slaagt als zijn commit niet meer de laatste van main is (V70)", () => {
   const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "false" });
   assert.equal(failed, false, "de job is rood");
   assert.deepEqual(vercelSteps(steps), []);
   assert.ok(steps.some((step) => step.id === "head"), "de controle zelf draait niet");
 });
 
-test("UI-BUILD: deploy-production deployt niet als de controle zelf mislukt: de job is rood (V70)", () => {
+test("ALG: deploy-production deployt niet als de controle zelf mislukt: de job is rood (V70)", () => {
   const { ran: steps, failed } = runSteps("deploy-production", {}, "head");
   assert.equal(failed, true);
   assert.deepEqual(vercelSteps(steps), []);
 });
 
-test("UI-BUILD: deploy-production deployt niet als de controle niets meldt (V70)", () => {
+test("ALG: deploy-production deployt niet als de controle niets meldt (V70)", () => {
   const { ran: steps } = runSteps("deploy-production", {});
   assert.deepEqual(vercelSteps(steps), []);
 });
@@ -449,7 +449,7 @@ function concurrencyOf(run: { event: string; ref: string; runId: string }): { gr
   return { group: template(group, context), cancel: template(cancel, context) === "true" };
 }
 
-test("UI-BUILD: bij een pull request delen twee runs van dezelfde PR een groep en annuleert de nieuwere de oudere (V70)", () => {
+test("ALG: bij een pull request delen twee runs van dezelfde PR een groep en annuleert de nieuwere de oudere (V70)", () => {
   const first = concurrencyOf({ ...PULL, runId: "2001" });
   const second = concurrencyOf({ ...PULL, runId: "2002" });
   assert.equal(first.group, second.group);
@@ -458,7 +458,7 @@ test("UI-BUILD: bij een pull request delen twee runs van dezelfde PR een groep e
   assert.notEqual(first.group, concurrencyOf({ ...PULL, ref: "refs/pull/8/merge", runId: "2003" }).group);
 });
 
-test("UI-BUILD: op main krijgt elke run een eigen groep en wordt er geen run geannuleerd, ook niet door een PR (V70)", () => {
+test("ALG: op main krijgt elke run een eigen groep en wordt er geen run geannuleerd, ook niet door een PR (V70)", () => {
   const groups = ["3001", "3002", "3003"].map((runId) => concurrencyOf({ ...MAIN, runId }));
   assert.equal(new Set(groups.map((entry) => entry.group)).size, 3, "twee runs op main delen een groep: een wachtende run wordt geannuleerd");
   for (const entry of groups) assert.equal(entry.cancel, false);
@@ -467,7 +467,7 @@ test("UI-BUILD: op main krijgt elke run een eigen groep en wordt er geen run gea
   for (const entry of groups) assert.notEqual(entry.group, pull);
 });
 
-test("UI-BUILD: elke productie-deploy deelt dezelfde groep, wordt nooit geannuleerd en laat alle wachtende deploys staan (V70)", () => {
+test("ALG: elke productie-deploy deelt dezelfde groep, wordt nooit geannuleerd en laat alle wachtende deploys staan (V70)", () => {
   const concurrency = JOBS["deploy-production"]!.concurrency;
   assert.ok(concurrency.group !== undefined && !concurrency.group.includes("$"), "de groep van de productie-deploy hangt van de run af");
   // `queue: max` bewaart elke wachtende deploy; zonder die regel vervangt GitHub een wachtende deploy door een nieuwere. cancel-in-progress zou de lopende deploy afbreken.
