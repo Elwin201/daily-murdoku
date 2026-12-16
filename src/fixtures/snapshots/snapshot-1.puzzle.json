@@ -1,0 +1,189 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    {
+      "id": "badkamer",
+      "name": "Badkamer"
+    },
+    {
+      "id": "slaapkamer",
+      "name": "Slaapkamer"
+    },
+    {
+      "id": "speelkamer",
+      "name": "Speelkamer"
+    },
+    {
+      "id": "keuken",
+      "name": "Keuken"
+    },
+    {
+      "id": "werkkamer",
+      "name": "Werkkamer"
+    }
+  ],
+  "roomGrid": [
+    [
+      "badkamer",
+      "badkamer",
+      "badkamer",
+      "badkamer",
+      "badkamer",
+      "badkamer"
+    ],
+    [
+      "slaapkamer",
+      "speelkamer",
+      "speelkamer",
+      "badkamer",
+      "speelkamer",
+      "speelkamer"
+    ],
+    [
+      "slaapkamer",
+      "slaapkamer",
+      "speelkamer",
+      "speelkamer",
+      "speelkamer",
+      "keuken"
+    ],
+    [
+      "slaapkamer",
+      "werkkamer",
+      "werkkamer",
+      "werkkamer",
+      "speelkamer",
+      "keuken"
+    ],
+    [
+      "werkkamer",
+      "werkkamer",
+      "werkkamer",
+      "werkkamer",
+      "werkkamer",
+      "keuken"
+    ],
+    [
+      "keuken",
+      "keuken",
+      "keuken",
+      "keuken",
+      "keuken",
+      "keuken"
+    ]
+  ],
+  "objects": [
+    {
+      "type": "desk",
+      "cells": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ]
+      ]
+    },
+    {
+      "type": "barrel",
+      "cells": [
+        [
+          1,
+          4
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "cells": [
+        [
+          4,
+          0
+        ]
+      ]
+    }
+  ],
+  "persons": [
+    {
+      "name": "Maud",
+      "gender": "v",
+      "role": "victim",
+      "clues": [
+        {
+          "type": "R-KILL-1"
+        }
+      ]
+    },
+    {
+      "name": "Esther",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-OFFSET",
+          "direction": "rechts",
+          "person": "Tim",
+          "k": 2
+        }
+      ]
+    },
+    {
+      "name": "Fleur",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ALONE-WITH",
+          "person": "Esther"
+        }
+      ]
+    },
+    {
+      "name": "Pieter",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-DIR",
+          "direction": "rechts",
+          "person": "Maud"
+        }
+      ]
+    },
+    {
+      "name": "Thijs",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM",
+          "room": "slaapkamer"
+        }
+      ]
+    },
+    {
+      "name": "Tim",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROW",
+          "k": 3
+        },
+        {
+          "type": "C-COL",
+          "k": 2
+        },
+        {
+          "type": "C-WITH-GENDER",
+          "gender": "v"
+        }
+      ]
+    }
+  ],
+  "globalClues": []
+}

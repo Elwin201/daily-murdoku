@@ -1,0 +1,213 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    {
+      "id": "werkkamer",
+      "name": "Werkkamer"
+    },
+    {
+      "id": "washok",
+      "name": "Washok"
+    },
+    {
+      "id": "bar",
+      "name": "Bar"
+    },
+    {
+      "id": "serre",
+      "name": "Serre"
+    }
+  ],
+  "roomGrid": [
+    [
+      "werkkamer",
+      "werkkamer",
+      "washok",
+      "washok",
+      "bar",
+      "bar"
+    ],
+    [
+      "werkkamer",
+      "werkkamer",
+      "washok",
+      "washok",
+      "bar",
+      "bar"
+    ],
+    [
+      "werkkamer",
+      "werkkamer",
+      "washok",
+      "washok",
+      "bar",
+      "bar"
+    ],
+    [
+      "serre",
+      "werkkamer",
+      "washok",
+      "washok",
+      "bar",
+      "bar"
+    ],
+    [
+      "serre",
+      "werkkamer",
+      "serre",
+      "serre",
+      "serre",
+      "bar"
+    ],
+    [
+      "serre",
+      "serre",
+      "serre",
+      "serre",
+      "serre",
+      "serre"
+    ]
+  ],
+  "objects": [
+    {
+      "type": "sofa",
+      "cells": [
+        [
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "type": "stool",
+      "cells": [
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ]
+    },
+    {
+      "type": "fireplace",
+      "cells": [
+        [
+          3,
+          2
+        ]
+      ]
+    },
+    {
+      "type": "cabinet",
+      "cells": [
+        [
+          4,
+          2
+        ]
+      ]
+    },
+    {
+      "type": "tv",
+      "cells": [
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          1
+        ]
+      ]
+    }
+  ],
+  "persons": [
+    {
+      "name": "Lotte",
+      "gender": "v",
+      "role": "victim",
+      "clues": [
+        {
+          "type": "R-KILL-1"
+        }
+      ]
+    },
+    {
+      "name": "Emma",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-WITH",
+          "person": "Noor"
+        },
+        {
+          "type": "C-OFFSET",
+          "direction": "rechts",
+          "person": "Sem",
+          "k": 3
+        }
+      ]
+    },
+    {
+      "name": "Kees",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM-CORNER"
+        }
+      ]
+    },
+    {
+      "name": "Noor",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-OFFSET",
+          "direction": "boven",
+          "person": "Kees",
+          "k": 2
+        }
+      ]
+    },
+    {
+      "name": "Ruben",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM-CORNER",
+          "negated": true
+        },
+        {
+          "type": "C-ALONE",
+          "negated": true
+        }
+      ]
+    },
+    {
+      "name": "Sem",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-BESIDE",
+          "object": "tv"
+        }
+      ]
+    }
+  ],
+  "globalClues": [
+    {
+      "type": "G-COUNT-ROOM",
+      "room": "washok",
+      "k": 1
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "placements": {
+    "Lotte": [
+      0,
+      0
+    ],
+    "Emma": [
+      4,
+      5
+    ],
+    "Kees": [
+      3,
+      3
+    ],
+    "Noor": [
+      1,
+      4
+    ],
+    "Ruben": [
+      2,
+      1
+    ],
+    "Sem": [
+      5,
+      2
+    ]
+  }
+}

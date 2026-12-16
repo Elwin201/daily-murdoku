@@ -1,0 +1,229 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    {
+      "id": "garage",
+      "name": "Garage"
+    },
+    {
+      "id": "biljartkamer",
+      "name": "Biljartkamer"
+    },
+    {
+      "id": "keuken",
+      "name": "Keuken"
+    },
+    {
+      "id": "bar",
+      "name": "Bar"
+    },
+    {
+      "id": "bibliotheek",
+      "name": "Bibliotheek"
+    }
+  ],
+  "roomGrid": [
+    [
+      "garage",
+      "biljartkamer",
+      "biljartkamer",
+      "biljartkamer",
+      "biljartkamer",
+      "keuken"
+    ],
+    [
+      "garage",
+      "garage",
+      "bar",
+      "biljartkamer",
+      "bar",
+      "keuken"
+    ],
+    [
+      "garage",
+      "garage",
+      "bar",
+      "biljartkamer",
+      "bar",
+      "keuken"
+    ],
+    [
+      "garage",
+      "bibliotheek",
+      "bar",
+      "bar",
+      "bar",
+      "keuken"
+    ],
+    [
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek",
+      "bar",
+      "keuken"
+    ],
+    [
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek",
+      "keuken",
+      "keuken"
+    ]
+  ],
+  "objects": [
+    {
+      "type": "bookshelf",
+      "cells": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "type": "statue",
+      "cells": [
+        [
+          1,
+          4
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "cells": [
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "type": "statue",
+      "cells": [
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ]
+    },
+    {
+      "type": "cactus",
+      "cells": [
+        [
+          4,
+          4
+        ]
+      ]
+    }
+  ],
+  "persons": [
+    {
+      "name": "Emma",
+      "gender": "v",
+      "role": "victim",
+      "clues": [
+        {
+          "type": "R-KILL-1"
+        }
+      ]
+    },
+    {
+      "name": "Kees",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-COL",
+          "k": 5
+        }
+      ]
+    },
+    {
+      "name": "Lucas",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-BESIDE",
+          "object": "statue"
+        },
+        {
+          "type": "C-ALONE-WITH",
+          "negated": true,
+          "person": "Maud"
+        }
+      ]
+    },
+    {
+      "name": "Maud",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-BESIDE",
+          "negated": true,
+          "object": "cactus"
+        },
+        {
+          "type": "C-ROOM-CORNER",
+          "negated": true
+        }
+      ]
+    },
+    {
+      "name": "Ruben",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-OFFSET",
+          "direction": "links",
+          "person": "Tim",
+          "k": 1
+        }
+      ]
+    },
+    {
+      "name": "Tim",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROW",
+          "k": 0
+        },
+        {
+          "type": "C-OFFSET",
+          "direction": "boven",
+          "person": "Emma",
+          "k": 2
+        },
+        {
+          "type": "C-OFFSET",
+          "negated": true,
+          "direction": "rechts",
+          "person": "Lucas",
+          "k": 2
+        }
+      ]
+    }
+  ],
+  "globalClues": []
+}
