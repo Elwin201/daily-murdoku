@@ -4,10 +4,13 @@
   "description": "Daily Murdoku: een dagelijkse murder-mystery puzzel, gebouwd met Node.js + TypeScript",
   "scripts": {
     "build": "tsc && node dist/build-site.js",
+    "build:preview": "VERCEL_ENV=preview npm run build",
+    "serve": "node dist/serve-site.js",
     "start": "node dist/index.js",
     "test": "tsc && node --test dist/",
-    "typecheck": "tsc --noEmit",
-    "lint": "biome lint --error-on-warnings src",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json",
+    "lint": "biome lint --error-on-warnings src e2e playwright.config.ts",
     "audit": "npm audit --audit-level=high"
   },
   "keywords": [],
@@ -16,6 +19,7 @@
   "type": "module",
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   },

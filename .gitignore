@@ -7,3 +7,5 @@ coverage/
 .vercel/
 *.log
 public/
+test-results/
+playwright-report/

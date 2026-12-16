@@ -1,0 +1,72 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+
+/*
+ * De opzet van de E2E-tests (spec §7, rij "E2E", en UI-BUILD): een eigen job in de
+ * pipeline die een preview-build maakt en daar Playwright op loslaat, los van `npm test`.
+ * De tests lezen de bestanden uit de repo; het pad loopt vanuit dist/ terug naar de root.
+ */
+const ROOT = new URL("../", import.meta.url);
+const DIST = new URL("./", import.meta.url);
+
+const pipeline = readFileSync(new URL(".github/workflows/pipeline.yml", ROOT), "utf8");
+const scripts: Record<string, string> = JSON.parse(
+  readFileSync(new URL("package.json", ROOT), "utf8"),
+).scripts;
+
+/** De regels van één job uit de pipeline: alles onder `  <job>:` tot de volgende job. */
+function jobLines(job: string): string[] {
+  const lines = pipeline.split("\n");
+  const start = lines.indexOf(`  ${job}:`);
+  assert.notEqual(start, -1, `de pipeline heeft geen job "${job}"`);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^ {0,2}\S/.test(line));
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+/** De commando's van de `run`-stappen van een job, in volgorde. */
+function runSteps(job: string): string[] {
+  return jobLines(job).flatMap((line) => {
+    const command = /^\s+- run:\s*(.+)$/.exec(line)?.[1];
+    return command === undefined ? [] : [command.trim()];
+  });
+}
+
+/** De jobs waar een job op wacht. De pipeline schrijft `needs` als lijst op één regel. */
+function needs(job: string): string[] {
+  const list = jobLines(job)
+    .map((line) => /^\s+needs:\s*\[([^\]]*)\]\s*$/.exec(line)?.[1])
+    .find((match) => match !== undefined);
+  assert.notEqual(list, undefined, `de job "${job}" heeft geen needs-lijst op één regel`);
+  return (list ?? "").split(",").map((name) => name.trim());
+}
+
+test("UI-BUILD: de job e2e maakt een preview-build en draait daarna de E2E-tests", () => {
+  const steps = runSteps("e2e");
+  const build = steps.indexOf("npm run build:preview");
+  const e2e = steps.indexOf("npm run test:e2e");
+  assert.notEqual(build, -1, `de job e2e draait "npm run build:preview" niet: ${steps.join(" | ")}`);
+  assert.notEqual(e2e, -1, `de job e2e draait "npm run test:e2e" niet: ${steps.join(" | ")}`);
+  assert.ok(build < e2e, "de preview-build komt voor de E2E-tests");
+});
+
+test("UI-BUILD: build:preview is de gewone build met VERCEL_ENV=preview", () => {
+  assert.equal(scripts["build:preview"], "VERCEL_ENV=preview npm run build");
+});
+
+for (const deploy of ["deploy-preview", "deploy-production"]) {
+  test(`ALG: ${deploy} wacht op de job e2e, en nog steeds op quality en static`, () => {
+    assert.deepEqual(needs(deploy).sort(), ["e2e", "quality", "static"]);
+  });
+}
+
+test("ALG: npm test draait geen E2E-tests: niets in dist/ gebruikt Playwright", () => {
+  const playwrightImport = /(?:\bfrom|\bimport)\s*\(?\s*["']@?playwright(?:\/[^"']*)?["']/;
+  const offenders = readdirSync(DIST, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".js"))
+    .filter((file) => playwrightImport.test(readFileSync(new URL(file, DIST), "utf8")))
+    .sort();
+  assert.deepEqual(offenders, []);
+  assert.equal(scripts.test, "tsc && node --test dist/");
+});
