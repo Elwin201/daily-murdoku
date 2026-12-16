@@ -180,6 +180,17 @@ test("R-CLUE-0: elke verdachte van een kandidaat heeft minstens één clue; het 
   }
 });
 
+test("G-8: in elke kandidaat staat het slachtoffer als eerste in persons, daarna de verdachten op naam, op UTF-16-code-eenheden", () => {
+  for (const { seed, puzzle } of CANDIDATES) {
+    const [first, ...rest] = puzzle.persons;
+    assert.equal(first!.role, "victim", seed);
+    assert.ok(rest.every((person) => person.role === "suspect"), seed);
+    const suspects = rest.map((person) => person.name);
+    // Zonder vergelijkingsfunctie sorteert `sort` op code-eenheden, net als `<`.
+    assert.deepEqual(suspects, [...suspects].sort(), seed);
+  }
+});
+
 test("G-6: geen kandidaat gebruikt G-COUNT-ROOM met k = 0", () => {
   for (const { seed, puzzle } of CANDIDATES) {
     for (const clue of puzzle.globalClues) {

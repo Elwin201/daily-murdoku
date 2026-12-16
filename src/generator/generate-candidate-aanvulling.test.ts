@@ -168,6 +168,19 @@ test("R-CLUE-0: op elk raster heeft elke verdachte minstens één clue en het sl
   }
 });
 
+test("G-8: op elk raster staat het slachtoffer als eerste in persons, daarna de verdachten op naam, op UTF-16-code-eenheden", () => {
+  for (const { candidates } of BY_SIZE) {
+    for (const { seed, puzzle } of candidates) {
+      const [first, ...rest] = puzzle.persons;
+      assert.equal(first!.role, "victim", seed);
+      assert.ok(rest.every((person) => person.role === "suspect"), seed);
+      const suspects = rest.map((person) => person.name);
+      // Zonder vergelijkingsfunctie sorteert `sort` op code-eenheden, net als `<`.
+      assert.deepEqual(suspects, [...suspects].sort(), seed);
+    }
+  }
+});
+
 test("G-3: bordknoppen aan de rand (geen objecten, twee kamers, veel kamers, grote objecten) geven kandidaten die alle twaalf eisen halen", { timeout: 300_000 }, () => {
   const extremes: Array<[string, CandidateParams]> = [
     ["geen objecten", { size: 4, minObjects: 0, maxObjects: 0 }],
@@ -222,16 +235,22 @@ test("G-3: kandidaten met een beperkte keuze aan clue-typen halen alle twaalf ei
   }
 });
 
-/** De eerste seed bij N = 4 waarbij de kandidaat op G-7 strandt, met zijn uitkomst. */
+/**
+ * De eerste seed bij N = 4 waarbij de kandidaat op G-7 strandt, met zijn uitkomst.
+ *
+ * Ongeveer 1 op de 250 seeds strandt zo. De zoektocht stopt bij de eerste; de ruime grens
+ * voorkomt dat een andere keuze in de generator de test toevallig zonder voorbeeld laat.
+ */
 function seedFailingOnG7(): { seed: string; result: CandidateResult } {
-  for (let index = 1; index <= 600; index++) {
-    const seed = `meting:${index}`;
+  const limit = 3000;
+  for (let index = 1; index <= limit; index++) {
+    const seed = `6c-g7:${index}`;
     const result = generateCandidate(seed, "makkelijk", { size: 4 });
     if (!result.ok && result.reason.startsWith("G-7")) {
       return { seed, result };
     }
   }
-  assert.fail("geen van de 600 seeds gaf op N = 4 een G-7-uitkomst");
+  assert.fail(`geen van de ${limit} seeds gaf op N = 4 een G-7-uitkomst`);
 }
 
 test("G-7: raakt de generator na al zijn keuzes geen verdachte zonder clue kwijt, dan is ok false met een reden die G-7 noemt, zonder exceptie en deterministisch", () => {

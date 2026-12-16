@@ -235,8 +235,9 @@ function nameRooms(random: Random, grid: Grid, roomOf: readonly number[]): { roo
  * willekeurige naam uit de namenlijst, met het geslacht van de lijst. Het slachtoffer krijgt
  * de moordregel als enige clue (R-CLUE-0); de verdachten hebben nog geen clues.
  *
- * De personen staan op alfabetische volgorde van hun naam. De volgorde zegt zo niets over
- * wie waar staat.
+ * G-8: het slachtoffer staat vooraan, daarna de verdachten op naam. Er wordt met `<`
+ * vergeleken, op UTF-16-code-eenheden, zodat de volgorde niet van taal of omgeving afhangt.
+ * De volgorde zegt zo niets over wie waar staat.
  */
 function nameStanding(random: Random, grid: Grid, hidden: HiddenPlacement): Array<{ person: Person; cell: Cell }> {
   const names = random.shuffle(byName(PERSON_NAMES));
@@ -249,7 +250,12 @@ function nameStanding(random: Random, grid: Grid, hidden: HiddenPlacement): Arra
           : { name, gender, role: "suspect", clues: [] };
       return { person, cell: grid.toCell(cell) };
     })
-    .sort((a, b) => (a.person.name < b.person.name ? -1 : 1));
+    .sort((a, b) => {
+      if (a.person.role !== b.person.role) {
+        return a.person.role === "victim" ? -1 : 1;
+      }
+      return a.person.name < b.person.name ? -1 : 1;
+    });
 }
 
 /**
