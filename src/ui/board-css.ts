@@ -1,0 +1,64 @@
+/*
+ * De stijl van de plattegrond (spec §9.2). `renderBoard` zet alleen klassen op de HTML; deze
+ * regels maken daar het bord van: het raster, de muren (UI-WALL), de kamerkleuren (UI-ROOM),
+ * de arcering (UI-BLOCK), de nummers langs de rand (UI-AXIS) en de legenda. De pagina zet
+ * `BOARD_CSS` in een `<style>`-element.
+ *
+ * Fonts en de verdere huisstijl horen hier niet: het bord neemt het lettertype van de pagina
+ * over. Deze code draait ook in de browser: ze importeert niets.
+ */
+
+/** UI-WALL: de dikte van een muur en van de rand rond het bord, in CSS-pixels. */
+export const WALL_WIDTH_PX = 3;
+
+/** UI-WALL: de dikte van de lijn tussen twee cellen van dezelfde kamer, in CSS-pixels. */
+export const LINE_WIDTH_PX = 1;
+
+/**
+ * UI-ROOM: het vaste palet van 8 achtergrondkleuren (besluit V62). Kamer `i`, 0-gebaseerd in
+ * de volgorde van `rooms`, krijgt kleur `i mod 8`. De eerste vier komen uit de mock-up v0.1.
+ */
+export const ROOM_PALETTE: readonly string[] = [
+  "#EAD7B4",
+  "#D3E2D4",
+  "#DAD5E8",
+  "#F0D6CA",
+  "#CFE0E6",
+  "#DDE3B4",
+  "#E3C9DC",
+  "#D8D4CB",
+];
+
+const INK = "#2B2622";
+const WALL = `${WALL_WIDTH_PX}px solid ${INK}`;
+const LINE = `${LINE_WIDTH_PX}px solid rgba(43,38,34,.16)`;
+// UI-BLOCK: de arcering van een cel met een blokkerend object, over de kamerkleur heen.
+const HATCH = "repeating-linear-gradient(135deg,rgba(43,38,34,.22) 0 2px,transparent 2px 7px)";
+
+export const BOARD_CSS: string = [
+  `.board-section{display:flex;flex-direction:column;gap:16px;color:${INK}}`,
+  // Het bord met de nummers erboven en links ervan.
+  ".board-frame{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px}",
+  ".axis{display:grid;font-size:12px;line-height:1;color:#5C534B}",
+  ".axis span{display:flex;align-items:center;justify-content:center}",
+  `.axis-cols{grid-column:2;grid-row:1;grid-template-columns:repeat(var(--board-size),minmax(0,1fr));padding:0 ${WALL_WIDTH_PX}px}`,
+  `.axis-rows{grid-column:1;grid-row:2;grid-template-rows:repeat(var(--board-size),minmax(0,1fr));padding:${WALL_WIDTH_PX}px 0;min-width:1em}`,
+  `.board{grid-column:2;grid-row:2;display:grid;grid-template-columns:repeat(var(--board-size),minmax(0,1fr));border:${WALL}}`,
+  // Een cel tekent de lijn met haar buur erboven en links; aan de rand staat de rand van het bord.
+  `.cell{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;margin:0;padding:0;box-sizing:border-box;border:0;border-top:${LINE};border-left:${LINE};border-radius:0;color:inherit;font:inherit;cursor:pointer;appearance:none}`,
+  '.cell[data-row="0"]{border-top:0}',
+  '.cell[data-col="0"]{border-left:0}',
+  `.cell.wall-top{border-top:${WALL}}`,
+  `.cell.wall-left{border-left:${WALL}}`,
+  ...ROOM_PALETTE.map((color, index) => `.room-color-${index}{background-color:${color}}`),
+  `.cell.blocked{background-image:${HATCH}}`,
+  // De kamernaam ligt boven de cellen rechts ervan, zodat hij er niet achter verdwijnt. Hij
+  // wordt hooguit zo breed als de cellen van zijn eigen kamer in die rij en breekt daarna af.
+  ".room-name{position:absolute;z-index:1;top:4px;left:6px;width:max-content;max-width:calc(var(--room-run,1)*100% - 10px);font-size:10px;font-weight:600;line-height:1.2;letter-spacing:.04em;text-align:left;overflow-wrap:anywhere;color:#3D3530;pointer-events:none}",
+  ".icon{width:62%;height:62%;pointer-events:none}",
+  ".legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;font-size:13px;color:#4A423B}",
+  ".legend li{display:flex;align-items:center;gap:8px}",
+  ".legend-swatch{flex:none;width:18px}",
+  `.legend-blocked{height:18px;box-sizing:border-box;border:1px solid #8A7F72;background-image:${HATCH}}`,
+  `.legend-wall{height:${WALL_WIDTH_PX}px;background-color:${INK}}`,
+].join("\n");
