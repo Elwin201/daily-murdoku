@@ -28,6 +28,21 @@ export function clueErrors(puzzle: Puzzle): ValidationError[] {
   return errors;
 }
 
+/**
+ * V-CLUE-WELLFORMED voor één losse clue, die niet in de puzzel hoeft te staan: dezelfde
+ * controles als `clueErrors` op elke clue doet. `owner` is de naam van de persoon bij wie
+ * de clue hoort, of `null` bij een globale clue; hij telt alleen voor R-CLUE-5.
+ *
+ * Waar de clue staat (V-CLUE-PER-PERSON) en of hij de moordenaar verraadt
+ * (V-CLUE-NO-REVEAL), beoordeelt deze functie niet. Zo is te zien of een clue een zin
+ * krijgt (T-8).
+ */
+export function clueWellFormedErrors(puzzle: Puzzle, clue: UncheckedClue, owner: string | null): ValidationError[] {
+  const label = `clue (${clue.type})`;
+  const { type } = clue;
+  return isClueType(type) ? wellFormedErrors(puzzle, clue, type, label, owner ?? undefined) : [unknownTypeError(label)];
+}
+
 /** De fouten van één clue. `owner` is de persoon bij wie hij staat; een globale clue heeft er geen. */
 function singleClueErrors(
   puzzle: Puzzle,
@@ -38,10 +53,10 @@ function singleClueErrors(
   const label = `${path} (${clue.type})`;
   const { type } = clue;
   if (!isClueType(type)) {
-    return [wellFormedError("V-CLUE-WELLFORMED", `${label}: het type staat niet in de clue-catalogus (§4.2)`)];
+    return [unknownTypeError(label)];
   }
   return [
-    ...wellFormedErrors(puzzle, clue, type, label, owner),
+    ...wellFormedErrors(puzzle, clue, type, label, owner?.name),
     ...placeErrors(type, label, owner),
     ...revealErrors(puzzle, clue, type, label, owner),
   ];
@@ -51,17 +66,22 @@ function wellFormedError(rule: string, message: string): ValidationError {
   return { rule, requirement: "V-CLUE-WELLFORMED", message };
 }
 
+function unknownTypeError(label: string): ValidationError {
+  return wellFormedError("V-CLUE-WELLFORMED", `${label}: het type staat niet in de clue-catalogus (§4.2)`);
+}
+
 /**
  * V-CLUE-WELLFORMED voor een clue van een bekend type: de ontkende vorm bestaat, en elke
  * parameter is er, verwijst naar iets dat bestaat en voldoet aan R-CLUE-3, -5, -6 en -8.
- * Eén fout per parameter die niet klopt.
+ * Eén fout per parameter die niet klopt. `ownerName` is de naam van de persoon bij wie de
+ * clue staat (R-CLUE-5); een globale clue heeft er geen.
  */
 function wellFormedErrors(
   puzzle: Puzzle,
   clue: UncheckedClue,
   type: ClueType,
   label: string,
-  owner: Person | undefined,
+  ownerName: string | undefined,
 ): ValidationError[] {
   const errors: ValidationError[] = [];
   const fail = (rule: string, message: string): void => {
@@ -97,7 +117,7 @@ function wellFormedErrors(
       case "person":
         if (!puzzle.persons.some((person) => person.name === value)) {
           fail("V-CLUE-WELLFORMED", `${found}; dat is geen naam uit persons`);
-        } else if (owner !== undefined && value === owner.name) {
+        } else if (ownerName !== undefined && value === ownerName) {
           fail("R-CLUE-5", `${found}; een clue mag niet naar zijn eigen persoon verwijzen`);
         }
         break;

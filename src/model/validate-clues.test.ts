@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFixture } from "./fixture-loader.js";
+import type { UncheckedClue } from "./clue.js";
 import type { ValidationError } from "./format.js";
 import { parsePuzzle, serializePuzzle, type Puzzle } from "./puzzle.js";
+import { clueWellFormedErrors } from "./validate-clues.js";
 import { validatePuzzle } from "./validate-puzzle.js";
 
 /*
@@ -350,6 +352,86 @@ test("V-CLUE-WELLFORMED: elke slecht gevormde clue krijgt een eigen fout, ook ov
     { rule: "V-CLUE-WELLFORMED", requirement: "V-CLUE-WELLFORMED" },
   ]);
   assertMessages(errors);
+});
+
+// ---------------------------------------------------------------------------
+// V-CLUE-WELLFORMED voor één losse clue: clueWellFormedErrors (voor de clue-zinnen, T-8)
+// ---------------------------------------------------------------------------
+
+/** De eigenaar die bij een plaats hoort: Bas, Anna (het slachtoffer) of niemand bij een globale clue. */
+const placeOwners: Record<Place, string | null> = { suspect: "Bas", victim: "Anna", global: null };
+
+for (const { rule, place, name, clue, mentions } of malformed) {
+  test(`${rule}: clueWellFormedErrors geeft voor de losse clue ${name} dezelfde ene fout als de validatie van de puzzel`, () => {
+    const errors = clueWellFormedErrors(fixture(), clue as UncheckedClue, placeOwners[place]);
+    assert.deepEqual(ids(errors), [{ rule, requirement: "V-CLUE-WELLFORMED" }]);
+    assert.match(errors[0]!.message, mentions ?? /\S/);
+    assert.match(errors[0]!.message, new RegExp((clue as UncheckedClue).type));
+  });
+}
+
+test("V-CLUE-WELLFORMED: clueWellFormedErrors geeft niets voor elke clue van de fixture met elk type en elke vorm", () => {
+  const result = parsePuzzle(readFixture("all-clue-types-6x6.puzzle.json"));
+  assert.ok(result.ok);
+  const puzzle = result.value;
+  let count = 0;
+  for (const person of puzzle.persons) {
+    for (const clue of person.clues) {
+      assert.deepEqual(clueWellFormedErrors(puzzle, clue, person.name), [], `${person.name}: ${JSON.stringify(clue)}`);
+      count += 1;
+    }
+  }
+  for (const clue of puzzle.globalClues) {
+    assert.deepEqual(clueWellFormedErrors(puzzle, clue, null), [], JSON.stringify(clue));
+    count += 1;
+  }
+  assert.ok(count >= ALL_FORMS.length, "de fixture bevat elk type in elke vorm");
+});
+
+test("V-CLUE-WELLFORMED: clueWellFormedErrors meldt twee ongeldige parameters in één clue allebei, in de volgorde van de parameters", () => {
+  const errors = clueWellFormedErrors(fixture(), { type: "C-OFFSET", direction: "boven", person: "Bas", k: 0 }, "Bas");
+  assert.deepEqual(
+    errors.map((error) => error.rule),
+    ["R-CLUE-5", "R-CLUE-8"],
+  );
+});
+
+test("V-CLUE-WELLFORMED: clueWellFormedErrors beoordeelt alleen V-CLUE-WELLFORMED, niet V-CLUE-NO-REVEAL of V-CLUE-PER-PERSON", () => {
+  const puzzle = fixture();
+  puzzle.persons[5].gender = "v"; // Finn: behalve Bas is er dan nog maar één man (Daan).
+  const cases: Array<{ rule: string; place: Place; clue: object }> = [
+    { rule: "V-CLUE-NO-REVEAL", place: "suspect", clue: { type: "C-WITH", person: "Anna" } },
+    { rule: "V-CLUE-NO-REVEAL", place: "suspect", clue: { type: "C-ALONE-WITH", person: "Anna", negated: true } },
+    { rule: "R-CLUE-9", place: "suspect", clue: { type: "C-WITH-GENDER", gender: "m" } },
+    { rule: "R-CLUE-7", place: "suspect", clue: { type: "G-NO-EMPTY" } },
+    { rule: "R-CLUE-7", place: "global", clue: { type: "C-ALONE" } },
+    { rule: "R-CLUE-0", place: "global", clue: { type: "R-KILL-1" } },
+  ];
+  for (const { rule, place, clue } of cases) {
+    const inPuzzle = structuredClone(puzzle);
+    (place === "suspect" ? inPuzzle.persons[BAS].clues : inPuzzle.globalClues).push(clue);
+    assert.deepEqual(
+      validatePuzzle(inPuzzle).map((error) => error.rule),
+      [rule],
+      `de puzzel met ${JSON.stringify(clue)} schendt ${rule}`,
+    );
+    assert.deepEqual(clueWellFormedErrors(puzzle, clue as UncheckedClue, placeOwners[place]), [], JSON.stringify(clue));
+  }
+});
+
+test("R-CLUE-5: clueWellFormedErrors kent alleen bij een eigenaar een eigen persoon: dezelfde clue is zonder eigenaar of bij een ander goedgevormd", () => {
+  const clue: UncheckedClue = { type: "C-DIR", direction: "boven", person: "Bas", negated: true };
+  assert.deepEqual(ids(clueWellFormedErrors(fixture(), clue, "Bas")), [{ rule: "R-CLUE-5", requirement: "V-CLUE-WELLFORMED" }]);
+  assert.deepEqual(clueWellFormedErrors(fixture(), clue, "Carla"), []);
+  assert.deepEqual(clueWellFormedErrors(fixture(), clue, null), []);
+});
+
+test("ALG: clueWellFormedErrors wijzigt de puzzel en de clue niet", () => {
+  const puzzle = fixture();
+  const clue: UncheckedClue = { type: "C-ROW", k: 6, negated: true };
+  const before = structuredClone({ puzzle, clue });
+  clueWellFormedErrors(puzzle, clue, "Bas");
+  assert.deepEqual({ puzzle, clue }, before);
 });
 
 test("R-CLUE-3: C-BESIDE met een blokkerend objecttype is geldig, ook ontkend (de lijst is gesloten)", () => {
