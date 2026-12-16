@@ -31,6 +31,8 @@ Plaats één review als commentaar, met de body via stdin (de reviewer schrijft 
 ```markdown
 ## AI-review
 
+Beoordeeld op commit <volledige sha van de head die je hebt bekeken>.
+
 **Oordeel:** <Klaar om te mergen | Aanpassen nodig>
 
 ### Moet aangepast

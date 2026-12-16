@@ -12,8 +12,8 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 - **Mergen mag alleen de hoofdsessie, en alleen als alles groen is en er niets te beslissen valt.** Een subagent merget nooit. De hoofdsessie merget een PR met `gh pr merge <nr> --merge` als al het volgende geldt:
   1. Het laatste oordeel van de `reviewer` gaat over de laatste commit van de PR en luidt "Klaar om te mergen". Punten onder "Overweeg" houden de merge niet tegen; noteer ze voor een latere PR.
   2. Bij een story heeft de `tester` zijn fase *uitvoeren* afgerond en geen openstaande fout gemeld.
-  3. De pipeline is groen op de laatste commit.
-  4. De PR bevat geen beslissing voor de mens: hij wijzigt niets in `docs/spec/`, `CLAUDE.md`, `.claude/agents/`, `.claude/skills/` of `.claude/settings.json`, en er staan geen open vragen in de PR-beschrijving, de reviews of de reacties.
+  3. De branch bevat de huidige `main` (`git fetch origin && git merge-base --is-ancestor origin/main origin/<branch>`) en de pipeline is groen op de laatste commit. Bevat hij `main` niet, merge dan eerst `main` in de branch; die commit gaat weer langs de `reviewer` (punt 1).
+  4. De PR bevat geen beslissing voor de mens: hij wijzigt niets in `docs/spec/`, `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` of `.github/`, en er staan geen open vragen in de PR-beschrijving, de reviews, de reacties of de eindrapporten van developer, tester en reviewer. Een open vraag is alles wat de spec of de story niet beslist en waarvoor een agent zelf een keuze maakte of de mens iets vraagt; zulke punten staan onder de kop "Vraag aan de mens".
 
   Geldt een van deze punten niet, dan legt de hoofdsessie de PR aan de mens voor. Meld na elke merge kort aan de mens welke PR is gemerged.
 - **Elke PR en elke nieuwe commit op een PR gaat langs de `reviewer` voordat hij wordt gemerged**, ook docs-only PR's. Een aanpassing van alleen de titel of beschrijving telt niet. Bij een story komt de reviewer na de tester (zie "Volgorde per story"). De hoofdsessie start de reviewer, ook als een subagent de PR maakte of pushte; subagents kunnen zelf geen andere agent starten.
@@ -67,6 +67,7 @@ De hoofdsessie regelt de volgorde. Een story wordt altijd gebouwd door de `devel
 1. **Parallel:** de hoofdsessie start de `developer` in een eigen worktree, zodat zijn code niet in de gedeelde werkmap staat. Tegelijk ontwerpt de `tester` de testgevallen uit alleen de spec en de story (fase *ontwerp*: hij leest geen code en schrijft niets in de repo). Het ontwerp blijft bij de hoofdsessie tot de PR van de developer er is, zodat ze niet dezelfde tests schrijven.
 2. **Na de PR:** de tester zet zijn ontwerp om in tests tegen de echte API, bewijst dat ze fouten vangen en pusht naar de PR-branch (fase *uitvoeren*).
 3. **Review:** de `reviewer` beoordeelt code en tests in één ronde.
+4. **Merge:** voldoet de PR aan de merge-regel (zie "Werkafspraken"), dan merget de hoofdsessie hem en volgt de pipeline op `main` tot de productie-deploy groen is. Anders legt hij de PR aan de mens voor.
 
 Vindt de tester een echte fout in de code, dan pusht hij die falende test niet, maar rapporteert hij de fout met de test als reproductie. De PR gaat dan eerst terug naar de developer, die de fout oplost en de test overneemt, en daarna opnieuw langs de tester, vóór de reviewer.
 

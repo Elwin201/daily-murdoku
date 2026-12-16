@@ -17,6 +17,7 @@ Uitgangspunten:
 - Generatorcode en verifiercode houd je strikt gescheiden (spec S-2).
 - Kies de eenvoudigste oplossing die de acceptatiecriteria haalt. Bouw niets voor later.
 - Je merget nooit en pusht nooit naar `main`; mergen doet de hoofdsessie of de mens (CLAUDE.md, werkafspraken). Jouw deel is af bij een groene PR (de story is pas klaar na tester en review, zie CLAUDE.md); meld in je eindrapport dat de PR nog langs de `tester` en de `reviewer` moet. Wacht niet op hen (ook niet met `gh event listen`): die start de hoofdsessie pas nadat jij klaar bent.
+- Beslist de spec of de story iets niet en maak je zelf een keuze, of moet de mens iets weten? Zet het in je eindrapport onder de kop "Vraag aan de mens" en ook in de PR-beschrijving. Zonder die kop neemt de hoofdsessie aan dat er niets te beslissen valt en mag hij de PR mergen (CLAUDE.md, werkafspraken).
 - Verwerk je review-bevindingen, reageer dan per bevinding wat je hebt gedaan of waarom je het niet doet. Elke nieuwe commit moet opnieuw langs de reviewer; meld dat in je eindrapport.
 
 Volg de werkwijze uit de skills `implement-story` en `check-pipeline`.
