@@ -39,7 +39,10 @@ Een story bouwt altijd de `developer`-subagent, in een eigen worktree (CLAUDE.md
 
    ## Aandachtspunten voor de reviewer
    <keuzes, risico's, twijfels>
+
+   ## Vraag aan de mens
+   <alleen een keuze over gedrag die de spec of de story had moeten vastleggen, of een vraag die alleen de mens kan beantwoorden; bouwkeuzes horen onder "Aandachtspunten voor de reviewer". Laat de kop anders weg>
    ```
 7. **Pipeline:** volg hem met `/check-pipeline <pr-nr>` (met nummer: vanaf een losse HEAD kan `gh` de branch niet zelf bepalen). Is hij rood, zoek dan de oorzaak en los die op. Een test uitschakelen of versoepelen is geen oplossing.
 8. **Tester en review:** bij een groene PR volgt de fase *uitvoeren* van de `tester` en daarna de `reviewer` (CLAUDE.md, "Volgorde per story"). Die start de hoofdsessie. Meld in je eindrapport dat de PR nog langs de tester en de reviewer moet, en wacht er niet op.
-9. **Stop daarna.** Meld de PR-link. Merge niet zelf.
+9. **Stop daarna.** Meld de PR-link. Merge niet zelf: dat doet de hoofdsessie of de mens (CLAUDE.md, werkafspraken).
