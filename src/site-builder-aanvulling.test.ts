@@ -1,0 +1,282 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderPage } from "./site.js";
+import { buildSite } from "./site-builder.js";
+
+/*
+ * Aanvulling op src/site-builder.test.ts voor story F2c (UI-BUILD, UI-PREVIEW, UI-INDEX,
+ * UI-HEAD, G-4, V-DIFFICULTY): de eis dat een productiebuild niets van een testpuzzel bevat,
+ * bewezen over alle bestanden en alle waarden van VERCEL_ENV; de pagina's van alle golden
+ * fixtures uit de map zelf; moeilijke titels end-to-end; verborgen fouten in een fixture.
+ * Alle bouwsels staan in tijdelijke mappen: src/fixtures/golden/ en public/ blijven ongemoeid.
+ */
+const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
+
+function tempDir(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), "daily-murdoku-aanvulling-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** Alle bestanden onder `dir`, met "/" als scheidingsteken, gesorteerd. */
+function filesIn(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((entry) => statSync(join(dir, entry)).isFile())
+    .map((entry) => entry.split("\\").join("/"))
+    .sort();
+}
+
+const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
+const json = (dir: string, file: string): any => JSON.parse(read(dir, file));
+
+/** De namen van de golden fixtures in de echte map, uit de bestandsnamen. */
+const GOLDEN_NAMES = readdirSync(GOLDEN_DIR)
+  .filter((file) => file.endsWith(".puzzle.json"))
+  .map((file) => file.slice(0, -".puzzle.json".length))
+  .sort();
+
+/** Kopieert de puzzel en de oplossing van een golden fixture naar `dir`, onder de naam `as`, en past ze zo nodig aan. */
+function copyGolden(
+  dir: string,
+  name: string,
+  as: string = name,
+  edit: { puzzle?: (puzzle: any) => void; solution?: (solution: any) => void } = {},
+): void {
+  for (const [suffix, change] of [[".puzzle.json", edit.puzzle], [".solution.json", edit.solution]] as const) {
+    const target = join(dir, `${as}${suffix}`);
+    copyFileSync(join(GOLDEN_DIR, `${name}${suffix}`), target);
+    if (change === undefined) continue;
+    const value: unknown = JSON.parse(readFileSync(target, "utf8"));
+    change(value);
+    writeFileSync(target, JSON.stringify(value));
+  }
+}
+
+function goldenCopy(t: TestContext): string {
+  const dir = tempDir(t);
+  for (const name of GOLDEN_NAMES) copyGolden(dir, name);
+  return dir;
+}
+
+const unescapeHtml = (text: string): string =>
+  text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&");
+
+// --- UI-BUILD en G-4: een productiebuild bevat niets van een testpuzzel ------------------
+
+const NOT_PREVIEW: Array<string | undefined> = [undefined, "", "production", "development", "Preview", "PREVIEW", " preview", "preview ", "previews", "prod", "preview\u0000"];
+
+for (const vercelEnv of NOT_PREVIEW) {
+  const shown = vercelEnv === undefined ? "niet gezet" : JSON.stringify(vercelEnv);
+  test(`UI-BUILD: met VERCEL_ENV ${shown} bevat de build alleen de gewone startpagina: geen lijst, geen link, geen pagina van een testpuzzel`, async (t) => {
+    const outDir = tempDir(t);
+    const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
+    assert.equal(result.kind, "production");
+    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.equal(read(outDir, "index.html"), renderPage());
+    assert.doesNotMatch(read(outDir, "index.html"), /<a\b|href=|<ul|<li/i);
+  });
+}
+
+test("G-4: een productiebuild bevat geen enkele naam, oplossing of knop van een testpuzzel, in geen bestand en in geen bestandsnaam", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
+  const baseline = renderPage();
+
+  // Alles wat uit de golden fixtures komt, uit de bestanden van de fixtures zelf gelezen.
+  const markers = new Set<string>(["Toon oplossing", "Begin opnieuw", "preview:", "placements", "formatVersion", "testpuzzels"]);
+  for (const name of GOLDEN_NAMES) {
+    markers.add(name);
+    const puzzle = json(GOLDEN_DIR, `${name}.puzzle.json`);
+    for (const person of puzzle.persons) markers.add(person.name);
+    for (const room of puzzle.rooms) markers.add(room.name);
+  }
+  assert.ok(markers.size > 30, "te weinig markeringen: lezen de fixtures niet?");
+  for (const marker of markers) {
+    if (baseline.includes(marker)) continue;
+    for (const file of filesIn(outDir)) {
+      assert.ok(!file.includes(marker), `de bestandsnaam ${file} bevat ${JSON.stringify(marker)}`);
+      assert.ok(!read(outDir, file).includes(marker), `${file} bevat ${JSON.stringify(marker)}`);
+    }
+  }
+});
+
+test("G-4: een sentinel-fixture met unieke namen en een unieke oplossing staat in een preview-build en in geen enkele productiebuild, ook niet na een preview-build in dezelfde map", async (t) => {
+  const fixtureDir = goldenCopy(t);
+  const victim: string = json(GOLDEN_DIR, "feest-6x6.puzzle.json").persons[0].name;
+  copyGolden(fixtureDir, "feest-6x6", "sentinel-qv7k", {
+    puzzle: (puzzle) => {
+      puzzle.persons[0].name = "Qvkvictim";
+      for (const person of puzzle.persons) {
+        for (const clue of person.clues) if (clue.person === victim) clue.person = "Qvkvictim";
+      }
+      puzzle.rooms[0].name = "Qvkroom";
+    },
+    solution: (solution) => {
+      solution.placements.Qvkvictim = solution.placements[victim];
+      delete solution.placements[victim];
+    },
+  });
+
+  const markers = ["qv7k", "Qvkvictim", "Qvkroom"];
+  const previewDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir: previewDir, fixtureDir });
+  const previewText = filesIn(previewDir).map((file) => `${file}\n${read(previewDir, file)}`).join("\n");
+  for (const marker of markers) assert.ok(previewText.includes(marker), `de preview-build bevat ${marker} niet: de proef bewijst niets`);
+
+  // Productie in een lege map, en productie in de map waar de preview-build stond.
+  const emptyDir = tempDir(t);
+  await buildSite({ vercelEnv: "production", outDir: emptyDir, fixtureDir });
+  await buildSite({ vercelEnv: "production", outDir: previewDir, fixtureDir });
+  for (const outDir of [emptyDir, previewDir]) {
+    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    const text = filesIn(outDir).map((file) => `${file}\n${read(outDir, file)}`).join("\n");
+    for (const marker of markers) assert.ok(!text.includes(marker), `de productiebuild bevat ${marker}`);
+    assert.doesNotMatch(text, /placements|formatVersion/);
+  }
+});
+
+// --- UI-PREVIEW, UI-HEAD, UI-INDEX: alle golden fixtures uit de map zelf -----------------
+
+const DIFFICULTY_WORDS: Record<string, string> = { makkelijk: "Makkelijk", gemiddeld: "Gemiddeld", moeilijk: "Moeilijk" };
+
+test("UI-INDEX: de preview-build uit de echte map heeft een unieke link per *.puzzle.json, met de bestandsnaam als linktekst, en elke link wijst naar een bestaande pagina", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  const links = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  assert.deepEqual(links.map(([, text]) => text), GOLDEN_NAMES);
+  assert.equal(new Set(links.map(([href]) => href)).size, GOLDEN_NAMES.length);
+  for (const [href] of links) {
+    assert.ok(existsSync(join(outDir, decodeURIComponent(href))), `${href} wijst naar een pagina die er niet is`);
+  }
+  assert.deepEqual(filesIn(outDir), ["index.html", ...GOLDEN_NAMES.map((name) => `testpuzzels/${name}.html`)]);
+});
+
+test("UI-HEAD: de kop van elke golden fixture uit de echte map toont zijn naam, zijn graad in woorden uit het veld difficulty en zijn rastergrootte uit het veld size", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  for (const name of GOLDEN_NAMES) {
+    const puzzle = json(GOLDEN_DIR, `${name}.puzzle.json`);
+    const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(read(outDir, `testpuzzels/${name}.html`))?.[1] ?? "";
+    assert.match(header, new RegExp(`<h1 class="puzzle-title">${name}</h1>`), name);
+    assert.match(header, new RegExp(`<span class="puzzle-difficulty">${DIFFICULTY_WORDS[puzzle.difficulty]}</span>`), name);
+    assert.match(header, new RegExp(`<span class="puzzle-size">${puzzle.size} \u00d7 ${puzzle.size}</span>`), name);
+  }
+});
+
+test("UI-HEAD: elke pagina van een golden fixture heeft N × N celknoppen en N kaarten in het dossier, met N uit het veld size", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  for (const name of GOLDEN_NAMES) {
+    const puzzle = json(GOLDEN_DIR, `${name}.puzzle.json`);
+    const html = read(outDir, `testpuzzels/${name}.html`);
+    const board = /<div class="board"[\s\S]*?<\/div>/.exec(html);
+    assert.ok(board !== null, `${name}: geen bord`);
+    assert.equal(html.match(/<button\b[^>]*aria-label="Rij \d+, kolom \d+/g)?.length, puzzle.size * puzzle.size, `${name}: aantal celknoppen`);
+    for (const person of puzzle.persons) {
+      assert.ok(html.includes(`>${person.name}</h3>`), `${name}: geen kaart voor ${person.name}`);
+    }
+  }
+});
+
+test("UI-INDEX: titels met tekens die in een adres of in HTML iets betekenen, geven een pagina die de link bereikt en een kop met de titel zelf", async (t) => {
+  const titles = ["a&b", "100%", "a#b", "a b", "é-accent", "a<b", "a'b"];
+  const fixtureDir = tempDir(t);
+  for (const title of titles) copyGolden(fixtureDir, "tuinhuis-4x4", title);
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
+  const links = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  assert.deepEqual(links.map(([, text]) => text).sort(), [...titles].sort());
+  for (const [rawHref, text] of links) {
+    // Het attribuut is HTML (een apostrof staat als &#39;); de browser decodeert het voor hij het adres leest.
+    const href = unescapeHtml(rawHref);
+    assert.ok(!/[#?\s<>"]/.test(href), `de link ${href} bevat een teken dat in een adres iets betekent`);
+    const file = decodeURIComponent(href);
+    assert.equal(file, `testpuzzels/${text}.html`);
+    assert.ok(existsSync(join(outDir, file)), `${href} wijst naar een pagina die er niet is`);
+    const heading = /<h1 class="puzzle-title">([^<]*)<\/h1>/.exec(read(outDir, file))?.[1];
+    assert.equal(unescapeHtml(heading ?? ""), text);
+  }
+});
+
+// --- V-DIFFICULTY: een ongeldige of ontbrekende graad laat de preview-build falen --------
+
+const BAD_DIFFICULTY: Array<[what: string, edit: (puzzle: any) => void]> = [
+  ["ontbrekend", (puzzle) => { delete puzzle.difficulty; }],
+  ['"easy"', (puzzle) => { puzzle.difficulty = "easy"; }],
+  ['"Makkelijk"', (puzzle) => { puzzle.difficulty = "Makkelijk"; }],
+  ['"makkelijk " met een spatie', (puzzle) => { puzzle.difficulty = "makkelijk "; }],
+  ["een lege tekst", (puzzle) => { puzzle.difficulty = ""; }],
+  ["het getal 1", (puzzle) => { puzzle.difficulty = 1; }],
+  ["null", (puzzle) => { puzzle.difficulty = null; }],
+  ["een lijst", (puzzle) => { puzzle.difficulty = ["makkelijk"]; }],
+];
+
+for (const [what, edit] of BAD_DIFFICULTY) {
+  test(`V-DIFFICULTY: een golden fixture met difficulty ${what} laat de preview-build falen met D-1 en V-DIFFICULTY in de melding en de fixturenaam, en schrijft niets (besluit V34)`, async (t) => {
+    const fixtureDir = goldenCopy(t);
+    copyGolden(fixtureDir, "tuinhuis-4x4", "graad-fout", { puzzle: edit });
+    const outDir = tempDir(t);
+    await assert.rejects(buildSite({ vercelEnv: "preview", outDir, fixtureDir }), (error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /graad-fout/);
+      assert.ok(error.message.includes("V-DIFFICULTY"), error.message);
+      assert.ok(error.message.includes("D-1"), error.message);
+      return true;
+    });
+    assert.deepEqual(filesIn(outDir), []);
+    // Een productiebuild uit dezelfde map slaagt: hij leest geen testpuzzel.
+    await buildSite({ vercelEnv: "production", outDir, fixtureDir });
+    assert.deepEqual(filesIn(outDir), ["index.html"]);
+  });
+}
+
+test("V-DIFFICULTY: de geldige graden makkelijk, gemiddeld en moeilijk laten de preview-build slagen", async (t) => {
+  for (const difficulty of ["makkelijk", "gemiddeld", "moeilijk"]) {
+    const fixtureDir = tempDir(t);
+    copyGolden(fixtureDir, "tuinhuis-4x4", "graad", { puzzle: (puzzle) => { puzzle.difficulty = difficulty; } });
+    const outDir = tempDir(t);
+    await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
+    assert.deepEqual(filesIn(outDir), ["index.html", "testpuzzels/graad.html"]);
+  }
+});
+
+// --- Een ongeldige testpuzzel, waar hij ook zit, laat de preview-build falen --------------
+
+const HIDDEN: Array<{ what: string; id: string; puzzle?: (puzzle: any) => void; solution?: (solution: any) => void }> = [
+  { what: "een onbekend veld in een clue", id: "G-5", puzzle: (puzzle) => { puzzle.persons[1].clues[0].tekst = "Was in de Keuken."; } },
+  { what: "een onbekend veld in een persoon", id: "G-5", puzzle: (puzzle) => { puzzle.persons[1].hoed = true; } },
+  { what: "een onbekend veld in een kamer", id: "G-5", puzzle: (puzzle) => { puzzle.rooms[0].kleur = "rood"; } },
+  { what: "een onbekend veld in een object", id: "G-5", puzzle: (puzzle) => { puzzle.objects[0].naam = "x"; } },
+  { what: "een onbekend veld in de oplossing", id: "G-5", solution: (solution) => { solution.killer = "Joost"; } },
+  { what: "een onbekende persoon in de oplossing", id: "G-4", solution: (solution) => { solution.placements.Onbekend = [0, 0]; } },
+  { what: "een persoon zonder plaats in de oplossing", id: "G-4", solution: (solution) => { delete solution.placements.Koen; } },
+];
+
+for (const { what, id, puzzle, solution } of HIDDEN) {
+  test(`${id}: een golden fixture met ${what} laat de preview-build falen met de fixturenaam en een regel-ID in de melding`, async (t) => {
+    const fixtureDir = goldenCopy(t);
+    copyGolden(fixtureDir, "feest-6x6", "verborgen-fout", { puzzle, solution });
+    const outDir = tempDir(t);
+    await assert.rejects(buildSite({ vercelEnv: "preview", outDir, fixtureDir }), (error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /verborgen-fout/);
+      assert.ok(error.message.includes(id), `de melding noemt ${id} niet: ${error.message}`);
+      return true;
+    });
+    assert.deepEqual(filesIn(outDir), []);
+  });
+}
+
+for (const [where, name] of [["voor", "aaa-kapot"], ["na", "zzz-kapot"]] as const) {
+  test(`UI-CLUE-ERROR: een kapotte fixture die alfabetisch ${where} de goede fixtures komt, laat de hele preview-build falen`, async (t) => {
+    const fixtureDir = goldenCopy(t);
+    copyGolden(fixtureDir, "feest-6x6", name, { puzzle: (puzzle) => { puzzle.rooms.push({ id: "garage", name: "Garage" }); } });
+    const outDir = tempDir(t);
+    await assert.rejects(buildSite({ vercelEnv: "preview", outDir, fixtureDir }), new RegExp(name));
+    assert.deepEqual(filesIn(outDir), []);
+  });
+}

@@ -1,9 +1,9 @@
-import { readFileSync } from "node:fs";
 import type { ObjectType } from "../src/model/catalog.js";
-import { parsePuzzle, type Cell, type Puzzle } from "../src/model/puzzle.js";
+import type { Cell, Puzzle } from "../src/model/puzzle.js";
 import { BOARD_CSS, ROOM_PALETTE } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { expect, test, type Page } from "./fixtures.js";
+import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
 /*
  * De plattegrond in een echte browser (spec §9.2; §7, rij "Speelscherm"). De unit-tests in
@@ -11,19 +11,14 @@ import { expect, test, type Page } from "./fixtures.js";
  * met de stijl (`BOARD_CSS`) van maakt: de plaats van cellen en nummers, de dikte van de
  * lijnen, de arcering en de kleuren. Ze draaien in de twee viewports van UI-MOBILE.
  *
- * Er is nog geen pagina met een bord (dat is story F2c). De tests zetten de HTML daarom zelf
- * in een lege pagina en doen geen verzoek naar de site.
+ * De tests over een golden fixture openen de pagina van die testpuzzel op de geteste site
+ * (`openTestPuzzle`): in CI de preview-deploy op Vercel, lokaal de preview-build uit public/
+ * (besluit V69). Twee tests meten een bord dat geen testpuzzel is (achttien kamers van één
+ * cel, en alle 18 objecttypen op één bord). Die zetten de HTML van `renderBoard` zelf in een
+ * lege pagina (`show`) en doen geen verzoek naar de site.
  */
 
-function golden(name: string): Puzzle {
-  const file = new URL(`../src/fixtures/golden/${name}.puzzle.json`, import.meta.url);
-  const parsed = parsePuzzle(readFileSync(file, "utf8"));
-  if (!parsed.ok) throw new Error(`golden fixture ${name} is niet in te lezen`);
-  return parsed.value;
-}
-
-const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
-
+/** Zet een bord dat geen testpuzzel is in een lege pagina, met de stijl van de plattegrond. */
 async function show(page: Page, puzzle: Puzzle): Promise<void> {
   await page.setContent(
     `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}</style></head><body>${renderBoard(puzzle)}</body></html>`,
@@ -50,7 +45,7 @@ interface MeasuredCell {
 
 /** Wat de browser van elke celknop maakt, in de volgorde van het document. */
 async function measureCells(page: Page): Promise<MeasuredCell[]> {
-  return page.locator("button").evaluateAll((buttons) =>
+  return page.locator(".board button").evaluateAll((buttons) =>
     buttons.map((button) => {
       const box = (element: Element): { left: number; top: number; right: number; bottom: number } => {
         const rect = element.getBoundingClientRect();
@@ -86,10 +81,9 @@ function rgb(hex: string): string {
 
 for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
   test(`UI-BOARD: de browser toont ${name} als N × N vierkante knoppen in leesvolgorde, elk met zijn toegankelijke naam`, async ({ page }) => {
-    const puzzle = golden(name);
+    const puzzle = await openTestPuzzle(page, name);
     const n = puzzle.size;
-    await show(page, puzzle);
-    await expect(page.getByRole("button")).toHaveCount(n * n);
+    await expect(page.locator(".board").getByRole("button")).toHaveCount(n * n);
 
     const cells = await measureCells(page);
     const first = cells[0];
@@ -109,7 +103,7 @@ for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
 }
 
 test("UI-COORD: de browser kent de cellen van feest-6x6 bij hun naam: rij en kolom 1-gebaseerd, kamer en object", async ({ page }) => {
-  await show(page, golden("feest-6x6"));
+  await openTestPuzzle(page, "feest-6x6");
   for (const name of [
     "Rij 1, kolom 1, Bar",
     "Rij 1, kolom 4, Keuken",
@@ -124,9 +118,8 @@ test("UI-COORD: de browser kent de cellen van feest-6x6 bij hun naam: rij en kol
 
 for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
   test(`UI-AXIS: bij ${name} staat elk kolomnummer boven zijn kolom en elk rijnummer links van zijn rij`, async ({ page }) => {
-    const puzzle = golden(name);
+    const puzzle = await openTestPuzzle(page, name);
     const n = puzzle.size;
-    await show(page, puzzle);
     const cells = await measureCells(page);
     const board = await boxOf(page, ".board");
     const numbers = async (selector: string): Promise<Array<{ text: string; box: Box }>> =>
@@ -185,16 +178,23 @@ function narrowRooms(): Puzzle {
   };
 }
 
-const ROOM_BOARDS: Array<[name: string, puzzle: () => Puzzle]> = [
-  ...GOLDEN_NAMES.map((name): [string, () => Puzzle] => [name, () => golden(name)]),
-  ["een bord met achttien kamers van één cel", narrowRooms],
+/** Een bord om te meten: een testpuzzel op de geteste site, of een eigen bord in een lege pagina. */
+const ROOM_BOARDS: Array<[name: string, open: (page: Page) => Promise<Puzzle>]> = [
+  ...GOLDEN_NAMES.map((name): [string, (page: Page) => Promise<Puzzle>] => [name, (page) => openTestPuzzle(page, name)]),
+  [
+    "een bord met achttien kamers van één cel",
+    async (page) => {
+      const puzzle = narrowRooms();
+      await show(page, puzzle);
+      return puzzle;
+    },
+  ],
 ];
 
-for (const [name, load] of ROOM_BOARDS) {
+for (const [name, open] of ROOM_BOARDS) {
   test(`UI-ROOM: in ${name} heeft elke cel de kleur van haar kamer uit het palet, en staat elke kamernaam één keer, helemaal binnen zijn kamer`, async ({ page }) => {
-    const puzzle = load();
+    const puzzle = await open(page);
     const n = puzzle.size;
-    await show(page, puzzle);
     const cells = await measureCells(page);
     const flat = puzzle.roomGrid.flat();
 
@@ -204,7 +204,7 @@ for (const [name, load] of ROOM_BOARDS) {
     });
 
     for (const room of puzzle.rooms) {
-      const label = page.getByText(room.name, { exact: true });
+      const label = page.locator(".board").getByText(room.name, { exact: true });
       await expect(label).toHaveCount(1);
       await expect(label).toBeVisible();
       // De naam begint in de eerste cel van de kamer in leesvolgorde...
@@ -233,10 +233,9 @@ for (const [name, load] of ROOM_BOARDS) {
 
 test("UI-ROOM: een naam die niet in één cel past, loopt door over de cellen van zijn kamer en blijft op één regel", async ({ page }) => {
   // In landhuis-6x6 is elke kamer in haar bovenste rij minstens twee cellen breed.
-  const puzzle = golden("landhuis-6x6");
-  await show(page, puzzle);
+  const puzzle = await openTestPuzzle(page, "landhuis-6x6");
   for (const room of puzzle.rooms) {
-    const lines = await page.getByText(room.name, { exact: true }).evaluate((element) => {
+    const lines = await page.locator(".board").getByText(room.name, { exact: true }).evaluate((element) => {
       const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
       return element.getBoundingClientRect().height / lineHeight;
     });
@@ -246,9 +245,8 @@ test("UI-ROOM: een naam die niet in één cel past, loopt door over de cellen va
 
 for (const name of GOLDEN_NAMES) {
   test(`UI-WALL: in ${name} is de lijn tussen twee buurcellen dik als en alleen als ze in verschillende kamers liggen, en de rand rond het bord dik`, async ({ page }) => {
-    const puzzle = golden(name);
+    const puzzle = await openTestPuzzle(page, name);
     const n = puzzle.size;
-    await show(page, puzzle);
     const cells = await measureCells(page);
     const room = (row: number, col: number): string | undefined => puzzle.roomGrid[row]?.[col];
 
@@ -286,7 +284,7 @@ for (const name of GOLDEN_NAMES) {
 }
 
 test("UI-WALL: in feest-6x6 dik tussen [0, 2] en [0, 3], [1, 0] en [2, 0], [2, 3] en [2, 4]; dun tussen [0, 0] en [0, 1] en tussen de tafelcellen", async ({ page }) => {
-  await show(page, golden("feest-6x6"));
+  await openTestPuzzle(page, "feest-6x6");
   const cells = await measureCells(page);
   const at = ([row, col]: Cell): MeasuredCell => {
     const cell = cells[row * 6 + col];
@@ -303,7 +301,7 @@ test("UI-WALL: in feest-6x6 dik tussen [0, 2] en [0, 3], [1, 0] en [2, 0], [2, 3
 });
 
 test("UI-BLOCK: in feest-6x6 zijn precies de cellen met een blokkerend object gearceerd, en verklaart de legenda onder het bord arcering en muur", async ({ page }) => {
-  await show(page, golden("feest-6x6"));
+  await openTestPuzzle(page, "feest-6x6");
   const cells = await measureCells(page);
   // Tafel [1, 3] en [1, 4], plant [2, 4], standbeeld [3, 2] en piano [5, 1]; de krukken niet.
   const blocked = new Set([1 * 6 + 3, 1 * 6 + 4, 2 * 6 + 4, 3 * 6 + 2, 5 * 6 + 1]);
@@ -360,7 +358,7 @@ test("UI-ICON: elk van de 18 objecttypen toont in zijn cel een zichtbaar icoon d
   });
 
   // Elk icoon tekent ook echt iets: de tekening heeft een oppervlak en een zichtbare lijn.
-  const drawings = await page.locator("button svg").evaluateAll((icons) =>
+  const drawings = await page.locator(".board button svg").evaluateAll((icons) =>
     icons.map((icon) => {
       const box = (icon as SVGSVGElement).getBBox();
       const style = getComputedStyle(icon);
@@ -377,7 +375,7 @@ test("UI-ICON: elk van de 18 objecttypen toont in zijn cel een zichtbaar icoon d
 });
 
 test("UI-ICON: in feest-6x6 tonen beide cellen van de tafel het icoon van de tafel", async ({ page }) => {
-  await show(page, golden("feest-6x6"));
+  await openTestPuzzle(page, "feest-6x6");
   for (const name of ["Rij 2, kolom 4, Keuken, tafel, hier kan niemand staan", "Rij 2, kolom 5, Keuken, tafel, hier kan niemand staan"]) {
     const icon = page.getByRole("button", { name, exact: true }).locator("svg");
     await expect(icon).toHaveCount(1);
