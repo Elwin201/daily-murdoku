@@ -1,0 +1,11 @@
+{
+  // Typecheck van de E2E-bestanden. Ze staan buiten src/ en worden nooit naar dist/
+  // gebouwd, zodat `npm test` (node --test dist/) ze niet oppikt.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["e2e/**/*.ts", "playwright.config.ts"]
+}
