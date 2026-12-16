@@ -13,7 +13,9 @@ import { ClueSteps } from "./clue-step.js";
  *
  * Net als de clue-predicaten gaat de solver uit van een puzzel zonder fouten uit
  * `puzzleFormatErrors` en `validatePuzzle`, en valideert hij zelf niets. Hij kijkt niet naar
- * `difficulty`.
+ * `difficulty`. Eén fout van `validatePuzzle` mag wel: een verdachte zonder clue (R-CLUE-0).
+ * De denkstappen vragen geen clue per persoon, en de generator gaat zo na of de enige clue
+ * van een verdachte nodig is (G-7).
  */
 
 /** De cellen die één denkstap voor één persoon wegstreept: op rij en dan kolom, nooit leeg. */

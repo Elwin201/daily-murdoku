@@ -119,6 +119,45 @@ test("L-6: de solver en de denkstappen van de verifier (S-4) komen met dezelfde 
   assert.ok(further[1]! >= 100 && further[2]! >= 50 && further[3]! >= 25, `meer weggestreept dan bij k − 1: ${further}`);
 });
 
+test("G-7: de denkstappen zijn toe te passen op een puzzel waarin een verdachte geen clue heeft: solve gooit geen fout en komt met k = 0 tot en met 2 op hetzelfde uit als de denkstappen van de verifier (L-6)", { timeout: 300_000 }, () => {
+  let solvedCount = 0;
+  let unsolvedCount = 0;
+  for (const { name, puzzle } of [...GOLDEN, ...UITKOMSTEN.designs]) {
+    puzzle.persons.forEach((suspect, index) => {
+      if (suspect.role !== "suspect") {
+        return;
+      }
+      // Deze puzzel schendt R-CLUE-0 en is dus niet geldig; de denkstappen vragen geen clue per persoon.
+      const without: Puzzle = {
+        ...puzzle,
+        persons: puzzle.persons.map((person, other) => (other === index ? { ...person, clues: [] } : person)),
+      };
+      assert.ok(validatePuzzle(without).some((error) => error.rule === "R-CLUE-0"), name);
+      for (const k of [0, 1, 2]) {
+        const label = `${name} zonder de clues van ${suspect.name}, k = ${k}`;
+        const result = solve(without, k);
+        const expected = deduce(without, k);
+        assert.equal(result.solved, expected.solved, label);
+        assert.deepEqual(result.candidates, expected.candidates, label);
+        assert.deepEqual(result.solution, expected.solution, label);
+        // Geen stap noemt een clue van de verdachte zonder clues.
+        for (const step of result.steps) {
+          if (step.kind === "clues") {
+            assert.ok(step.clues.every((ref) => ref.scope !== "person" || ref.person !== suspect.name), label);
+          }
+        }
+        if (k === 2) {
+          solvedCount += result.solved ? 1 : 0;
+          unsolvedCount += result.solved ? 0 : 1;
+        }
+      }
+    });
+  }
+  // Zonder de clues van een verdachte blijft een puzzel soms oplosbaar en soms niet.
+  assert.ok(solvedCount >= 1, `${solvedCount} puzzels opgelost`);
+  assert.ok(unsolvedCount >= 10, `${unsolvedCount} puzzels niet opgelost`);
+});
+
 test("S-3: een opgeloste puzzel heeft de oplossing van de verifier: solutionCount is 1, de plaatsing is gelijk, elke persoon houdt precies die ene cel, en bij een golden fixture is het de vastgelegde oplossing (L-7, L-11, V-UNIQUE)", { timeout: 300_000 }, () => {
   let checked = 0;
   for (const testCase of CASES) {
