@@ -197,15 +197,24 @@ test("ALG: elke tekenreeks is een seed: de lege, een datumseed en een seed met e
   assert.equal(new Set(boards.map(({ puzzle }) => serializePuzzle(puzzle))).size, seeds.length);
 });
 
-test("ALG: de volgorde van persons verraadt de oplossing niet: de personen staan op naam", () => {
+test("G-8: het slachtoffer staat als eerste in persons, daarna de verdachten op naam, op UTF-16-code-eenheden; de volgorde verraadt de oplossing niet", () => {
   for (const { puzzle, solution, seed } of BOARDS) {
-    const names = puzzle.persons.map((person) => person.name);
-    assert.deepEqual(names, [...names].sort(), seed);
-    assert.deepEqual(Object.keys(solution.placements), names, seed);
+    const [first, ...rest] = puzzle.persons;
+    assert.equal(first!.role, "victim", seed);
+    assert.ok(rest.every((person) => person.role === "suspect"), seed);
+    const suspects = rest.map((person) => person.name);
+    // Zonder vergelijkingsfunctie sorteert `sort` op code-eenheden, net als `<`.
+    assert.deepEqual(suspects, [...suspects].sort(), seed);
+    assert.deepEqual(Object.keys(solution.placements), puzzle.persons.map((person) => person.name), seed);
   }
-  // Over de borden heen staat het slachtoffer op elke plek in de lijst en in elke rij.
-  const victimIndexes = new Set(BOARDS.map(({ puzzle }) => puzzle.persons.findIndex((person) => person.role === "victim")));
-  assert.equal(victimIndexes.size, 6);
+  // Over de borden heen staat de moordenaar op elke plek tussen de verdachten en het slachtoffer in elke rij.
+  const killerIndexes = new Set(
+    BOARDS.map(({ puzzle, solution }) => {
+      const name = killer(puzzle, solution);
+      return puzzle.persons.findIndex((person) => person.name === name);
+    }),
+  );
+  assert.deepEqual([...killerIndexes].sort(), [1, 2, 3, 4, 5]);
   const victimRows = new Set(
     BOARDS.map(({ puzzle, solution }) => {
       const victim = puzzle.persons.find((person) => person.role === "victim")!;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ROOM_NAMES } from "../model/names.js";
 import { validateSolution } from "../model/solution.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
-import { generateBoard } from "./generate-board.js";
+import { generateBoard, NoBoardError } from "./generate-board.js";
 import { DEFAULT_PARAMS, GeneratorError, type GeneratorParams } from "./params.js";
 
 /*
@@ -184,7 +184,7 @@ test("ALG: meer kamers dan er namen zijn of dan er op het raster passen geeft ee
   assert.doesNotThrow(() => generateBoard("6a:1", { maxRooms: ROOM_NAMES.length }));
 });
 
-test("ALG: vindt de generator binnen zijn maximum aantal pogingen geen bord, dan gooit hij een fout en geeft hij geen bord", () => {
+test("ALG: vindt de generator binnen zijn maximum aantal pogingen geen bord, dan gooit hij een NoBoardError en geeft hij geen bord", () => {
   // Op 4×4 met 14 kamers kan alleen een kamer van drie cellen in een hoek twee personen
   // bevatten (R-KILL-1). Bij ongeveer 1 op de 300 seeds komt zo'n indeling met een passende
   // plaatsing niet voor binnen het maximum. De test zoekt de eerste seed waarbij dat gebeurt,
@@ -207,11 +207,14 @@ test("ALG: vindt de generator binnen zijn maximum aantal pogingen geen bord, dan
   }
   assert.ok(failure !== undefined, "geen van de 2000 seeds gaf een fout");
   const { seed, error } = failure;
-  assert.ok(error instanceof Error && !(error instanceof RangeError), `${seed}: ${String(error)}`);
+  // Een eigen foutklasse: wie "geen bord" opvangt (G-3, besluit V54), vangt zo geen andere fouten op.
+  assert.ok(error instanceof NoBoardError, `${seed}: ${String(error)}`);
+  assert.ok(!(error instanceof RangeError) && !(error instanceof GeneratorError), `${seed}: ${String(error)}`);
+  assert.equal(error.name, "NoBoardError", seed);
   assert.match(error.message, /^geen bord gevonden/, seed);
 
   // Dezelfde seed geeft dezelfde fout (G-1), en met de standaardknoppen gewoon een bord.
-  assert.throws(() => generateBoard(seed, params), /^Error: geen bord gevonden/);
+  assert.throws(() => generateBoard(seed, params), /^NoBoardError: geen bord gevonden/);
   assert.doesNotThrow(() => generateBoard(seed));
   assert.doesNotThrow(() => generateBoard(seed, { size: 4 }));
 });

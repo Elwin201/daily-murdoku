@@ -24,7 +24,21 @@ import { createRandom, type Random } from "./random.js";
  *
  * Alle keuzes komen uit de toevalsbron van de seed (G-1). Dit bestand gebruikt alleen het
  * gedeelde puzzelformaat (S-2) en valideert zijn eigen uitkomst niet: dat doen de tests.
+ *
+ * De namenlijst, de kamerlijst en de objectcatalogus komen uit het gedeelde formaat
+ * (R-NAME-3, R-OBJ-CAT). De spec legt hun inhoud vast, niet hun volgorde. De generator sorteert
+ * ze daarom vóór hij eruit kiest: een herschikking van een gedeelde lijst verandert zo geen
+ * enkel bord.
  */
+
+/**
+ * Een gedeelde lijst op naam, als nieuwe lijst. De namen in een lijst zijn verschillend. De
+ * vergelijking gaat op UTF-16-code-eenheden en is dus op elke machine gelijk, anders dan
+ * `localeCompare`.
+ */
+function byName<T extends { name: string }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => (a.name < b.name ? -1 : 1));
+}
 
 /** Een bord zonder clues, met de verborgen oplossing waar de clues later bij gekozen worden. */
 export interface GeneratedBoard {
@@ -45,6 +59,19 @@ export interface GeneratedBoard {
 const MAX_ATTEMPTS = 1000;
 
 /**
+ * De generator vond binnen `MAX_ATTEMPTS` pogingen geen bord. Dat is geen fout in de code en
+ * geen fout van de aanroeper: bij deze seed en deze knoppen is er geen bord. Een eigen klasse,
+ * zodat wie dit opvangt en als afgekeurde poging telt (G-3, besluit V54) geen andere fouten
+ * opvangt.
+ */
+export class NoBoardError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NoBoardError";
+  }
+}
+
+/**
  * Maakt het bord van `seed`: een plattegrond, N personen en een verborgen oplossing.
  * Deterministisch (G-1): dezelfde seed en dezelfde `params` geven hetzelfde bord. Elke
  * tekenreeks is een seed.
@@ -53,9 +80,10 @@ const MAX_ATTEMPTS = 1000;
  * geeft een `GeneratorError` met regel-ID `R-GRID-2`, elke andere ongeldige knop een
  * `RangeError` (zie `resolveParams`).
  *
- * Vindt de generator binnen `MAX_ATTEMPTS` pogingen geen bord, dan gooit hij een `Error` en
- * geeft hij geen bord terug. Met `DEFAULT_PARAMS` komt dat niet voor; het kan alleen met
- * knoppen aan de rand van wat mag, waarbij bijna geen kamer twee personen kan bevatten.
+ * Vindt de generator binnen `MAX_ATTEMPTS` pogingen geen bord, dan gooit hij een
+ * `NoBoardError` en geeft hij geen bord terug. Met `DEFAULT_PARAMS` komt dat niet voor; het
+ * kan alleen met knoppen aan de rand van wat mag, waarbij bijna geen kamer twee personen kan
+ * bevatten.
  */
 export function generateBoard(seed: string, params: Partial<GeneratorParams> = {}): GeneratedBoard {
   const resolved = resolveParams(params);
@@ -149,7 +177,7 @@ function layoutWithPlacement(
       return { roomOf, hidden: { cells, victim: random.pick(random.pick(pairs)) } };
     }
   }
-  throw new Error(`geen bord gevonden: ${MAX_ATTEMPTS} pogingen gaven geen kamer met precies twee personen (R-KILL-1)`);
+  throw new NoBoardError(`geen bord gevonden: ${MAX_ATTEMPTS} pogingen gaven geen kamer met precies twee personen (R-KILL-1)`);
 }
 
 /**
@@ -193,7 +221,7 @@ function nameRooms(random: Random, grid: Grid, roomOf: readonly number[]): { roo
   // De kamernummers in de volgorde van hun eerste cel: `rooms[i]` is de kamer met nummer `order[i]`.
   const order = [...new Set(roomOf)];
   const rooms: Room[] = random
-    .shuffle(ROOM_NAMES)
+    .shuffle(byName(ROOM_NAMES))
     .slice(0, order.length)
     .map(({ name }) => ({ id: name.toLowerCase(), name }));
   const roomGrid = grid.lines.map((row) =>
@@ -207,11 +235,12 @@ function nameRooms(random: Random, grid: Grid, roomOf: readonly number[]): { roo
  * willekeurige naam uit de namenlijst, met het geslacht van de lijst. Het slachtoffer krijgt
  * de moordregel als enige clue (R-CLUE-0); de verdachten hebben nog geen clues.
  *
- * De personen staan op alfabetische volgorde van hun naam. De volgorde zegt zo niets over
- * wie waar staat.
+ * G-8: het slachtoffer staat vooraan, daarna de verdachten op naam. Er wordt met `<`
+ * vergeleken, op UTF-16-code-eenheden, zodat de volgorde niet van taal of omgeving afhangt.
+ * De volgorde zegt zo niets over wie waar staat.
  */
 function nameStanding(random: Random, grid: Grid, hidden: HiddenPlacement): Array<{ person: Person; cell: Cell }> {
-  const names = random.shuffle(PERSON_NAMES);
+  const names = random.shuffle(byName(PERSON_NAMES));
   return hidden.cells
     .map((cell, index) => {
       const { name, gender } = at(names, index);
@@ -221,7 +250,12 @@ function nameStanding(random: Random, grid: Grid, hidden: HiddenPlacement): Arra
           : { name, gender, role: "suspect", clues: [] };
       return { person, cell: grid.toCell(cell) };
     })
-    .sort((a, b) => (a.person.name < b.person.name ? -1 : 1));
+    .sort((a, b) => {
+      if (a.person.role !== b.person.role) {
+        return a.person.role === "victim" ? -1 : 1;
+      }
+      return a.person.name < b.person.name ? -1 : 1;
+    });
 }
 
 /**
@@ -241,7 +275,8 @@ function placeObjects(
   roomOf: readonly number[],
   personCells: readonly number[],
 ): PuzzleObject[] {
-  const types = Object.keys(OBJECT_CATALOG).filter(isObjectType);
+  // Op identifier, net als de namen: zonder vergelijkingsfunctie sorteert `sort` op code-eenheden.
+  const types = Object.keys(OBJECT_CATALOG).filter(isObjectType).sort();
   const taken = new Set<number>();
   const objects: Array<{ type: ObjectType; cells: number[] }> = [];
 

@@ -275,9 +275,11 @@ test("S-2: src/verifier/, src/solver/, src/model/ en src/clues/ importeren niets
   }
 });
 
-test("S-2: de controle ziet de generator en zijn imports: candidate-clues.ts bestaat, testbestanden tellen niet mee en de generator gebruikt de gedeelde clue-predicaten", () => {
+test("S-2: de controle ziet de generator en zijn imports: zijn bestanden bestaan, testbestanden tellen niet mee en de generator gebruikt de gedeelde clue-predicaten, namenlijsten en catalogus, en de solver", () => {
   const files = sourceFiles("generator");
-  assert.ok(files.includes("generator/candidate-clues.ts"));
+  for (const expected of ["candidate-clues.ts", "generate-board.ts", "generate-candidate.ts", "params.ts", "random.ts"]) {
+    assert.ok(files.includes(`generator/${expected}`), expected);
+  }
   assert.deepEqual(
     files.filter((file) => file.endsWith(".test.ts")),
     [],
@@ -292,26 +294,44 @@ test("S-2: de controle ziet de generator en zijn imports: candidate-clues.ts bes
   assert.ok(imports.some(({ specifier }) => specifier === "../clues/holds.js"));
   assert.ok(imports.some(({ target }) => target === "model"));
   assert.ok(imports.some(({ target }) => target === "generator"));
+
+  // De namenlijsten en de objectcatalogus komen uit het gedeelde formaat (R-NAME-3, R-OBJ-CAT).
+  const board = importSpecifiers(readFileSync(new URL("generator/generate-board.ts", SRC), "utf8"));
+  assert.ok(board.includes("../model/names.js"));
+  assert.ok(board.includes("../model/catalog.js"));
+  // Of een kandidaat op te lossen is, vraagt de generator aan de deductie-solver, niet aan de verifier.
+  const candidate = importSpecifiers(readFileSync(new URL("generator/generate-candidate.ts", SRC), "utf8"));
+  assert.ok(candidate.includes("../solver/solve.js"));
+  assert.ok(candidate.every((specifier) => importTarget("generator/generate-candidate.ts", specifier) !== "verifier"));
 });
 
-test("S-2: de controle op de generator ziet een import uit de verifier, uit src/fixtures/ en uit een pakket, en laat de solver toe", () => {
+test("S-2: de controle op de generator ziet een import uit de verifier, uit src/fixtures/, uit src/ zelf, van buiten src/ en uit een pakket, en laat de solver toe", () => {
   const source = [
     'import { holds } from "../clues/holds.js";',
     'import type { Puzzle } from "../model/puzzle.js";',
     'import { solve } from "../solver/solve.js";',
+    'import { readFileSync } from "node:fs";',
     'import { verifyPuzzle } from "../verifier/verify.js";',
     'import type { Requirement } from "../verifier/verify.js";',
+    'export { publicationErrors } from "../verifier/publication.js";',
     'import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";',
     'import landhuis from "../fixtures/golden/landhuis-6x6.puzzle.json" with { type: "json" };',
     'import fc from "fast-check";',
+    'import "../site.js";',
+    'const lazy = await import("fast-check");',
+    'const legacy = require("../../scripts/tool.js");',
     'import { placementWitnesses } from "./placement-witnesses.js";',
   ].join("\n");
   assert.deepEqual(forbiddenImports("generator/candidate-clues.ts", source, GENERATOR_ALLOWED), [
     "generator/candidate-clues.ts -> ../verifier/verify.js",
     "generator/candidate-clues.ts -> ../verifier/verify.js",
+    "generator/candidate-clues.ts -> ../verifier/publication.js",
     "generator/candidate-clues.ts -> ../verifier/golden-fixtures.js",
     "generator/candidate-clues.ts -> ../fixtures/golden/landhuis-6x6.puzzle.json",
     "generator/candidate-clues.ts -> fast-check",
+    "generator/candidate-clues.ts -> ../site.js",
+    "generator/candidate-clues.ts -> fast-check",
+    "generator/candidate-clues.ts -> ../../scripts/tool.js",
   ]);
 });
 
