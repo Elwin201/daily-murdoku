@@ -87,7 +87,13 @@ function assertListIsSafe(config: string, env: NodeJS.ProcessEnv): void {
 
 interface Listing {
   errors: unknown[];
-  config: { rootDir: string; projects: { name: string; testDir: string }[] };
+  config: {
+    rootDir: string;
+    projects: { name: string; testDir: string }[];
+    /** De projecten met hun instellingen onder `use`, zoals Playwright ze heeft uitgewerkt. */
+    filteredProjects?: { name: string; use: { baseURL?: string; trace?: unknown } }[];
+    webServer: { command: string; url: string } | null;
+  };
   suites: { file: string; specs: { title: string; file: string; tests: { projectName: string }[] }[] }[];
 }
 
@@ -100,14 +106,30 @@ function listWith(config: string, env: NodeJS.ProcessEnv, start: () => RunResult
   return JSON.parse(result.stdout) as Listing;
 }
 
-/** De uitvoer van `playwright test --list`, één keer opgehaald: elke start kost een Node-proces. */
+/** De variabelen die bepalen waartegen de E2E draait (src/e2e-target.ts). */
+const TARGET_VARIABLES = ["E2E_BASE_URL", "VERCEL_AUTOMATION_BYPASS_SECRET"];
+
+/**
+ * Start `playwright test --list` met precies `target` als doel van de E2E: wat er in de
+ * omgeving van `npm test` over het doel staat, telt niet mee. Deze functie kijkt zelf niet
+ * of starten veilig is; roep haar alleen aan via `listWith` of na `assertListIsSafe`.
+ */
+function startList(target: Record<string, string>): RunResult {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...target, [NESTED]: "1" };
+  for (const name of TARGET_VARIABLES) if (!(name in target)) delete env[name];
+  return run("node_modules/.bin/playwright", ["test", "--list", "--reporter=json"], { env });
+}
+
+/** De uitvoer van `playwright test --list` voor de lokale E2E, één keer opgehaald: elke start kost een Node-proces. */
 let listing: Listing | undefined;
 function list(): Listing {
-  listing ??= listWith(readConfig(), process.env, () =>
-    run("node_modules/.bin/playwright", ["test", "--list", "--reporter=json"], { env: { ...process.env, [NESTED]: "1" } }),
-  );
+  listing ??= listWith(readConfig(), process.env, () => startList({}));
   return listing;
 }
+
+/** Verzonnen waarden voor een externe basis-URL; het echte geheim staat alleen als GitHub-secret. */
+const PREVIEW_URL = "https://daily-murdoku-abc123.example.test/";
+const FAKE_SECRET = "verzonnen-geheim-0123456789";
 
 /** Een testnaam begint met het regel-ID dat hij bewijst, of met ALG (CLAUDE.md). */
 const TEST_NAME = /^(ALG|[A-Z]+(-[A-Z0-9]+)+):/;
@@ -296,7 +318,111 @@ test("ALG: de Playwright-configuratie noemt alleen Chromium en de twee viewports
   assert.doesNotMatch(config, /devices\[|firefox|webkit/);
   const viewports = [...config.matchAll(/viewport:\s*\{\s*width:\s*(\d+),\s*height:\s*(\d+)\s*\}/g)].map((match) => `${match[1]}x${match[2]}`);
   assert.deepEqual(viewports, ["390x844", "1280x800"]);
-  // Een E2E draait tegen de lokale server, nooit tegen een Vercel-URL (V42).
+  // De URL van de preview-deploy komt uit de pipeline-run (E2E_BASE_URL), nooit uit een vaste URL (V69).
   assert.doesNotMatch(config, /vercel\.app/i);
   assert.match(config, /baseURL/);
+});
+
+// --- Lokaal of tegen de preview-deploy (V69) --------------------------------------------
+
+test("UI-BUILD: zonder E2E_BASE_URL start Playwright de lokale server en test hij public/ daarop", () => {
+  const config = list().config;
+  assert.equal(config.webServer?.command, "npm run serve");
+  assert.equal(config.webServer?.url, "http://127.0.0.1:4173/");
+  assert.ok(config.filteredProjects, "de lijst van Playwright noemt de instellingen van de projecten niet meer");
+  assert.equal(config.filteredProjects.length, 2);
+  for (const project of config.filteredProjects) assert.equal(project.use.baseURL, "http://127.0.0.1:4173/", project.name);
+});
+
+test("UI-BUILD: met E2E_BASE_URL start Playwright geen lokale server en test hij die URL, zonder trace (V69)", () => {
+  const result = listWith(readConfig(), process.env, () =>
+    startList({ E2E_BASE_URL: PREVIEW_URL, VERCEL_AUTOMATION_BYPASS_SECRET: FAKE_SECRET }),
+  );
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.config.webServer, null);
+  assert.ok(result.config.filteredProjects, "de lijst van Playwright noemt de instellingen van de projecten niet meer");
+  assert.equal(result.config.filteredProjects.length, 2);
+  for (const project of result.config.filteredProjects) {
+    assert.equal(project.use.baseURL, PREVIEW_URL, project.name);
+    assert.equal(project.use.trace, "off", project.name);
+  }
+  // Dezelfde specs als lokaal.
+  assert.deepEqual(result.suites.map((suite) => suite.file).sort(), list().suites.map((suite) => suite.file).sort());
+  // Het geheim staat nergens in wat Playwright over zijn configuratie afdrukt.
+  assert.ok(!JSON.stringify(result).includes(FAKE_SECRET), "het geheim staat in de uitvoer van playwright test --list");
+});
+
+test("UI-BUILD: met E2E_BASE_URL maar zonder secret stopt Playwright vóór de eerste test en noemt hij de variabele (V69)", () => {
+  assertListIsSafe(readConfig(), process.env);
+  const withoutSecret: Record<string, string>[] = [
+    { E2E_BASE_URL: PREVIEW_URL },
+    { E2E_BASE_URL: PREVIEW_URL, VERCEL_AUTOMATION_BYPASS_SECRET: "" },
+  ];
+  for (const target of withoutSecret) {
+    const result = startList(target);
+    assert.equal(result.signal, null);
+    assert.notEqual(result.status, 0, "Playwright start zonder secret");
+    assert.match(result.stdout + result.stderr, /VERCEL_AUTOMATION_BYPASS_SECRET/);
+    assert.doesNotMatch(result.stdout, /"suites": \[\s*\{/, "Playwright heeft toch tests geladen");
+  }
+});
+
+test("UI-BUILD: een lege E2E_BASE_URL valt niet terug op de lokale server: Playwright stopt met een fout", () => {
+  assertListIsSafe(readConfig(), process.env);
+  const result = startList({ E2E_BASE_URL: "", VERCEL_AUTOMATION_BYPASS_SECRET: FAKE_SECRET });
+  assert.equal(result.signal, null);
+  assert.notEqual(result.status, 0, "Playwright start met een lege E2E_BASE_URL");
+  const output = result.stdout + result.stderr;
+  assert.match(output, /E2E_BASE_URL/);
+  assert.ok(!output.includes(FAKE_SECRET), "de foutmelding bevat het geheim");
+});
+
+test("ALG: Playwright schrijft geen rapport naar een bestand en neemt geen trace, video of schermafbeelding op (V69)", () => {
+  const code = readConfig()
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line))
+    .join("\n");
+  assert.doesNotMatch(code, /["'](html|blob|json|junit)["']/, "een reporter die een bestand schrijft");
+  assert.deepEqual(settings(readConfig(), "trace"), ['"off"']);
+  assert.deepEqual(settings(readConfig(), "video"), []);
+  assert.deepEqual(settings(readConfig(), "screenshot"), []);
+  // `npm run test:e2e` geeft Playwright geen vlag mee die dat omzeilt.
+  assert.equal(scripts["test:e2e"], "playwright test");
+});
+
+test("ALG: elke E2E-spec gebruikt de test uit e2e/fixtures.ts, zodat geen spec de toegang tot de preview overslaat (V69)", () => {
+  const specs = e2eFiles().filter((file) => /\.spec\.ts$/.test(file));
+  assert.ok(specs.length >= 1);
+  for (const file of specs) {
+    const source = readFileSync(at(file), "utf8");
+    assert.doesNotMatch(source, /["']@playwright\/test["']/, `${file} haalt test rechtstreeks uit @playwright/test`);
+    assert.match(source, /import \{[^}]*\btest\b[^}]*\} from "\.\/fixtures\.js";/, file);
+  }
+});
+
+test("ALG: het geheim voor de Vercel-login staat niet in extraHTTPHeaders: die gaan naar elke herkomst (V69)", () => {
+  for (const file of [...e2eFiles(), CONFIG]) {
+    assert.doesNotMatch(readFileSync(at(file), "utf8"), /extraHTTPHeaders|setExtraHTTPHeaders/, file);
+  }
+});
+
+// --- Geen verwijzingen meer naar het oude ontwerp ----------------------------------------
+
+test("ALG: de pipeline, de Playwright-configuratie en de E2E-bestanden noemen de herziene besluiten over E2E niet meer", () => {
+  // De besluiten 42 (E2E tegen public/ in CI) en 67 (ook de preview-deploy wacht op E2E) zijn
+  // herzien in V69 en V70. De nummers staan hier los, zodat dit bestand zichzelf niet noemt.
+  const revised = new RegExp(`\\bV(${["42", "67"].join("|")})\\b`);
+  const sources = readdirSync(at("src/"), { encoding: "utf8" })
+    .filter((file) => /^e2e-.*\.ts$/.test(file))
+    .map((file) => `src/${file}`);
+  const scriptFiles = readdirSync(at(".github/scripts/"), { encoding: "utf8" }).map((file) => `.github/scripts/${file}`);
+  const files = [".github/workflows/pipeline.yml", CONFIG, ...scriptFiles, ...e2eFiles(), ...sources];
+  assert.ok(files.includes("src/e2e-scheiding.test.ts") && files.includes("e2e/startpagina.spec.ts"));
+  for (const file of files) assert.doesNotMatch(readFileSync(at(file), "utf8"), revised, file);
+});
+
+test("ALG: geen E2E-test heet nog naar de lokaal geserveerde preview-build: in CI is het de preview-deploy (V69)", () => {
+  for (const suite of list().suites) {
+    for (const spec of suite.specs) assert.doesNotMatch(spec.title, /lokaal geserveerd/i, spec.title);
+  }
 });

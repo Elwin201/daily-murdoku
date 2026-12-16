@@ -1,0 +1,479 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+/*
+ * Wat de pipeline in .github/workflows/pipeline.yml doet, en niet alleen hoe hij er uitziet
+ * (spec §7, rij "E2E"; UI-BUILD; besluit V70). De andere tests lezen de tekst van de
+ * workflow. Deze laten elke run van de pipeline zien: bij een pull request en bij een push
+ * naar main, met een geslaagde of falende job, en vragen dan welke jobs en stappen draaien en
+ * welke concurrency-groep een run krijgt. Dat bewijst de uitkomst, ook als iemand een voorwaarde
+ * anders opschrijft.
+ *
+ * De pipeline zelf draait hier niet: een kleine nabootsing van GitHub Actions rekent de
+ * `if`-voorwaarden en concurrency-uitdrukkingen uit. Ze kent alleen wat de pipeline gebruikt en
+ * geeft een fout bij al het andere. De regels van GitHub die ze nabootst:
+ *  - Een `if` zonder statusfunctie (success(), failure(), always(), cancelled()) is
+ *    `success() && (...)`.
+ *  - success(): alle jobs waar de job direct op wacht zijn geslaagd (een stap: alle stappen
+ *    ervoor).
+ *  - failure(): een job waar de job direct of indirect op wacht, is mislukt (een stap: een
+ *    stap ervoor).
+ *  - Een job met een onvervulde `if` is overgeslagen (`skipped`).
+ * Alleen een echte run bewijst dat GitHub dit zo doet; die controle staat in het PR-verslag.
+ */
+
+// --- De nabootsing van GitHub-uitdrukkingen --------------------------------------------
+
+type Value = string | boolean | null;
+
+interface Context {
+  /** Waarden voor `github.*`, `needs.<job>.result` en `steps.<id>.outputs.<naam>`. */
+  readonly lookup: Readonly<Record<string, string>>;
+  readonly success: boolean;
+  readonly failure: boolean;
+  readonly cancelled: boolean;
+}
+
+const STATUS_FUNCTION = /\b(success|failure|always|cancelled)\(\)/;
+
+function tokenize(text: string): string[] {
+  const tokens = text.match(/'(?:[^']|'')*'|&&|\|\||==|!=|[!()]|[A-Za-z_][A-Za-z0-9_.-]*|\d+/g) ?? [];
+  assert.equal(tokens.join("").replace(/\s/g, ""), text.replace(/\s/g, ""), `onbekende tekens in: ${text}`);
+  return tokens;
+}
+
+const truthy = (value: Value): boolean => value !== false && value !== null && value !== "";
+
+/** Rekent een `if`-voorwaarde of -uitdrukking uit. Een onbekend onderdeel is een fout. */
+function evaluate(expression: string, context: Context): Value {
+  const source = expression.trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1");
+  const withStatus = STATUS_FUNCTION.test(source) ? source : `success() && (${source})`;
+  const tokens = tokenize(withStatus);
+  let at = 0;
+
+  const peek = (): string | undefined => tokens[at];
+  const take = (): string => {
+    const token = tokens[at];
+    assert.ok(token !== undefined, `de uitdrukking houdt op te vroeg: ${expression}`);
+    at += 1;
+    return token;
+  };
+
+  const primary = (): Value => {
+    const token = take();
+    if (token === "(") {
+      const inner = or();
+      assert.equal(take(), ")", `haakje ontbreekt in: ${expression}`);
+      return inner;
+    }
+    if (token === "!") return !truthy(primary());
+    if (token.startsWith("'")) return token.slice(1, -1).replaceAll("''", "'");
+    if (/^\d+$/.test(token)) return token;
+    if (peek() === "(") {
+      take();
+      assert.equal(take(), ")", `${token} met argumenten kent de nabootsing niet`);
+      switch (token) {
+        case "success":
+          return context.success;
+        case "failure":
+          return context.failure;
+        case "always":
+          return true;
+        case "cancelled":
+          return context.cancelled;
+        default:
+          assert.fail(`onbekende functie ${token}() in: ${expression}`);
+      }
+    }
+    // Een output van een stap die niets meldde, is bij GitHub een lege tekst.
+    const found = context.lookup[token] ?? (token.startsWith("steps.") ? "" : undefined);
+    assert.ok(found !== undefined, `onbekende waarde ${token} in: ${expression}`);
+    return found;
+  };
+
+  const equality = (): Value => {
+    const left = primary();
+    const operator = peek();
+    if (operator !== "==" && operator !== "!=") return left;
+    take();
+    const right = primary();
+    // GitHub vergelijkt tekst zonder onderscheid tussen hoofd- en kleine letters.
+    const same = String(left).toLowerCase() === String(right).toLowerCase();
+    return operator === "==" ? same : !same;
+  };
+
+  const and = (): Value => {
+    let value = equality();
+    while (peek() === "&&") {
+      take();
+      const right = equality();
+      value = truthy(value) ? right : value;
+    }
+    return value;
+  };
+
+  function or(): Value {
+    let value = and();
+    while (peek() === "||") {
+      take();
+      const right = and();
+      value = truthy(value) ? value : right;
+    }
+    return value;
+  }
+
+  const result = or();
+  assert.equal(at, tokens.length, `onbegrepen einde van: ${expression}`);
+  return result;
+}
+
+const holds = (expression: string, context: Context): boolean => truthy(evaluate(expression, context));
+
+const BASE: Context = { lookup: {}, success: true, failure: false, cancelled: false };
+
+// De nabootsing zelf. Zonder deze tests zou een fout in de nabootsing elke andere test geruststellen.
+
+test("ALG: de nabootsing rekent && en || met de waarden zelf, en vergelijkt tekst zonder hoofdletters", () => {
+  const context = { ...BASE, lookup: { "github.ref": "refs/pull/7/merge", "github.run_id": "99", "github.event_name": "Push" } };
+  assert.equal(evaluate("always() && github.ref", context), "refs/pull/7/merge");
+  assert.equal(evaluate("always() && '' || github.run_id", context), "99");
+  assert.equal(evaluate("always() && github.event_name == 'push'", context), true);
+  assert.equal(evaluate("always() && !(github.event_name == 'push')", context), false);
+  assert.equal(evaluate(`\${{ always() && 'a' != 'b' }}`, context), true);
+});
+
+test("ALG: een voorwaarde zonder statusfunctie is success() && (...), dus een rode job waar hij op wacht houdt hem tegen", () => {
+  const lookup = { "needs.e2e.result": "failure" };
+  const red = { lookup, success: false, failure: true, cancelled: false };
+  assert.equal(holds("needs.e2e.result == 'failure'", red), false);
+  assert.equal(holds("failure() && needs.e2e.result == 'failure'", red), true);
+  assert.equal(holds("always() && needs.e2e.result == 'failure'", red), true);
+  assert.equal(holds("needs.e2e.result == 'failure'", { ...red, success: true, failure: false }), true);
+});
+
+test("ALG: de nabootsing geeft een fout bij een onbekende functie, waarde of teken", () => {
+  assert.throws(() => evaluate("hashFiles('x')", BASE));
+  assert.throws(() => evaluate("github.onbekend == 'x'", BASE));
+  assert.throws(() => evaluate("always() && github.ref ~ 'x'", BASE));
+  assert.throws(() => evaluate("always() &&", BASE));
+});
+
+// --- De workflow lezen -----------------------------------------------------------------
+
+interface StepInfo {
+  id?: string;
+  condition?: string;
+  run?: string;
+}
+
+interface JobInfo {
+  needs: string[];
+  condition?: string;
+  concurrency: Record<string, string>;
+  steps: StepInfo[];
+}
+
+const unquote = (value: string): string => /^(["'])(.*)\1$/.exec(value)?.[2] ?? value;
+
+/** Leest alleen wat deze tests nodig hebben: needs, if, concurrency en per stap id, if en run. */
+function readWorkflow(text: string): { concurrency: Record<string, string>; jobs: Record<string, JobInfo> } {
+  const lines = text.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  const indentOf = (line: string): number => line.length - line.trimStart().length;
+  const section = (from: number, indent: number): string[] => {
+    const out: string[] = [];
+    for (const line of lines.slice(from + 1)) {
+      if (indentOf(line) <= indent) break;
+      out.push(line);
+    }
+    return out;
+  };
+  const map = (block: string[], indent: number): Record<string, string> => {
+    const result: Record<string, string> = {};
+    for (const line of block.filter((entry) => indentOf(entry) === indent)) {
+      const match = /^([A-Za-z0-9_-]+):\s+(.*)$/.exec(line.trim());
+      if (match) result[match[1]!] = unquote(match[2]!.trim());
+    }
+    return result;
+  };
+
+  const top = lines.indexOf("concurrency:");
+  const concurrency = top === -1 ? {} : map(section(top, 0), 2);
+  const start = lines.indexOf("jobs:");
+  assert.notEqual(start, -1, "geen sectie jobs:");
+  const jobsBlock = section(start, 0);
+  const jobs: Record<string, JobInfo> = {};
+
+  for (const line of jobsBlock) {
+    if (indentOf(line) !== 2) continue;
+    const block = section(lines.indexOf(line, start), 2);
+    const fields = map(block, 4);
+    const needsText = fields.needs;
+    const needsBlock = block.findIndex((entry) => entry.trim() === "needs:");
+    const needs =
+      needsText !== undefined
+        ? needsText.replace(/^\[|\]$/g, "").split(",").map((item) => unquote(item.trim())).filter((item) => item !== "")
+        : needsBlock === -1
+          ? []
+          : section(lines.indexOf(line, start) + needsBlock + 1, 4).map((entry) => unquote(entry.trim().replace(/^- /, "")));
+    const concurrencyAt = block.findIndex((entry) => entry.trim() === "concurrency:" && indentOf(entry) === 4);
+    const stepsAt = block.findIndex((entry) => entry.trim() === "steps:" && indentOf(entry) === 4);
+    const steps: StepInfo[] = [];
+    if (stepsAt !== -1) {
+      let current: string[] | undefined;
+      const flush = (): void => {
+        if (!current) return;
+        const info: StepInfo = {};
+        for (const entry of current) {
+          const match = /^(?:- )?(id|if|run):\s+(.*)$/.exec(entry.trim());
+          if (match?.[1] === "id") info.id = unquote(match[2]!);
+          if (match?.[1] === "if") info.condition = unquote(match[2]!);
+          if (match?.[1] === "run") info.run = match[2];
+        }
+        steps.push(info);
+      };
+      for (const entry of section(lines.indexOf(line, start) + stepsAt + 1, 4)) {
+        if (indentOf(entry) === 6 && entry.trim().startsWith("- ")) {
+          flush();
+          current = [entry];
+        } else current?.push(entry);
+      }
+      flush();
+    }
+    jobs[line.trim().replace(/:$/, "")] = {
+      needs,
+      condition: fields.if,
+      concurrency: concurrencyAt === -1 ? {} : map(section(lines.indexOf(line, start) + concurrencyAt + 1, 4), 6),
+      steps,
+    };
+  }
+  return { concurrency, jobs };
+}
+
+const WORKFLOW = readWorkflow(readFileSync(new URL("../.github/workflows/pipeline.yml", import.meta.url), "utf8"));
+const JOBS = WORKFLOW.jobs;
+
+test("ALG: de workflow-lezer vindt de jobs, hun needs, voorwaarden en concurrency", () => {
+  const sample = readWorkflow(
+    [
+      "concurrency:",
+      `  group: g-\${{ github.run_id }}`,
+      "  cancel-in-progress: false",
+      "jobs:",
+      "  a:",
+      "    runs-on: x",
+      "    steps:",
+      "      - run: echo a",
+      "  b:",
+      "    needs: [a]",
+      "    if: failure() && needs.a.result == 'failure'",
+      "    concurrency:",
+      "      group: vast",
+      "      queue: max",
+      "    steps:",
+      "      - id: eerste",
+      "        run: echo b",
+      "      - run: echo c",
+      "        if: steps.eerste.outputs.x == 'y'",
+      "  c:",
+      "    needs:",
+      "      - a",
+      "      - b",
+      "    steps:",
+      "      - uses: u",
+    ].join("\n"),
+  );
+  assert.deepEqual(sample.concurrency, { group: `g-\${{ github.run_id }}`, "cancel-in-progress": "false" });
+  assert.deepEqual(Object.keys(sample.jobs), ["a", "b", "c"]);
+  assert.deepEqual(sample.jobs.b?.needs, ["a"]);
+  assert.deepEqual(sample.jobs.c?.needs, ["a", "b"]);
+  assert.equal(sample.jobs.b?.condition, "failure() && needs.a.result == 'failure'");
+  assert.deepEqual(sample.jobs.b?.concurrency, { group: "vast", queue: "max" });
+  assert.deepEqual(sample.jobs.a?.concurrency, {});
+  assert.deepEqual(sample.jobs.b?.steps.map((step) => step.id), ["eerste", undefined]);
+  assert.equal(sample.jobs.b?.steps[1]?.condition, "steps.eerste.outputs.x == 'y'");
+  assert.equal(sample.jobs.b?.steps[0]?.run, "echo b");
+});
+
+test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vormen geen kring", () => {
+  assert.deepEqual(Object.keys(JOBS).sort(), ["deploy-preview", "deploy-production", "e2e", "e2e-issue", "quality", "static"]);
+  simulate("push", {}); // een kring in needs laat dit vastlopen
+});
+
+// --- Een run van de pipeline nabootsen -----------------------------------------------------
+
+type Result = "success" | "failure" | "cancelled" | "skipped";
+
+const MAIN = { event: "push", ref: "refs/heads/main", runId: "1001" };
+const PULL = { event: "pull_request", ref: "refs/pull/7/merge", runId: "1002" };
+
+function githubLookup(run: { event: string; ref: string; runId: string }): Record<string, string> {
+  return { "github.event_name": run.event, "github.ref": run.ref, "github.run_id": run.runId };
+}
+
+/**
+ * Laat een run draaien. `outcomes` zegt hoe een job afloopt als hij draait (standaard
+ * geslaagd). Een run die is geannuleerd, annuleert ook zijn lopende job.
+ */
+function simulate(
+  kind: "push" | "pull",
+  outcomes: Partial<Record<string, "failure" | "cancelled">>,
+  cancelledRun = false,
+): Record<string, Result> {
+  const run = kind === "push" ? MAIN : PULL;
+  const results: Record<string, Result> = {};
+  const ancestors = (name: string): string[] => JOBS[name]!.needs.flatMap((need) => [need, ...ancestors(need)]);
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (const [name, found] of Object.entries(JOBS)) {
+      if (results[name] !== undefined || !found.needs.every((need) => results[need] !== undefined)) continue;
+      progress = true;
+      const lookup = githubLookup(run);
+      for (const need of found.needs) lookup[`needs.${need}.result`] = results[need]!;
+      const context: Context = {
+        lookup,
+        success: found.needs.every((need) => results[need] === "success"),
+        failure: ancestors(name).some((ancestor) => results[ancestor] === "failure"),
+        cancelled: cancelledRun,
+      };
+      const runs = found.condition === undefined ? holds("success()", context) : holds(found.condition, context);
+      results[name] = runs ? (outcomes[name] ?? "success") : "skipped";
+    }
+  }
+  assert.equal(Object.keys(results).length, Object.keys(JOBS).length, "needs vormen een kring of verwijzen naar een onbekende job");
+  return results;
+}
+
+const ran = (results: Record<string, Result>): string[] =>
+  Object.entries(results).filter(([, result]) => result !== "skipped").map(([name]) => name).sort();
+
+test("UI-BUILD: bij een push naar main met alles groen: preview, E2E en daarna productie, zonder issue (V70)", () => {
+  const results = simulate("push", {});
+  assert.deepEqual(ran(results), ["deploy-preview", "deploy-production", "e2e", "quality", "static"]);
+  assert.equal(results["e2e-issue"], "skipped");
+});
+
+test("UI-BUILD: bij een push naar main met een rode E2E: geen productie, wel precies één issue-job (V70)", () => {
+  const results = simulate("push", { e2e: "failure" });
+  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "e2e-issue", "quality", "static"]);
+  assert.equal(results.e2e, "failure");
+  assert.equal(results["deploy-production"], "skipped");
+});
+
+test("UI-BUILD: bij een push naar main met een rode preview-deploy: geen E2E, geen productie en geen issue (V70)", () => {
+  const results = simulate("push", { "deploy-preview": "failure" });
+  assert.deepEqual(ran(results), ["deploy-preview", "quality", "static"]);
+  assert.equal(results.e2e, "skipped");
+});
+
+test("UI-BUILD: bij een push naar main waar quality of static rood is: geen preview, geen E2E, geen productie en geen issue (V70)", () => {
+  for (const red of ["quality", "static"]) {
+    const results = simulate("push", { [red]: "failure" });
+    assert.deepEqual(ran(results), ["quality", "static"], red);
+  }
+});
+
+test("UI-BUILD: bij een push naar main waar de E2E is geannuleerd: geen productie en geen issue (V70)", () => {
+  const results = simulate("push", { e2e: "cancelled" }, true);
+  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "quality", "static"]);
+  assert.equal(results["deploy-production"], "skipped");
+  assert.equal(results["e2e-issue"], "skipped");
+});
+
+test("UI-BUILD: bij een pull request draaien preview en E2E na elkaar en nooit productie of een issue (V70)", () => {
+  assert.deepEqual(ran(simulate("pull", {})), ["deploy-preview", "e2e", "quality", "static"]);
+  // Ook niet met een rode E2E of een rode preview-deploy.
+  assert.deepEqual(ran(simulate("pull", { e2e: "failure" })), ["deploy-preview", "e2e", "quality", "static"]);
+  assert.deepEqual(ran(simulate("pull", { "deploy-preview": "failure" })), ["deploy-preview", "quality", "static"]);
+});
+
+// --- De stappen van deploy-production -------------------------------------------------------
+
+/** Welke stappen van een job draaien als de stap `failing` faalt of de output van een stap gegeven is. */
+function runSteps(job: string, outputs: Record<string, string>, failing?: string): { ran: StepInfo[]; failed: boolean } {
+  const lookup: Record<string, string> = {};
+  for (const [key, value] of Object.entries(outputs)) lookup[`steps.${key}`] = value;
+  const done: StepInfo[] = [];
+  let failed = false;
+  for (const step of JOBS[job]!.steps) {
+    const context: Context = { lookup, success: !failed, failure: failed, cancelled: false };
+    if (!(step.condition === undefined ? holds("success()", context) : holds(step.condition, context))) continue;
+    done.push(step);
+    if (step.id !== undefined && step.id === failing) failed = true;
+  }
+  return { ran: done, failed };
+}
+
+const vercelSteps = (steps: StepInfo[]): string[] => steps.filter((step) => /\bvercel\b/.test(step.run ?? "")).map((step) => step.run ?? "");
+
+test("ALG: deploy-production bouwt en deployt als zijn commit de laatste van main is (V70)", () => {
+  const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "true" });
+  assert.equal(failed, false);
+  assert.equal(steps.length, JOBS["deploy-production"]!.steps.length, "een stap is overgeslagen");
+  const commands = vercelSteps(steps);
+  assert.ok(commands.some((command) => /vercel build --prod/.test(command)));
+  assert.ok(commands.some((command) => /vercel deploy --prebuilt --prod/.test(command)));
+});
+
+test("ALG: deploy-production slaat alle stappen van Vercel over en slaagt als zijn commit niet meer de laatste van main is (V70)", () => {
+  const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "false" });
+  assert.equal(failed, false, "de job is rood");
+  assert.deepEqual(vercelSteps(steps), []);
+  assert.ok(steps.some((step) => step.id === "head"), "de controle zelf draait niet");
+});
+
+test("ALG: deploy-production deployt niet als de controle zelf mislukt: de job is rood (V70)", () => {
+  const { ran: steps, failed } = runSteps("deploy-production", {}, "head");
+  assert.equal(failed, true);
+  assert.deepEqual(vercelSteps(steps), []);
+});
+
+test("ALG: deploy-production deployt niet als de controle niets meldt (V70)", () => {
+  const { ran: steps } = runSteps("deploy-production", {});
+  assert.deepEqual(vercelSteps(steps), []);
+});
+
+// --- Concurrency (V70) -----------------------------------------------------------------------
+
+/** Vult elke `${{ ... }}` in een tekst in. */
+function template(text: string, context: Context): string {
+  return text.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression: string) => String(evaluate(`always() && (${expression})`, context)));
+}
+
+function concurrencyOf(run: { event: string; ref: string; runId: string }): { group: string; cancel: boolean } {
+  const context: Context = { lookup: githubLookup(run), success: true, failure: false, cancelled: false };
+  const group = WORKFLOW.concurrency.group;
+  const cancel = WORKFLOW.concurrency["cancel-in-progress"];
+  assert.ok(group !== undefined && cancel !== undefined, "de workflow heeft geen concurrency met group en cancel-in-progress");
+  return { group: template(group, context), cancel: template(cancel, context) === "true" };
+}
+
+test("ALG: bij een pull request delen twee runs van dezelfde PR een groep en annuleert de nieuwere de oudere (V70)", () => {
+  const first = concurrencyOf({ ...PULL, runId: "2001" });
+  const second = concurrencyOf({ ...PULL, runId: "2002" });
+  assert.equal(first.group, second.group);
+  assert.equal(second.cancel, true);
+  // Een andere PR is een andere groep: die annuleert deze run niet.
+  assert.notEqual(first.group, concurrencyOf({ ...PULL, ref: "refs/pull/8/merge", runId: "2003" }).group);
+});
+
+test("ALG: op main krijgt elke run een eigen groep en wordt er geen run geannuleerd, ook niet door een PR (V70)", () => {
+  const groups = ["3001", "3002", "3003"].map((runId) => concurrencyOf({ ...MAIN, runId }));
+  assert.equal(new Set(groups.map((entry) => entry.group)).size, 3, "twee runs op main delen een groep: een wachtende run wordt geannuleerd");
+  for (const entry of groups) assert.equal(entry.cancel, false);
+  // De groep van een PR is nooit de groep van een run op main.
+  const pull = concurrencyOf(PULL).group;
+  for (const entry of groups) assert.notEqual(entry.group, pull);
+});
+
+test("ALG: elke productie-deploy deelt dezelfde groep, wordt nooit geannuleerd en laat alle wachtende deploys staan (V70)", () => {
+  const concurrency = JOBS["deploy-production"]!.concurrency;
+  assert.ok(concurrency.group !== undefined && !concurrency.group.includes("$"), "de groep van de productie-deploy hangt van de run af");
+  // `queue: max` bewaart elke wachtende deploy; zonder die regel vervangt GitHub een wachtende deploy door een nieuwere. cancel-in-progress zou de lopende deploy afbreken.
+  assert.equal(concurrency.queue, "max");
+  assert.equal(concurrency["cancel-in-progress"], undefined);
+  for (const [name, found] of Object.entries(JOBS)) {
+    if (name !== "deploy-production") assert.deepEqual(found.concurrency, {}, name);
+  }
+});
