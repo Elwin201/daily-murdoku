@@ -9,6 +9,11 @@ import { fileURLToPath } from "node:url";
  * gebouwde src/), en de gereedschappen die E2E moeten dekken: typecheck, lint en .gitignore.
  * De tests lezen configuratie en starten alleen `tsc`, `git` en `playwright test --list`;
  * er komt geen browser aan te pas. Het pad loopt vanuit dist/ terug naar de root van de repo.
+ *
+ * Let op bij `playwright test --list`: laadt Playwright ooit een unit-test (bijvoorbeeld met
+ * testDir "." en zonder testMatch), dan draait die bij het laden, start dit bestand opnieuw
+ * `playwright test --list`, enzovoort, tot het geheugen op is. Daarom start `list()` alleen
+ * na de controle van `assertListIsSafe`, en heeft elk gestart proces een tijdgrens.
  */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const at = (path: string): URL => new URL(path, new URL("../", import.meta.url));
@@ -20,9 +25,64 @@ const pkg = JSON.parse(readFileSync(at("package.json"), "utf8")) as {
 };
 const scripts = pkg.scripts;
 
-function run(command: string, args: string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(command, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+/** Wat een gestart proces teruggeeft. `signal` is gezet als het is afgebroken, bijvoorbeeld door de tijdgrens. */
+interface RunResult {
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: string;
+  stderr: string;
+}
+
+/** Tijdgrens voor elk proces dat deze tests starten; daarna wordt het afgebroken. */
+const RUN_TIMEOUT_MS = 60_000;
+
+function run(command: string, args: string[], options: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): RunResult {
+  const result = spawnSync(command, args, {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    env: options.env ?? process.env,
+    timeout: options.timeoutMs ?? RUN_TIMEOUT_MS,
+    killSignal: "SIGKILL",
+  });
+  return { status: result.status, signal: result.signal, stdout: result.stdout, stderr: result.stderr };
+}
+
+const CONFIG = "playwright.config.ts";
+const readConfig = (): string => readFileSync(at(CONFIG), "utf8");
+
+/** Staat in de omgeving van elke `playwright test --list` die deze tests starten. */
+const NESTED = "DAILY_MURDOKU_PLAYWRIGHT_LIST";
+
+/** De waarden van een instelling in de tekst van de configuratie, op elk niveau; commentaarregels tellen niet mee. */
+function settings(config: string, key: string): string[] {
+  const code = config
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line))
+    .join("\n");
+  return [...code.matchAll(new RegExp(`\\b${key}\\s*:\\s*("[^"\\n]*"|[^\\s,}]+)`, "g"))].map((match) => match[1] ?? "");
+}
+
+/**
+ * Faalt als `playwright test --list` een unit-test zou kunnen laden. De controle leest
+ * alleen de tekst van de configuratie en de omgeving, en start zelf niets.
+ */
+function assertListIsSafe(config: string, env: NodeJS.ProcessEnv): void {
+  assert.equal(
+    env[NESTED],
+    undefined,
+    `${NESTED} staat in de omgeving: Playwright heeft dit testbestand zelf geladen en mag niet opnieuw starten`,
+  );
+  assert.deepEqual(
+    settings(config, "testDir"),
+    ['"e2e"'],
+    `${CONFIG} moet precies één keer testDir: "e2e" hebben, anders laadt Playwright de unit-tests`,
+  );
+  assert.deepEqual(
+    settings(config, "testMatch"),
+    ['"**/*.spec.ts"'],
+    `${CONFIG} moet precies één keer testMatch: "**/*.spec.ts" hebben, anders laadt Playwright ook *.test.ts`,
+  );
 }
 
 interface Listing {
@@ -31,16 +91,26 @@ interface Listing {
   suites: { file: string; specs: { title: string; file: string; tests: { projectName: string }[] }[] }[];
 }
 
+/** De uitvoer van `playwright test --list`. `start` wordt alleen aangeroepen als dat veilig is. */
+function listWith(config: string, env: NodeJS.ProcessEnv, start: () => RunResult): Listing {
+  assertListIsSafe(config, env);
+  const result = start();
+  assert.equal(result.signal, null, `playwright test --list is afgebroken met ${result.signal}`);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout) as Listing;
+}
+
 /** De uitvoer van `playwright test --list`, één keer opgehaald: elke start kost een Node-proces. */
 let listing: Listing | undefined;
 function list(): Listing {
-  if (listing === undefined) {
-    const result = run("node_modules/.bin/playwright", ["test", "--list", "--reporter=json"]);
-    assert.equal(result.status, 0, result.stderr);
-    listing = JSON.parse(result.stdout) as Listing;
-  }
+  listing ??= listWith(readConfig(), process.env, () =>
+    run("node_modules/.bin/playwright", ["test", "--list", "--reporter=json"], { env: { ...process.env, [NESTED]: "1" } }),
+  );
   return listing;
 }
+
+/** Een testnaam begint met het regel-ID dat hij bewijst, of met ALG (CLAUDE.md). */
+const TEST_NAME = /^(ALG|UI-[A-Z]+(-[A-Z]+)*):/;
 
 /** Alle bestanden onder e2e/, als pad vanaf de root. */
 function e2eFiles(): string[] {
@@ -73,6 +143,67 @@ test("ALG: de E2E-bestanden staan buiten src en komen niet in dist, dus niet in 
   assert.equal(scripts.start, "node dist/index.js");
 });
 
+test("ALG: de Playwright-configuratie zoekt alleen *.spec.ts onder e2e/, zodat Playwright nooit een unit-test laadt", () => {
+  assertListIsSafe(readConfig(), {});
+});
+
+test("ALG: playwright test --list start niet bij een configuratie die unit-tests zou laden", () => {
+  const safe = readConfig();
+  const project = '{ name: "chromium-390x844", ';
+  const mutations: { name: string; from: string | RegExp; to: string; error: RegExp }[] = [
+    { name: 'testDir "."', from: 'testDir: "e2e"', to: 'testDir: "."', error: /testDir/ },
+    { name: 'testDir "./"', from: 'testDir: "e2e"', to: 'testDir: "./"', error: /testDir/ },
+    { name: 'testDir "src"', from: 'testDir: "e2e"', to: 'testDir: "src"', error: /testDir/ },
+    { name: 'testDir "dist"', from: 'testDir: "e2e"', to: 'testDir: "dist"', error: /testDir/ },
+    { name: "geen testDir", from: /^\s*testDir: "e2e",\n/m, to: "", error: /testDir/ },
+    { name: "testDir van een project", from: project, to: `${project}testDir: ".", `, error: /testDir/ },
+    { name: "geen testMatch", from: /^\s*testMatch: "\*\*\/\*\.spec\.ts",\n/m, to: "", error: /testMatch/ },
+    { name: "testMatch in commentaar", from: 'testMatch: "**/*.spec.ts"', to: '// testMatch: "**/*.spec.ts"', error: /testMatch/ },
+    { name: "testMatch *.test.ts", from: 'testMatch: "**/*.spec.ts"', to: 'testMatch: "**/*.test.ts"', error: /testMatch/ },
+    { name: "testMatch als lijst", from: 'testMatch: "**/*.spec.ts"', to: 'testMatch: ["**/*.spec.ts", "**/*.test.ts"]', error: /testMatch/ },
+    { name: "testMatch als regex", from: 'testMatch: "**/*.spec.ts"', to: "testMatch: /\\.(spec|test)\\.ts$/", error: /testMatch/ },
+    { name: "testMatch van een project", from: project, to: `${project}testMatch: "**/*.test.ts", `, error: /testMatch/ },
+  ];
+
+  let starts = 0;
+  const start = (): RunResult => {
+    starts += 1;
+    return { status: 0, signal: null, stdout: '{"errors":[],"config":{"rootDir":"","projects":[]},"suites":[]}', stderr: "" };
+  };
+
+  // De echte configuratie is veilig: alleen dan zegt een mutatie iets.
+  listWith(safe, {}, start);
+  assert.equal(starts, 1);
+
+  for (const mutation of mutations) {
+    const config = safe.replace(mutation.from, mutation.to);
+    assert.notEqual(config, safe, `${mutation.name}: de mutatie verandert de configuratie niet`);
+    assert.throws(() => listWith(config, {}, start), mutation.error, mutation.name);
+  }
+  assert.equal(starts, 1, "playwright test --list is toch gestart bij een onveilige configuratie");
+});
+
+test("ALG: playwright test --list start niet opnieuw vanuit een test die Playwright zelf heeft geladen", () => {
+  let starts = 0;
+  const start = (): RunResult => {
+    starts += 1;
+    return { status: 0, signal: null, stdout: "{}", stderr: "" };
+  };
+  assert.throws(() => listWith(readConfig(), { [NESTED]: "1" }, start), new RegExp(NESTED));
+  assert.equal(starts, 0);
+});
+
+test("ALG: een gestart proces dat blijft hangen wordt na de tijdgrens afgebroken", () => {
+  // Zonder tijdgrens stopt dit proces uit zichzelf na 5 seconden, met status 0.
+  const result = run(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { timeoutMs: 300 });
+  assert.equal(result.signal, "SIGKILL");
+  assert.equal(result.status, null);
+
+  // Een afgebroken `playwright test --list` is een fout, geen lege lijst.
+  const killed: RunResult = { status: null, signal: "SIGKILL", stdout: "", stderr: "" };
+  assert.throws(() => listWith(readConfig(), {}, () => killed), /afgebroken/);
+});
+
 test("UI-MOBILE: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports", () => {
   const report = list();
   assert.deepEqual(report.errors, []);
@@ -96,7 +227,7 @@ test("UI-MOBILE: Playwright vindt alleen de specs onder e2e/, elk in precies de 
 test("ALG: elke E2E-test begint met een regel-ID of ALG:", () => {
   const report = list();
   for (const suite of report.suites) {
-    for (const spec of suite.specs) assert.match(spec.title, /^(ALG|UI-[A-Z]+(-[A-Z]+)*):/, spec.title);
+    for (const spec of suite.specs) assert.match(spec.title, TEST_NAME, spec.title);
   }
 });
 

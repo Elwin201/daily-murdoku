@@ -9,7 +9,10 @@ const PORT = 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}/`;
 
 export default defineConfig({
+  // Alleen *.spec.ts onder e2e/. Playwright mag nooit een unit-test (*.test.ts) laden: die
+  // draait bij het laden en start dan zelf weer Playwright (src/e2e-scheiding.test.ts).
   testDir: "e2e",
+  testMatch: "**/*.spec.ts",
   fullyParallel: true,
   forbidOnly: process.env.CI !== undefined,
   reporter: process.env.CI !== undefined ? [["github"], ["list"]] : "list",
