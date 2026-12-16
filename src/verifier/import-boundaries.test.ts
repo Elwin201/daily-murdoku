@@ -251,11 +251,11 @@ function fixtureImports(file: string, source: string): string[] {
     .map((specifier) => `${file} -> ${specifier}`);
 }
 
-/** De imports in de niet-testbestanden van `dir` die naar src/generator/ wijzen. */
-function generatorImportsIn(dir: string): string[] {
+/** De imports in de niet-testbestanden van `dir` die naar de map `target` onder src/ wijzen. */
+function importsInto(target: string, dir: string): string[] {
   return sourceFiles(dir).flatMap((file) =>
     importSpecifiers(readFileSync(new URL(file, SRC), "utf8"))
-      .filter((specifier) => importTarget(file, specifier) === "generator")
+      .filter((specifier) => importTarget(file, specifier) === target)
       .map((specifier) => `${file} -> ${specifier}`),
   );
 }
@@ -271,7 +271,7 @@ test("S-2: src/generator/ importeert geen testhulp: geen fixture-bestand en niet
 
 test("S-2: src/verifier/, src/solver/, src/model/ en src/clues/ importeren niets uit src/generator/", () => {
   for (const dir of ["verifier", "solver", "model", "clues"]) {
-    assert.deepEqual(generatorImportsIn(dir), [], dir);
+    assert.deepEqual(importsInto("generator", dir), [], dir);
   }
 });
 
@@ -370,4 +370,99 @@ test("S-2: de controle op imports uit de generator ziet ze in de verifier, de so
     assert.deepEqual(forbiddenImports(file, source, [...allowed]), [`${file} -> ../generator/candidate-clues.js`]);
     assert.equal(importTarget(file, "../generator/candidate-clues.js"), "generator");
   }
+});
+
+/*
+ * De publicatie (src/publish/, spec G-3) is de enige plek waar de generator, de deductie-solver
+ * en de verifier samenkomen: `generate` laat de kandidaat van de generator beoordelen door de
+ * verifier en vergelijkt de oplossing van de solver ermee (S-3). Hij mag ze dus alle drie
+ * gebruiken. Omgekeerd gebruikt niemand van hen de publicatie: zo blijven generator en solver
+ * los van de verifier (S-2). Testhulp hoort er niet in, net als bij de generator.
+ */
+const PUBLISH_ALLOWED = ["node:", "publish", "generator", "verifier", "solver", "model", "clues"];
+
+test("S-2: src/publish/ importeert alleen uit node:, src/publish/, src/generator/, src/verifier/, src/solver/, src/model/ en src/clues/", () => {
+  assert.deepEqual(forbiddenImportsIn("publish", PUBLISH_ALLOWED), []);
+});
+
+test("S-2: src/publish/ importeert geen testhulp: geen fixture-bestand en niets uit een map fixtures/", () => {
+  const found = sourceFiles("publish").flatMap((file) => fixtureImports(file, readFileSync(new URL(file, SRC), "utf8")));
+  assert.deepEqual(found, []);
+});
+
+test("S-2: src/generator/, src/solver/, src/verifier/, src/model/ en src/clues/ importeren niets uit src/publish/", () => {
+  for (const dir of ["generator", "solver", "verifier", "model", "clues"]) {
+    assert.deepEqual(importsInto("publish", dir), [], dir);
+  }
+});
+
+test("S-2: src/solver/ importeert niets uit src/generator/", () => {
+  assert.deepEqual(importsInto("generator", "solver"), []);
+});
+
+test("S-2: de controle ziet de publicatie en haar imports: generate.ts bestaat, testbestanden tellen niet mee en generate gebruikt de kandidaatgenerator, de solver, de verifier en de publicatiepoort", () => {
+  const files = sourceFiles("publish");
+  assert.ok(files.includes("publish/generate.ts"));
+  assert.ok(files.includes("publish/snapshot-seeds.ts"));
+  assert.deepEqual(
+    files.filter((file) => file.endsWith(".test.ts")),
+    [],
+  );
+  const generate = importSpecifiers(readFileSync(new URL("publish/generate.ts", SRC), "utf8"));
+  for (const expected of [
+    "../generator/generate-candidate.js",
+    "../solver/solve.js",
+    "../verifier/verify.js",
+    "../verifier/publication.js",
+  ]) {
+    assert.ok(generate.includes(expected), expected);
+  }
+});
+
+test("S-2: de controle op de publicatie laat de generator, de solver en de verifier toe, en ziet een import uit src/ui/, uit src/fixtures/, uit src/ zelf, van buiten src/ en uit een pakket", () => {
+  const source = [
+    'import { generateCandidate } from "../generator/generate-candidate.js";',
+    'import { solve } from "../solver/solve.js";',
+    'import { verifyPuzzle } from "../verifier/verify.js";',
+    'import type { Puzzle } from "../model/puzzle.js";',
+    'import { holds } from "../clues/holds.js";',
+    'import { writeFileSync } from "node:fs";',
+    'import { SNAPSHOT_SEEDS } from "./snapshot-seeds.js";',
+    'import { clueSentence } from "../ui/clue-sentence.js";',
+    'import landhuis from "../fixtures/golden/landhuis-6x6.puzzle.json" with { type: "json" };',
+    'import "../site.js";',
+    'import fc from "fast-check";',
+    'const legacy = require("../../scripts/tool.js");',
+  ].join("\n");
+  assert.deepEqual(forbiddenImports("publish/generate.ts", source, PUBLISH_ALLOWED), [
+    "publish/generate.ts -> ../ui/clue-sentence.js",
+    "publish/generate.ts -> ../fixtures/golden/landhuis-6x6.puzzle.json",
+    "publish/generate.ts -> fast-check",
+    "publish/generate.ts -> ../site.js",
+    "publish/generate.ts -> ../../scripts/tool.js",
+  ]);
+  assert.deepEqual(
+    fixtureImports("publish/generate.ts", 'import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";'),
+    ["publish/generate.ts -> ../verifier/golden-fixtures.js"],
+  );
+});
+
+test("S-2: de controle op imports uit de publicatie ziet ze in de generator, de solver, de verifier, het formaat en de predicaten", () => {
+  const source = 'import { generate } from "../publish/generate.js";';
+  for (const [file, allowed] of [
+    ["generator/generate-candidate.ts", GENERATOR_ALLOWED],
+    ["solver/solve.ts", SOLVER_ALLOWED],
+    ["verifier/verify.ts", ["node:", "verifier", "model", "clues"]],
+    ["model/puzzle.ts", ["node:", "model", "clues"]],
+    ["clues/holds.ts", ["node:", "model", "clues"]],
+  ] as const) {
+    assert.deepEqual(forbiddenImports(file, source, [...allowed]), [`${file} -> ../publish/generate.js`]);
+    assert.equal(importTarget(file, "../publish/generate.js"), "publish");
+  }
+  // Een import van alleen een type telt ook, en een import uit de generator in de solver net zo.
+  assert.deepEqual(
+    forbiddenImports("solver/solve.ts", 'import type { Published } from "../publish/generate.js";', SOLVER_ALLOWED),
+    ["solver/solve.ts -> ../publish/generate.js"],
+  );
+  assert.equal(importTarget("solver/solve.ts", "../generator/generate-candidate.js"), "generator");
 });
