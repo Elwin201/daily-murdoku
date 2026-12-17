@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderPage } from "./site.js";
-import { buildSite } from "./site-builder.js";
+import { buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 
 /*
  * Aanvulling op src/site-builder.test.ts voor story F2c (UI-BUILD, UI-PREVIEW, UI-INDEX,
@@ -15,6 +15,15 @@ import { buildSite } from "./site-builder.js";
  * Alle bouwsels staan in tijdelijke mappen: src/fixtures/golden/ en public/ blijven ongemoeid.
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
+
+/**
+ * De build zonder gegenereerde testpuzzels (`testSeeds: []`). De tests in dit bestand gaan over
+ * de golden fixtures; de generator kost ongeveer een seconde per testseed. De gegenereerde
+ * testpuzzels (besluit V58) hebben hun eigen tests in src/site-builder-gegenereerd.test.ts.
+ */
+function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate">): Promise<BuildResult> {
+  return buildSiteWithTestSeeds({ ...options, testSeeds: [] });
+}
 
 function tempDir(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), "daily-murdoku-aanvulling-"));

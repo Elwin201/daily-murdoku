@@ -1,6 +1,7 @@
 import { greet } from "./index.js";
 import { serializePuzzle, type Difficulty, type Puzzle } from "./model/puzzle.js";
 import { serializeSolution, type Solution } from "./model/solution.js";
+import type { RejectedAttempt } from "./publish/generate.js";
 import { BOARD_CSS } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
@@ -44,29 +45,68 @@ export function renderPage(message: string = greet()): string {
 }
 
 /**
- * UI-PREVIEW: waar de pagina van de testpuzzel met deze titel in de build staat, als pad
- * vanaf de map van de site, met "/" als scheidingsteken.
+ * UI-PREVIEW: waar de pagina van een testpuzzel in de build staat, als pad vanaf de map van de
+ * site, met "/" als scheidingsteken. `name` is bij een golden fixture de titel en bij een
+ * gegenereerde testpuzzel de naam van zijn testseed (`testSeedName`, generated-test-puzzles.ts).
  */
-export function testPuzzlePath(title: string): string {
-  return `testpuzzels/${title}.html`;
+export function testPuzzlePath(name: string): string {
+  return `testpuzzels/${name}.html`;
+}
+
+/** UI-INDEX: een gegenereerde testpuzzel in de lijst op de startpagina van een preview-build (besluit V58). */
+export interface GeneratedListItem {
+  /** De testseed: de titel van de puzzel en de linktekst (UI-HEAD). */
+  seed: string;
+  /** Waar zijn pagina staat, zoals `testPuzzlePath` het geeft; `undefined` als er voor de seed geen goedgekeurde puzzel is (G-3). */
+  path: string | undefined;
+  /** Zonder pagina: de afgekeurde pogingen van `generate`, in volgorde. */
+  rejected: readonly RejectedAttempt[];
+}
+
+/** Een adres vanaf de startpagina. Het is relatief, zodat het ook klopt als de site niet in de root staat. */
+function hrefOf(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+/**
+ * UI-INDEX: wat de lijst toont bij een testseed zonder goedgekeurde puzzel (besluit V60): de
+ * seed, "Geen puzzel" en een genummerde lijst met per poging de regel-ID's van de afkeuring,
+ * elk één keer. Bij een poging zonder puzzel (besluit V54) staat er de reden van de generator.
+ */
+function noPuzzleItem({ seed, rejected }: GeneratedListItem): string {
+  const attempts = rejected.map(({ candidate, reasons }) => {
+    const text = candidate
+      ? [...new Set(reasons.map(({ rule }) => rule))].join(", ")
+      : reasons.map(({ message }) => message).join("; ");
+    return `              <li>${escapeHtml(text)}</li>\n`;
+  });
+  return [
+    `          <li>${escapeHtml(seed)}: Geen puzzel\n`,
+    "            <ol>\n",
+    ...attempts,
+    "            </ol>\n",
+    "          </li>\n",
+  ].join("");
 }
 
 /**
  * UI-INDEX: de startpagina van een preview-build: de startpagina van productie, met daaronder
- * een lijst met een link naar elke testpuzzel. De linktekst is de titel (UI-HEAD). De links
- * staan in de volgorde van `titles`; de build geeft ze gesorteerd aan (test-puzzles.ts).
+ * een lijst met een link naar elke testpuzzel. De linktekst is de titel (UI-HEAD).
+ *
+ * Eerst staan de golden fixtures, in de volgorde van `titles`; de build geeft ze gesorteerd aan
+ * (test-puzzles.ts). Daarna de gegenereerde testpuzzels, in de volgorde van `generated`: de
+ * volgorde van de testseeds (besluit V59). Een testseed zonder goedgekeurde puzzel heeft geen
+ * link: daar staat de seed met "Geen puzzel" en de afkeuring per poging (besluit V60).
  */
-export function renderPreviewStartPage(titles: readonly string[]): string {
-  const items = titles.map((title) => {
-    // Het adres is relatief, zodat het ook klopt als de site niet in de root staat.
-    const href = testPuzzlePath(title).split("/").map(encodeURIComponent).join("/");
-    return `          <li><a href="${escapeHtml(href)}">${escapeHtml(title)}</a></li>\n`;
-  });
+export function renderPreviewStartPage(titles: readonly string[], generated: readonly GeneratedListItem[] = []): string {
+  const link = (path: string, title: string): string =>
+    `          <li><a href="${escapeHtml(hrefOf(path))}">${escapeHtml(title)}</a></li>\n`;
   const list = [
     '      <section class="test-puzzles" aria-labelledby="test-puzzles-title">\n',
     '        <h2 id="test-puzzles-title">Testpuzzels (alleen preview)</h2>\n',
     "        <ul>\n",
-    ...items,
+    ...titles.map((title) => link(testPuzzlePath(title), title)),
+    ...generated.map((item) => (item.path === undefined ? noPuzzleItem(item) : link(item.path, item.seed))),
     "        </ul>\n",
     "      </section>\n",
   ].join("");
@@ -84,6 +124,9 @@ export const BROWSER_ENTRY = "ui/play.js";
 
 /** UI-PREVIEW: de tekst van de knop die op een testpuzzel de oplossing toont. */
 export const SHOW_SOLUTION_TEXT = "Toon oplossing (alleen preview)";
+
+/** UI-CLEAR: de tekst van de knop die het bord wist. */
+export const CLEAR_BOARD_TEXT = "Wis het bord";
 
 /**
  * JSON als inhoud van een `<script type="application/json">`. Een `<` staat er als `\u003c`,
@@ -106,8 +149,8 @@ export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
 
 /**
  * De stijl van de pagina van een puzzel: de kop (UI-HEAD), de plaats van bord en dossier
- * (UI-MOBILE), de melding onder het bord (UI-BLOCKED-CLICK) en de visueel verborgen live-regio
- * voor plaatsingen (UI-KEYS). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
+ * (UI-MOBILE), de melding onder het bord (UI-BLOCKED-CLICK), de knop "Wis het bord" (UI-CLEAR)
+ * en de visueel verborgen live-regio voor plaatsingen (UI-KEYS). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
  * CHIP_CSS, DOSSIER_CSS). Het lettertype is dat van het systeem: de site haalt nergens een
  * font op (UI-FONTS).
  */
@@ -123,6 +166,9 @@ export const PAGE_CSS: string = [
   ".play-board{display:flex;flex-direction:column;gap:12px;min-width:0}",
   // De melding houdt haar regel vast, ook als ze leeg is: het dossier verspringt niet.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
+  // UI-CLEAR: de knoppen onder het bord.
+  ".board-tools{display:flex;flex-wrap:wrap;gap:8px}",
+  ".board-tools button{min-height:44px;padding:8px 14px;border:1px solid #5C534B;border-radius:6px;color:inherit;background-color:#FBF7EE;font:inherit;font-size:14px;cursor:pointer}",
   // Voor het oog verborgen, niet voor een schermlezer: 1 × 1 pixel, afgeknipt en buiten de
   // opmaak. Geen display:none of visibility:hidden: dan leest een schermlezer niets voor.
   ".visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
@@ -143,7 +189,7 @@ export const PREVIEW_CSS: string = [
  * - UI-HEAD: de kop toont `title` (`.puzzle-title`), de graad in woorden (`.puzzle-difficulty`:
  *   "Makkelijk", "Gemiddeld" of "Moeilijk", uit `difficulty`, D-1) en de rastergrootte
  *   (`.puzzle-size`: "6 × 6"). Het formaat heeft geen titelveld (G-5): bij een golden fixture
- *   is de titel de naam van de fixture.
+ *   is de titel de naam van de fixture, bij een gegenereerde testpuzzel zijn testseed.
  * - UI-MOBILE: `.play` zet het bord boven het dossier op een smal scherm en ernaast op een
  *   breed scherm.
  * - UI-BLOCKED-CLICK: onder het bord staat de statusregio (`p.message` met `role="status"` en
@@ -151,8 +197,10 @@ export const PREVIEW_CSS: string = [
  *   speler ziet; ze verdwijnen na een vaste duur vanzelf.
  * - UI-KEYS: daarnaast staat er een visueel verborgen live-regio (`p.announcement` met
  *   `aria-live="polite"`), ook leeg bij het openen. De browsercode kondigt er plaatsen,
- *   verplaatsen, verdringen en oppakken in aan, alleen voor een schermlezer (besluit van de
- *   product owner bij PR #88).
+ *   verplaatsen, verdringen, oppakken, doorstrepen en wissen in aan, alleen voor een
+ *   schermlezer (besluit van de product owner bij PR #88).
+ * - UI-CLEAR: onder het bord staat de knop "Wis het bord" (`button.clear-board`), op elke
+ *   pagina van een puzzel.
  * - G-4: de puzzel staat als JSON in het puzzelformaat op de pagina (`#puzzle-data`,
  *   `serializePuzzle`), en de pagina laadt het entrypunt van de browsercode als module. Het
  *   adres is relatief: de pagina van een puzzel staat één map diep (`testPuzzlePath`).
@@ -202,6 +250,7 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     renderBoard(puzzle).trimEnd(),
     '<p class="message" role="status" aria-live="polite"></p>',
     '<p class="announcement visually-hidden" aria-live="polite"></p>',
+    `<div class="board-tools"><button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button></div>`,
     ...(solution === undefined
       ? []
       : [`<div class="preview-tools"><button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button></div>`]),

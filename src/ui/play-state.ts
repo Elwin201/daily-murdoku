@@ -1,20 +1,22 @@
 import { isObjectType, isOccupiable } from "../model/catalog.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
-import { cellCoordinate } from "./board.js";
+import { cellCoordinate, cellKey } from "./board.js";
 
 /*
- * De speltoestand van het speelscherm (spec §9.4): wie gekozen is en wie waar staat. Elke
- * stap van de speler is een pure functie: ze geeft een nieuwe toestand terug en wijzigt de
+ * De speltoestand van het speelscherm (spec §9.4): wie gekozen is, wie waar staat, welke cellen
+ * zijn doorgestreept en welke clues zijn afgevinkt. Elke stap van de speler is een pure functie: ze geeft een nieuwe toestand terug en wijzigt de
  * puzzel en de vorige toestand niet. De pagina (play.ts) tekent bord en dossier opnieuw uit
  * de toestand (`renderBoard`, `renderDossier`).
  *
  * De toestand kent twee teksten (besluit van de product owner bij PR #88). `message` is de
  * melding die de speler ziet, zoals "Op dit object kan niemand staan."; ze verdwijnt bij de
- * volgende stap, of vanzelf na `MESSAGE_DURATION_MS` (de timer zit in play.ts en roept dan
- * `dismissMessage` aan). `announcement` is wat alleen een schermlezer hoort: plaatsen,
- * verplaatsen, verdringen en oppakken. Dat staat niet zichtbaar op de pagina, want het dossier
- * toont de cel al. Een stap zet hooguit een van de twee.
+ * volgende stap op het bord of de keuze, of vanzelf na `MESSAGE_DURATION_MS` (de timer zit in
+ * play.ts en roept dan `dismissMessage` aan). `announcement` is wat alleen een schermlezer
+ * hoort: plaatsen, verplaatsen, verdringen, oppakken, doorstrepen en wissen. Dat staat niet
+ * zichtbaar op de pagina, want het bord en het dossier tonen het al. Een stap zet hooguit een
+ * van de twee. Een clue afvinken is een notitie naast het bord en laat beide teksten zoals ze
+ * zijn (besluit van de product owner bij PR #90).
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/, en gebruikt
  * geen DOM en geen Node-module.
@@ -25,6 +27,13 @@ export interface PlayState {
   readonly selected: string | null;
   /** Wie op het bord staat: persoonsnaam naar cel. Twee personen staan nooit op dezelfde cel (R-PLACE-3). */
   readonly placements: ReadonlyMap<string, Cell>;
+  /**
+   * UI-CROSS: de doorgestreepte cellen, elk als `cellKey` ("r,c"). Alleen een vrije cel is
+   * doorgestreept: nooit een cel met een blokkerend object en nooit een cel waar iemand staat.
+   */
+  readonly crossed: ReadonlySet<string>;
+  /** UI-TICK: de afgevinkte clues, elk als `clueKey`. */
+  readonly ticked: ReadonlySet<string>;
   /** De melding die de speler ziet, in de statusregio (UI-BLOCKED-CLICK), of `null` als er geen is. */
   readonly message: string | null;
   /** Wat de pagina alleen voor een schermlezer aankondigt, in de visueel verborgen live-regio (UI-KEYS), of `null`. */
@@ -37,16 +46,31 @@ export const MESSAGE_BLOCKED = "Op dit object kan niemand staan.";
 /** UI-PREVIEW: de aankondiging na "Toon oplossing (alleen preview)", zoals bij een plaatsing (UI-KEYS). */
 export const ANNOUNCEMENT_SOLUTION_SHOWN = "De oplossing staat op het bord.";
 
+/** UI-CLEAR: de aankondiging na "Wis het bord", alleen voor een schermlezer (UI-KEYS). */
+export const ANNOUNCEMENT_BOARD_CLEARED = "Het bord is gewist.";
+
 /**
  * Hoe lang een zichtbare melding blijft staan, in milliseconden: daarna verdwijnt ze vanzelf
  * (besluit van de product owner bij PR #88: "een paar seconden"). Een nieuwe melding of een
- * stap die iets verandert, vervangt haar eerder.
+ * stap op het bord of de keuze vervangt haar eerder; een clue afvinken niet (`tickClue`).
  */
 export const MESSAGE_DURATION_MS = 5000;
 
-/** De toestand bij het openen van de pagina: niemand gekozen, niemand op het bord, geen melding en geen aankondiging. */
+/**
+ * De toestand bij het openen van de pagina: niemand gekozen, niemand op het bord, niets
+ * doorgestreept, niets afgevinkt, geen melding en geen aankondiging.
+ */
 export function initialPlayState(): PlayState {
-  return { selected: null, placements: new Map(), message: null, announcement: null };
+  return { selected: null, placements: new Map(), crossed: new Set(), ticked: new Set(), message: null, announcement: null };
+}
+
+/**
+ * UI-TICK: de sleutel van een clue in `ticked`: de persoon bij wie de clue staat, of `null`
+ * voor een globale clue, en de plaats van de clue in `clues` of `globalClues`, 0-gebaseerd.
+ * Twee verschillende clues hebben nooit dezelfde sleutel, welke naam een persoon ook heeft.
+ */
+export function clueKey(person: string | null, index: number): string {
+  return JSON.stringify([person, index]);
 }
 
 /** R-OBJ-1: staat op deze cel een blokkerend object? */
@@ -81,12 +105,16 @@ export function togglePerson(puzzle: Puzzle, state: PlayState, name: string): Pl
  * - UI-BLOCKED-CLICK: op een cel met een blokkerend object (R-OBJ-1) komt niemand te staan;
  *   de zichtbare melding is `MESSAGE_BLOCKED` en een gekozen persoon blijft gekozen.
  * - UI-PLACE, met een gekozen persoon: hij komt op de cel te staan, ook als hij al ergens
- *   anders stond. Stond er een ander, dan gaat die van het bord (R-PLACE-3). Daarna is niemand
- *   gekozen. De aankondiging noemt de persoon en de cel volgens UI-COORD (UI-KEYS); een
- *   zichtbare melding is er niet.
+ *   anders stond. Stond er een ander, dan gaat die van het bord (R-PLACE-3). Een doorstreping
+ *   op de cel verdwijnt. Daarna is niemand gekozen. De aankondiging noemt de persoon en de cel
+ *   volgens UI-COORD (UI-KEYS); een zichtbare melding is er niet.
  * - UI-PLACE, zonder keuze op een cel met een persoon: die gaat van het bord en is gekozen;
  *   ook dat wordt alleen aangekondigd.
- * - Zonder keuze op een vrije cel: er gebeurt niets, de toestand komt ongewijzigd terug.
+ * - UI-CROSS, zonder keuze op een vrije cel (geen blokkerend object, geen persoon): de
+ *   doorstreping van de cel gaat aan of uit, ook als de cel gedimd is (UI-DIM). Ook dat wordt
+ *   alleen aangekondigd, met de cel volgens UI-COORD.
+ *
+ * De vinkjes bij de clues blijven bij elke klik staan (UI-TICK).
  *
  * Een cel buiten het bord geeft een fout.
  */
@@ -103,6 +131,8 @@ export function clickCell(puzzle: Puzzle, state: PlayState, cell: Cell): PlaySta
   const occupant = personAt(state, cell);
   const coordinate = cellCoordinate(cell);
   const placements = new Map(state.placements);
+  const crossed = new Set(state.crossed);
+  const key = cellKey(cell);
   if (state.selected !== null) {
     let announcement = `${state.selected} staat op ${coordinate}.`;
     if (occupant !== undefined && occupant !== state.selected) {
@@ -110,13 +140,59 @@ export function clickCell(puzzle: Puzzle, state: PlayState, cell: Cell): PlaySta
       announcement += ` ${occupant} is van het bord gehaald.`;
     }
     placements.set(state.selected, [row, col]);
-    return { selected: null, placements, message: null, announcement };
+    // UI-PLACE: een doorstreping op de cel verdwijnt.
+    crossed.delete(key);
+    return { ...state, selected: null, placements, crossed, message: null, announcement };
   }
   if (occupant !== undefined) {
     placements.delete(occupant);
-    return { selected: occupant, placements, message: null, announcement: `${occupant} is opgepakt van ${coordinate}.` };
+    return { ...state, selected: occupant, placements, message: null, announcement: `${occupant} is opgepakt van ${coordinate}.` };
   }
-  return state;
+  // UI-CROSS: een vrije cel, en niemand gekozen.
+  if (crossed.delete(key)) {
+    return { ...state, crossed, message: null, announcement: `${coordinate} is niet meer doorgestreept.` };
+  }
+  crossed.add(key);
+  return { ...state, crossed, message: null, announcement: `${coordinate} is doorgestreept.` };
+}
+
+/**
+ * UI-TICK: het afvinkvakje van een clue staat aan (`ticked`) of uit. `person` is de persoon bij
+ * wie de clue staat, of `null` voor een globale clue; `index` is de plaats van de clue in zijn
+ * `clues` of in `globalClues`. Alleen de vinkjes veranderen: de keuze, de plaatsingen en de
+ * doorstrepingen blijven, en ook een zichtbare melding en een aankondiging van een eerdere stap
+ * blijven staan (besluit van de product owner bij PR #90: vinkjes zijn notities naast het
+ * bord). Er komt geen nieuwe melding of aankondiging: het vakje zelf zegt of het aan staat. Een
+ * clue die de puzzel niet heeft geeft een fout.
+ */
+export function tickClue(puzzle: Puzzle, state: PlayState, person: string | null, index: number, ticked: boolean): PlayState {
+  const clues = person === null ? puzzle.globalClues : puzzle.persons.find((candidate) => candidate.name === person)?.clues;
+  const owner = person === null ? "de puzzel" : JSON.stringify(person);
+  if (clues === undefined) {
+    throw new Error(`${owner} is geen persoon van deze puzzel`);
+  }
+  if (!Number.isInteger(index) || index < 0 || index >= clues.length) {
+    throw new Error(`${owner} heeft geen ${person === null ? "globale clue" : "clue"} op plaats ${index}`);
+  }
+  const next = new Set(state.ticked);
+  if (ticked) next.add(clueKey(person, index));
+  else next.delete(clueKey(person, index));
+  return { ...state, ticked: next };
+}
+
+/**
+ * UI-CLEAR: "Wis het bord": alle personen, alle doorstrepingen, de keuze en de melding zijn
+ * weg. De vinkjes bij de clues blijven staan. Het wissen wordt alleen aangekondigd (UI-KEYS).
+ */
+export function clearBoard(state: PlayState): PlayState {
+  return {
+    selected: null,
+    placements: new Map(),
+    crossed: new Set(),
+    ticked: state.ticked,
+    message: null,
+    announcement: ANNOUNCEMENT_BOARD_CLEARED,
+  };
 }
 
 /**
@@ -130,13 +206,15 @@ export function dismissMessage(state: PlayState): PlayState {
 
 /**
  * UI-PREVIEW: "Toon oplossing (alleen preview)": alle personen van de puzzel komen op hun cel
- * uit de oplossing te staan, zoals bij plaatsen met UI-PLACE; daarna is niemand gekozen, en
- * net als een plaatsing wordt het alleen aangekondigd. Wie er stond of gekozen was, doet er
- * niet toe: de nieuwe toestand hangt alleen van de oplossing af. Mist de oplossing een persoon
- * van de puzzel, dan geeft de functie een fout.
+ * uit de oplossing te staan, zoals bij plaatsen met UI-PLACE: een doorstreping op zo'n cel
+ * verdwijnt. Daarna is niemand gekozen, en net als een plaatsing wordt het alleen aangekondigd.
+ * Wie er stond of gekozen was, doet er niet toe. De andere doorstrepingen en de vinkjes van
+ * `state` blijven staan. Mist de oplossing een persoon van de puzzel, dan geeft de functie een
+ * fout.
  */
-export function showSolution(puzzle: Puzzle, solution: Solution): PlayState {
+export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solution): PlayState {
   const placements = new Map<string, Cell>();
+  const crossed = new Set(state.crossed);
   for (const { name } of puzzle.persons) {
     // `Object.hasOwn`: de sleutels komen uit JSON, dus ook "toString" is geen plaatsing.
     const cell = Object.hasOwn(solution.placements, name) ? solution.placements[name] : undefined;
@@ -144,6 +222,7 @@ export function showSolution(puzzle: Puzzle, solution: Solution): PlayState {
       throw new Error(`de oplossing heeft geen cel voor ${JSON.stringify(name)}`);
     }
     placements.set(name, [cell[0], cell[1]]);
+    crossed.delete(cellKey(cell));
   }
-  return { selected: null, placements, message: null, announcement: ANNOUNCEMENT_SOLUTION_SHOWN };
+  return { selected: null, placements, crossed, ticked: state.ticked, message: null, announcement: ANNOUNCEMENT_SOLUTION_SHOWN };
 }

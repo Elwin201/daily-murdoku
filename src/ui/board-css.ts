@@ -1,9 +1,9 @@
 /*
  * De stijl van de plattegrond (spec §9.2). `renderBoard` zet alleen klassen op de HTML; deze
  * regels maken daar het bord van: het raster, de muren (UI-WALL), de kamerkleuren (UI-ROOM),
- * de arcering (UI-BLOCK), de nummers langs de rand (UI-AXIS), de plaats van een fiche op een
- * cel (UI-CHIP) en de legenda. De pagina zet
- * `BOARD_CSS` in een `<style>`-element.
+ * de arcering (UI-BLOCK), het dimmen (UI-DIM), het kruis van een doorstreping (UI-CROSS), de
+ * nummers langs de rand (UI-AXIS), de plaats van een fiche op een cel (UI-CHIP) en de legenda.
+ * De pagina zet `BOARD_CSS` in een `<style>`-element.
  *
  * Fonts en de verdere huisstijl horen hier niet: het bord neemt het lettertype van de pagina
  * over. Deze code draait ook in de browser: ze importeert niets.
@@ -35,6 +35,11 @@ const WALL = `${WALL_WIDTH_PX}px solid ${INK}`;
 const LINE = `${LINE_WIDTH_PX}px solid rgba(43,38,34,.16)`;
 // UI-BLOCK: de arcering van een cel met een blokkerend object, over de kamerkleur heen.
 const HATCH = "repeating-linear-gradient(135deg,rgba(43,38,34,.22) 0 2px,transparent 2px 7px)";
+// UI-DIM: de donkere laag over een cel in een bezette rij of kolom.
+const DIM = "rgba(43,38,34,.3)";
+// UI-CROSS: het kruis over een doorgestreepte cel: twee diagonalen van hoek tot hoek.
+const CROSS_LINE = "transparent calc(50% - 1.5px),#7A2622 calc(50% - 1.5px) calc(50% + 1.5px),transparent calc(50% + 1.5px)";
+const CROSS = `linear-gradient(to top right,${CROSS_LINE}),linear-gradient(to bottom right,${CROSS_LINE})`;
 
 export const BOARD_CSS: string = [
   `.board-section{display:flex;flex-direction:column;gap:16px;color:${INK}}`,
@@ -53,6 +58,11 @@ export const BOARD_CSS: string = [
   `.cell.wall-left{border-left:${WALL}}`,
   ...ROOM_PALETTE.map((color, index) => `.room-color-${index}{background-color:${color}}`),
   `.cell.blocked{background-image:${HATCH}}`,
+  // UI-DIM: een eigen laag over de cel, zodat de kamerkleur en de arcering van een blokkerende
+  // cel eronder blijven staan (UI-BLOCK). De kamernaam en het fiche liggen erboven.
+  `.cell.dimmed::before{content:"";position:absolute;inset:0;background-color:${DIM};pointer-events:none}`,
+  // UI-CROSS: het kruis ligt over het icoon van een bezetbaar object heen, ook op een gedimde cel.
+  `.cell.crossed::after{content:"";position:absolute;inset:12%;background-image:${CROSS};pointer-events:none}`,
   // De kamernaam ligt boven de cellen rechts ervan, zodat hij er niet achter verdwijnt. Hij
   // wordt hooguit zo breed als de cellen van zijn eigen kamer in die rij en breekt daarna af.
   ".room-name{position:absolute;z-index:1;top:4px;left:6px;width:max-content;max-width:calc(var(--room-run,1)*100% - 10px);font-size:10px;font-weight:600;line-height:1.2;letter-spacing:.04em;text-align:left;overflow-wrap:anywhere;color:#3D3530;pointer-events:none}",
@@ -66,4 +76,5 @@ export const BOARD_CSS: string = [
   ".legend-swatch{flex:none;width:18px}",
   `.legend-blocked{height:18px;box-sizing:border-box;border:1px solid #8A7F72;background-image:${HATCH}}`,
   `.legend-wall{height:${WALL_WIDTH_PX}px;background-color:${INK}}`,
+  `.legend-dimmed{height:18px;box-sizing:border-box;border:1px solid #8A7F72;background-color:${DIM}}`,
 ].join("\n");

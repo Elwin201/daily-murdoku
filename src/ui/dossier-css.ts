@@ -30,6 +30,11 @@ export const DOSSIER_CSS: string = [
   `.person-status{flex:none;max-width:7.5em;margin:0;font-size:12px;line-height:1.3;text-align:right;color:${MUTED}}`,
   ".clues{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}",
   ".clue{font-size:15px;line-height:1.45}",
+  // UI-TICK: het vakje staat voor de zin; de hele regel is aan te klikken.
+  ".clue-label{display:flex;align-items:flex-start;gap:8px;padding:3px 0;cursor:pointer}",
+  `.clue-tick{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:${INK};cursor:pointer}`,
+  // Een afgevinkte zin is doorgehaald. Het vakje zelf zegt ook dat het aan staat (UI-A11Y).
+  `.clue-tick:checked+.clue-text{text-decoration:line-through;color:${MUTED}}`,
   ".global-clues{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid #CDBFA6}",
   `.global-title{margin:0;font-size:13px;font-weight:600;letter-spacing:.08em;color:${MUTED}}`,
 ].join("\n");

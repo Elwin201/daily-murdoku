@@ -112,6 +112,130 @@ test("ALG: een titel met tekens die in HTML of in een URL iets betekenen, staat 
   assert.equal(decodeURIComponent(links(html)[0]?.[0] ?? ""), testPuzzlePath(title));
 });
 
+// --- UI-INDEX: gegenereerde testpuzzels in de lijst (besluiten V58, V59 en V60) ----------
+
+/** De punten van de lijst met testpuzzels, zonder de punten van een lijst daarbinnen, als tekst zonder tags. */
+function listItems(html: string): string[] {
+  const list = /<ul>\n([\s\S]*)<\/ul>/.exec(html)?.[1] ?? "";
+  return list
+    .split(/^ {10}<li>/m)
+    .slice(1)
+    .map((item) => item.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
+}
+
+test("UI-INDEX: de gegenereerde testpuzzels staan na de golden fixtures, in de gegeven volgorde, met de testseed als linktekst en het gegeven pad als adres", () => {
+  const html = renderPreviewStartPage(
+    ["atelier-6x6", "tuinhuis-4x4"],
+    [
+      { seed: "snapshot:2", path: "testpuzzels/snapshot-2.html", rejected: [] },
+      { seed: "preview:10", path: "testpuzzels/preview-10.html", rejected: [] },
+      { seed: "preview:1", path: "testpuzzels/preview-1.html", rejected: [] },
+    ],
+  );
+  assert.deepEqual(links(html), [
+    ["testpuzzels/atelier-6x6.html", "atelier-6x6"],
+    ["testpuzzels/tuinhuis-4x4.html", "tuinhuis-4x4"],
+    ["testpuzzels/snapshot-2.html", "snapshot:2"],
+    ["testpuzzels/preview-10.html", "preview:10"],
+    ["testpuzzels/preview-1.html", "preview:1"],
+  ]);
+  // Eén lijst, met een punt per testpuzzel.
+  assert.equal(html.match(/<ul/g)?.length, 1);
+  assert.deepEqual(listItems(html), ["atelier-6x6", "tuinhuis-4x4", "snapshot:2", "preview:10", "preview:1"]);
+  assert.doesNotMatch(html, /Geen puzzel/);
+});
+
+test("UI-INDEX: zonder gegenereerde testpuzzels is de startpagina van een preview-build de pagina met alleen de golden fixtures", () => {
+  assert.equal(renderPreviewStartPage(["feest-6x6"], []), renderPreviewStartPage(["feest-6x6"]));
+});
+
+test('UI-INDEX: een testseed zonder goedgekeurde puzzel staat in de lijst met de seed, "Geen puzzel" en per poging de regel-ID\'s van de afkeuring, of bij een poging zonder puzzel de reden van de generator; hij heeft geen link (G-3, besluiten V54 en V60)', () => {
+  const html = renderPreviewStartPage(
+    ["feest-6x6"],
+    [
+      { seed: "preview:2", path: "testpuzzels/preview-2.html", rejected: [] },
+      {
+        seed: "preview:3",
+        path: undefined,
+        rejected: [
+          {
+            seed: "preview:3",
+            candidate: true,
+            reasons: [
+              { rule: "V-UNIQUE", message: "de verifier keurt deze eis af" },
+              { rule: "V-MINIMAL", message: "de verifier heeft deze eis niet beoordeeld" },
+              { rule: "S-3", message: "de deductie-solver vindt een andere oplossing dan de verifier" },
+            ],
+          },
+          { seed: "preview:3:1", candidate: false, reasons: [{ rule: "G-3", message: "D-3: met de kandidaatclues is geen puzzel gevonden" }] },
+          { seed: "preview:3:2", candidate: true, reasons: [{ rule: "R-NAME-2", message: "de naam Zork staat niet in de namenlijst" }] },
+        ],
+      },
+      { seed: "preview:4", path: "testpuzzels/preview-4.html", rejected: [] },
+    ],
+  );
+  // De andere testpuzzels staan er gewoon; de seed zonder puzzel heeft geen link.
+  assert.deepEqual(links(html), [
+    ["testpuzzels/feest-6x6.html", "feest-6x6"],
+    ["testpuzzels/preview-2.html", "preview:2"],
+    ["testpuzzels/preview-4.html", "preview:4"],
+  ]);
+  assert.deepEqual(listItems(html), [
+    "feest-6x6",
+    "preview:2",
+    "preview:3: Geen puzzel V-UNIQUE, V-MINIMAL, S-3 D-3: met de kandidaatclues is geen puzzel gevonden R-NAME-2",
+    "preview:4",
+  ]);
+  // De pogingen staan genummerd, in volgorde: één punt per poging.
+  const attempts = /<ol>([\s\S]*?)<\/ol>/.exec(html)?.[1] ?? "";
+  assert.deepEqual(
+    [...attempts.matchAll(/<li>([^<]*)<\/li>/g)].map((match) => match[1]),
+    ["V-UNIQUE, V-MINIMAL, S-3", "D-3: met de kandidaatclues is geen puzzel gevonden", "R-NAME-2"],
+  );
+  assert.equal(html.match(/<ol>/g)?.length, 1);
+  assert.equal(html.match(/Geen puzzel/g)?.length, 1);
+  // De toelichting van een poging met een puzzel staat er niet: alleen de regel-ID's.
+  assert.doesNotMatch(html, /de verifier keurt|namenlijst/);
+});
+
+test("UI-INDEX: een regel-ID dat een poging meer dan eens noemt, staat één keer bij die poging, op de plaats van de eerste keer", () => {
+  const html = renderPreviewStartPage(
+    [],
+    [
+      {
+        seed: "preview:5",
+        path: undefined,
+        rejected: [
+          {
+            seed: "preview:5",
+            candidate: true,
+            reasons: [
+              { rule: "R-NAME-2", message: "eerste naam" },
+              { rule: "V-UNIQUE", message: "afgekeurd" },
+              { rule: "R-NAME-2", message: "tweede naam" },
+            ],
+          },
+        ],
+      },
+    ],
+  );
+  assert.deepEqual(listItems(html), ["preview:5: Geen puzzel R-NAME-2, V-UNIQUE"]);
+});
+
+test("ALG: een seed, een pad en een reden met tekens die in HTML of in een URL iets betekenen, staan veilig in de lijst", () => {
+  const html = renderPreviewStartPage(
+    [],
+    [
+      { seed: `a&b <c>`, path: "testpuzzels/a&b <c>.html", rejected: [] },
+      { seed: `"x" <y>`, path: undefined, rejected: [{ seed: `"x" <y>`, candidate: false, reasons: [{ rule: "G-3", message: `<script>alert("x")</script> & meer` }] }] },
+    ],
+  );
+  assert.deepEqual(links(html), [["testpuzzels/a%26b%20%3Cc%3E.html", "a&amp;b &lt;c&gt;"]]);
+  assert.ok(html.includes("&quot;x&quot; &lt;y&gt;: Geen puzzel"));
+  assert.ok(html.includes("<li>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; meer</li>"));
+  assert.ok(!html.includes("<script>"));
+});
+
 test("UI-PREVIEW: de pagina van een testpuzzel staat in testpuzzels/, onder de titel", () => {
   assert.equal(testPuzzlePath("feest-6x6"), "testpuzzels/feest-6x6.html");
 });
@@ -167,13 +291,14 @@ for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"])
 test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnummers, de legenda en zes kaarten (UI-AXIS, UI-BLOCK, UI-DOSSIER)", () => {
   const html = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
   assert.equal(html.match(/<button type="button" class="cell /g)?.length, 36);
-  // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT).
+  // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT)
+  // en de knop "Wis het bord" (UI-CLEAR).
   assert.equal(html.match(/<button type="button" class="person-select" /g)?.length, 6);
-  assert.equal(html.match(/<button\b/g)?.length, 42);
+  assert.equal(html.match(/<button\b/g)?.length, 43);
   const numbers = "<span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>";
   assert.ok(html.includes(`<div class="axis axis-cols" aria-hidden="true">${numbers}</div>`));
   assert.ok(html.includes(`<div class="axis axis-rows" aria-hidden="true">${numbers}</div>`));
-  assert.match(html, /<ul class="legend">[\s\S]*Hier kan niemand staan[\s\S]*Muur tussen kamers[\s\S]*<\/ul>/);
+  assert.match(html, /<ul class="legend">[\s\S]*Hier kan niemand staan[\s\S]*Muur tussen kamers[\s\S]*Rij of kolom al bezet[\s\S]*<\/ul>/);
   assert.equal(html.match(/<li class="person-card"/g)?.length, 6);
 });
 
@@ -247,6 +372,24 @@ test("ALG: een naam met </script> of <!-- breekt niet uit de JSON op de pagina, 
   const solutionData = parseSolution(jsonData(html, "solution-data") ?? "");
   assert.ok(solutionData.ok);
   assert.deepEqual(solutionData.value, hostileSolution);
+});
+
+test('UI-CLEAR: elke puzzelpagina heeft precies één knop "Wis het bord", onder het bord, met of zonder oplossing', () => {
+  const button = '<button type="button" class="clear-board">Wis het bord</button>';
+  for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
+    assert.equal(html.split(button).length - 1, 1);
+    assert.equal(html.match(/Wis het bord/g)?.length, 1);
+    assert.ok(html.indexOf(button) > html.lastIndexOf('class="cell '), "de knop staat niet na het bord");
+    assert.ok(html.indexOf(button) < html.indexOf('<section class="dossier"'), "de knop staat niet vóór het dossier");
+  }
+});
+
+test("UI-TICK: de pagina heeft bij elke clue-zin een afvinkvakje, en de stijl die een afgevinkte zin doorhaalt", () => {
+  const puzzle = golden("landhuis-6x6");
+  const html = renderPuzzlePage("landhuis-6x6", puzzle);
+  const clues = puzzle.persons.reduce((sum, person) => sum + person.clues.length, 0) + puzzle.globalClues.length;
+  assert.equal(html.match(/<input type="checkbox" class="clue-tick" /g)?.length, clues);
+  assert.match(html, /\.clue-tick:checked\+\.clue-text\{[^}]*text-decoration:line-through/);
 });
 
 test("UI-BLOCKED-CLICK: de pagina heeft precies één statusregio (role=\"status\") voor de zichtbare meldingen, leeg bij het openen", () => {

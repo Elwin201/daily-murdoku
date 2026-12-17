@@ -27,7 +27,7 @@ function golden(name: string): Puzzle {
 function shownState(name: string): PlayState {
   const solution = parseSolution(readFileSync(new URL(`${name}.solution.json`, GOLDEN_URL), "utf8"));
   assert.ok(solution.ok);
-  return showSolution(golden(name), solution.value);
+  return showSolution(golden(name), initialPlayState(), solution.value);
 }
 
 function unescapeHtml(text: string): string {

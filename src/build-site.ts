@@ -1,18 +1,25 @@
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { buildSite } from "./site-builder.js";
+import { buildSite, testSeedLogLine } from "./site-builder.js";
 import { TestPuzzleError } from "./test-puzzles.js";
 
 /*
  * Bouwt de site: `npm run build`. De omgevingsvariabele `VERCEL_ENV` bepaalt of het een
  * preview-build of een productiebuild is (UI-BUILD).
  *
- * Zonder opties komt de site in public/ en komen de testpuzzels van een preview-build uit
+ * Zonder opties komt de site in public/ en komen de golden fixtures van een preview-build uit
  * src/fixtures/golden/. Met `--out <map>` en `--fixtures <map>` bouwt het script in en uit
  * een andere map; zo bouwen tests zonder public/ of de golden fixtures aan te raken.
  *
+ * Een preview-build genereert daarnaast een testpuzzel per testseed (UI-PREVIEW, besluit V58).
+ * Dat kost ongeveer een seconde per seed; het script logt per seed de poging en de tijd in
+ * milliseconden.
+ *
  * Is een testpuzzel ongeldig, dan eindigt een preview-build met code 1 en de melding op
- * stderr, met de naam van de fixture en het regel-ID (UI-CLUE-ERROR).
+ * stderr, met de naam van de fixture en het regel-ID (UI-CLUE-ERROR). Een onverwachte fout van
+ * de generator bij een testseed is een bug: die komt als fout naar buiten, met de seed in de
+ * melding en de oorspronkelijke fout als oorzaak, en het script eindigt ook dan met een code
+ * die niet 0 is.
  */
 const { values } = parseArgs({ options: { out: { type: "string" }, fixtures: { type: "string" } } });
 const outDir = values.out ?? fileURLToPath(new URL("../public/", import.meta.url));
@@ -21,6 +28,7 @@ const fixtureDir = values.fixtures ?? fileURLToPath(new URL("../src/fixtures/gol
 
 try {
   const result = await buildSite({ vercelEnv: process.env.VERCEL_ENV, outDir, fixtureDir });
+  for (const report of result.testSeeds) console.log(testSeedLogLine(report));
   const kind = result.kind === "preview" ? "preview-build" : "productiebuild";
   const pages = result.files.filter((file) => file.endsWith(".html")).length;
   const modules = result.files.length - pages;
