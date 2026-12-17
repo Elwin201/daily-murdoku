@@ -10,7 +10,8 @@ import { validatePuzzle } from "./model/validate-puzzle.js";
  * fixturemap, in de site src/fixtures/golden/. Alleen een preview-build leest ze; een
  * productiebuild bevat geen testpuzzel en geen oplossing (G-4).
  *
- * De gegenereerde testpuzzels uit de testseeds (besluit V58) horen hier nog niet bij.
+ * De gegenereerde testpuzzels uit de testseeds (besluit V58) staan in
+ * generated-test-puzzles.ts.
  */
 
 const PUZZLE_SUFFIX = ".puzzle.json";

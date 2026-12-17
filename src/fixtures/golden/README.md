@@ -132,6 +132,10 @@ clue geen zin te maken (UI-CLUE-ERROR), dan **faalt de preview-build** met de na
 geldt ook voor een ontbrekende of ongeldige `difficulty` (V-DIFFICULTY, besluit V34). De build verifieert de puzzel
 niet: `atelier-6x6`, die als `makkelijk` zakt, staat gewoon op de preview.
 
+Naast de golden fixtures toont de preview de puzzels die de generator uit de testseeds maakt (besluit V58,
+`src/generated-test-puzzles.ts`): de seed `preview:1` staat op `testpuzzels/preview-1.html`. Geef een fixture daarom
+geen naam die zo'n pagina al heeft, zoals `preview-1` of `snapshot-1`: dan faalt de preview-build.
+
 ## Een fixture toevoegen of wijzigen
 
 1. Reken de puzzel eerst met de hand door en schrijf de deductie op in `<naam>.md`.
