@@ -614,13 +614,13 @@ test("UI-BLOCK: de stijl arceert een geblokkeerde cel, en alleen die", () => {
   assert.match(cssRule(".legend-blocked"), /background-image:repeating-linear-gradient\(/);
 });
 
-test('UI-BLOCK: bij het bord staat een legenda met "Hier kan niemand staan" en "Muur tussen kamers"', () => {
+test('UI-BLOCK: bij het bord staat een legenda met "Hier kan niemand staan" en "Muur tussen kamers", en daarna "Rij of kolom al bezet" (UI-DIM)', () => {
   for (const puzzle of [golden("feest-6x6"), golden("atelier-6x6"), puzzle2x2()]) {
     const html = renderBoard(puzzle);
     const legend = withClass(html, "legend");
     assert.equal(legend.length, 1);
     const items = elements(legend[0]?.inner ?? "", "li").map((item) => visibleText(item.inner).trim());
-    assert.deepEqual(items, ["Hier kan niemand staan", "Muur tussen kamers"]);
+    assert.deepEqual(items, ["Hier kan niemand staan", "Muur tussen kamers", "Rij of kolom al bezet"]);
     // De legenda staat bij het bord, niet erin: ze volgt na de laatste cel.
     assert.ok(html.indexOf('class="legend"') > html.lastIndexOf("</button>"));
   }
@@ -869,7 +869,7 @@ function assertBoardMatchesSpec(puzzle: Puzzle): void {
   assert.equal(legend.length, 1, "UI-BLOCK: legenda");
   assert.deepEqual(
     elements(legend[0]?.inner ?? "", "li").map((item) => visibleText(item.inner).trim()),
-    ["Hier kan niemand staan", "Muur tussen kamers"],
+    ["Hier kan niemand staan", "Muur tussen kamers", "Rij of kolom al bezet"],
   );
 
   // ALG: niets dat uitvoert of iets van buiten ophaalt, en geen dubbele id's.

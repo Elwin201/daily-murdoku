@@ -46,7 +46,8 @@ function unescapeHtml(text: string): string {
 
 /**
  * Leest de HTML als boom. Elke tag moet netjes sluiten, in de juiste volgorde: anders faalt
- * de test. De HTML van het dossier heeft geen tags zonder sluittag.
+ * de test. De enige tag zonder sluittag in het dossier is `input`, het afvinkvakje van een
+ * clue (UI-TICK); een attribuut zonder waarde (`checked`) leest als een lege tekst.
  */
 function parseHtml(html: string): Node {
   const root: Node = { tag: "#root", attrs: {}, classes: [], children: [], text: "" };
@@ -55,7 +56,7 @@ function parseHtml(html: string): Node {
   const addText = (text: string): void => {
     for (const open of stack) open.parts.push(text);
   };
-  for (const match of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w:-]+="[^"<>]*")*)\s*>/g)) {
+  for (const match of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w:-]+(?:="[^"<>]*")?)*)\s*>/g)) {
     addText(html.slice(last, match.index));
     last = match.index + match[0].length;
     const [, closing, tag = "", rawAttrs = ""] = match;
@@ -67,11 +68,13 @@ function parseHtml(html: string): Node {
       continue;
     }
     const attrs: Record<string, string> = {};
-    for (const [, name = "", value = ""] of rawAttrs.matchAll(/([\w:-]+)="([^"]*)"/g)) {
+    for (const [, name = "", value = ""] of rawAttrs.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) {
       attrs[name] = unescapeHtml(value);
     }
     const node: Node = { tag, attrs, classes: (attrs.class ?? "").split(/\s+/).filter(Boolean), children: [], text: "" };
     stack.at(-1)?.node.children.push(node);
+    // Een `input` heeft geen inhoud en geen sluittag.
+    if (tag === "input") continue;
     stack.push({ node, parts: [] });
   }
   addText(html.slice(last));

@@ -5,10 +5,12 @@ import { renderBoard } from "./board.js";
 import { renderDossier } from "./dossier.js";
 import {
   MESSAGE_DURATION_MS,
+  clearBoard,
   clickCell,
   dismissMessage,
   initialPlayState,
   showSolution,
+  tickClue,
   togglePerson,
   type PlayState,
 } from "./play-state.js";
@@ -19,16 +21,17 @@ import {
  * de build kopieert het met alles wat het importeert naar de site (site-builder.ts).
  *
  * De pagina geeft de puzzel mee als JSON (`#puzzle-data`) en, alleen bij een testpuzzel in een
- * preview-build, de oplossing (`#solution-data`, UI-PREVIEW). Elke klik is één stap op de
- * speltoestand; daarna tekent de pagina bord en dossier opnieuw met dezelfde functies als de
- * build (`renderBoard`, `renderDossier`). Een melding voor de speler komt zichtbaar in de
- * statusregio (UI-BLOCKED-CLICK) en verdwijnt na `MESSAGE_DURATION_MS` vanzelf; een plaatsing
- * wordt alleen voor een schermlezer aangekondigd, in de visueel verborgen live-regio (UI-KEYS).
- * De timer van de melding zit hier: de speltoestand zelf blijft puur.
+ * preview-build, de oplossing (`#solution-data`, UI-PREVIEW). Elke klik en elk vinkje is één
+ * stap op de speltoestand; daarna tekent de pagina bord en dossier opnieuw met dezelfde
+ * functies als de build (`renderBoard`, `renderDossier`). Een melding voor de speler komt
+ * zichtbaar in de statusregio (UI-BLOCKED-CLICK) en verdwijnt na `MESSAGE_DURATION_MS` vanzelf;
+ * plaatsen, doorstrepen en wissen worden alleen voor een schermlezer aangekondigd, in de
+ * visueel verborgen live-regio (UI-KEYS). De timer van de melding zit hier: de speltoestand
+ * zelf blijft puur.
  *
  * Dit is het enige bestand met DOM-code. Het draait alleen in de browser; de tests ervan zijn
- * de E2E-tests (e2e/kiezen-plaatsen.spec.ts). tsconfig.browser.json controleert het met de
- * typen van de DOM en zonder die van Node.
+ * de E2E-tests (e2e/kiezen-plaatsen.spec.ts en e2e/dimmen-doorstrepen.spec.ts).
+ * tsconfig.browser.json controleert het met de typen van de DOM en zonder die van Node.
  */
 
 /** Leest de gegevens uit het `<script type="application/json">` met dit id; `undefined` als het er niet is. */
@@ -54,10 +57,16 @@ function personOf(control: Element): string | undefined {
   return control.closest<HTMLElement>(".person-card")?.dataset.person;
 }
 
+/** De persoon van de clue bij dit vakje, of `null` voor een globale clue (UI-TICK). */
+function clueOwner(tick: Element): string | null {
+  return personOf(tick) ?? null;
+}
+
 /**
- * Onthoudt welke cel of welke knop van een persoon de focus heeft, en geeft een functie terug
- * die na het opnieuw tekenen de focus daar weer neerzet. Zo blijft het bord met het toetsenbord
- * te bedienen: de knop waarop de speler drukte is vervangen door een nieuwe.
+ * Onthoudt welke cel, welke knop van een persoon of welk afvinkvakje de focus heeft, en geeft
+ * een functie terug die na het opnieuw tekenen de focus daar weer neerzet. Zo blijft de pagina
+ * met het toetsenbord te bedienen: de knop of het vakje dat de speler bediende is vervangen
+ * door een nieuw.
  */
 function rememberFocus(): () => void {
   const active = document.activeElement;
@@ -70,6 +79,15 @@ function rememberFocus(): () => void {
     return () => {
       for (const button of document.querySelectorAll<HTMLElement>(".person-select")) {
         if (personOf(button) === name) button.focus();
+      }
+    };
+  }
+  if (active instanceof HTMLElement && active.matches(".clue-tick")) {
+    const owner = clueOwner(active);
+    const index = active.dataset.clueIndex;
+    return () => {
+      for (const tick of document.querySelectorAll<HTMLElement>(".clue-tick")) {
+        if (clueOwner(tick) === owner && tick.dataset.clueIndex === index) tick.focus();
       }
     };
   }
@@ -140,8 +158,21 @@ document.addEventListener("click", (event) => {
     if (name !== undefined) update(togglePerson(puzzle, state, name));
     return;
   }
+  if (target.closest(".clear-board") !== null) {
+    // UI-CLEAR: "Wis het bord", zonder bevestiging.
+    update(clearBoard(state));
+    return;
+  }
   if (solution !== undefined && target.closest(".show-solution") !== null) {
     // UI-PREVIEW: "Toon oplossing (alleen preview)".
-    update(showSolution(puzzle, solution));
+    update(showSolution(puzzle, state, solution));
   }
+});
+
+// UI-TICK: een afvinkvakje is aan- of uitgezet, met de muis, door een klik op de zin of met de
+// spatiebalk. De toestand neemt over wat het vakje zelf toont.
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || !target.matches(".clue-tick")) return;
+  update(tickClue(puzzle, state, clueOwner(target), Number(target.dataset.clueIndex), target.checked));
 });

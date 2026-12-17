@@ -167,13 +167,14 @@ for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"])
 test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnummers, de legenda en zes kaarten (UI-AXIS, UI-BLOCK, UI-DOSSIER)", () => {
   const html = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
   assert.equal(html.match(/<button type="button" class="cell /g)?.length, 36);
-  // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT).
+  // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT)
+  // en de knop "Wis het bord" (UI-CLEAR).
   assert.equal(html.match(/<button type="button" class="person-select" /g)?.length, 6);
-  assert.equal(html.match(/<button\b/g)?.length, 42);
+  assert.equal(html.match(/<button\b/g)?.length, 43);
   const numbers = "<span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>";
   assert.ok(html.includes(`<div class="axis axis-cols" aria-hidden="true">${numbers}</div>`));
   assert.ok(html.includes(`<div class="axis axis-rows" aria-hidden="true">${numbers}</div>`));
-  assert.match(html, /<ul class="legend">[\s\S]*Hier kan niemand staan[\s\S]*Muur tussen kamers[\s\S]*<\/ul>/);
+  assert.match(html, /<ul class="legend">[\s\S]*Hier kan niemand staan[\s\S]*Muur tussen kamers[\s\S]*Rij of kolom al bezet[\s\S]*<\/ul>/);
   assert.equal(html.match(/<li class="person-card"/g)?.length, 6);
 });
 
@@ -247,6 +248,24 @@ test("ALG: een naam met </script> of <!-- breekt niet uit de JSON op de pagina, 
   const solutionData = parseSolution(jsonData(html, "solution-data") ?? "");
   assert.ok(solutionData.ok);
   assert.deepEqual(solutionData.value, hostileSolution);
+});
+
+test('UI-CLEAR: elke puzzelpagina heeft precies één knop "Wis het bord", onder het bord, met of zonder oplossing', () => {
+  const button = '<button type="button" class="clear-board">Wis het bord</button>';
+  for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
+    assert.equal(html.split(button).length - 1, 1);
+    assert.equal(html.match(/Wis het bord/g)?.length, 1);
+    assert.ok(html.indexOf(button) > html.lastIndexOf('class="cell '), "de knop staat niet na het bord");
+    assert.ok(html.indexOf(button) < html.indexOf('<section class="dossier"'), "de knop staat niet vóór het dossier");
+  }
+});
+
+test("UI-TICK: de pagina heeft bij elke clue-zin een afvinkvakje, en de stijl die een afgevinkte zin doorhaalt", () => {
+  const puzzle = golden("landhuis-6x6");
+  const html = renderPuzzlePage("landhuis-6x6", puzzle);
+  const clues = puzzle.persons.reduce((sum, person) => sum + person.clues.length, 0) + puzzle.globalClues.length;
+  assert.equal(html.match(/<input type="checkbox" class="clue-tick" /g)?.length, clues);
+  assert.match(html, /\.clue-tick:checked\+\.clue-text\{[^}]*text-decoration:line-through/);
 });
 
 test("UI-BLOCKED-CLICK: de pagina heeft precies één statusregio (role=\"status\") voor de zichtbare meldingen, leeg bij het openen", () => {
