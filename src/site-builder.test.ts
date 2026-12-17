@@ -5,8 +5,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
+import { serializePuzzle } from "./model/puzzle.js";
+import { serializeSolution } from "./model/solution.js";
+import { generate } from "./publish/generate.js";
+import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
 
@@ -27,7 +30,8 @@ const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"
  * De build zonder gegenereerde testpuzzels (`testSeeds: []`). De tests in dit bestand gaan over
  * de golden fixtures en de browsercode; de generator kost ongeveer een seconde per testseed.
  * De gegenereerde testpuzzels (besluit V58) hebben hun eigen tests in
- * src/site-builder-gegenereerd.test.ts. Het script (`BUILD_SCRIPT`) bouwt wel met de testseeds.
+ * src/site-builder-gegenereerd.test.ts. Het script (`BUILD_SCRIPT`) bouwt wel met de testseeds
+ * en de echte generator: zie `previewBuildByScript`.
  */
 function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate">): Promise<BuildResult> {
   return buildSiteWithTestSeeds({ ...options, testSeeds: [] });
@@ -340,26 +344,78 @@ test("V-DIFFICULTY: geen pagina van een preview-build toont een lege graad, unde
 
 // --- Het script en de map waarin het bouwt ----------------------------------------------
 
+/** Draait het script met deze waarde van `VERCEL_ENV` (`undefined`: niet gezet) en bouwt in `outDir`. */
+function runBuildScript(vercelEnv: string | undefined, outDir: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.VERCEL_ENV;
+  if (vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
+  // Een preview-build genereert ook een testpuzzel per testseed (besluit V58): dat kost tijd.
+  return spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 300_000 });
+}
+
+/**
+ * Eén preview-build van het script, met de echte generator, gedeeld door de tests hieronder: de
+ * generator kost ongeveer een seconde per testseed, in CI meer. De tests lezen de build alleen.
+ */
+let scriptPreview: { outDir: string; run: ReturnType<typeof runBuildScript> } | undefined;
+function previewBuildByScript(): { outDir: string; stdout: string } {
+  if (scriptPreview === undefined) {
+    const outDir = mkdtempSync(join(tmpdir(), "daily-murdoku-build-"));
+    process.on("exit", () => rmSync(outDir, { recursive: true, force: true }));
+    scriptPreview = { outDir, run: runBuildScript("preview", outDir) };
+  }
+  assert.equal(scriptPreview.run.status, 0, scriptPreview.run.stderr);
+  return { outDir: scriptPreview.outDir, stdout: scriptPreview.run.stdout };
+}
+
 test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview-build en zonder VERCEL_ENV een productiebuild, in de map van --out", async (t) => {
-  const run = (vercelEnv: string | undefined, outDir: string) => {
-    const env: NodeJS.ProcessEnv = { ...process.env };
-    delete env.VERCEL_ENV;
-    if (vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
-    // Een preview-build genereert ook een testpuzzel per testseed (besluit V58): dat kost tijd.
-    return spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 300_000 });
-  };
-  const previewDir = tempDir(t);
-  const preview = run("preview", previewDir);
-  assert.equal(preview.status, 0, preview.stderr);
+  const { outDir: previewDir } = previewBuildByScript();
   assert.deepEqual(pagesIn(previewDir), ["index.html", ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
   assert.ok(modulesIn(previewDir).includes("ui/play.js"), "de preview-build van het script heeft geen browsercode");
 
   for (const vercelEnv of [undefined, "production", "Preview"]) {
     const outDir = tempDir(t);
-    const production = run(vercelEnv, outDir);
+    const production = runBuildScript(vercelEnv, outDir);
     assert.equal(production.status, 0, production.stderr);
     assert.deepEqual(filesIn(outDir), ["index.html"]);
     assert.equal(read(outDir, "index.html"), renderPage());
+    // G-4: een productiebuild genereert niets, dus logt hij ook geen testseed.
+    assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
+  }
+});
+
+test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testseed de pagina van generate(seed, "makkelijk"), met de seed als titel, en logt per seed de poging en de tijd in milliseconden (UI-PREVIEW, UI-HEAD, UI-INDEX)', () => {
+  const { outDir, stdout } = previewBuildByScript();
+  const seedPage = (seed: string): string => page(testSeedName(seed));
+  assert.equal(seedPage("preview:1"), "testpuzzels/preview-1.html");
+
+  // De lijst: eerst de golden fixtures, dan de testseeds, elk met een link naar zijn pagina.
+  const index = read(outDir, "index.html");
+  assert.deepEqual(
+    [...index.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]),
+    [...GOLDEN_NAMES.map((name) => [page(name), name]), ...TEST_SEEDS.map((seed) => [seedPage(seed), seed])],
+  );
+  assert.doesNotMatch(index, /Geen puzzel/);
+
+  const logged = stdout.split("\n").filter((line) => line.startsWith("Testseed "));
+  assert.equal(logged.length, TEST_SEEDS.length, stdout);
+  assert.equal(TEST_SEEDS.length, 13);
+  for (const [position, seed] of TEST_SEEDS.entries()) {
+    // De echte generator, nog een keer: dezelfde seed geeft dezelfde puzzel (G-1).
+    const { puzzle, solution, attempt } = generate(seed, "makkelijk");
+    const html = read(outDir, seedPage(seed));
+    assert.equal(html, renderPuzzlePage(seed, puzzle, solution), seed);
+    assert.ok(html.includes(`<script type="application/json" id="puzzle-data">${serializePuzzle(puzzle)}</script>`), seed);
+    assert.ok(html.includes(`<script type="application/json" id="solution-data">${serializeSolution(solution)}</script>`), seed);
+    assert.ok(html.includes(`<h1 class="puzzle-title">${seed}</h1>`), seed);
+    // Uit generate(seed, "makkelijk") en dus door de publicatiepoort: makkelijk en 6 × 6 (G-3).
+    assert.ok(html.includes('<span class="puzzle-difficulty">Makkelijk</span>') && html.includes('<span class="puzzle-size">6 × 6</span>'), seed);
+
+    const line = logged[position] ?? "";
+    const match = /^Testseed "([^"]*)": poging (\d+), (\d+) ms$/.exec(line);
+    assert.ok(match !== null, `onverwachte regel voor ${seed}: ${line}`);
+    assert.equal(match[1], seed);
+    assert.equal(Number(match[2]), attempt, seed);
   }
 });
 

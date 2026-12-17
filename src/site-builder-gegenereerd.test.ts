@@ -1,6 +1,5 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { TEST_SEEDS, type Generate } from "./generated-test-puzzles.js";
 import { serializePuzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
-import { PublicationError, generate, type Published, type RejectedAttempt } from "./publish/generate.js";
+import { PublicationError, type Published, type RejectedAttempt } from "./publish/generate.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { buildSite, testSeedLogLine } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
@@ -19,12 +18,11 @@ import { loadTestPuzzles } from "./test-puzzles.js";
  * golden fixtures een pagina per testseed, uit `generate(seed, "makkelijk")`; een
  * productiebuild roept `generate` niet aan.
  *
- * De meeste tests geven de build een vervangende `generate` mee: die kost geen tijd en kan
- * een afkeuring of een bug nadoen. De laatste tests bouwen met de echte generator, één keer
- * via het script.
+ * De tests geven de build een vervangende `generate` mee: die kost geen tijd en kan een
+ * afkeuring of een bug nadoen. De echte generator draait één keer, via het script, in
+ * src/site-builder.test.ts ("Het script en de map waarin het bouwt").
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
-const BUILD_SCRIPT = fileURLToPath(new URL("./build-site.js", import.meta.url));
 const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
 const SEED_PAGES: Record<string, string> = {
   "snapshot:1": "testpuzzels/snapshot-1.html",
@@ -396,50 +394,4 @@ test("ALG: de regel in de buildlog noemt de testseed, de poging en de tijd in mi
   assert.equal(testSeedLogLine({ seed: "snapshot:2", attempt: 3, rejected: 2, ms: 0 }), 'Testseed "snapshot:2": poging 3, 0 ms');
   assert.equal(testSeedLogLine({ seed: "preview:3", attempt: undefined, rejected: 10, ms: 12034 }), 'Testseed "preview:3": geen puzzel na 10 pogingen, 12034 ms');
   assert.equal(testSeedLogLine({ seed: "preview:3", attempt: undefined, rejected: 1, ms: 7 }), 'Testseed "preview:3": geen puzzel na 1 poging, 7 ms');
-});
-
-// --- Met de echte generator --------------------------------------------------------------
-
-test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testseed de pagina van generate(seed, "makkelijk"), met de seed als titel, en logt per seed de poging en de tijd in milliseconden (UI-PREVIEW, UI-HEAD, UI-INDEX)', (t) => {
-  const outDir = tempDir(t);
-  const env: NodeJS.ProcessEnv = { ...process.env, VERCEL_ENV: "preview" };
-  const run = spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 300_000 });
-  assert.equal(run.status, 0, run.stderr);
-
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(goldenPage), ...TEST_SEEDS.map(seedPage)].sort());
-  assert.deepEqual(links(read(outDir, "index.html")), [
-    ...GOLDEN_NAMES.map((name): [string, string] => [goldenPage(name), name]),
-    ...TEST_SEEDS.map((seed): [string, string] => [seedPage(seed), seed]),
-  ]);
-  assert.doesNotMatch(read(outDir, "index.html"), /Geen puzzel/);
-
-  const logged = run.stdout.split("\n").filter((line) => line.startsWith("Testseed "));
-  assert.equal(logged.length, TEST_SEEDS.length, run.stdout);
-  for (const [index, seed] of TEST_SEEDS.entries()) {
-    // De echte generator, nog een keer: dezelfde seed geeft dezelfde puzzel (G-1).
-    const { puzzle, solution, attempt } = generate(seed, "makkelijk");
-    const html = read(outDir, seedPage(seed));
-    assert.equal(html, renderPuzzlePage(seed, puzzle, solution), seed);
-    assert.equal(jsonData(html, "puzzle-data"), serializePuzzle(puzzle), seed);
-    assert.equal(jsonData(html, "solution-data"), serializeSolution(solution), seed);
-    assert.ok(html.includes(`<h1 class="puzzle-title">${seed}</h1>`), seed);
-    // Uit generate(seed, "makkelijk") en dus door de publicatiepoort: makkelijk en 6 × 6 (G-3).
-    assert.ok(html.includes('<span class="puzzle-difficulty">Makkelijk</span>') && html.includes('<span class="puzzle-size">6 × 6</span>'), seed);
-
-    const line = logged[index] ?? "";
-    const match = /^Testseed "([^"]*)": poging (\d+), (\d+) ms$/.exec(line);
-    assert.ok(match !== null, `onverwachte regel voor ${seed}: ${line}`);
-    assert.equal(match[1], seed);
-    assert.equal(Number(match[2]), attempt, seed);
-  }
-});
-
-test("G-4: node dist/build-site.js logt bij een productiebuild geen enkele testseed", (t) => {
-  const outDir = tempDir(t);
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  delete env.VERCEL_ENV;
-  const run = spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 60_000 });
-  assert.equal(run.status, 0, run.stderr);
-  assert.doesNotMatch(run.stdout, /Testseed|preview:|snapshot:/);
-  assert.deepEqual(filesIn(outDir), ["index.html"]);
 });
