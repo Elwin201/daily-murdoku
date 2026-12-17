@@ -1,5 +1,6 @@
 import { greet } from "./index.js";
-import type { Difficulty, Puzzle } from "./model/puzzle.js";
+import { serializePuzzle, type Difficulty, type Puzzle } from "./model/puzzle.js";
+import { serializeSolution, type Solution } from "./model/solution.js";
 import { BOARD_CSS } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
@@ -12,9 +13,10 @@ import { escapeHtml } from "./ui/html.js";
  * bepaalt site-builder.ts: een productiebuild alleen de startpagina, een preview-build ook
  * het overzicht van de testpuzzels en een pagina per testpuzzel (UI-PREVIEW, UI-INDEX).
  *
- * Er is geen browsercode: een pagina is statische HTML met de stijl in een `<style>`-element,
- * en verwijst naar geen enkel ander bestand (UI-FONTS). Fonts en de verdere huisstijl komen
- * in een latere story.
+ * Een pagina is HTML met de stijl in een `<style>`-element. De startpagina's verwijzen naar
+ * geen enkel ander bestand. De pagina van een puzzel laadt als enige bestand het entrypunt van
+ * de browsercode (`BROWSER_ENTRY`), van de eigen site (UI-FONTS). Fonts en de verdere
+ * huisstijl komen in een latere story.
  */
 
 /** De startpagina. `extra` komt aan het eind van `<main>`; een productiebuild heeft er geen. */
@@ -71,6 +73,27 @@ export function renderPreviewStartPage(titles: readonly string[]): string {
   return startPage(greet(), list);
 }
 
+/** De map in de site met de ES-modules van de browsercode. De build vult haar (site-builder.ts). */
+export const BROWSER_MODULE_DIR = "js";
+
+/**
+ * Het entrypunt van de browsercode (src/ui/play.ts), als pad vanaf `dist/` en vanaf
+ * `BROWSER_MODULE_DIR`, met "/" als scheidingsteken.
+ */
+export const BROWSER_ENTRY = "ui/play.js";
+
+/** UI-PREVIEW: de tekst van de knop die op een testpuzzel de oplossing toont. */
+export const SHOW_SOLUTION_TEXT = "Toon oplossing (alleen preview)";
+
+/**
+ * JSON als inhoud van een `<script type="application/json">`. Een `<` staat er als `\u003c`,
+ * zodat geen naam uit de puzzel het script-element kan sluiten of een commentaar kan openen;
+ * `JSON.parse` leest er weer een `<` uit.
+ */
+function jsonScript(id: string, json: string): string {
+  return `<script type="application/json" id="${id}">${json.replaceAll("<", "\\u003c")}</script>`;
+}
+
 /** UI-HEAD: de graad in woorden (D-1). */
 const DIFFICULTY_TEXT: Record<Difficulty, string> = {
   makkelijk: "Makkelijk",
@@ -82,8 +105,8 @@ const DIFFICULTY_TEXT: Record<Difficulty, string> = {
 export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
 
 /**
- * De stijl van de pagina van een puzzel: de kop (UI-HEAD) en de plaats van bord en dossier
- * (UI-MOBILE). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS, CHIP_CSS,
+ * De stijl van de pagina van een puzzel: de kop (UI-HEAD), de plaats van bord en dossier
+ * (UI-MOBILE) en de melding onder het bord (UI-BLOCKED-CLICK, UI-KEYS). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS, CHIP_CSS,
  * DOSSIER_CSS). Het lettertype is dat van het systeem: de site haalt nergens een font op
  * (UI-FONTS).
  */
@@ -95,12 +118,23 @@ export const PAGE_CSS: string = [
   // Smal scherm: één kolom, het bord boven het dossier. `minmax(0,1fr)` houdt beide binnen de
   // breedte van het scherm, zodat de pagina niet horizontaal scrolt.
   ".play{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}",
+  // Het bord met eronder de melding en, op een testpuzzel, de knoppen van de preview.
+  ".play-board{display:flex;flex-direction:column;gap:12px;min-width:0}",
+  // De melding houdt haar regel vast, ook als ze leeg is: het dossier verspringt niet.
+  ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
   // Breed scherm: bord en dossier naast elkaar.
   `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){.play{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}`,
 ].join("\n");
 
+/** UI-PREVIEW: de stijl van de knoppen die alleen op een testpuzzel staan. Een pagina zonder oplossing heeft haar niet. */
+export const PREVIEW_CSS: string = [
+  ".preview-tools{display:flex;flex-wrap:wrap;gap:8px}",
+  ".preview-tools button{min-height:44px;padding:8px 14px;border:1px dashed #5C534B;border-radius:6px;color:inherit;background-color:#FBF7EE;font:inherit;font-size:14px;cursor:pointer}",
+].join("\n");
+
 /**
- * De pagina van één puzzel (spec §9): de kop, de plattegrond (§9.2) en het dossier (§9.3).
+ * De pagina van één puzzel (spec §9): de kop, de plattegrond (§9.2), het dossier (§9.3) en wat
+ * de browsercode nodig heeft om ermee te spelen (§9.4, src/ui/play.ts).
  *
  * - UI-HEAD: de kop toont `title` (`.puzzle-title`), de graad in woorden (`.puzzle-difficulty`:
  *   "Makkelijk", "Gemiddeld" of "Moeilijk", uit `difficulty`, D-1) en de rastergrootte
@@ -108,14 +142,24 @@ export const PAGE_CSS: string = [
  *   is de titel de naam van de fixture.
  * - UI-MOBILE: `.play` zet het bord boven het dossier op een smal scherm en ernaast op een
  *   breed scherm.
+ * - UI-BLOCKED-CLICK, UI-KEYS: onder het bord staat één live-regio (`p.message` met
+ *   `role="status"` en `aria-live="polite"`), leeg bij het openen. De browsercode zet er de
+ *   meldingen en de plaatsingen in.
+ * - G-4: de puzzel staat als JSON in het puzzelformaat op de pagina (`#puzzle-data`,
+ *   `serializePuzzle`), en de pagina laadt het entrypunt van de browsercode als module. Het
+ *   adres is relatief: de pagina van een puzzel staat één map diep (`testPuzzlePath`).
+ * - UI-PREVIEW: alleen met `solution` (een testpuzzel in een preview-build) staat ook de
+ *   oplossing als JSON op de pagina (`#solution-data`), met de knop "Toon oplossing (alleen
+ *   preview)" (`button.show-solution`). Zonder `solution` heeft de pagina geen knop en geen
+ *   oplossing, in geen enkele vorm (G-4).
  * - UI-CLUE-ERROR: kan voor een clue geen zin worden gemaakt (T-4, T-8), dan gooit de functie
  *   de `ClueSentenceError` met het regel-ID: er komt geen halve pagina terug.
  *
  * De puzzel moet door `validatePuzzle` zijn gekomen. Is `difficulty` toch geen waarde uit D-1,
  * dan gooit de functie een fout met `V-DIFFICULTY` (besluit V34): de kop toont nooit een lege
- * of verzonnen graad. De oplossing staat niet op de pagina. De puzzel zelf verandert niet.
+ * of verzonnen graad. De puzzel en de oplossing veranderen niet.
  */
-export function renderPuzzlePage(title: string, puzzle: Puzzle): string {
+export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solution): string {
   // `Object.hasOwn`: de waarde komt uit JSON, dus ook "toString" mag geen tekst opleveren.
   if (typeof puzzle.difficulty !== "string" || !Object.hasOwn(DIFFICULTY_TEXT, puzzle.difficulty)) {
     const found = puzzle.difficulty === undefined ? "ontbreekt" : `is ${JSON.stringify(puzzle.difficulty)}`;
@@ -134,6 +178,7 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle): string {
     BOARD_CSS,
     CHIP_CSS,
     DOSSIER_CSS,
+    ...(solution === undefined ? [] : [PREVIEW_CSS]),
     "</style>",
     "</head>",
     "<body>",
@@ -145,9 +190,18 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle): string {
     "</p>",
     "</header>",
     '<main class="play">',
+    '<div class="play-board">',
     renderBoard(puzzle).trimEnd(),
+    '<p class="message" role="status" aria-live="polite"></p>',
+    ...(solution === undefined
+      ? []
+      : [`<div class="preview-tools"><button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button></div>`]),
+    "</div>",
     renderDossier(puzzle).trimEnd(),
     "</main>",
+    jsonScript("puzzle-data", serializePuzzle(puzzle)),
+    ...(solution === undefined ? [] : [jsonScript("solution-data", serializeSolution(solution))]),
+    `<script type="module" src="../${BROWSER_MODULE_DIR}/${BROWSER_ENTRY}"></script>`,
     "</body>",
     "</html>",
     "",

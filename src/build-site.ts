@@ -22,7 +22,11 @@ const fixtureDir = values.fixtures ?? fileURLToPath(new URL("../src/fixtures/gol
 try {
   const result = await buildSite({ vercelEnv: process.env.VERCEL_ENV, outDir, fixtureDir });
   const kind = result.kind === "preview" ? "preview-build" : "productiebuild";
-  console.log(`Site gebouwd in ${outDir}: ${kind}, ${result.files.length} ${result.files.length === 1 ? "pagina" : "pagina's"}`);
+  const pages = result.files.filter((file) => file.endsWith(".html")).length;
+  const modules = result.files.length - pages;
+  console.log(
+    `Site gebouwd in ${outDir}: ${kind}, ${pages} ${pages === 1 ? "pagina" : "pagina's"}${modules === 0 ? "" : ` en ${modules} modules met browsercode`}`,
+  );
 } catch (error) {
   if (!(error instanceof TestPuzzleError)) throw error;
   console.error(`De build is mislukt: ${error.message}`);

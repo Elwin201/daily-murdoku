@@ -1,0 +1,111 @@
+import type { ParseResult } from "../model/format.js";
+import { parsePuzzle } from "../model/puzzle.js";
+import { parseSolution } from "../model/solution.js";
+import { renderBoard } from "./board.js";
+import { renderDossier } from "./dossier.js";
+import { clickCell, initialPlayState, showSolution, togglePerson, type PlayState } from "./play-state.js";
+
+/*
+ * Het entrypunt van de browsercode (spec §9.4): het koppelt de pagina van een puzzel aan de
+ * speltoestand (play-state.ts). De pagina (`renderPuzzlePage`) laadt dit bestand als module;
+ * de build kopieert het met alles wat het importeert naar de site (site-builder.ts).
+ *
+ * De pagina geeft de puzzel mee als JSON (`#puzzle-data`) en, alleen bij een testpuzzel in een
+ * preview-build, de oplossing (`#solution-data`, UI-PREVIEW). Elke klik is één stap op de
+ * speltoestand; daarna tekent de pagina bord en dossier opnieuw met dezelfde functies als de
+ * build (`renderBoard`, `renderDossier`) en zet ze de melding in de live-regio (UI-KEYS).
+ *
+ * Dit is het enige bestand met DOM-code. Het draait alleen in de browser; de tests ervan zijn
+ * de E2E-tests (e2e/kiezen-plaatsen.spec.ts). tsconfig.browser.json controleert het met de
+ * typen van de DOM en zonder die van Node.
+ */
+
+/** Leest de gegevens uit het `<script type="application/json">` met dit id; `undefined` als het er niet is. */
+function readData<T>(id: string, parse: (json: string) => ParseResult<T>): T | undefined {
+  const element = document.getElementById(id);
+  if (element === null) return undefined;
+  const parsed = parse(element.textContent ?? "");
+  if (!parsed.ok) {
+    throw new Error(`#${id} is niet in te lezen: ${parsed.errors.map((error) => `${error.rule}: ${error.message}`).join("; ")}`);
+  }
+  return parsed.value;
+}
+
+/** Het ene element dat bij de selector hoort. De pagina van een puzzel heeft het altijd. */
+function element(selector: string): HTMLElement {
+  const found = document.querySelector<HTMLElement>(selector);
+  if (found === null) throw new Error(`de pagina heeft geen ${selector}`);
+  return found;
+}
+
+/** De persoon van de kaart waar dit element op staat (UI-DOSSIER: `data-person`). */
+function personOf(control: Element): string | undefined {
+  return control.closest<HTMLElement>(".person-card")?.dataset.person;
+}
+
+/**
+ * Onthoudt welke cel of welke knop van een persoon de focus heeft, en geeft een functie terug
+ * die na het opnieuw tekenen de focus daar weer neerzet. Zo blijft het bord met het toetsenbord
+ * te bedienen: de knop waarop de speler drukte is vervangen door een nieuwe.
+ */
+function rememberFocus(): () => void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.matches(".cell")) {
+    const { row, col } = active.dataset;
+    return () => document.querySelector<HTMLElement>(`.cell[data-row="${row}"][data-col="${col}"]`)?.focus();
+  }
+  if (active instanceof HTMLElement && active.matches(".person-select")) {
+    const name = personOf(active);
+    return () => {
+      for (const button of document.querySelectorAll<HTMLElement>(".person-select")) {
+        if (personOf(button) === name) button.focus();
+      }
+    };
+  }
+  return () => undefined;
+}
+
+const loadedPuzzle = readData("puzzle-data", parsePuzzle);
+if (loadedPuzzle === undefined) throw new Error("de pagina heeft geen puzzel (#puzzle-data)");
+const puzzle = loadedPuzzle;
+// UI-PREVIEW: alleen de pagina van een testpuzzel in een preview-build heeft een oplossing.
+const solution = readData("solution-data", parseSolution);
+
+let state: PlayState = initialPlayState();
+
+/** Neemt de nieuwe toestand over en tekent bord, dossier en melding opnieuw. */
+function update(next: PlayState): void {
+  if (next === state) return;
+  state = next;
+  const restoreFocus = rememberFocus();
+  element(".board-section").outerHTML = renderBoard(puzzle, state).trim();
+  element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
+  // UI-BLOCKED-CLICK, UI-KEYS: de live-regio kondigt plaatsingen en meldingen aan.
+  element(".message").textContent = state.message ?? "";
+  restoreFocus();
+}
+
+// Eén luisteraar voor de hele pagina: de knoppen van bord en dossier worden bij elke stap
+// vervangen. Enter en spatie op een knop geven ook een klik (UI-KEYS).
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+
+  const cell = target.closest<HTMLElement>(".cell");
+  if (cell !== null) {
+    // UI-PLACE, UI-BLOCKED-CLICK.
+    update(clickCell(puzzle, state, [Number(cell.dataset.row), Number(cell.dataset.col)]));
+    return;
+  }
+  const select = target.closest(".person-select");
+  if (select !== null) {
+    // UI-SELECT.
+    const name = personOf(select);
+    if (name !== undefined) update(togglePerson(puzzle, state, name));
+    return;
+  }
+  if (solution !== undefined && target.closest(".show-solution") !== null) {
+    // UI-PREVIEW: "Toon oplossing (alleen preview)".
+    update(showSolution(puzzle, solution));
+  }
+});

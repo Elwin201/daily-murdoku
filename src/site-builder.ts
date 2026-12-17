@@ -1,6 +1,8 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { isBuiltin } from "node:module";
+import { dirname, join, posix } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BROWSER_ENTRY, BROWSER_MODULE_DIR, renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
 import { TestPuzzleError, loadTestPuzzles, type TestPuzzle } from "./test-puzzles.js";
 import { ClueSentenceError } from "./ui/clue-sentence.js";
 
@@ -40,10 +42,72 @@ export interface BuildResult {
 /** De map in de site met de pagina's van de testpuzzels. Alleen een preview-build vult haar. */
 const TEST_PUZZLE_DIR = dirname(testPuzzlePath("x"));
 
+/** De map met de gebouwde modules: dit bestand draait zelf uit `dist/`. */
+const DIST_DIR = fileURLToPath(new URL("./", import.meta.url));
+
+/**
+ * De mappen onder `src/` waar de browsercode niets uit mag halen: de browser controleert een
+ * plaatsing met de clue-predicaten (G-4), niet met de verifier, de solver of de generator.
+ */
+const NOT_FOR_BROWSER = ["verifier", "solver", "generator", "publish"];
+
+/**
+ * De modules die een gebouwde module importeert: de specifier van elke `import ... from`,
+ * `export ... from` en `import "..."`. Een `import()` is niet te volgen en geeft een fout.
+ */
+function importedSpecifiers(file: string, source: string): string[] {
+  if (/\bimport\s*\(/.test(source)) {
+    throw new Error(`de browsercode laadt in ${file} een module met import(): dat volgt de build niet`);
+  }
+  const patterns = [/^\s*(?:import|export)\b[^;'"]*?\bfrom\s*["']([^"']+)["']/gm, /^\s*import\s*["']([^"']+)["']/gm];
+  return patterns.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1] ?? ""));
+}
+
+/**
+ * De ES-modules die de browser nodig heeft: het entrypunt `entry` en alles wat het direct of
+ * indirect importeert, uit de map `moduleDir` met gebouwde modules (`dist/`). De sleutel is het
+ * pad vanaf `moduleDir`, met "/" als scheidingsteken; de waarde is de tekst van de module,
+ * zonder de verwijzing naar haar sourcemap, want die komt niet in de site.
+ *
+ * De functie gooit een fout als de browsercode iets importeert dat in de browser niet kan of
+ * niet mag: een Node-module of een pakket, een module buiten `moduleDir`, een module die er
+ * niet is, of een module uit de verifier, de solver, de generator of `publish/`.
+ */
+export async function browserModules(moduleDir: string, entry: string): Promise<Map<string, string>> {
+  const modules = new Map<string, string>();
+  const queue = [entry];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    if (modules.has(file)) continue;
+    if (NOT_FOR_BROWSER.some((dir) => file.startsWith(`${dir}/`))) {
+      throw new Error(`de browsercode importeert ${file}: uit ${NOT_FOR_BROWSER.join(", ")} komt niets in de browser`);
+    }
+    let source: string;
+    try {
+      source = await readFile(join(moduleDir, file), "utf8");
+    } catch (cause) {
+      throw new Error(`de browsercode importeert ${file}, maar die module is niet gebouwd`, { cause });
+    }
+    modules.set(file, source.replace(/\n\/\/# sourceMappingURL=.*\n?$/, "\n"));
+    for (const specifier of importedSpecifiers(file, source)) {
+      if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+        const kind = isBuiltin(specifier) ? "een Node-module" : "geen module van de site";
+        throw new Error(`de browsercode importeert ${specifier} in ${file}: dat is ${kind}`);
+      }
+      const imported = posix.normalize(posix.join(posix.dirname(file), specifier));
+      if (imported.startsWith("../")) {
+        throw new Error(`de browsercode importeert ${specifier} in ${file}: dat ligt buiten de gebouwde modules`);
+      }
+      queue.push(imported);
+    }
+  }
+  return modules;
+}
+
 /** De pagina van een testpuzzel; een fout bij het maken noemt de titel en het regel-ID (UI-CLUE-ERROR). */
-function testPuzzlePage({ title, puzzle }: TestPuzzle): string {
+function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
   try {
-    return renderPuzzlePage(title, puzzle);
+    // UI-PREVIEW: een testpuzzel krijgt zijn oplossing mee, voor "Toon oplossing (alleen preview)".
+    return renderPuzzlePage(title, puzzle, solution);
   } catch (cause) {
     const rules = cause instanceof ClueSentenceError ? [cause.ruleId] : [];
     const detail = cause instanceof Error ? cause.message : String(cause);
@@ -56,23 +120,26 @@ function testPuzzlePage({ title, puzzle }: TestPuzzle): string {
  *
  * - Een productiebuild (UI-BUILD) schrijft alleen de startpagina, `index.html`. Hij leest
  *   `fixtureDir` niet: een productiebuild bevat geen testpuzzel en geen oplossing (UI-PREVIEW,
- *   G-4).
+ *   G-4). Hij heeft nog geen puzzelpagina en dus ook geen browsercode.
  * - Een preview-build schrijft de startpagina met de lijst van de testpuzzels (UI-INDEX) en
- *   een pagina per testpuzzel (`testPuzzlePath`). De testpuzzels zijn de golden fixtures uit
- *   `fixtureDir` (`loadTestPuzzles`).
+ *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
+ *   (alleen preview)". De testpuzzels zijn de golden fixtures uit `fixtureDir`
+ *   (`loadTestPuzzles`). Daarnaast kopieert hij de ES-modules van de browsercode uit `dist/`
+ *   naar `BROWSER_MODULE_DIR`: het entrypunt en alles wat het importeert (`browserModules`).
+ *   Er is geen bundler.
  *
  * Is een testpuzzel niet in te lezen of niet geldig, of is er geen pagina van te maken (T-4,
  * T-8, UI-CLUE-ERROR), dan faalt een preview-build met een `TestPuzzleError` die de titel en
  * het regel-ID noemt, en schrijft hij niets: er komt geen halve site.
  *
- * Elke build haalt eerst de map met testpuzzelpagina's van een eerdere build uit `outDir`
- * weg, zodat een productiebuild in een map waar een preview-build stond geen testpuzzel
- * bevat. Andere bestanden in `outDir` blijven staan.
+ * Elke build haalt eerst de map met testpuzzelpagina's en de map met browsercode van een
+ * eerdere build uit `outDir` weg, zodat een productiebuild in een map waar een preview-build
+ * stond geen testpuzzel bevat. Andere bestanden in `outDir` blijven staan.
  */
 export async function buildSite({ vercelEnv, outDir, fixtureDir }: BuildOptions): Promise<BuildResult> {
   const kind = buildKind(vercelEnv);
 
-  // Eerst alle pagina's maken, dan pas schrijven: faalt er één, dan staat er niets.
+  // Eerst alle bestanden maken, dan pas schrijven: faalt er één, dan staat er niets.
   const pages = new Map<string, string>();
   if (kind === "preview") {
     const testPuzzles = await loadTestPuzzles(fixtureDir);
@@ -80,11 +147,15 @@ export async function buildSite({ vercelEnv, outDir, fixtureDir }: BuildOptions)
     for (const testPuzzle of testPuzzles) {
       pages.set(testPuzzlePath(testPuzzle.title), testPuzzlePage(testPuzzle));
     }
+    for (const [file, source] of await browserModules(DIST_DIR, BROWSER_ENTRY)) {
+      pages.set(`${BROWSER_MODULE_DIR}/${file}`, source);
+    }
   } else {
     pages.set("index.html", renderPage());
   }
 
   await rm(join(outDir, TEST_PUZZLE_DIR), { recursive: true, force: true });
+  await rm(join(outDir, BROWSER_MODULE_DIR), { recursive: true, force: true });
   for (const [path, html] of pages) {
     const file = join(outDir, path);
     await mkdir(dirname(file), { recursive: true });
