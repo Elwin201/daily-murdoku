@@ -339,6 +339,28 @@ test("UI-BLOCKED-CLICK: een klik naast het bord en het dossier doet niets en ver
   await expect(page.getByRole("status")).toHaveText("");
 });
 
+test("UI-BLOCKED-CLICK: alleen de focus verplaatsen, met Tab of naar een andere knop, laat de melding staan en verlengt haar niet (UI-KEYS)", async ({ page }) => {
+  // Besluit van de product owner bij PR #90.
+  await openWithPausedClock(page);
+  await person(page, "Femke").click();
+  await cell(page, [2, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await person(page, "Koen").focus();
+  await expect(person(page, "Koen")).toBeFocused();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  // De keuze is er ook nog: de focus verplaatsen is geen stap.
+  await expect(person(page, "Femke")).toHaveAttribute("aria-pressed", "true");
+
+  await page.clock.runFor(999);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
 test("UI-BLOCKED-CLICK: doorstrepen is een stap als elke andere: de melding is meteen weg (UI-CROSS)", async ({ page }) => {
   await openWithPausedClock(page);
   await cell(page, [2, 4]).click();

@@ -1,4 +1,5 @@
 import type { Cell } from "../src/model/puzzle.js";
+import { MESSAGE_DURATION_MS } from "../src/ui/play-state.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { openTestPuzzle } from "./testpuzzels.js";
 
@@ -48,6 +49,17 @@ function tick(page: Page, sentence: string) {
 /** UI-KEYS: de live-regio voor plaatsingen: de enige live-regio die geen statusregio is. */
 function announcer(page: Page) {
   return page.locator('[aria-live]:not([role="status"])');
+}
+
+/**
+ * Opent landhuis-6x6 met een klok die stilstaat: de tijd loopt alleen als de test hem
+ * vooruitzet (`page.clock.runFor`). Zo is te bewijzen wanneer een melding verdwijnt, zonder te
+ * wachten.
+ */
+async function openWithPausedClock(page: Page): Promise<void> {
+  await page.clock.install({ time: new Date("2026-12-17T12:00:00Z") });
+  await openTestPuzzle(page, LANDHUIS);
+  await page.clock.pauseAt(new Date("2026-12-17T13:00:00Z"));
 }
 
 /** Kiest een persoon in het dossier en zet hem op een cel. */
@@ -391,6 +403,114 @@ test("UI-TICK: afvinken kan met het toetsenbord: de spatiebalk zet het vakje aan
   await page.keyboard.press("Space");
   await expect(tick(page, sentence)).not.toBeChecked();
   await expect(tick(page, sentence)).toBeFocused();
+});
+
+// Besluit van de product owner bij PR #90: een clue afvinken laat een zichtbare melding staan.
+// Vinkjes zijn notities naast het bord; alleen een stap op het bord of de keuze haalt een
+// melding eerder weg dan de vaste duur.
+
+test("UI-TICK: afvinken laat een melding staan: aanvinken en uitvinken halen de melding van een weigering niet weg, en ze verdwijnt op het moment van haar vaste duur: de timer loopt door", async ({ page }) => {
+  await openWithPausedClock(page);
+  const sentence = "Zat in een fauteuil.";
+  await cell(page, [0, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(MESSAGE_DURATION_MS - 2000);
+
+  await tick(page, sentence).check();
+  await expect(tick(page, sentence)).toBeChecked();
+  expect(await struckThrough(page, sentence)).toBe(true);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(1000);
+
+  await page.locator(".global-clues").getByText("Niemand was in de Eetkamer.", { exact: true }).click();
+  await tick(page, sentence).uncheck();
+  await expect(tick(page, "Niemand was in de Eetkamer.")).toBeChecked();
+  await expect(tick(page, sentence)).not.toBeChecked();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  // De timer is niet opnieuw gestart en niet gestopt: de melding staat er tot haar eigen duur om is.
+  await page.clock.runFor(999);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status")).toHaveText("");
+  // Het vinkje staat er nog als de melding weg is.
+  await expect(tick(page, "Niemand was in de Eetkamer.")).toBeChecked();
+});
+
+test("UI-TICK: afvinken met de spatiebalk laat een melding ook staan, en de focus blijft op het vakje (UI-KEYS)", async ({ page }) => {
+  await openWithPausedClock(page);
+  const sentence = "Zat in een fauteuil.";
+  await cell(page, [0, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  await tick(page, sentence).focus();
+  await page.keyboard.press("Space");
+  await expect(tick(page, sentence)).toBeChecked();
+  await expect(tick(page, sentence)).toBeFocused();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  await page.clock.runFor(MESSAGE_DURATION_MS);
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("UI-TICK: na afvinken haalt de volgende stap de melding wel meteen weg, en een latere melding staat dan weer de volle duur: de oude timer wist haar niet", async ({ page }) => {
+  await openWithPausedClock(page);
+  await cell(page, [0, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
+  await tick(page, "Zat in een fauteuil.").check();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  // Doorstrepen is een stap op het bord: de melding is meteen weg, het vinkje blijft.
+  await cell(page, [0, 0]).click();
+  await expect(page.getByRole("status")).toHaveText("");
+  await expect(tick(page, "Zat in een fauteuil.")).toBeChecked();
+
+  await cell(page, [5, 3]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  // Het moment waarop de eerste melding zou zijn verlopen, gaat voorbij.
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("UI-TICK: afvinken schrijft de statusregio en de verborgen live-regio niet opnieuw: een schermlezer hoort de melding of de aankondiging van de vorige stap niet nog eens (UI-KEYS)", async ({ page }) => {
+  // De klok staat stil: de timer van de melding schrijft de statusregio tijdens de test niet.
+  await openWithPausedClock(page);
+  /** Telt vanaf nu elke wijziging in de twee live-regio's. */
+  const watchLiveRegions = () =>
+    page.evaluate(() => {
+      const counter = window as unknown as { liveRegionChanges: number };
+      counter.liveRegionChanges = 0;
+      for (const region of document.querySelectorAll("[aria-live]")) {
+        new MutationObserver((records) => {
+          counter.liveRegionChanges += records.length;
+        }).observe(region, { childList: true, characterData: true, subtree: true });
+      }
+    });
+  const liveRegionChanges = () => page.evaluate(() => (window as unknown as { liveRegionChanges: number }).liveRegionChanges);
+  await expect(page.locator("[aria-live]")).toHaveCount(2);
+
+  // Na een plaatsing: de aankondiging staat in de verborgen regio en blijft daar onaangeroerd.
+  await place(page, "Sophie", [1, 2]);
+  await expect(announcer(page)).toHaveText(/Sophie staat op Rij 2, kolom 3\./);
+  await watchLiveRegions();
+  await tick(page, "Zat in een fauteuil.").check();
+  await expect(tick(page, "Zat in een fauteuil.")).toBeChecked();
+  expect(await struckThrough(page, "Zat in een fauteuil.")).toBe(true);
+  await expect(announcer(page)).toHaveText(/Sophie staat op Rij 2, kolom 3\./);
+  expect(await liveRegionChanges()).toBe(0);
+
+  // Na een weigering: de melding staat in de statusregio en blijft daar onaangeroerd.
+  await cell(page, [0, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await watchLiveRegions();
+  await tick(page, "Zat in een fauteuil.").uncheck();
+  await expect(tick(page, "Zat in een fauteuil.")).not.toBeChecked();
+  expect(await struckThrough(page, "Zat in een fauteuil.")).toBe(false);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  expect(await liveRegionChanges()).toBe(0);
 });
 
 // --- UI-CLEAR --------------------------------------------------------------------------------

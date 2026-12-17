@@ -378,11 +378,58 @@ test("UI-TICK: afvinken raakt de keuze, de plaatsingen en de doorstrepingen niet
   assert.deepEqual([...later.ticked], [clueKey("Lucas", 0)]);
 });
 
-test("UI-TICK: afvinken geeft geen zichtbare melding en geen aankondiging: het vakje zelf zegt of het aan staat", () => {
+test("UI-TICK: afvinken laat een melding staan: de zichtbare melding van een weigering blijft bij aanvinken en bij uitvinken, van een clue van een persoon en van een globale clue", () => {
+  // Besluit van de product owner bij PR #90: vinkjes zijn notities naast het bord.
   const puzzle = landhuis();
-  const state = tickClue(puzzle, place(puzzle, initialPlayState(), "Sophie", [1, 2]), "Lucas", 0, true);
+  const refused = clickCell(puzzle, togglePerson(puzzle, initialPlayState(), "Henk"), [0, 4]);
+  assert.equal(refused.message, MESSAGE_BLOCKED);
+
+  const on = tickClue(puzzle, refused, "Lucas", 0, true);
+  assert.equal(on.message, MESSAGE_BLOCKED);
+  assert.deepEqual([...on.ticked], [clueKey("Lucas", 0)]);
+  const off = tickClue(puzzle, on, "Lucas", 0, false);
+  assert.equal(off.message, MESSAGE_BLOCKED);
+  assert.deepEqual([...off.ticked], []);
+  assert.equal(tickClue(puzzle, refused, null, 0, true).message, MESSAGE_BLOCKED);
+  // De keuze van de weigering staat er ook nog (UI-BLOCKED-CLICK).
+  assert.equal(on.selected, "Henk");
+});
+
+test("UI-TICK: na afvinken haalt de volgende stap de melding wel weg, en dismissMessage ook: de vinkjes blijven dan staan", () => {
+  const puzzle = landhuis();
+  const refused = clickCell(puzzle, togglePerson(puzzle, initialPlayState(), "Henk"), [0, 4]);
+  const ticked = tickClue(puzzle, refused, "Lucas", 0, true);
+  assert.equal(ticked.message, MESSAGE_BLOCKED);
+
+  for (const [step, next] of [
+    ["de keuze opheffen", togglePerson(puzzle, ticked, "Henk")],
+    ["plaatsen", clickCell(puzzle, ticked, [0, 5])],
+    ["wissen", clearBoard(ticked)],
+    ["de vaste duur", dismissMessage(ticked)],
+  ] as const) {
+    assert.equal(next.message, null, step);
+    assert.deepEqual([...next.ticked], [clueKey("Lucas", 0)], step);
+  }
+});
+
+test("UI-TICK: afvinken geeft zelf geen zichtbare melding en geen aankondiging: het vakje zelf zegt of het aan staat", () => {
+  const puzzle = landhuis();
+  const state = tickClue(puzzle, initialPlayState(), "Lucas", 0, true);
   assert.equal(state.message, null);
   assert.equal(state.announcement, null);
+  // Na een weigering komt er ook geen aankondiging bij: alleen de melding staat er nog.
+  const refused = clickCell(puzzle, initialPlayState(), [0, 4]);
+  assert.equal(tickClue(puzzle, refused, "Lucas", 0, true).announcement, null);
+});
+
+test("UI-TICK: afvinken laat ook de aankondiging van een eerdere stap ongemoeid: er komt geen nieuwe en de oude verdwijnt niet", () => {
+  const puzzle = landhuis();
+  const placedState = place(puzzle, initialPlayState(), "Sophie", [1, 2]);
+  assert.ok(placedState.announcement?.includes("Sophie"), placedState.announcement ?? "geen aankondiging");
+
+  const ticked = tickClue(puzzle, placedState, "Lucas", 0, true);
+  assert.equal(ticked.announcement, placedState.announcement);
+  assert.equal(ticked.message, null);
 });
 
 test("UI-TICK: een clue die de puzzel niet heeft is niet af te vinken: een onbekende persoon of een plaats buiten zijn clues geeft een fout", () => {

@@ -11,10 +11,12 @@ import { cellCoordinate, cellKey } from "./board.js";
  *
  * De toestand kent twee teksten (besluit van de product owner bij PR #88). `message` is de
  * melding die de speler ziet, zoals "Op dit object kan niemand staan."; ze verdwijnt bij de
- * volgende stap, of vanzelf na `MESSAGE_DURATION_MS` (de timer zit in play.ts en roept dan
- * `dismissMessage` aan). `announcement` is wat alleen een schermlezer hoort: plaatsen,
- * verplaatsen, verdringen, oppakken, doorstrepen en wissen. Dat staat niet zichtbaar op de
- * pagina, want het bord en het dossier tonen het al. Een stap zet hooguit een van de twee.
+ * volgende stap op het bord of de keuze, of vanzelf na `MESSAGE_DURATION_MS` (de timer zit in
+ * play.ts en roept dan `dismissMessage` aan). `announcement` is wat alleen een schermlezer
+ * hoort: plaatsen, verplaatsen, verdringen, oppakken, doorstrepen en wissen. Dat staat niet
+ * zichtbaar op de pagina, want het bord en het dossier tonen het al. Een stap zet hooguit een
+ * van de twee. Een clue afvinken is een notitie naast het bord en laat beide teksten zoals ze
+ * zijn (besluit van de product owner bij PR #90).
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/, en gebruikt
  * geen DOM en geen Node-module.
@@ -50,7 +52,7 @@ export const ANNOUNCEMENT_BOARD_CLEARED = "Het bord is gewist.";
 /**
  * Hoe lang een zichtbare melding blijft staan, in milliseconden: daarna verdwijnt ze vanzelf
  * (besluit van de product owner bij PR #88: "een paar seconden"). Een nieuwe melding of een
- * stap die iets verandert, vervangt haar eerder.
+ * stap op het bord of de keuze vervangt haar eerder; een clue afvinken niet (`tickClue`).
  */
 export const MESSAGE_DURATION_MS = 5000;
 
@@ -157,9 +159,11 @@ export function clickCell(puzzle: Puzzle, state: PlayState, cell: Cell): PlaySta
 /**
  * UI-TICK: het afvinkvakje van een clue staat aan (`ticked`) of uit. `person` is de persoon bij
  * wie de clue staat, of `null` voor een globale clue; `index` is de plaats van de clue in zijn
- * `clues` of in `globalClues`. De keuze, de plaatsingen en de doorstrepingen blijven; een
- * eerdere melding en een eerdere aankondiging verdwijnen, en er komt geen nieuwe: het vakje
- * zelf zegt of het aan staat. Een clue die de puzzel niet heeft geeft een fout.
+ * `clues` of in `globalClues`. Alleen de vinkjes veranderen: de keuze, de plaatsingen en de
+ * doorstrepingen blijven, en ook een zichtbare melding en een aankondiging van een eerdere stap
+ * blijven staan (besluit van de product owner bij PR #90: vinkjes zijn notities naast het
+ * bord). Er komt geen nieuwe melding of aankondiging: het vakje zelf zegt of het aan staat. Een
+ * clue die de puzzel niet heeft geeft een fout.
  */
 export function tickClue(puzzle: Puzzle, state: PlayState, person: string | null, index: number, ticked: boolean): PlayState {
   const clues = person === null ? puzzle.globalClues : puzzle.persons.find((candidate) => candidate.name === person)?.clues;
@@ -173,7 +177,7 @@ export function tickClue(puzzle: Puzzle, state: PlayState, person: string | null
   const next = new Set(state.ticked);
   if (ticked) next.add(clueKey(person, index));
   else next.delete(clueKey(person, index));
-  return { ...state, ticked: next, message: null, announcement: null };
+  return { ...state, ticked: next };
 }
 
 /**

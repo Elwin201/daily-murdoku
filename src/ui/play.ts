@@ -27,7 +27,8 @@ import {
  * zichtbaar in de statusregio (UI-BLOCKED-CLICK) en verdwijnt na `MESSAGE_DURATION_MS` vanzelf;
  * plaatsen, doorstrepen en wissen worden alleen voor een schermlezer aangekondigd, in de
  * visueel verborgen live-regio (UI-KEYS). De timer van de melding zit hier: de speltoestand
- * zelf blijft puur.
+ * zelf blijft puur. Een vinkje bij een clue laat de melding, haar timer en de aankondiging
+ * zoals ze zijn (besluit van de product owner bij PR #90).
  *
  * Dit is het enige bestand met DOM-code. Het draait alleen in de browser; de tests ervan zijn
  * de E2E-tests (e2e/kiezen-plaatsen.spec.ts en e2e/dimmen-doorstrepen.spec.ts).
@@ -107,9 +108,10 @@ let messageTimer: number | undefined;
 
 /**
  * UI-BLOCKED-CLICK: zet de melding van de toestand zichtbaar in de statusregio. Staat er een
- * melding, dan verdwijnt ze na `MESSAGE_DURATION_MS` vanzelf. Elke nieuwe toestand komt hier
- * langs en stopt eerst de lopende timer: een nieuwe melding blijft dus zelf de volle duur
- * staan, en een stap zonder melding haalt de oude meteen weg.
+ * melding, dan verdwijnt ze na `MESSAGE_DURATION_MS` vanzelf. Elke stap op het bord of de
+ * keuze komt hier langs (`update`) en stopt eerst de lopende timer: een nieuwe melding blijft
+ * dus zelf de volle duur staan, en een stap zonder melding haalt de oude meteen weg. Een
+ * vinkje bij een clue komt hier niet langs (`redraw`): de timer loopt dan door.
  */
 function showMessage(): void {
   window.clearTimeout(messageTimer);
@@ -125,18 +127,30 @@ function showMessage(): void {
   }, MESSAGE_DURATION_MS);
 }
 
-/** Neemt de nieuwe toestand over en tekent bord, dossier, melding en aankondiging opnieuw. */
-function update(next: PlayState): void {
-  if (next === state) return;
+/**
+ * Neemt de nieuwe toestand over en tekent bord en dossier opnieuw. De statusregio, de timer
+ * van de melding en de verborgen live-regio blijven onaangeroerd: een schermlezer hoort een
+ * tekst die er al stond dus niet nog eens.
+ */
+function redraw(next: PlayState): void {
   state = next;
   const restoreFocus = rememberFocus();
   element(".board-section").outerHTML = renderBoard(puzzle, state).trim();
   element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
+  restoreFocus();
+}
+
+/**
+ * Een stap op het bord of de keuze: neemt de nieuwe toestand over en tekent bord, dossier,
+ * melding en aankondiging opnieuw.
+ */
+function update(next: PlayState): void {
+  if (next === state) return;
+  redraw(next);
   showMessage();
   // UI-KEYS: plaatsen, verplaatsen, verdringen en oppakken worden alleen voor een schermlezer
   // aangekondigd, in de visueel verborgen live-regio.
   element(".announcement").textContent = state.announcement ?? "";
-  restoreFocus();
 }
 
 // Eén luisteraar voor de hele pagina: de knoppen van bord en dossier worden bij elke stap
@@ -170,9 +184,11 @@ document.addEventListener("click", (event) => {
 });
 
 // UI-TICK: een afvinkvakje is aan- of uitgezet, met de muis, door een klik op de zin of met de
-// spatiebalk. De toestand neemt over wat het vakje zelf toont.
+// spatiebalk. De toestand neemt over wat het vakje zelf toont. `tickClue` laat de melding en de
+// aankondiging staan, dus alleen bord en dossier worden opnieuw getekend: een zichtbare melding
+// blijft tot haar eigen duur om is (besluit van de product owner bij PR #90).
 document.addEventListener("change", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLInputElement) || !target.matches(".clue-tick")) return;
-  update(tickClue(puzzle, state, clueOwner(target), Number(target.dataset.clueIndex), target.checked));
+  redraw(tickClue(puzzle, state, clueOwner(target), Number(target.dataset.clueIndex), target.checked));
 });
