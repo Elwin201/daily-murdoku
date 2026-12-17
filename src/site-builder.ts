@@ -2,7 +2,16 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BROWSER_ENTRY, BROWSER_MODULE_DIR, renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
+import { TEST_SEEDS, generateTestPuzzle, testSeedName, type Generate } from "./generated-test-puzzles.js";
+import {
+  BROWSER_ENTRY,
+  BROWSER_MODULE_DIR,
+  renderPage,
+  renderPreviewStartPage,
+  renderPuzzlePage,
+  testPuzzlePath,
+  type GeneratedListItem,
+} from "./site.js";
 import { TestPuzzleError, loadTestPuzzles, type TestPuzzle } from "./test-puzzles.js";
 import { ClueSentenceError } from "./ui/clue-sentence.js";
 
@@ -31,12 +40,40 @@ export interface BuildOptions {
   outDir: string;
   /** De map met de golden fixtures (UI-PREVIEW). Alleen een preview-build leest haar. */
   fixtureDir: string;
+  /**
+   * De testseeds waaruit een preview-build testpuzzels genereert (UI-PREVIEW, besluit V58), in
+   * de volgorde van de lijst op de startpagina. Standaard `TEST_SEEDS`. Tests die niet over de
+   * gegenereerde testpuzzels gaan, geven een lege lijst mee: de generator kost ongeveer een
+   * seconde per seed.
+   */
+  testSeeds?: readonly string[];
+  /** Alleen voor tests: vervangt `generate` uit src/publish/generate.ts (G-3). */
+  generate?: Generate;
+}
+
+/** Wat een preview-build over één testseed meldt, voor de buildlog. */
+export interface TestSeedReport {
+  seed: string;
+  /** De poging die is goedgekeurd, vanaf 1 (G-3); `undefined` als er voor de seed geen goedgekeurde puzzel is. */
+  attempt: number | undefined;
+  /** Het aantal afgekeurde pogingen. */
+  rejected: number;
+  /** Hoe lang `generate` over de seed deed, in hele milliseconden. */
+  ms: number;
 }
 
 export interface BuildResult {
   kind: BuildKind;
   /** De bestanden die de build heeft geschreven, als pad vanaf `outDir` met "/" als scheidingsteken. */
   files: string[];
+  /** Per testseed van een preview-build, in volgorde, wat `generate` deed. Leeg bij een productiebuild. */
+  testSeeds: TestSeedReport[];
+}
+
+/** De regel van één testseed in de buildlog: de seed, de poging en de tijd in milliseconden. */
+export function testSeedLogLine({ seed, attempt, rejected, ms }: TestSeedReport): string {
+  const outcome = attempt === undefined ? `geen puzzel na ${rejected} ${rejected === 1 ? "poging" : "pogingen"}` : `poging ${attempt}`;
+  return `Testseed ${JSON.stringify(seed)}: ${outcome}, ${ms} ms`;
 }
 
 /** De map in de site met de pagina's van de testpuzzels. Alleen een preview-build vult haar. */
@@ -103,7 +140,7 @@ export async function browserModules(moduleDir: string, entry: string): Promise<
   return modules;
 }
 
-/** De pagina van een testpuzzel; een fout bij het maken noemt de titel en het regel-ID (UI-CLUE-ERROR). */
+/** De pagina van een testpuzzel, golden fixture of gegenereerd; een fout bij het maken noemt de titel en het regel-ID (UI-CLUE-ERROR). */
 function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
   try {
     // UI-PREVIEW: een testpuzzel krijgt zijn oplossing mee, voor "Toon oplossing (alleen preview)".
@@ -119,34 +156,69 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  * Bouwt de site in `outDir`.
  *
  * - Een productiebuild (UI-BUILD) schrijft alleen de startpagina, `index.html`. Hij leest
- *   `fixtureDir` niet: een productiebuild bevat geen testpuzzel en geen oplossing (UI-PREVIEW,
- *   G-4). Hij heeft nog geen puzzelpagina en dus ook geen browsercode.
+ *   `fixtureDir` niet en roept `generate` niet aan: een productiebuild bevat geen testpuzzel
+ *   en geen oplossing (UI-PREVIEW, G-4). Hij heeft nog geen puzzelpagina en dus ook geen
+ *   browsercode.
  * - Een preview-build schrijft de startpagina met de lijst van de testpuzzels (UI-INDEX) en
  *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
  *   (alleen preview)". De testpuzzels zijn de golden fixtures uit `fixtureDir`
- *   (`loadTestPuzzles`). Daarnaast kopieert hij de ES-modules van de browsercode uit `dist/`
- *   naar `BROWSER_MODULE_DIR`: het entrypunt en alles wat het importeert (`browserModules`).
- *   Er is geen bundler.
+ *   (`loadTestPuzzles`) en daarna, per testseed, de puzzel uit `generate(seed, "makkelijk")`
+ *   (`generateTestPuzzle`, besluit V58). Zo'n puzzel heeft zijn seed als titel (UI-HEAD) en
+ *   staat op de pagina met de naam van `testSeedName`. Daarnaast kopieert de build de
+ *   ES-modules van de browsercode uit `dist/` naar `BROWSER_MODULE_DIR`: het entrypunt en alles
+ *   wat het importeert (`browserModules`). Er is geen bundler.
  *
- * Is een testpuzzel niet in te lezen of niet geldig, of is er geen pagina van te maken (T-4,
- * T-8, UI-CLUE-ERROR), dan faalt een preview-build met een `TestPuzzleError` die de titel en
- * het regel-ID noemt, en schrijft hij niets: er komt geen halve site.
+ * Heeft `generate` voor een testseed na het maximum aantal pogingen geen goedgekeurde puzzel
+ * (G-3), dan slaagt de build: de seed krijgt geen pagina, en de lijst toont bij die seed "Geen
+ * puzzel" met de afkeuring per poging (UI-INDEX, besluit V60).
+ *
+ * Een preview-build faalt, en schrijft dan niets (er komt geen halve site), als:
+ * - een golden fixture niet in te lezen of niet geldig is, of er van een testpuzzel geen pagina
+ *   te maken is (T-4, T-8, UI-CLUE-ERROR): een `TestPuzzleError` met de titel en het regel-ID;
+ * - `generate` bij een testseed een andere fout gooit dan de afkeuring van G-3: dat is een bug,
+ *   en de fout noemt de seed en de melding (besluit van de product owner, 2026-12-17);
+ * - een testseed begint met "daily-murdoku:" (besluit V65);
+ * - twee testpuzzels dezelfde pagina zouden krijgen, bijvoorbeeld een golden fixture
+ *   "preview-1" naast de testseed "preview:1": een `TestPuzzleError`.
  *
  * Elke build haalt eerst de map met testpuzzelpagina's en de map met browsercode van een
  * eerdere build uit `outDir` weg, zodat een productiebuild in een map waar een preview-build
  * stond geen testpuzzel bevat. Andere bestanden in `outDir` blijven staan.
  */
-export async function buildSite({ vercelEnv, outDir, fixtureDir }: BuildOptions): Promise<BuildResult> {
+export async function buildSite({ vercelEnv, outDir, fixtureDir, testSeeds = TEST_SEEDS, generate }: BuildOptions): Promise<BuildResult> {
   const kind = buildKind(vercelEnv);
 
   // Eerst alle bestanden maken, dan pas schrijven: faalt er één, dan staat er niets.
   const pages = new Map<string, string>();
+  const reports: TestSeedReport[] = [];
   if (kind === "preview") {
+    // Eerst de golden fixtures: die kosten geen tijd, dus een fout daarin blijkt meteen.
     const testPuzzles = await loadTestPuzzles(fixtureDir);
-    pages.set("index.html", renderPreviewStartPage(testPuzzles.map((testPuzzle) => testPuzzle.title)));
     for (const testPuzzle of testPuzzles) {
       pages.set(testPuzzlePath(testPuzzle.title), testPuzzlePage(testPuzzle));
     }
+    const generated: GeneratedListItem[] = [];
+    for (const seed of testSeeds) {
+      const { published, rejected, ms } = generateTestPuzzle(seed, generate);
+      reports.push({ seed, attempt: published?.attempt, rejected: rejected.length, ms });
+      if (published === undefined) {
+        generated.push({ seed, path: undefined, rejected });
+        continue;
+      }
+      const path = testPuzzlePath(testSeedName(seed));
+      if (pages.has(path)) {
+        throw new TestPuzzleError(seed, [], `zijn pagina ${path} is ook de pagina van een andere testpuzzel`);
+      }
+      pages.set(path, testPuzzlePage({ title: seed, puzzle: published.puzzle, solution: published.solution }));
+      generated.push({ seed, path, rejected: [] });
+    }
+    pages.set(
+      "index.html",
+      renderPreviewStartPage(
+        testPuzzles.map((testPuzzle) => testPuzzle.title),
+        generated,
+      ),
+    );
     for (const [file, source] of await browserModules(DIST_DIR, BROWSER_ENTRY)) {
       pages.set(`${BROWSER_MODULE_DIR}/${file}`, source);
     }
@@ -161,5 +233,5 @@ export async function buildSite({ vercelEnv, outDir, fixtureDir }: BuildOptions)
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, html);
   }
-  return { kind, files: [...pages.keys()] };
+  return { kind, files: [...pages.keys()], testSeeds: reports };
 }

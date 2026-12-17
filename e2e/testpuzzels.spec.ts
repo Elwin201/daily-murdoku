@@ -1,9 +1,12 @@
+import { TEST_SEEDS } from "../src/generated-test-puzzles.js";
 import { expect, target, test, type Page } from "./fixtures.js";
-import { GOLDEN_NAMES, openTestPuzzle, testPuzzleUrl } from "./testpuzzels.js";
+import { GOLDEN_NAMES, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
 /*
  * De testpuzzels op de preview (spec §9.1; §7, rijen "Speelscherm" en "E2E"): het overzicht
- * op de startpagina (UI-INDEX), de pagina per golden fixture (UI-PREVIEW) met kop (UI-HEAD),
+ * op de startpagina (UI-INDEX), met de golden fixtures en de gegenereerde testpuzzels (die
+ * laatste verder in gegenereerde-testpuzzels.spec.ts), de pagina per golden fixture
+ * (UI-PREVIEW) met kop (UI-HEAD),
  * bord en dossier, de plaats van bord en dossier op een smal en een breed scherm (UI-MOBILE),
  * en geen verzoek naar een andere herkomst (UI-FONTS).
  *
@@ -28,14 +31,17 @@ async function boxOf(page: Page, selector: string): Promise<Box> {
   });
 }
 
-test("UI-INDEX: de startpagina van de preview toont een link naar elke testpuzzel, met de titel als linktekst, op titel gesorteerd", async ({ page }) => {
+test("UI-INDEX: de startpagina van de preview toont een link naar elke testpuzzel, met de titel als linktekst: eerst de golden fixtures op titel gesorteerd, dan de testseeds in hun volgorde (besluit V59)", async ({ page }) => {
   expect(GOLDEN_NAMES).toEqual(expect.arrayContaining(["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]));
+  expect(TEST_SEEDS).toEqual(["snapshot:1", "snapshot:2", "snapshot:3", ...Array.from({ length: 10 }, (_, index) => `preview:${index + 1}`)]);
+  const titles = [...GOLDEN_NAMES, ...TEST_SEEDS];
   await page.goto("/");
   const links = page.getByRole("main").getByRole("listitem").getByRole("link");
-  await expect(links).toHaveText([...GOLDEN_NAMES]);
-  for (const name of GOLDEN_NAMES) await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
-  // Er staan geen andere links op de startpagina.
-  await expect(page.getByRole("main").getByRole("link")).toHaveCount(GOLDEN_NAMES.length);
+  await expect(links).toHaveText(titles);
+  for (const name of titles) await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+  // Er staan geen andere links op de startpagina, en voor elke testseed is er een puzzel (besluit V60).
+  await expect(page.getByRole("main").getByRole("link")).toHaveCount(titles.length);
+  await expect(page.getByText("Geen puzzel")).toHaveCount(0);
 });
 
 for (const name of GOLDEN_NAMES) {
@@ -140,6 +146,7 @@ test.describe("op een breed scherm", () => {
 const PAGES: Array<[what: string, path: string]> = [
   ["de startpagina", "/"],
   ...GOLDEN_NAMES.map((name): [string, string] => [`de pagina van ${name}`, testPuzzleUrl(name)]),
+  ["de pagina van de gegenereerde testpuzzel preview:1", testSeedUrl("preview:1")],
 ];
 
 for (const [what, path] of PAGES) {

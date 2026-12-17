@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
-import { browserModules, buildKind, buildSite } from "./site-builder.js";
+import { TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
+import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
 
 /*
@@ -21,6 +22,16 @@ const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.
 const MODEL_FIXTURES_DIR = fileURLToPath(new URL("../src/model/fixtures/", import.meta.url));
 const BUILD_SCRIPT = fileURLToPath(new URL("./build-site.js", import.meta.url));
 const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+
+/**
+ * De build zonder gegenereerde testpuzzels (`testSeeds: []`). De tests in dit bestand gaan over
+ * de golden fixtures en de browsercode; de generator kost ongeveer een seconde per testseed.
+ * De gegenereerde testpuzzels (besluit V58) hebben hun eigen tests in
+ * src/site-builder-gegenereerd.test.ts. Het script (`BUILD_SCRIPT`) bouwt wel met de testseeds.
+ */
+function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate">): Promise<BuildResult> {
+  return buildSiteWithTestSeeds({ ...options, testSeeds: [] });
+}
 
 function tempDir(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), "daily-murdoku-build-"));
@@ -334,12 +345,13 @@ test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview
     const env: NodeJS.ProcessEnv = { ...process.env };
     delete env.VERCEL_ENV;
     if (vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
-    return spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 60_000 });
+    // Een preview-build genereert ook een testpuzzel per testseed (besluit V58): dat kost tijd.
+    return spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 300_000 });
   };
   const previewDir = tempDir(t);
   const preview = run("preview", previewDir);
   assert.equal(preview.status, 0, preview.stderr);
-  assert.deepEqual(pagesIn(previewDir), ["index.html", ...GOLDEN_NAMES.map(page)]);
+  assert.deepEqual(pagesIn(previewDir), ["index.html", ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
   assert.ok(modulesIn(previewDir).includes("ui/play.js"), "de preview-build van het script heeft geen browsercode");
 
   for (const vercelEnv of [undefined, "production", "Preview"]) {
