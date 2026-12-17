@@ -1,7 +1,9 @@
 import type { Gender, Person, Puzzle, Role } from "../model/puzzle.js";
+import { cellCoordinate } from "./board.js";
 import { chipLabels, renderChip } from "./chip.js";
 import { clueSentence } from "./clue-sentence.js";
 import { escapeHtml } from "./html.js";
+import type { PlayState } from "./play-state.js";
 
 /*
  * Het dossier (spec §9.3): een kaart per persoon met zijn clues als zinnen, en de globale
@@ -27,8 +29,12 @@ function clueList(sentences: readonly string[]): string {
   return ['<ul class="clues">', ...items, "</ul>"].join("\n");
 }
 
-/** UI-DOSSIER: de kaart van één persoon. `label` is wat er op zijn fiche staat (UI-CHIP). */
-function personCard(person: Person, label: string, puzzle: Puzzle): string {
+/**
+ * UI-DOSSIER: de kaart van één persoon. `label` is wat er op zijn fiche staat (UI-CHIP). Het
+ * fiche staat in een knop waarmee de speler de persoon kiest (UI-SELECT); het fiche geeft de
+ * knop zijn toegankelijke naam, de volledige naam van de persoon.
+ */
+function personCard(person: Person, label: string, puzzle: Puzzle, state: PlayState | undefined): string {
   // `Object.hasOwn`: de waarden komen uit JSON, dus ook "toString" mag geen tekst opleveren.
   if (!Object.hasOwn(ROLE_TEXT, person.role) || !Object.hasOwn(GENDER_TEXT, person.gender)) {
     throw new Error(
@@ -39,10 +45,13 @@ function personCard(person: Person, label: string, puzzle: Puzzle): string {
   // met het regel-ID en komt er geen kaart.
   const sentences = person.clues.map((clue) => clueSentence(clue, person.name, puzzle));
   const name = escapeHtml(person.name);
+  const cell = state?.placements.get(person.name);
+  const status = cell === undefined ? STATUS_NOT_PLACED : cellCoordinate(cell);
+  const pressed = state?.selected === person.name;
   return [
     `<li class="person-card" data-person="${name}">`,
     '<div class="person-head">',
-    renderChip(person, label),
+    `<button type="button" class="person-select" aria-pressed="${pressed}">${renderChip(person, label)}</button>`,
     '<div class="person-id">',
     `<h3 class="person-name">${name}</h3>`,
     '<p class="person-meta">',
@@ -50,7 +59,7 @@ function personCard(person: Person, label: string, puzzle: Puzzle): string {
     `<span class="person-gender">${GENDER_TEXT[person.gender]}</span>`,
     "</p>",
     "</div>",
-    `<p class="person-status">${STATUS_NOT_PLACED}</p>`,
+    `<p class="person-status">${status}</p>`,
     "</div>",
     clueList(sentences),
     "</li>",
@@ -58,14 +67,17 @@ function personCard(person: Person, label: string, puzzle: Puzzle): string {
 }
 
 /**
- * Het dossier van een puzzel als HTML (spec §9.3). Er staat nog niemand op het bord.
+ * Het dossier van een puzzel als HTML (spec §9.3). Zonder `state` is niemand gekozen en staat
+ * er niemand op het bord; met `state` volgt het dossier de speltoestand (play-state.ts).
  *
  * - UI-DOSSIER: een `li` met class `person-card` per persoon, in de volgorde van `persons`,
  *   met `data-person` (de naam). Een kaart toont het fiche (UI-CHIP, `.chip`), de naam
  *   (`.person-name`), de rol (`.person-role`: "Slachtoffer" of "Verdachte"), het geslacht
- *   (`.person-gender`: "man" of "vrouw"), de status (`.person-status`: "Nog niet geplaatst") en
- *   de clues van de persoon als zinnen (§4.3): een `li` met class `clue` per clue, in de
- *   volgorde van de puzzel.
+ *   (`.person-gender`: "man" of "vrouw"), de status (`.person-status`: "Nog niet geplaatst" of
+ *   de cel waar de persoon staat, volgens UI-COORD) en de clues van de persoon als zinnen
+ *   (§4.3): een `li` met class `clue` per clue, in de volgorde van de puzzel.
+ * - UI-SELECT: het fiche op de kaart staat in een knop (`button.person-select`) met
+ *   `aria-pressed="true"` als de persoon gekozen is en anders `"false"`.
  * - UI-GLOBAL: heeft de puzzel globale clues, dan volgt na de kaarten het blok `.global-clues`
  *   met de kop "Algemeen" en de zinnen, in de volgorde van `globalClues`. Zonder globale clues
  *   is er geen blok en geen kop.
@@ -73,12 +85,12 @@ function personCard(person: Person, label: string, puzzle: Puzzle): string {
  *   de `ClueSentenceError` met het regel-ID: er komt geen half dossier terug.
  *
  * De kop "Het dossier" komt uit de mock-up; de spec vraagt hem niet. Heeft een persoon een rol
- * of geslacht buiten het formaat (R-PERS-2), dan gooit de functie ook een fout. De puzzel zelf
- * verandert niet.
+ * of geslacht buiten het formaat (R-PERS-2), dan gooit de functie ook een fout. De puzzel en de
+ * toestand veranderen niet.
  */
-export function renderDossier(puzzle: Puzzle): string {
+export function renderDossier(puzzle: Puzzle, state?: PlayState): string {
   const labels = chipLabels(puzzle.persons.map((person) => person.name));
-  const cards = puzzle.persons.map((person, index) => personCard(person, labels[index] ?? person.name, puzzle));
+  const cards = puzzle.persons.map((person, index) => personCard(person, labels[index] ?? person.name, puzzle, state));
   const globalSentences = puzzle.globalClues.map((clue) => clueSentence(clue, null, puzzle));
 
   // UI-GLOBAL: zonder globale clues geen kop "Algemeen".

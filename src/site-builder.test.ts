@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
-import { buildKind, buildSite } from "./site-builder.js";
+import { browserModules, buildKind, buildSite } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
 
 /*
@@ -34,6 +34,18 @@ function filesIn(dir: string): string[] {
     .filter((entry) => statSync(join(dir, entry)).isFile())
     .map((entry) => entry.split("\\").join("/"))
     .sort();
+}
+
+/** De pagina's van een build: alle bestanden behalve de ES-modules van de browsercode onder js/. */
+function pagesIn(dir: string): string[] {
+  return filesIn(dir).filter((file) => !file.startsWith("js/"));
+}
+
+/** De ES-modules van de browsercode in een build, als pad vanaf js/. */
+function modulesIn(dir: string): string[] {
+  return filesIn(dir)
+    .filter((file) => file.startsWith("js/"))
+    .map((file) => file.slice("js/".length));
 }
 
 const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
@@ -155,18 +167,33 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
 
 // --- Preview-build: een pagina per testpuzzel en een overzicht --------------------------
 
-test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6 en tuinhuis-4x4, en verder alleen de startpagina", async (t) => {
+test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6 en tuinhuis-4x4, en verder alleen de startpagina en de browsercode onder js/", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   const expected = ["index.html", ...GOLDEN_NAMES.map(page)];
-  assert.deepEqual(filesIn(outDir), expected);
-  assert.deepEqual([...result.files].sort(), expected);
+  assert.deepEqual(pagesIn(outDir), expected);
+  // `files` noemt elk bestand dat de build schreef, en niets anders.
+  assert.deepEqual([...result.files].sort(), filesIn(outDir));
 
   const testPuzzles = await loadTestPuzzles(GOLDEN_DIR);
   assert.equal(read(outDir, "index.html"), renderPreviewStartPage(GOLDEN_NAMES));
-  for (const { title, puzzle } of testPuzzles) {
-    assert.equal(read(outDir, page(title)), renderPuzzlePage(title, puzzle));
+  for (const { title, puzzle, solution } of testPuzzles) {
+    assert.equal(read(outDir, page(title)), renderPuzzlePage(title, puzzle, solution));
   }
+});
+
+test('UI-PREVIEW: in een preview-build heeft de pagina van elke testpuzzel de knop "Toon oplossing (alleen preview)" en de oplossing van die puzzel', async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  for (const name of GOLDEN_NAMES) {
+    const html = read(outDir, page(name));
+    assert.equal(html.match(/<button type="button" class="show-solution">Toon oplossing \(alleen preview\)<\/button>/g)?.length, 1, name);
+    const data = /<script type="application\/json" id="solution-data">([\s\S]*?)<\/script>/.exec(html)?.[1];
+    assert.ok(data !== undefined, `${name}: de oplossing staat niet op de pagina`);
+    assert.deepEqual(JSON.parse(data), JSON.parse(readFileSync(join(GOLDEN_DIR, `${name}.solution.json`), "utf8")));
+  }
+  // De startpagina van de preview heeft geen knop en geen oplossing.
+  assert.doesNotMatch(read(outDir, "index.html"), /Toon oplossing|placements/);
 });
 
 test("UI-PREVIEW: een preview-build heeft geen pagina voor een puzzel uit src/model/fixtures/", async (t) => {
@@ -187,7 +214,7 @@ test("UI-PREVIEW: een nieuwe *.puzzle.json in de fixturemap krijgt zonder codewi
   copyGolden(fixtureDir, "landhuis-6x6", "nieuw-6x6");
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  assert.deepEqual(filesIn(outDir), ["index.html", ...[...GOLDEN_NAMES, "nieuw-6x6"].sort().map(page)]);
+  assert.deepEqual(pagesIn(outDir), ["index.html", ...[...GOLDEN_NAMES, "nieuw-6x6"].sort().map(page)]);
   assert.match(read(outDir, "index.html"), /<a href="testpuzzels\/nieuw-6x6\.html">nieuw-6x6<\/a>/);
   assert.match(read(outDir, page("nieuw-6x6")), /<h1 class="puzzle-title">nieuw-6x6<\/h1>/);
 });
@@ -312,7 +339,8 @@ test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview
   const previewDir = tempDir(t);
   const preview = run("preview", previewDir);
   assert.equal(preview.status, 0, preview.stderr);
-  assert.deepEqual(filesIn(previewDir), ["index.html", ...GOLDEN_NAMES.map(page)]);
+  assert.deepEqual(pagesIn(previewDir), ["index.html", ...GOLDEN_NAMES.map(page)]);
+  assert.ok(modulesIn(previewDir).includes("ui/play.js"), "de preview-build van het script heeft geen browsercode");
 
   for (const vercelEnv of [undefined, "production", "Preview"]) {
     const outDir = tempDir(t);
@@ -347,7 +375,7 @@ test("UI-PREVIEW: een preview-build na het verwijderen van een fixture laat de p
   assert.ok(existsSync(join(outDir, page("tijdelijk"))));
   rmSync(join(fixtureDir, "tijdelijk.puzzle.json"));
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  assert.deepEqual(filesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(page)]);
+  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(page)]);
 });
 
 test("ALG: de build laat andere bestanden in de uitvoermap staan en maakt de map aan als ze er niet is", async (t) => {
@@ -367,3 +395,155 @@ test("ALG: de build wijzigt de fixturemap niet", async (t) => {
   await buildSite({ vercelEnv: "preview", outDir: tempDir(t), fixtureDir });
   assert.deepEqual(filesIn(fixtureDir).map((file) => [file, read(fixtureDir, file)]), before);
 });
+
+// --- De browsercode: ES-modules uit dist/ in js/ ------------------------------------------
+
+/** De map met de gebouwde modules: de tests draaien zelf uit dist/. */
+const DIST_DIR = fileURLToPath(new URL("./", import.meta.url));
+const ENTRY = "ui/play.js";
+
+/** Elke import-specifier in de tekst van een module: `from "x"`, `import "x"` en `import("x")`. */
+function importSpecifiers(source: string): string[] {
+  const patterns = [/\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']/g];
+  return patterns.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1] ?? ""));
+}
+
+/** Waar een relatieve import van `file` naar wijst, als pad vanaf de map met modules. */
+function importedFile(file: string, specifier: string): string {
+  return posix.normalize(posix.join(posix.dirname(file), specifier));
+}
+
+/** Zet de bestanden van een module-map neer, voor een proef met `browserModules`. */
+function writeModules(dir: string, sources: Record<string, string>): void {
+  for (const [file, source] of Object.entries(sources)) {
+    mkdirSync(join(dir, posix.dirname(file)), { recursive: true });
+    writeFileSync(join(dir, file), source);
+  }
+}
+
+test("ALG: een preview-build bevat het entrypunt van de browsercode en elke module die het importeert, en geen andere", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  const modules = modulesIn(outDir);
+  assert.ok(modules.includes(ENTRY), "het entrypunt ontbreekt");
+
+  // Vanaf het entrypunt de imports volgen, in de bestanden van de build zelf.
+  const reachable = new Set<string>();
+  const queue = [ENTRY];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    if (reachable.has(file)) continue;
+    assert.ok(modules.includes(file), `${file} wordt geïmporteerd maar staat niet in de build`);
+    reachable.add(file);
+    for (const specifier of importSpecifiers(read(outDir, `js/${file}`))) {
+      assert.match(specifier, /^\.\.?\//, `${file} importeert ${specifier}: geen relatief pad`);
+      queue.push(importedFile(file, specifier));
+    }
+  }
+  assert.deepEqual([...reachable].sort(), modules);
+  // De speltoestand, het bord, het dossier en het puzzelformaat horen erbij.
+  for (const expected of ["ui/play-state.js", "ui/board.js", "ui/dossier.js", "model/puzzle.js", "model/solution.js"]) {
+    assert.ok(modules.includes(expected), `${expected} ontbreekt in de build`);
+  }
+});
+
+test("ALG: de modulegraaf vanaf het browser-entrypunt bevat geen node:-import en geen bestand uit src/verifier/, src/solver/, src/generator/ of src/publish/", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  const modules = modulesIn(outDir);
+  assert.ok(modules.length >= 5, "te weinig modules: de proef bewijst niets");
+  for (const file of modules) {
+    assert.doesNotMatch(file, /^(verifier|solver|generator|publish)\//, `${file} hoort niet in de browser`);
+    assert.match(file, /^(ui|model)\/[\w-]+\.js$/, `${file} komt niet uit src/ui/ of src/model/`);
+    assert.doesNotMatch(file, /\.test\.js$/);
+    for (const specifier of importSpecifiers(read(outDir, `js/${file}`))) {
+      assert.ok(!specifier.startsWith("node:"), `${file} importeert ${specifier}`);
+      assert.match(specifier, /^\.\.?\/[\w./-]+\.js$/, `${file} importeert ${specifier}: geen module van de site`);
+      assert.doesNotMatch(importedFile(file, specifier), /^(\.\.|verifier|solver|generator|publish)\//, `${file} importeert ${specifier}`);
+    }
+  }
+});
+
+test("ALG: elke module in de build is de gebouwde module uit dist/, zonder de verwijzing naar een sourcemap die er niet is", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  for (const file of modulesIn(outDir)) {
+    const built = read(DIST_DIR, file);
+    const shipped = read(outDir, `js/${file}`);
+    assert.doesNotMatch(shipped, /sourceMappingURL/, file);
+    assert.equal(shipped, built.replace(/\n\/\/# sourceMappingURL=.*\n?$/, "\n"), file);
+  }
+  assert.deepEqual(filesIn(outDir).filter((file) => file.endsWith(".map") || file.endsWith(".d.ts") || file.endsWith(".ts")), []);
+});
+
+test("ALG: de pagina van een testpuzzel verwijst naar het entrypunt met een adres dat vanaf die pagina in de build uitkomt", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  for (const name of GOLDEN_NAMES) {
+    const sources = [...read(outDir, page(name)).matchAll(/<script type="module" src="([^"]*)"><\/script>/g)].map((match) => match[1] ?? "");
+    assert.equal(sources.length, 1, name);
+    const file = posix.normalize(posix.join(posix.dirname(page(name)), sources[0] ?? ""));
+    assert.equal(file, `js/${ENTRY}`);
+    assert.ok(existsSync(join(outDir, file)), `${file} staat niet in de build`);
+  }
+});
+
+test("G-4: een productiebuild bevat geen browsercode, ook niet in een map waar een preview-build stond", async (t) => {
+  const outDir = tempDir(t);
+  const fresh = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
+  assert.deepEqual(fresh.files, ["index.html"]);
+  assert.ok(!existsSync(join(outDir, "js")));
+
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  assert.ok(existsSync(join(outDir, "js", ENTRY)));
+  await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
+  assert.ok(!existsSync(join(outDir, "js")));
+  assert.deepEqual(filesIn(outDir), ["index.html"]);
+});
+
+test("ALG: een preview-build laat geen module van een eerdere build achter", async (t) => {
+  const outDir = tempDir(t);
+  mkdirSync(join(outDir, "js", "verifier"), { recursive: true });
+  writeFileSync(join(outDir, "js", "verifier", "oud.js"), "export {};\n");
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  assert.ok(!existsSync(join(outDir, "js", "verifier")));
+  assert.ok(existsSync(join(outDir, "js", ENTRY)));
+});
+
+test("ALG: browserModules volgt import, export-from en import zonder naam, ook over meer regels, en slaat over wat niet bereikbaar is", async (t) => {
+  const dir = tempDir(t);
+  writeModules(dir, {
+    "ui/play.js": 'import { a } from "./a.js";\nimport {\n  b,\n  c,\n} from "../model/b.js";\nimport "./side.js";\nexport const text = "geen import from \\"./nep.js\\"";\n//# sourceMappingURL=play.js.map\n',
+    "ui/a.js": 'export { d } from "../model/d.js";\nexport const a = 1;\n',
+    "ui/side.js": "export {};\n",
+    "model/b.js": 'import { d } from "./d.js";\nexport const b = d;\nexport const c = d;\n',
+    "model/d.js": "export const d = 1;\n",
+    "model/unused.js": 'import { readFileSync } from "node:fs";\n',
+    "verifier/verify.js": "export {};\n",
+  });
+  const modules = await browserModules(dir, "ui/play.js");
+  assert.deepEqual([...modules.keys()].sort(), ["model/b.js", "model/d.js", "ui/a.js", "ui/play.js", "ui/side.js"]);
+  assert.equal(modules.get("ui/a.js"), 'export { d } from "../model/d.js";\nexport const a = 1;\n');
+  // De verwijzing naar de sourcemap gaat niet mee: de map komt niet in de build.
+  assert.doesNotMatch(modules.get("ui/play.js") ?? "", /sourceMappingURL/);
+});
+
+const BAD_GRAPHS: Array<[what: string, sources: Record<string, string>, message: RegExp]> = [
+  ["een node:-module importeert", { "ui/play.js": 'import { readFileSync } from "node:fs";\n' }, /node:fs/],
+  ["indirect een node:-module importeert", { "ui/play.js": 'import "./a.js";\n', "ui/a.js": 'import { join } from "node:path";\n' }, /node:path in ui\/a\.js/],
+  ["een pakket importeert", { "ui/play.js": 'import fc from "fast-check";\n' }, /fast-check/],
+  ["een module met import() laadt", { "ui/play.js": 'const later = await import("./a.js");\n', "ui/a.js": "export {};\n" }, /import\(/],
+  ["een module buiten de map importeert", { "ui/play.js": 'import "../../buiten.js";\n' }, /buiten/],
+  ["een module importeert die er niet is", { "ui/play.js": 'import "./weg.js";\n' }, /ui\/weg\.js/],
+  ["uit src/verifier/ importeert", { "ui/play.js": 'import "../verifier/verify.js";\n', "verifier/verify.js": "export {};\n" }, /verifier\/verify\.js/],
+  ["uit src/solver/ importeert", { "ui/play.js": 'import "../solver/solve.js";\n', "solver/solve.js": "export {};\n" }, /solver\/solve\.js/],
+  ["uit src/generator/ importeert", { "ui/play.js": 'import "../generator/gen.js";\n', "generator/gen.js": "export {};\n" }, /generator\/gen\.js/],
+  ["indirect uit src/publish/ importeert", { "ui/play.js": 'import "../model/a.js";\n', "model/a.js": 'export * from "../publish/generate.js";\n', "publish/generate.js": "export {};\n" }, /publish\/generate\.js/],
+];
+
+for (const [what, sources, message] of BAD_GRAPHS) {
+  test(`ALG: browserModules weigert browsercode die ${what}`, async (t) => {
+    const dir = tempDir(t);
+    writeModules(dir, sources);
+    await assert.rejects(browserModules(dir, "ui/play.js"), message);
+  });
+}

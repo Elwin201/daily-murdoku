@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "test": "tsc && node --test dist/",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json && tsc -p tsconfig.browser.json",
     "lint": "biome lint --error-on-warnings src e2e playwright.config.ts",
     "audit": "npm audit --audit-level=high"
   },
