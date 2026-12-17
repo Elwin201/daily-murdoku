@@ -389,6 +389,32 @@ test("ALG: een preview-build meldt per testseed, in volgorde, de goedgekeurde po
   assert.deepEqual({ ...bySeed.get("preview:3"), ms: 0 }, { seed: "preview:3", attempt: undefined, rejected: 3, ms: 0 });
 });
 
+test("G-1: twee preview-builds met dezelfde generate geven bytegelijke bestanden, ook als generate de ene keer langzamer is: geen tijd, poging of logregel staat in een bestand", async (t) => {
+  const pause = (ms: number): void => {
+    const until = performance.now() + ms;
+    while (performance.now() < until);
+  };
+  const first = await stub();
+  const slow = await stub();
+  const a = tempDir(t);
+  const b = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir: a, fixtureDir: GOLDEN_DIR, generate: first.generate });
+  await buildSite({
+    vercelEnv: "preview",
+    outDir: b,
+    fixtureDir: GOLDEN_DIR,
+    generate: (seed, difficulty) => {
+      pause(8);
+      return slow.generate(seed, difficulty);
+    },
+  });
+  assert.deepEqual(filesIn(a), filesIn(b));
+  for (const file of filesIn(a)) {
+    assert.equal(read(a, file), read(b, file), file);
+    assert.doesNotMatch(read(a, file), /Testseed|\b\d+ ms\b/, file);
+  }
+});
+
 test("ALG: de regel in de buildlog noemt de testseed, de poging en de tijd in milliseconden, of dat er geen puzzel is", () => {
   assert.equal(testSeedLogLine({ seed: "preview:1", attempt: 1, rejected: 0, ms: 458 }), 'Testseed "preview:1": poging 1, 458 ms');
   assert.equal(testSeedLogLine({ seed: "snapshot:2", attempt: 3, rejected: 2, ms: 0 }), 'Testseed "snapshot:2": poging 3, 0 ms');

@@ -9,6 +9,7 @@ import { TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
 import { serializePuzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
 import { generate } from "./publish/generate.js";
+import { SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
@@ -416,6 +417,49 @@ test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testse
     assert.ok(match !== null, `onverwachte regel voor ${seed}: ${line}`);
     assert.equal(match[1], seed);
     assert.equal(Number(match[2]), attempt, seed);
+  }
+});
+
+const SNAPSHOT_DIR = fileURLToPath(new URL("../src/fixtures/snapshots/", import.meta.url));
+
+test("G-1: de pagina van een snapshotseed in de preview-build toont bytegelijk de puzzel en de oplossing van de vaste snapshot van de generatortests (UI-PREVIEW, §7 Determinisme)", () => {
+  const { outDir } = previewBuildByScript();
+  assert.ok(SNAPSHOT_SEEDS.length >= 3);
+  for (const seed of SNAPSHOT_SEEDS) {
+    const html = read(outDir, page(testSeedName(seed)));
+    for (const [id, suffix] of [["puzzle-data", ".puzzle.json"], ["solution-data", ".solution.json"]] as const) {
+      const snapshot = readFileSync(join(SNAPSHOT_DIR, `${snapshotName(seed)}${suffix}`), "utf8").trimEnd();
+      assert.ok(html.includes(`<script type="application/json" id="${id}">${snapshot.replaceAll("<", "\\u003c")}</script>`), `${seed}: ${id}`);
+    }
+  }
+});
+
+test('G-4: geen bestand van een preview-build, ook de browsercode niet, bevat een seed van de puzzel van de dag ("daily-murdoku:" met een datum), en geen bestandsnaam bevat een dubbele punt (G-2, besluit V65)', () => {
+  const { outDir } = previewBuildByScript();
+  for (const file of filesIn(outDir)) {
+    assert.ok(!file.includes(":"), file);
+    assert.doesNotMatch(read(outDir, file), /daily-murdoku:\s*\d{4}-\d{2}-\d{2}/, file);
+  }
+});
+
+test("UI-BUILD: de browsercode van een preview-build kent de testseeds, de generator en de afkeuring van G-3 niet: die blijven in de build (G-4)", () => {
+  const { outDir } = previewBuildByScript();
+  const modules = filesIn(outDir).filter((file) => file.startsWith("js/"));
+  assert.ok(modules.length > 0);
+  for (const file of modules) {
+    assert.doesNotMatch(read(outDir, file), /preview:\d|snapshot:\d|PublicationError|generateTestPuzzle|TEST_SEEDS/, file);
+  }
+});
+
+test("G-8: het dossier op de pagina van een testseed toont eerst het slachtoffer en dan de verdachten op naam, gesorteerd op UTF-16-code-eenheden (UI-DOSSIER)", () => {
+  const { outDir } = previewBuildByScript();
+  for (const seed of TEST_SEEDS) {
+    const html = read(outDir, page(testSeedName(seed)));
+    const cards = [...html.matchAll(/<li class="person-card" data-person="([^"]*)">[\s\S]*?<span class="person-role">([^<]*)<\/span>/g)];
+    assert.equal(cards.length, 6, seed);
+    assert.deepEqual(cards.map((card) => card[2]), ["Slachtoffer", ...Array(5).fill("Verdachte")], seed);
+    const suspects = cards.slice(1).map((card) => card[1] ?? "");
+    assert.deepEqual(suspects, [...suspects].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), seed);
   }
 });
 
