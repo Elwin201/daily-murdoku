@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { testSeedName } from "../src/generated-test-puzzles.js";
 import { parsePuzzle, type Puzzle } from "../src/model/puzzle.js";
 import { expect, type Page } from "./fixtures.js";
 
@@ -7,6 +8,9 @@ import { expect, type Page } from "./fixtures.js";
  * src/fixtures/golden/ heeft er een eigen pagina. De specs lezen de fixture zelf in om te
  * weten wat de pagina moet tonen, en openen de pagina van de geteste site: in CI de
  * preview-deploy op Vercel, lokaal de preview-build uit public/ (besluit V69).
+ *
+ * Daarnaast heeft elke testseed er een pagina met de puzzel die de generator uit die seed
+ * maakt (besluit V58); zie gegenereerde-testpuzzels.spec.ts.
  */
 const GOLDEN_DIR = new URL("../src/fixtures/golden/", import.meta.url);
 const PUZZLE_SUFFIX = ".puzzle.json";
@@ -27,6 +31,11 @@ export function golden(name: string): Puzzle {
 /** Het adres van de pagina van een testpuzzel op de geteste site. */
 export function testPuzzleUrl(name: string): string {
   return `/testpuzzels/${encodeURIComponent(name)}.html`;
+}
+
+/** Het adres van de pagina van de gegenereerde testpuzzel van een testseed: "preview:1" staat op /testpuzzels/preview-1.html. */
+export function testSeedUrl(seed: string): string {
+  return testPuzzleUrl(testSeedName(seed));
 }
 
 /** Opent de pagina van een golden fixture op de geteste site en geeft de puzzel van die fixture terug. */
