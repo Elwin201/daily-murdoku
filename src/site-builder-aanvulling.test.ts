@@ -30,6 +30,11 @@ function filesIn(dir: string): string[] {
     .sort();
 }
 
+/** De pagina's van een build: alle bestanden behalve de browsercode onder js/ (story F3a). */
+function pagesIn(dir: string): string[] {
+  return filesIn(dir).filter((file) => !file.startsWith("js/"));
+}
+
 const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
 const json = (dir: string, file: string): any => JSON.parse(read(dir, file));
 
@@ -152,7 +157,7 @@ test("UI-INDEX: de preview-build uit de echte map heeft een unieke link per *.pu
   for (const [href] of links) {
     assert.ok(existsSync(join(outDir, decodeURIComponent(href))), `${href} wijst naar een pagina die er niet is`);
   }
-  assert.deepEqual(filesIn(outDir), ["index.html", ...GOLDEN_NAMES.map((name) => `testpuzzels/${name}.html`)]);
+  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map((name) => `testpuzzels/${name}.html`)]);
 });
 
 test("UI-HEAD: de kop van elke golden fixture uit de echte map toont zijn naam, zijn graad in woorden uit het veld difficulty en zijn rastergrootte uit het veld size", async (t) => {
@@ -240,7 +245,7 @@ test("V-DIFFICULTY: de geldige graden makkelijk, gemiddeld en moeilijk laten de 
     copyGolden(fixtureDir, "tuinhuis-4x4", "graad", { puzzle: (puzzle) => { puzzle.difficulty = difficulty; } });
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-    assert.deepEqual(filesIn(outDir), ["index.html", "testpuzzels/graad.html"]);
+    assert.deepEqual(pagesIn(outDir), ["index.html", "testpuzzels/graad.html"]);
   }
 });
 

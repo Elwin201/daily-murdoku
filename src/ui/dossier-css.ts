@@ -17,12 +17,17 @@ export const DOSSIER_CSS: string = [
   ".person-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:12px;margin:0;padding:0;list-style:none}",
   ".person-card{display:flex;flex-direction:column;gap:10px;min-width:0;box-sizing:border-box;padding:14px 16px;border:1px solid #D8CDB8;border-radius:8px;background-color:#FBF7EE}",
   ".person-head{display:flex;align-items:center;gap:12px;min-height:44px}",
+  // UI-SELECT: de knop om het fiche heen. Een gekozen persoon heeft een ring om zijn fiche; de
+  // rand is er altijd, zodat de kaart niet verspringt. Met de rand is de knop 48 bij 48.
+  `.person-select{display:inline-flex;flex:none;margin:0;padding:2px;border:2px solid transparent;border-radius:999px;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}`,
+  `.person-select[aria-pressed="true"]{border-color:${INK}}`,
   ".person-id{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}",
   ".person-name{margin:0;font-size:19px;font-weight:500;line-height:1.2;overflow-wrap:anywhere}",
   `.person-meta{display:flex;flex-wrap:wrap;gap:0 8px;margin:0;font-size:12px;letter-spacing:.04em;color:${MUTED}}`,
   ".person-role{font-weight:600}",
-  // De status staat rechts op de kaart en mag over twee regels lopen, zodat de naam ruimte houdt.
-  `.person-status{flex:none;max-width:6em;margin:0;font-size:12px;line-height:1.3;text-align:right;color:${MUTED}}`,
+  // De status staat rechts op de kaart. "Nog niet geplaatst" loopt over twee regels, zodat de
+  // naam ruimte houdt; een cel ("Rij 2, kolom 2") past op één regel.
+  `.person-status{flex:none;max-width:7.5em;margin:0;font-size:12px;line-height:1.3;text-align:right;color:${MUTED}}`,
   ".clues{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}",
   ".clue{font-size:15px;line-height:1.45}",
   ".global-clues{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid #CDBFA6}",

@@ -1,7 +1,8 @@
 /*
  * De stijl van de plattegrond (spec §9.2). `renderBoard` zet alleen klassen op de HTML; deze
  * regels maken daar het bord van: het raster, de muren (UI-WALL), de kamerkleuren (UI-ROOM),
- * de arcering (UI-BLOCK), de nummers langs de rand (UI-AXIS) en de legenda. De pagina zet
+ * de arcering (UI-BLOCK), de nummers langs de rand (UI-AXIS), de plaats van een fiche op een
+ * cel (UI-CHIP) en de legenda. De pagina zet
  * `BOARD_CSS` in een `<style>`-element.
  *
  * Fonts en de verdere huisstijl horen hier niet: het bord neemt het lettertype van de pagina
@@ -56,6 +57,10 @@ export const BOARD_CSS: string = [
   // wordt hooguit zo breed als de cellen van zijn eigen kamer in die rij en breekt daarna af.
   ".room-name{position:absolute;z-index:1;top:4px;left:6px;width:max-content;max-width:calc(var(--room-run,1)*100% - 10px);font-size:10px;font-weight:600;line-height:1.2;letter-spacing:.04em;text-align:left;overflow-wrap:anywhere;color:#3D3530;pointer-events:none}",
   ".icon{width:62%;height:62%;pointer-events:none}",
+  // UI-CHIP: het fiche van een persoon staat op de cel, over het icoon van een bezetbaar object
+  // heen en net onder het midden, zodat de kamernaam bovenin leesbaar blijft (UI-ROOM). Op een
+  // kleine cel is het fiche kleiner dan in het dossier. Een klik erop is een klik op de cel.
+  ".cell .chip{position:absolute;z-index:2;top:calc(50% + 6px);left:50%;transform:translate(-50%,-50%);min-width:0;width:62%;height:62%;max-width:40px;max-height:40px;pointer-events:none}",
   ".legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;font-size:13px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:8px}",
   ".legend-swatch{flex:none;width:18px}",
