@@ -52,6 +52,17 @@ for (const size of SIZES) {
     assert.ok(report.removedClues >= report.candidates && report.flippedClues >= report.candidates);
     assert.ok(report.verifyMs.length >= report.candidates);
     assert.equal(report.generateMs.length, size === PUBLISHED_SIZE ? report.seeds : 0);
+
+    // Elke seed van deze shard is gecontroleerd, geen minder en geen meer: het aantal volgt uit het aantal seeds en de plaats van de shard.
+    const { index, count } = CONFIG.shard;
+    assert.equal(report.seeds, Math.max(0, Math.floor((CONFIG.seeds - index) / count) + 1));
+    // `generate` is voor elke seed gedraaid en elke seed heeft een aantal pogingen.
+    if (size === PUBLISHED_SIZE) {
+      assert.equal(
+        Object.values(report.attempts).reduce((total, seeds) => total + seeds, 0),
+        report.seeds,
+      );
+    }
   });
 }
 
