@@ -236,16 +236,8 @@ test('UI-PLACE: zonder keuze een persoon van het bord oppakken: [1, 1] is leeg, 
   await expect(status(page, "Femke")).toHaveText(NOT_PLACED);
 });
 
-test("UI-PLACE: zonder keuze doet een klik op een vrije cel niets (doorstrepen komt in story F3b)", async ({ page }) => {
-  await openTestPuzzle(page, FEEST);
-  await place(page, "Femke", [1, 1]);
-  const before = await page.getByRole("main").innerHTML();
-
-  await cell(page, [0, 0]).click();
-  await cell(page, [5, 5]).click();
-
-  expect(await page.getByRole("main").innerHTML()).toBe(before);
-});
+// Zonder keuze streept een klik op een vrije cel haar door (UI-CROSS, story F3b): die tests
+// staan in e2e/dimmen-doorstrepen.spec.ts.
 
 // --- UI-BLOCKED-CLICK ------------------------------------------------------------------------
 
@@ -336,15 +328,47 @@ test("UI-BLOCKED-CLICK: een actie haalt de melding eerder weg, en een latere mel
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-BLOCKED-CLICK: een klik die niets doet (een vrije cel zonder keuze) verlengt de melding niet", async ({ page }) => {
+test("UI-BLOCKED-CLICK: een klik naast het bord en het dossier doet niets en verlengt de melding niet", async ({ page }) => {
   await openWithPausedClock(page);
   await cell(page, [2, 4]).click();
   await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
 
-  await cell(page, [0, 0]).click();
+  await page.getByRole("heading", { level: 1 }).click();
   await expect(page.getByRole("status")).toHaveText(BLOCKED);
   await page.clock.runFor(1000);
   await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("UI-BLOCKED-CLICK: alleen de focus verplaatsen, met Tab of naar een andere knop, laat de melding staan en verlengt haar niet (UI-KEYS)", async ({ page }) => {
+  // Besluit van de product owner bij PR #90.
+  await openWithPausedClock(page);
+  await person(page, "Femke").click();
+  await cell(page, [2, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await person(page, "Koen").focus();
+  await expect(person(page, "Koen")).toBeFocused();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  // De keuze is er ook nog: de focus verplaatsen is geen stap.
+  await expect(person(page, "Femke")).toHaveAttribute("aria-pressed", "true");
+
+  await page.clock.runFor(999);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("UI-BLOCKED-CLICK: doorstrepen is een stap als elke andere: de melding is meteen weg (UI-CROSS)", async ({ page }) => {
+  await openWithPausedClock(page);
+  await cell(page, [2, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  await cell(page, [0, 0]).click();
+  await expect(page.getByRole("status")).toHaveText("");
+  await expect(cell(page, [0, 0])).toHaveAccessibleName(/, doorgestreept$/);
 });
 
 // --- UI-PREVIEW: "Toon oplossing (alleen preview)" -------------------------------------------

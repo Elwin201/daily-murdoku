@@ -3,7 +3,7 @@ import { cellCoordinate } from "./board.js";
 import { chipLabels, renderChip } from "./chip.js";
 import { clueSentence } from "./clue-sentence.js";
 import { escapeHtml } from "./html.js";
-import type { PlayState } from "./play-state.js";
+import { clueKey, type PlayState } from "./play-state.js";
 
 /*
  * Het dossier (spec §9.3): een kaart per persoon met zijn clues als zinnen, en de globale
@@ -23,9 +23,18 @@ const GENDER_TEXT: Record<Gender, string> = { m: "man", v: "vrouw" };
 /** UI-DOSSIER: de status van een persoon die nog niet op het bord staat. */
 const STATUS_NOT_PLACED = "Nog niet geplaatst";
 
-/** Een lijst clue-zinnen (§4.3), in de gegeven volgorde. Elke zin is een `li` met class `clue`. */
-function clueList(sentences: readonly string[]): string {
-  const items = sentences.map((sentence) => `<li class="clue">${escapeHtml(sentence)}</li>`);
+/**
+ * Een lijst clue-zinnen (§4.3), in de gegeven volgorde. Elke zin is een `li` met class `clue`.
+ * UI-TICK: de zin staat met een afvinkvakje in één `label`, zodat de zin de toegankelijke naam
+ * van het vakje is en een klik op de zin het vakje bedient. `person` is de persoon van de
+ * clues, of `null` voor de globale clues; een vakje staat aan als de speltoestand de clue als
+ * afgevinkt kent.
+ */
+function clueList(sentences: readonly string[], person: string | null, state: PlayState | undefined): string {
+  const items = sentences.map((sentence, index) => {
+    const checked = state?.ticked.has(clueKey(person, index)) === true ? " checked" : "";
+    return `<li class="clue"><label class="clue-label"><input type="checkbox" class="clue-tick" data-clue-index="${index}"${checked}><span class="clue-text">${escapeHtml(sentence)}</span></label></li>`;
+  });
   return ['<ul class="clues">', ...items, "</ul>"].join("\n");
 }
 
@@ -61,7 +70,7 @@ function personCard(person: Person, label: string, puzzle: Puzzle, state: PlaySt
     "</div>",
     `<p class="person-status">${status}</p>`,
     "</div>",
-    clueList(sentences),
+    clueList(sentences, person.name, state),
     "</li>",
   ].join("\n");
 }
@@ -81,6 +90,10 @@ function personCard(person: Person, label: string, puzzle: Puzzle, state: PlaySt
  * - UI-GLOBAL: heeft de puzzel globale clues, dan volgt na de kaarten het blok `.global-clues`
  *   met de kop "Algemeen" en de zinnen, in de volgorde van `globalClues`. Zonder globale clues
  *   is er geen blok en geen kop.
+ * - UI-TICK: elke clue-zin, ook de moordregel van het slachtoffer en elke globale clue, staat
+ *   als `.clue-text` in een `label` met een afvinkvakje (`input.clue-tick` met
+ *   `data-clue-index`, de plaats van de clue in zijn lijst). Het vakje heeft `checked` als de
+ *   clue in de speltoestand is afgevinkt; de stijl haalt de zin dan door.
  * - UI-CLUE-ERROR: kan voor een clue geen zin worden gemaakt (T-4, T-8), dan gooit de functie
  *   de `ClueSentenceError` met het regel-ID: er komt geen half dossier terug.
  *
@@ -97,7 +110,7 @@ export function renderDossier(puzzle: Puzzle, state?: PlayState): string {
   const globals =
     globalSentences.length === 0
       ? []
-      : ['<div class="global-clues">', '<h3 class="global-title">Algemeen</h3>', clueList(globalSentences), "</div>"];
+      : ['<div class="global-clues">', '<h3 class="global-title">Algemeen</h3>', clueList(globalSentences, null, state), "</div>"];
 
   return [
     '<section class="dossier" aria-label="Dossier">',

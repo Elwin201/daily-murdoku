@@ -120,8 +120,12 @@ test("UI-PLACE: een gekozen persoon die al op het bord staat, verhuist naar de c
   const state = place(puzzle, both, "Femke", [0, 0]);
   assert.deepEqual(placed(state), { Femke: [0, 0] });
   assert.equal(state.selected, null);
-  // De oude cel is werkelijk vrij: een klik erop zonder keuze doet niets.
-  assert.deepEqual(clickCell(puzzle, state, [1, 1]), state);
+  // De oude cel is werkelijk vrij: een klik erop zonder keuze pakt niemand op, maar streept
+  // haar door (UI-CROSS, sinds story F3b).
+  const after = clickCell(puzzle, state, [1, 1]);
+  assert.deepEqual(placed(after), placed(state));
+  assert.equal(after.selected, null);
+  assert.deepEqual([...after.crossed], ["1,1"]);
 });
 
 test("R-GRID-2: de grenzen van het bord komen uit de puzzel, niet uit een vaste 6: op een 4×4-bord kan [3, 3] wel en [4, 0] niet", () => {
@@ -223,7 +227,7 @@ test('UI-PREVIEW: "Toon oplossing" zet op elke golden fixture precies de oplossi
   for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
     const solution = goldenSolution(name);
-    const shown = showSolution(puzzle, solution);
+    const shown = showSolution(puzzle, initialPlayState(), solution);
     assert.deepEqual(placed(shown), solution.placements, name);
     assert.equal(shown.selected, null, name);
     assert.equal(shown.placements.size, puzzle.size, name);
@@ -232,7 +236,7 @@ test('UI-PREVIEW: "Toon oplossing" zet op elke golden fixture precies de oplossi
 
 test("UI-PREVIEW: na \"Toon oplossing\" werkt het bord als na plaatsen met UI-PLACE: een klik op een cel van de oplossing pakt die persoon op, en plaatsen op een bezette cel verdringt", () => {
   const puzzle = golden("feest-6x6");
-  const shown = showSolution(puzzle, goldenSolution("feest-6x6"));
+  const shown = showSolution(puzzle, initialPlayState(), goldenSolution("feest-6x6"));
   const pickedUp = clickCell(puzzle, shown, [0, 3]);
   assert.equal(pickedUp.selected, "Koen");
   assert.equal(pickedUp.placements.has("Koen"), false);
@@ -248,7 +252,7 @@ test("UI-PREVIEW: de plaatsingen na \"Toon oplossing\" staan op bezetbare cellen
   for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
     const cells = cellsOf(puzzle);
-    const shown = showSolution(puzzle, goldenSolution(name));
+    const shown = showSolution(puzzle, initialPlayState(), goldenSolution(name));
     const rows = new Set<number>();
     const cols = new Set<number>();
     for (const [row, col] of shown.placements.values()) {
