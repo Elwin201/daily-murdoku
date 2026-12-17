@@ -8,7 +8,7 @@ import {
   checkSeeds,
   formatReport,
   propertyConfig,
-  yieldProblem,
+  runYieldProblems,
   type PropertyReport,
   type ShardReport,
 } from "./property.js";
@@ -27,8 +27,9 @@ import { REGRESSION_SEEDS } from "./regression-seeds.js";
  * - `PROPERTY_SHARD=2/4 npm run test:property`: alleen de tweede van vier shards;
  * - `FAST_CHECK_SEED=random npm run test:property`: andere seeds dan de vaste set van CI.
  *
- * Wat alleen over de hele set te zeggen is (elk clue-type komt voor, en de tijden over alle
- * seeds), doet `npm run property:report` met de rapporten van alle shards (report.ts).
+ * Wat alleen over de hele set te zeggen is (elk clue-type komt voor, de opbrengst van een run
+ * in shards, en de tijden over alle seeds), doet `npm run property:report` met de rapporten
+ * van alle shards (report.ts).
  */
 
 const CONFIG = propertyConfig(process.env);
@@ -66,16 +67,16 @@ for (const size of SIZES) {
   });
 }
 
-test("ALG: bij elke N geeft minstens 80% van de seeds bij de eerste poging een kandidaat; een seed zonder kandidaat telt mee (V54)", () => {
+// De opbrengst geldt over alle shards samen, per N (story 6e). Is deze run de hele set, dan
+// controleert hij haar hier; een shard van meer laat dat aan `npm run property:report`
+// (`runYieldProblems`), zodat één zwakke shard de run niet rood maakt.
+test("ALG: elke rastergrootte is gecontroleerd, en is deze run de hele set (één shard), dan geeft bij elke N minstens 80% van de seeds bij de eerste poging een kandidaat; een seed zonder kandidaat telt mee (V54)", () => {
   assert.deepEqual(
     REPORTS.map((report) => report.size),
     SIZES,
     "niet elke rastergrootte is gecontroleerd",
   );
-  assert.deepEqual(
-    REPORTS.flatMap((report) => yieldProblem(report) ?? []),
-    [],
-  );
+  assert.deepEqual(runYieldProblems(CONFIG.shard, REPORTS), []);
 });
 
 test("G-3: elke regressieseed, een seed waarbij de property-test ooit faalde, haalt alle eisen (§7)", () => {

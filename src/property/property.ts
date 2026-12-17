@@ -548,6 +548,18 @@ export function yieldProblem(report: PropertyReport): string | undefined {
         `dat is minder dan ${MIN_YIELD * 100}%`;
 }
 
+/**
+ * De opbrengst die een run van de property-test zelf controleert: `yieldProblem` per
+ * rastergrootte in `reports`, maar alleen als de run de hele set is (één shard, zoals `npm test`
+ * en `npm run test:property` zonder `PROPERTY_SHARD`). De opbrengst geldt over alle shards
+ * samen, per `N` (story 6e, besluit van de product owner op PR #89): een shard van meer is een
+ * deel van de set en meldt hier niets, ook niet als hij zelf onder `MIN_YIELD` blijft. De eis
+ * geldt dan onverkort voor de samengevoegde rapporten, in `setProblems` (`npm run property:report`).
+ */
+export function runYieldProblems(shard: Shard, reports: readonly PropertyReport[]): string[] {
+  return shard.count === 1 ? reports.flatMap((report) => yieldProblem(report) ?? []) : [];
+}
+
 /** De clue-typen uit §4.2 die in geen enkele kandidaat van het rapport voorkomen, in de volgorde van de spec. */
 export function missingClueTypes(report: PropertyReport): string[] {
   return CANDIDATE_CLUE_TYPES.filter((type) => (report.clueTypes[type] ?? 0) === 0);

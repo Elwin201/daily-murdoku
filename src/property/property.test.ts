@@ -26,6 +26,7 @@ import {
   percentile,
   propertyConfig,
   randomSeeds,
+  runYieldProblems,
   setProblems,
   shardOf,
   yieldProblem,
@@ -466,6 +467,33 @@ test("ALG: yieldProblem meldt een opbrengst onder 80%: 8 van de 10 seeds is geno
     "ALG: bij N = 6 geven 7 van de 10 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
   );
   assert.match(yieldProblem(report(4, { seeds: 1000, candidates: 799 })) ?? "", /^ALG: bij N = 4 geven 799 van de 1000 seeds/);
+});
+
+test("ALG: een run controleert de opbrengst zelf alleen als hij de hele set is (één shard); bij meer shards maakt een zwakke shard de run niet rood, want de opbrengst telt over alle shards samen, per N, en dat controleert setProblems (property:report)", () => {
+  const full = (size: number): PropertyReport => report(size, { seeds: 250, candidates: 250 });
+  const weak = (size: number): PropertyReport => (size === 6 ? report(size, { seeds: 250, candidates: 199 }) : full(size));
+  const sizes = (part: (size: number) => PropertyReport): PropertyReport[] => [part(4), part(5), part(6)];
+  const low = "ALG: bij N = 6 geven 199 van de 250 seeds bij de eerste poging een kandidaat; dat is minder dan 80%";
+
+  // Eén shard is de hele set (npm test, en npm run test:property zonder PROPERTY_SHARD): de run controleert de opbrengst zelf.
+  assert.deepEqual(runYieldProblems({ index: 1, count: 1 }, sizes(full)), []);
+  assert.deepEqual(runYieldProblems({ index: 1, count: 1 }, sizes(weak)), [low]);
+
+  // Een shard van meer is een deel van de set: zijn eigen opbrengst is geen eis.
+  for (const count of [2, 4]) {
+    for (let index = 1; index <= count; index++) {
+      assert.deepEqual(runYieldProblems({ index, count }, sizes(weak)), [], `shard ${index}/${count}`);
+    }
+  }
+
+  // De eis zelf blijft gelden, over alle shards samen. Eén zwakke shard van vier: 949 van de 1000, genoeg.
+  const set = (parts: Array<(size: number) => PropertyReport>) =>
+    mergeShardReports(parts.map((part, index) => shardReport(index + 1, parts.length, sizes(part), { seeds: 1000 })));
+  assert.deepEqual(setProblems(set([weak, full, full, full])), []);
+  // Vier zwakke shards: geen shard meldt het zelf, het rapport over de hele set wel (796 van de 1000).
+  assert.deepEqual(setProblems(set([weak, weak, weak, weak])), [
+    "ALG: bij N = 6 geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+  ]);
 });
 
 test("D-3: missingClueTypes noemt elk clue-type uit §4.2 dat in geen kandidaat voorkomt, in de volgorde van de spec; de moordregel telt niet mee", () => {
