@@ -136,7 +136,7 @@ test("R-GRID-2: de grenzen van het bord komen uit de puzzel, niet uit een vaste 
   }
 });
 
-test("UI-COORD: de melding van een plaatsing noemt de cel 1-gebaseerd en in de juiste volgorde: rij eerst, dan kolom", () => {
+test("UI-COORD: de aankondiging van een plaatsing noemt de cel 1-gebaseerd en in de juiste volgorde: rij eerst, dan kolom", () => {
   const puzzle = golden("feest-6x6");
   const table: Array<[Cell, string]> = [
     [[0, 0], "Rij 1, kolom 1"],
@@ -147,8 +147,8 @@ test("UI-COORD: de melding van een plaatsing noemt de cel 1-gebaseerd en in de j
   ];
   for (const [cell, text] of table) {
     const state = place(puzzle, initialPlayState(), "Koen", cell);
-    assert.ok(state.message?.includes("Koen"), state.message ?? "geen melding");
-    assert.ok(state.message?.includes(text), `${state.message} bevat niet ${text}`);
+    assert.ok(state.announcement?.includes("Koen"), state.announcement ?? "geen aankondiging");
+    assert.ok(state.announcement?.includes(text), `${state.announcement} bevat niet ${text}`);
   }
 });
 

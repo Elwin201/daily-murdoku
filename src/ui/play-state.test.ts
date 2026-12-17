@@ -3,12 +3,26 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, type Solution } from "../model/solution.js";
-import { MESSAGE_BLOCKED, clickCell, initialPlayState, showSolution, togglePerson, type PlayState } from "./play-state.js";
+import {
+  ANNOUNCEMENT_SOLUTION_SHOWN,
+  MESSAGE_BLOCKED,
+  MESSAGE_DURATION_MS,
+  clickCell,
+  dismissMessage,
+  initialPlayState,
+  showSolution,
+  togglePerson,
+  type PlayState,
+} from "./play-state.js";
 
 /*
  * De speltoestand (spec §9.4: UI-SELECT, UI-PLACE, UI-BLOCKED-CLICK; UI-PREVIEW voor "Toon
  * oplossing"). De toestand is puur: elke stap geeft een nieuwe toestand terug en raakt de
  * puzzel en de vorige toestand niet aan. De koppeling met de pagina test e2e/kiezen-plaatsen.spec.ts.
+ *
+ * De toestand kent twee teksten (besluit van de product owner bij PR #88): `message` is de
+ * melding die de speler ziet (UI-BLOCKED-CLICK), `announcement` is wat alleen een schermlezer
+ * hoort (UI-KEYS: plaatsen, verplaatsen, verdringen en oppakken).
  *
  * De puzzel is de golden fixture feest-6x6: [1, 1] is een kruk (bezetbaar), [2, 4] een plant
  * en [3, 2] een standbeeld (blokkerend), [0, 0] heeft geen object.
@@ -57,11 +71,12 @@ function deepFreeze<T>(value: T): T {
 
 // --- Begin ---------------------------------------------------------------------------------
 
-test("UI-SELECT: aan het begin is niemand gekozen, staat niemand op het bord en is er geen melding", () => {
+test("UI-SELECT: aan het begin is niemand gekozen, staat niemand op het bord en is er geen melding en geen aankondiging", () => {
   const state = initialPlayState();
   assert.equal(state.selected, null);
   assert.deepEqual(placed(state), {});
   assert.equal(state.message, null);
+  assert.equal(state.announcement, null);
 });
 
 // --- UI-SELECT -----------------------------------------------------------------------------
@@ -185,6 +200,8 @@ test("UI-BLOCKED-CLICK: een cel met een blokkerend object (plant) weigert een ge
   assert.deepEqual(placed(state), {});
   assert.equal(state.selected, "Femke");
   assert.equal(state.message, "Op dit object kan niemand staan.");
+  // De melding is zichtbaar en staat in de statusregio; een aparte aankondiging is er niet.
+  assert.equal(state.announcement, null);
 });
 
 test("UI-BLOCKED-CLICK: een gekozen persoon die al op het bord staat, blijft bij een klik op een blokkerende cel staan waar hij stond", () => {
@@ -213,34 +230,99 @@ test("UI-BLOCKED-CLICK: elke cel van een blokkerend object van meer cellen weige
   }
 });
 
-test("UI-BLOCKED-CLICK: de melding verdwijnt bij de volgende stap die iets doet", () => {
+test("UI-BLOCKED-CLICK: de melding verdwijnt bij de volgende stap die iets doet: kiezen, plaatsen en oppakken laten geen zichtbare melding achter", () => {
   const puzzle = feest();
   const blocked = clickCell(puzzle, togglePerson(puzzle, initialPlayState(), "Femke"), PLANT);
   assert.equal(togglePerson(puzzle, blocked, "Koen").message, null);
-  assert.notEqual(clickCell(puzzle, blocked, STOOL).message, MESSAGE_BLOCKED);
+  const placedState = clickCell(puzzle, blocked, STOOL);
+  assert.equal(placedState.message, null);
+  // Oppakken na een weigering zonder keuze.
+  const refused = clickCell(puzzle, placedState, PLANT);
+  assert.equal(refused.message, MESSAGE_BLOCKED);
+  assert.equal(clickCell(puzzle, refused, STOOL).message, null);
 });
 
-// --- UI-KEYS: de melding voor de live-regio --------------------------------------------------
+test("UI-BLOCKED-CLICK: een weigering haalt de aankondiging van een eerdere plaatsing weg: de schermlezer hoort alleen de melding", () => {
+  const puzzle = feest();
+  const placedState = place(puzzle, initialPlayState(), "Femke", STOOL);
+  assert.notEqual(placedState.announcement, null);
+  const refused = clickCell(puzzle, placedState, PLANT);
+  assert.equal(refused.message, MESSAGE_BLOCKED);
+  assert.equal(refused.announcement, null);
+});
+
+// --- De zichtbare melding verdwijnt vanzelf (besluit van de product owner bij PR #88) ----------
+
+test("UI-BLOCKED-CLICK: dismissMessage haalt de zichtbare melding weg en laat de keuze, de plaatsingen en de aankondiging staan", () => {
+  const puzzle = feest();
+  const chosen = togglePerson(puzzle, place(puzzle, initialPlayState(), "Koen", EMPTY), "Femke");
+  const refused = clickCell(puzzle, chosen, PLANT);
+  assert.equal(refused.message, MESSAGE_BLOCKED);
+
+  const dismissed = dismissMessage(refused);
+  assert.equal(dismissed.message, null);
+  assert.equal(dismissed.selected, "Femke");
+  assert.deepEqual(placed(dismissed), { Koen: EMPTY });
+  assert.equal(dismissed.announcement, refused.announcement);
+  // De vorige toestand is niet meeveranderd.
+  assert.equal(refused.message, MESSAGE_BLOCKED);
+});
+
+test("UI-BLOCKED-CLICK: dismissMessage zonder zichtbare melding geeft dezelfde toestand terug, met de aankondiging van de plaatsing er nog in", () => {
+  const puzzle = feest();
+  const start = initialPlayState();
+  assert.equal(dismissMessage(start), start);
+  const placedState = place(puzzle, start, "Femke", STOOL);
+  assert.equal(dismissMessage(placedState), placedState);
+  assert.ok(dismissMessage(placedState).announcement?.includes("Femke"));
+});
+
+test("UI-BLOCKED-CLICK: een zichtbare melding blijft een paar seconden staan: de vaste duur is 5 seconden", () => {
+  assert.equal(MESSAGE_DURATION_MS, 5000);
+});
+
+// --- UI-KEYS: de aankondiging voor de live-regio, alleen voor schermlezers --------------------
 
 test("UI-KEYS: een plaatsing meldt de persoon en de cel volgens UI-COORD: Femke op [1, 1] is Rij 2, kolom 2", () => {
   const state = place(feest(), initialPlayState(), "Femke", STOOL);
-  assert.ok(state.message?.includes("Femke"), state.message ?? "geen melding");
-  assert.ok(state.message?.includes("Rij 2, kolom 2"), state.message ?? "geen melding");
+  assert.ok(state.announcement?.includes("Femke"), state.announcement ?? "geen aankondiging");
+  assert.ok(state.announcement?.includes("Rij 2, kolom 2"), state.announcement ?? "geen aankondiging");
+});
+
+test("UI-KEYS: plaatsen, verplaatsen, verdringen en oppakken worden aangekondigd maar geven geen zichtbare melding", () => {
+  const puzzle = feest();
+  const placedState = place(puzzle, initialPlayState(), "Femke", STOOL);
+  const moved = place(puzzle, placedState, "Femke", EMPTY);
+  const displaced = place(puzzle, moved, "Koen", EMPTY);
+  const pickedUp = clickCell(puzzle, displaced, EMPTY);
+  for (const [step, state] of Object.entries({ plaatsen: placedState, verplaatsen: moved, verdringen: displaced, oppakken: pickedUp })) {
+    assert.equal(state.message, null, step);
+    assert.ok(state.announcement !== null && state.announcement.length > 0, step);
+  }
+  assert.ok(moved.announcement?.includes("Femke") && moved.announcement.includes("Rij 1, kolom 1"), moved.announcement ?? "");
+});
+
+test("UI-KEYS: een persoon kiezen of de keuze opheffen haalt de aankondiging van de vorige stap weg", () => {
+  const puzzle = feest();
+  const placedState = place(puzzle, initialPlayState(), "Femke", STOOL);
+  const chosen = togglePerson(puzzle, placedState, "Koen");
+  assert.equal(chosen.announcement, null);
+  assert.equal(togglePerson(puzzle, chosen, "Koen").announcement, null);
 });
 
 test("UI-KEYS: een plaatsing die een ander van het bord zet, meldt beide personen", () => {
   const puzzle = feest();
   const state = place(puzzle, place(puzzle, initialPlayState(), "Femke", STOOL), "Koen", STOOL);
   for (const text of ["Koen", "Rij 2, kolom 2", "Femke"]) {
-    assert.ok(state.message?.includes(text), `${text} ontbreekt in: ${state.message}`);
+    assert.ok(state.announcement?.includes(text), `${text} ontbreekt in: ${state.announcement}`);
   }
 });
 
 test("UI-KEYS: oppakken meldt de persoon en de cel waar hij stond", () => {
   const puzzle = feest();
   const state = clickCell(puzzle, place(puzzle, initialPlayState(), "Femke", [3, 0]), [3, 0]);
-  assert.ok(state.message?.includes("Femke"), state.message ?? "geen melding");
-  assert.ok(state.message?.includes("Rij 4, kolom 1"), state.message ?? "geen melding");
+  assert.ok(state.announcement?.includes("Femke"), state.announcement ?? "geen aankondiging");
+  assert.ok(state.announcement?.includes("Rij 4, kolom 1"), state.announcement ?? "geen aankondiging");
 });
 
 // --- UI-PREVIEW: "Toon oplossing" ------------------------------------------------------------
@@ -262,6 +344,13 @@ test('UI-PREVIEW: "Toon oplossing" zet alle personen op hun cel uit de oplossing
 
 test('UI-PREVIEW: na "Toon oplossing" is niemand gekozen, zoals na plaatsen met UI-PLACE', () => {
   assert.equal(showSolution(feest(), feestSolution()).selected, null);
+});
+
+test('UI-PREVIEW: "Toon oplossing" wordt aangekondigd zoals een plaatsing (UI-KEYS): alleen voor schermlezers, zonder zichtbare melding', () => {
+  const state = showSolution(feest(), feestSolution());
+  assert.equal(state.announcement, ANNOUNCEMENT_SOLUTION_SHOWN);
+  assert.equal(ANNOUNCEMENT_SOLUTION_SHOWN, "De oplossing staat op het bord.");
+  assert.equal(state.message, null);
 });
 
 test('UI-PREVIEW: "Toon oplossing" zet alleen personen van de puzzel neer, en faalt als de oplossing iemand mist', () => {

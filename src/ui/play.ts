@@ -3,7 +3,15 @@ import { parsePuzzle } from "../model/puzzle.js";
 import { parseSolution } from "../model/solution.js";
 import { renderBoard } from "./board.js";
 import { renderDossier } from "./dossier.js";
-import { clickCell, initialPlayState, showSolution, togglePerson, type PlayState } from "./play-state.js";
+import {
+  MESSAGE_DURATION_MS,
+  clickCell,
+  dismissMessage,
+  initialPlayState,
+  showSolution,
+  togglePerson,
+  type PlayState,
+} from "./play-state.js";
 
 /*
  * Het entrypunt van de browsercode (spec §9.4): het koppelt de pagina van een puzzel aan de
@@ -13,7 +21,10 @@ import { clickCell, initialPlayState, showSolution, togglePerson, type PlayState
  * De pagina geeft de puzzel mee als JSON (`#puzzle-data`) en, alleen bij een testpuzzel in een
  * preview-build, de oplossing (`#solution-data`, UI-PREVIEW). Elke klik is één stap op de
  * speltoestand; daarna tekent de pagina bord en dossier opnieuw met dezelfde functies als de
- * build (`renderBoard`, `renderDossier`) en zet ze de melding in de live-regio (UI-KEYS).
+ * build (`renderBoard`, `renderDossier`). Een melding voor de speler komt zichtbaar in de
+ * statusregio (UI-BLOCKED-CLICK) en verdwijnt na `MESSAGE_DURATION_MS` vanzelf; een plaatsing
+ * wordt alleen voor een schermlezer aangekondigd, in de visueel verborgen live-regio (UI-KEYS).
+ * De timer van de melding zit hier: de speltoestand zelf blijft puur.
  *
  * Dit is het enige bestand met DOM-code. Het draait alleen in de browser; de tests ervan zijn
  * de E2E-tests (e2e/kiezen-plaatsen.spec.ts). tsconfig.browser.json controleert het met de
@@ -73,15 +84,40 @@ const solution = readData("solution-data", parseSolution);
 
 let state: PlayState = initialPlayState();
 
-/** Neemt de nieuwe toestand over en tekent bord, dossier en melding opnieuw. */
+/** De timer die de zichtbare melding weghaalt; `undefined` als er geen loopt. */
+let messageTimer: number | undefined;
+
+/**
+ * UI-BLOCKED-CLICK: zet de melding van de toestand zichtbaar in de statusregio. Staat er een
+ * melding, dan verdwijnt ze na `MESSAGE_DURATION_MS` vanzelf. Elke nieuwe toestand komt hier
+ * langs en stopt eerst de lopende timer: een nieuwe melding blijft dus zelf de volle duur
+ * staan, en een stap zonder melding haalt de oude meteen weg.
+ */
+function showMessage(): void {
+  window.clearTimeout(messageTimer);
+  messageTimer = undefined;
+  element(".message").textContent = state.message ?? "";
+  if (state.message === null) return;
+  messageTimer = window.setTimeout(() => {
+    messageTimer = undefined;
+    // Alleen de melding verandert: bord en dossier blijven staan, zodat een klik die net
+    // bezig is zijn knop niet kwijtraakt.
+    state = dismissMessage(state);
+    element(".message").textContent = "";
+  }, MESSAGE_DURATION_MS);
+}
+
+/** Neemt de nieuwe toestand over en tekent bord, dossier, melding en aankondiging opnieuw. */
 function update(next: PlayState): void {
   if (next === state) return;
   state = next;
   const restoreFocus = rememberFocus();
   element(".board-section").outerHTML = renderBoard(puzzle, state).trim();
   element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
-  // UI-BLOCKED-CLICK, UI-KEYS: de live-regio kondigt plaatsingen en meldingen aan.
-  element(".message").textContent = state.message ?? "";
+  showMessage();
+  // UI-KEYS: plaatsen, verplaatsen, verdringen en oppakken worden alleen voor een schermlezer
+  // aangekondigd, in de visueel verborgen live-regio.
+  element(".announcement").textContent = state.announcement ?? "";
   restoreFocus();
 }
 

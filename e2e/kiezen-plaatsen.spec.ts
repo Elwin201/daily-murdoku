@@ -1,5 +1,6 @@
 import type { Cell } from "../src/model/puzzle.js";
 import { renderPuzzlePage } from "../src/site.js";
+import { MESSAGE_DURATION_MS } from "../src/ui/play-state.js";
 import { expect, target, test, type Page } from "./fixtures.js";
 import { golden, openTestPuzzle, testPuzzleUrl } from "./testpuzzels.js";
 
@@ -12,6 +13,11 @@ import { golden, openTestPuzzle, testPuzzleUrl } from "./testpuzzels.js";
  * De puzzel is de golden fixture feest-6x6: [1, 1] is een kruk (bezetbaar), [2, 4] een plant
  * en [3, 2] een standbeeld (blokkerend), [0, 0] heeft geen object. De tests draaien in de twee
  * viewports van UI-MOBILE, in CI tegen de preview-deploy op Vercel (besluit V69).
+ *
+ * De pagina heeft twee live-regio's (besluit van de product owner bij PR #88): de zichtbare
+ * statusregio (`role="status"`) voor meldingen als "Op dit object kan niemand staan.", die na
+ * een vaste duur vanzelf verdwijnen, en een visueel verborgen regio waarin plaatsen,
+ * verplaatsen, verdringen en oppakken alleen voor een schermlezer worden aangekondigd.
  */
 const FEEST = "feest-6x6";
 const PERSONS = ["Eva", "Femke", "Joost", "Koen", "Ruben", "Tess"];
@@ -42,6 +48,21 @@ function card(page: Page, name: string) {
 /** De status op de kaart van een persoon (UI-DOSSIER). */
 function status(page: Page, name: string) {
   return card(page, name).locator(".person-status");
+}
+
+/** UI-KEYS: de live-regio voor plaatsingen: de enige live-regio die geen statusregio is. */
+function announcer(page: Page) {
+  return page.locator('[aria-live]:not([role="status"])');
+}
+
+/**
+ * Opent feest-6x6 met een klok die stilstaat: de tijd loopt alleen als de test hem vooruitzet
+ * (`page.clock.runFor`). Zo is te bewijzen wanneer een melding verdwijnt, zonder te wachten.
+ */
+async function openWithPausedClock(page: Page): Promise<void> {
+  await page.clock.install({ time: new Date("2026-12-17T12:00:00Z") });
+  await openTestPuzzle(page, FEEST);
+  await page.clock.pauseAt(new Date("2026-12-17T13:00:00Z"));
 }
 
 /** De fiches op een cel (UI-CHIP). */
@@ -260,7 +281,70 @@ test("UI-BLOCKED-CLICK: na de weigering kan de gekozen persoon alsnog op een bez
   await cell(page, [1, 1]).click();
 
   await expectPlaced(page, { Femke: [1, 1] });
-  await expect(page.getByRole("status")).not.toContainText(BLOCKED);
+  // De plaatsing vervangt de melding meteen, en zet er geen zichtbare tekst voor in de plaats.
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("UI-BLOCKED-CLICK: de melding verdwijnt na een vaste duur vanzelf: vlak ervoor staat ze er nog, daarna is de statusregio leeg, en de keuze blijft staan", async ({ page }) => {
+  await openWithPausedClock(page);
+  await person(page, "Femke").click();
+  await cell(page, [2, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status")).toHaveText("");
+  // Alleen de melding is weg: Femke is nog gekozen en kan alsnog op het bord.
+  await expect(person(page, "Femke")).toHaveAttribute("aria-pressed", "true");
+  await cell(page, [1, 1]).click();
+  await expectPlaced(page, { Femke: [1, 1] });
+});
+
+test("UI-BLOCKED-CLICK: een nieuwe melding vervangt de vorige en blijft zelf de volle duur staan", async ({ page }) => {
+  await openWithPausedClock(page);
+  await cell(page, [2, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
+
+  // Een tweede weigering, vlak voor de eerste melding zou verdwijnen.
+  await cell(page, [3, 2]).click();
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("UI-BLOCKED-CLICK: een actie haalt de melding eerder weg, en een latere melding staat dan weer de volle duur: de oude timer wist haar niet", async ({ page }) => {
+  await openWithPausedClock(page);
+  await cell(page, [2, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
+
+  // Een persoon kiezen is een actie: de melding is meteen weg.
+  await person(page, "Femke").click();
+  await expect(page.getByRole("status")).toHaveText("");
+
+  await cell(page, [3, 2]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  // Het moment waarop de eerste melding zou zijn verlopen, gaat voorbij.
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(1);
+  await expect(page.getByRole("status")).toHaveText("");
+});
+
+test("UI-BLOCKED-CLICK: een klik die niets doet (een vrije cel zonder keuze) verlengt de melding niet", async ({ page }) => {
+  await openWithPausedClock(page);
+  await cell(page, [2, 4]).click();
+  await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
+
+  await cell(page, [0, 0]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await page.clock.runFor(1000);
+  await expect(page.getByRole("status")).toHaveText("");
 });
 
 // --- UI-PREVIEW: "Toon oplossing (alleen preview)" -------------------------------------------
@@ -317,36 +401,83 @@ test('UI-PREVIEW: een puzzelpagina zonder oplossing heeft geen knop "Toon oploss
 
 // --- UI-KEYS: de live-regio en het toetsenbord -----------------------------------------------
 
-test('UI-KEYS: een plaatsing wordt aangekondigd: een live-regio (aria-live) bevat "Femke" en "Rij 2, kolom 2" (UI-COORD)', async ({ page }) => {
+test('UI-KEYS: een plaatsing wordt alleen voor een schermlezer aangekondigd: de visueel verborgen live-regio bevat "Femke" en "Rij 2, kolom 2" (UI-COORD), en de zichtbare statusregio blijft leeg', async ({ page }) => {
   await openTestPuzzle(page, FEEST);
-  const live = page.locator("[aria-live]");
-  await expect(live).toHaveCount(1);
-  await expect(live).toHaveAttribute("aria-live", "polite");
-  await expect(live).toHaveText("");
+  // De regio bestaat al vóór de plaatsing: alleen dan kondigt een schermlezer de wijziging aan.
+  await expect(announcer(page)).toHaveCount(1);
+  await expect(announcer(page)).toHaveAttribute("aria-live", "polite");
+  await expect(announcer(page)).toHaveText("");
+  await expect(page.locator("[aria-live]")).toHaveCount(2);
 
   await place(page, "Femke", [1, 1]);
 
-  await expect(live).toContainText("Femke");
-  await expect(live).toContainText("Rij 2, kolom 2");
-  // De regio bestond al vóór de plaatsing: alleen dan kondigt een schermlezer de wijziging aan.
-  await expect(page.getByRole("status")).toContainText("Femke");
+  await expect(announcer(page)).toContainText("Femke");
+  await expect(announcer(page)).toContainText("Rij 2, kolom 2");
+  await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-KEYS: de melding bij een blokkerende cel staat in dezelfde live-regio, en oppakken en verdringen worden ook aangekondigd", async ({ page }) => {
+test("UI-KEYS: de live-regio voor plaatsingen is voor het oog verborgen maar niet voor een schermlezer: hooguit 1 × 1 pixel en afgeknipt, wel in de toegankelijkheidsboom", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
-  const live = page.locator("[aria-live]");
+  await place(page, "Femke", [1, 1]);
+  await expect(announcer(page)).toContainText("Femke");
+
+  const region = await announcer(page).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    return {
+      width: box.width,
+      height: box.height,
+      overflow: style.overflow,
+      clipPath: style.clipPath,
+      // Niet display:none en niet visibility:hidden, ook niet via een voorouder.
+      rendered: element.checkVisibility({ visibilityProperty: true }),
+      hiddenFromAssistiveTech: element.closest('[aria-hidden="true"], [hidden], [inert]') !== null,
+    };
+  });
+  expect(region.width).toBeLessThanOrEqual(1);
+  expect(region.height).toBeLessThanOrEqual(1);
+  expect(region.overflow).toBe("hidden");
+  expect(region.clipPath).toBe("inset(50%)");
+  expect(region.rendered).toBe(true);
+  expect(region.hiddenFromAssistiveTech).toBe(false);
+  // Playwright vindt op rol alleen wat in de toegankelijkheidsboom staat.
+  await expect(page.getByRole("paragraph").and(announcer(page))).toHaveCount(1);
+
+  // De verborgen regio maakt de pagina niet breder: er is niets naartoe te scrollen (UI-MOBILE).
+  const overflowX = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflowX).toBeLessThanOrEqual(0);
+});
+
+test("UI-KEYS: de melding bij een blokkerende cel staat zichtbaar in de statusregio; oppakken en verdringen worden in de verborgen live-regio aangekondigd, zonder zichtbare tekst", async ({ page }) => {
+  await openTestPuzzle(page, FEEST);
 
   await cell(page, [3, 2]).click();
-  await expect(live).toHaveText(BLOCKED);
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await expect(page.getByRole("status")).toBeVisible();
+  await expect(announcer(page)).toHaveText("");
 
   await place(page, "Femke", [1, 1]);
   await place(page, "Koen", [1, 1]);
-  await expect(live).toContainText("Koen");
-  await expect(live).toContainText("Femke");
+  await expect(announcer(page)).toContainText("Koen");
+  await expect(announcer(page)).toContainText("Femke");
+  await expect(page.getByRole("status")).toHaveText("");
 
   await cell(page, [1, 1]).click();
-  await expect(live).toContainText("Koen");
-  await expect(live).toContainText("Rij 2, kolom 2");
+  await expect(announcer(page)).toContainText("Koen");
+  await expect(announcer(page)).toContainText("Rij 2, kolom 2");
+  await expect(page.getByRole("status")).toHaveText("");
+
+  // Een weigering daarna: de melding is zichtbaar en de aankondiging van het oppakken is weg.
+  await cell(page, [2, 4]).click();
+  await expect(page.getByRole("status")).toHaveText(BLOCKED);
+  await expect(announcer(page)).toHaveText("");
+});
+
+test('UI-PREVIEW: "Toon oplossing (alleen preview)" wordt aangekondigd zoals een plaatsing (UI-KEYS): in de verborgen live-regio, zonder zichtbare melding', async ({ page }) => {
+  await openTestPuzzle(page, FEEST);
+  await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
+  await expect(announcer(page)).toHaveText("De oplossing staat op het bord.");
+  await expect(page.getByRole("status")).toHaveText("");
 });
 
 test("UI-KEYS: kiezen en plaatsen kan met Enter en spatie, en de focus blijft op de knop die de speler bediende", async ({ page }) => {

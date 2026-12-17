@@ -106,9 +106,10 @@ export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
 
 /**
  * De stijl van de pagina van een puzzel: de kop (UI-HEAD), de plaats van bord en dossier
- * (UI-MOBILE) en de melding onder het bord (UI-BLOCKED-CLICK, UI-KEYS). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS, CHIP_CSS,
- * DOSSIER_CSS). Het lettertype is dat van het systeem: de site haalt nergens een font op
- * (UI-FONTS).
+ * (UI-MOBILE), de melding onder het bord (UI-BLOCKED-CLICK) en de visueel verborgen live-regio
+ * voor plaatsingen (UI-KEYS). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
+ * CHIP_CSS, DOSSIER_CSS). Het lettertype is dat van het systeem: de site haalt nergens een
+ * font op (UI-FONTS).
  */
 export const PAGE_CSS: string = [
   "body{margin:0;padding:16px;font-family:system-ui,sans-serif;color:#2B2622;background-color:#F4EEDF}",
@@ -122,6 +123,9 @@ export const PAGE_CSS: string = [
   ".play-board{display:flex;flex-direction:column;gap:12px;min-width:0}",
   // De melding houdt haar regel vast, ook als ze leeg is: het dossier verspringt niet.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
+  // Voor het oog verborgen, niet voor een schermlezer: 1 × 1 pixel, afgeknipt en buiten de
+  // opmaak. Geen display:none of visibility:hidden: dan leest een schermlezer niets voor.
+  ".visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
   // Breed scherm: bord en dossier naast elkaar.
   `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){.play{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}`,
 ].join("\n");
@@ -142,9 +146,13 @@ export const PREVIEW_CSS: string = [
  *   is de titel de naam van de fixture.
  * - UI-MOBILE: `.play` zet het bord boven het dossier op een smal scherm en ernaast op een
  *   breed scherm.
- * - UI-BLOCKED-CLICK, UI-KEYS: onder het bord staat één live-regio (`p.message` met
- *   `role="status"` en `aria-live="polite"`), leeg bij het openen. De browsercode zet er de
- *   meldingen en de plaatsingen in.
+ * - UI-BLOCKED-CLICK: onder het bord staat de statusregio (`p.message` met `role="status"` en
+ *   `aria-live="polite"`), leeg bij het openen. De browsercode zet er de meldingen in die de
+ *   speler ziet; ze verdwijnen na een vaste duur vanzelf.
+ * - UI-KEYS: daarnaast staat er een visueel verborgen live-regio (`p.announcement` met
+ *   `aria-live="polite"`), ook leeg bij het openen. De browsercode kondigt er plaatsen,
+ *   verplaatsen, verdringen en oppakken in aan, alleen voor een schermlezer (besluit van de
+ *   product owner bij PR #88).
  * - G-4: de puzzel staat als JSON in het puzzelformaat op de pagina (`#puzzle-data`,
  *   `serializePuzzle`), en de pagina laadt het entrypunt van de browsercode als module. Het
  *   adres is relatief: de pagina van een puzzel staat één map diep (`testPuzzlePath`).
@@ -193,6 +201,7 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     '<div class="play-board">',
     renderBoard(puzzle).trimEnd(),
     '<p class="message" role="status" aria-live="polite"></p>',
+    '<p class="announcement visually-hidden" aria-live="polite"></p>',
     ...(solution === undefined
       ? []
       : [`<div class="preview-tools"><button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button></div>`]),

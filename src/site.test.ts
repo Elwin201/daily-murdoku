@@ -249,11 +249,29 @@ test("ALG: een naam met </script> of <!-- breekt niet uit de JSON op de pagina, 
   assert.deepEqual(solutionData.value, hostileSolution);
 });
 
-test("UI-KEYS: de pagina heeft precies één live-regio voor plaatsingen en meldingen, leeg bij het openen", () => {
+test("UI-BLOCKED-CLICK: de pagina heeft precies één statusregio (role=\"status\") voor de zichtbare meldingen, leeg bij het openen", () => {
   for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
-    assert.equal(html.match(/aria-live=/g)?.length, 1);
     assert.equal(html.match(/role="status"/g)?.length, 1);
     assert.ok(html.includes('<p class="message" role="status" aria-live="polite"></p>'));
+  }
+});
+
+test("UI-KEYS: de pagina heeft daarnaast precies één live-regio voor plaatsingen, leeg bij het openen en visueel verborgen: geen statusregio, en niet verborgen voor een schermlezer", () => {
+  for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
+    // Twee live-regio's: de zichtbare statusregio en de regio voor plaatsingen.
+    assert.equal(html.match(/aria-live=/g)?.length, 2);
+    assert.ok(html.includes('<p class="announcement visually-hidden" aria-live="polite"></p>'));
+    // Precies deze attributen: geen `hidden` en geen `aria-hidden`, want dan leest een schermlezer niets voor.
+    assert.equal(html.match(/<[^>]*class="announcement[^>]*>/g)?.length, 1);
+
+    // De klasse verbergt de regio voor het oog (1 × 1 pixel, afgeknipt, buiten de opmaak), niet
+    // met display:none of visibility:hidden: die halen haar ook uit de toegankelijkheidsboom.
+    const rule = html.match(/\.visually-hidden\{([^}]*)\}/)?.[1];
+    assert.ok(rule !== undefined, "de pagina heeft geen stijl voor .visually-hidden");
+    for (const declaration of ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip-path:inset(50%)", "white-space:nowrap"]) {
+      assert.ok(rule.split(";").includes(declaration), `${declaration} ontbreekt in: ${rule}`);
+    }
+    assert.doesNotMatch(rule, /display\s*:|visibility\s*:/);
   }
 });
 

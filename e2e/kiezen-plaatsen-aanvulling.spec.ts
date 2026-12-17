@@ -7,7 +7,9 @@ import { GOLDEN_NAMES, openTestPuzzle } from "./testpuzzels.js";
  * Aanvulling op kiezen-plaatsen.spec.ts (spec §9.4: UI-SELECT, UI-PLACE, UI-BLOCKED-CLICK,
  * UI-PREVIEW, UI-KEYS, UI-SAVE): de blokkerende cellen een voor een, het slachtoffer, objecten
  * van meer cellen, plaatsen in een bezette rij of kolom, "Toon oplossing" op elke testpuzzel,
- * de keuze na herladen en de live-regio na verplaatsen.
+ * de keuze na herladen en de live-regio na verplaatsen. Een plaatsing wordt alleen voor een
+ * schermlezer aangekondigd, in de visueel verborgen live-regio; de zichtbare statusregio is
+ * voor meldingen (besluit van de product owner bij PR #88).
  *
  * De puzzel is meestal feest-6x6: [1, 1] is een kruk (bezetbaar); [1, 3] en [1, 4] (tafel),
  * [2, 4] (plant), [3, 2] (standbeeld) en [5, 1] (piano) blokkeren; [0, 0] heeft geen object.
@@ -148,16 +150,19 @@ for (const name of GOLDEN_NAMES) {
 
 // --- UI-KEYS ---------------------------------------------------------------------------------
 
-test("UI-KEYS: een verplaatsing wordt aangekondigd met de persoon en de nieuwe cel", async ({ page }) => {
+test("UI-KEYS: een verplaatsing wordt aangekondigd met de persoon en de nieuwe cel, in de live-regio voor plaatsingen en niet zichtbaar in de statusregio", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
-  const live = page.locator("[aria-live]");
+  // De live-regio voor plaatsingen is de enige live-regio die geen statusregio is.
+  const live = page.locator('[aria-live]:not([role="status"])');
   await place(page, "Femke", [1, 1]);
   await expect(live).toContainText("Rij 2, kolom 2");
+  await expect(page.getByRole("status")).toHaveText("");
 
   await place(page, "Femke", [0, 0]);
   await expect(live).toContainText("Femke");
   await expect(live).toContainText("Rij 1, kolom 1");
   await expect(live).toHaveCount(1);
+  await expect(page.getByRole("status")).toHaveText("");
 });
 
 // --- UI-SAVE ---------------------------------------------------------------------------------
