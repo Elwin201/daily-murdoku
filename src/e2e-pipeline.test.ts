@@ -679,7 +679,7 @@ test("ALG: de poort controleert de dag van de run en altijd 30 dagen: de stap he
   assert.doesNotMatch(JSON.stringify(gate), /\bTZ\b|faketime|--days|--date/);
 });
 
-test("G-4: de job daily-gate gebruikt geen geheim, deployt niets en bewaart niets: geen artefact, geen output en geen omgeving (story 6f)", () => {
+test("ALG: de job daily-gate gebruikt geen geheim, deployt niets en bewaart niets: geen artefact, geen output en geen omgeving (story 6f)", () => {
   const gate = job("daily-gate");
   const everything = JSON.stringify(gate);
   assert.doesNotMatch(everything, /secrets\.|github\.token|VERCEL/i);

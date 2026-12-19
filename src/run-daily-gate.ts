@@ -6,8 +6,8 @@ import { runDailyGate } from "./daily-gate.js";
  * op wachten.
  *
  * Het script maakt de puzzels van vandaag (de Amsterdamse datum van dit moment, G-2) en de 29
- * dagen erna, en logt per datum de seed, de poging en de tijd in milliseconden. Het schrijft
- * geen bestand en toont geen puzzel of oplossing (G-4). Heeft een datum geen goedgekeurde
+ * dagen erna, en logt per datum de seed, de poging en de duur in milliseconden. Het schrijft
+ * geen bestand en toont geen puzzel of oplossing. Heeft een datum geen goedgekeurde
  * puzzel (G-3), dan staan de redenen in de log en eindigt het script met code 1. Een
  * onverwachte fout van de generator is een bug: die komt als fout naar buiten, en het script
  * eindigt ook dan met een code die niet 0 is.

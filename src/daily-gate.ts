@@ -9,16 +9,16 @@ import { PublicationError, generate as publish, type RejectedAttempt } from "./p
  * alleen een puzzel terug die de verifier en de publicatiepoort goedkeuren; de poort is rood
  * als er voor een datum geen is.
  *
- * De poort bewaart en toont niets van een puzzel: de oplossing van een puzzel van de dag komt
- * nergens te staan, ook niet in de log van de pipeline (G-4, besluiten V58 en V65). Hij meldt
- * per datum alleen de seed, de poging en de tijd, en bij een rode datum de redenen van de
- * afgekeurde pogingen. Hij schrijft geen bestand.
+ * De poort controleert alleen: hij gooit elke puzzel weg en schrijft geen bestand. De puzzel
+ * van de dag publiceren, opslaan of tonen valt buiten deze story. De log is beknopt: per datum
+ * de seed, de poging en de duur, en bij een rode datum de redenen van de afgekeurde pogingen.
+ * Dat de log geen puzzel of oplossing toont, is een bouwkeuze en geen eis uit de spec.
  */
 
 /** De komende 30 dagen: de Amsterdamse datum van de run en de 29 dagen erna. */
 export const DAILY_GATE_DAYS = 30;
 
-/** Wat de poort over één datum weet. Er zit geen puzzel en geen oplossing in (G-4). */
+/** Wat de poort over één datum weet. De puzzel en de oplossing zitten er niet in. */
 export interface DailyGateDay {
   /** De datum als YYYY-MM-DD. */
   date: string;
@@ -28,7 +28,7 @@ export interface DailyGateDay {
   attempt: number | undefined;
   /** De afgekeurde pogingen, in volgorde: zonder puzzel alle pogingen, anders die vóór de goedgekeurde. */
   rejected: RejectedAttempt[];
-  /** Hoe lang `generate` over deze datum deed, in hele milliseconden. */
+  /** Hoe lang `generate` over deze datum deed (maken en controleren, alle pogingen samen), in hele milliseconden. */
   ms: number;
 }
 
@@ -75,7 +75,7 @@ export function checkDailyPuzzle(date: string, generate: Generate = publish): Da
 }
 
 /**
- * De regels van de log over één datum: de datum, de seed, de poging en de tijd. Bij een datum
+ * De regels van de log over één datum: de datum, de seed, de poging en de duur. Bij een datum
  * zonder puzzel volgt per afgekeurde poging een regel met haar seed en de redenen.
  */
 function dayLogLines({ date, seed, attempt, rejected, ms }: DailyGateDay): string[] {

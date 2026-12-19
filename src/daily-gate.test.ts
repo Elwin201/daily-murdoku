@@ -82,7 +82,7 @@ test("G-2: de poort begint bij de Amsterdamse datum van de run, niet bij de UTC-
   assert.deepEqual(result.days.map((day) => day.date), dailyDates(new Date("2026-10-24T22:30:00Z"), 30));
 });
 
-test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meldt per datum de seed, de poging en de tijd", () => {
+test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meldt per datum de seed, de poging en de duur", () => {
   const { fake } = recorder({}, { "daily-murdoku:2026-12-20": 4 });
   const { result } = run(fake);
   assert.equal(result.ok, true);
@@ -95,7 +95,7 @@ test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meld
   }
 });
 
-test("G-3: de log van een geslaagde poort heeft per datum één regel met de datum, de poging en de tijd in milliseconden, en eindigt met het oordeel", () => {
+test("G-3: de log van een geslaagde poort heeft per datum één regel met de datum, de poging en de duur in milliseconden, en eindigt met het oordeel", () => {
   const { fake } = recorder({}, { "daily-murdoku:2026-12-20": 4 });
   const { lines } = run(fake);
   for (const date of DATES) {
@@ -194,9 +194,12 @@ for (const [what, thrown, text] of UNEXPECTED) {
   });
 }
 
-// --- Niets van de puzzel naar buiten (G-4) ------------------------------------------------
+// --- De poort controleert alleen: een beknopte log en geen bestand ---------------------------
 
-test("G-4: de log en de uitkomst van de poort bevatten geen puzzel en geen oplossing: alleen datum, seed, poging, tijd en bij een rode datum de redenen", () => {
+// Wat de log wel en niet toont is een bouwkeuze en geen eis uit de spec (antwoord van de product
+// owner bij story 6f): deze tests heten daarom ALG.
+
+test("ALG: de log en de uitkomst van de poort zijn beknopt en bevatten geen puzzel en geen oplossing: alleen datum, seed, poging, duur en bij een rode datum de redenen", () => {
   const sample = published();
   const { fake } = recorder({ "daily-murdoku:2027-01-10": REJECTED }, { "daily-murdoku:2026-12-20": 3 });
   const { result, text } = run(fake);
@@ -209,7 +212,7 @@ test("G-4: de log en de uitkomst van de poort bevatten geen puzzel en geen oplos
   assert.deepEqual(Object.keys(result).sort(), ["days", "ok"]);
 });
 
-test("G-4: de poort schrijft geen bestand, dus ook niets naar public/: zijn modules importeren alleen de seed van de dag en de publicatie, niets van node: en niets van de site", () => {
+test("ALG: de poort schrijft geen bestand, dus ook niets naar public/: zijn modules importeren alleen de seed van de dag en de publicatie, niets van node: en niets van de site (story 6f)", () => {
   const imports = (file: string): string[] =>
     [...readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((match) => match[1]!).sort();
   assert.deepEqual(imports("daily-seed.ts"), []);
@@ -318,7 +321,7 @@ registerHooks({
   return { result, seeds, lines: result.stdout.trimEnd().split("\n"), before, after, written: readdirSync(cwd) };
 }
 
-test("G-3: het script van npm run gate:daily maakt de 30 datums vanaf de Amsterdamse datum van nu, logt per datum de poging en de tijd, schrijft niets in de werkmap en eindigt met code 0", (t) => {
+test("G-3: het script van npm run gate:daily maakt de 30 datums vanaf de Amsterdamse datum van nu, logt per datum de poging en de duur, schrijft niets in de werkmap en eindigt met code 0", (t) => {
   const { result, seeds, lines, before, after, written } = runScript(t, "groen");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");

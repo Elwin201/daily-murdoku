@@ -56,7 +56,7 @@ jobs:
     # De pipeline-poort (spec §7, story 6f): maakt en verifieert de puzzels van vandaag
     # (Amsterdamse datum, G-2) en de 29 dagen erna, zodat een fout van de generator niet pas op
     # de dag zelf opvalt. De job wacht nergens op; beide deploys wachten op hem. De log noemt
-    # per datum alleen de seed, de poging en de tijd, nooit een puzzel of oplossing (G-4).
+    # per datum de seed, de poging en de duur, en bij een rode datum de redenen.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
