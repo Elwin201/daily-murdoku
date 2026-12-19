@@ -2,6 +2,7 @@ import { greet } from "./index.js";
 import { serializePuzzle, type Difficulty, type Puzzle } from "./model/puzzle.js";
 import { serializeSolution, type Solution } from "./model/solution.js";
 import type { RejectedAttempt } from "./publish/generate.js";
+import { RULES_HREF_FROM_PUZZLE, RULES_LINK_TEXT } from "./rules-page.js";
 import { BOARD_CSS } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
@@ -11,8 +12,9 @@ import { escapeHtml } from "./ui/html.js";
 
 /*
  * De pagina's van de site, als HTML-tekst (spec §9.1). Welke pagina's een build schrijft,
- * bepaalt site-builder.ts: een productiebuild alleen de startpagina, een preview-build ook
- * het overzicht van de testpuzzels en een pagina per testpuzzel (UI-PREVIEW, UI-INDEX).
+ * bepaalt site-builder.ts: een productiebuild de startpagina en de spelregels, een
+ * preview-build ook het overzicht van de testpuzzels en een pagina per testpuzzel (UI-PREVIEW,
+ * UI-INDEX). De pagina met de spelregels staat in rules-page.ts (UI-RULES).
  *
  * Een pagina is HTML met de stijl in een `<style>`-element. De startpagina's verwijzen naar
  * geen enkel ander bestand. De pagina van een puzzel laadt als enige bestand het entrypunt van
@@ -163,6 +165,9 @@ export const PAGE_CSS: string = [
   ".page-head{margin:0 0 20px}",
   ".puzzle-title{margin:0;font-size:28px;font-weight:500;line-height:1.2;overflow-wrap:anywhere}",
   ".puzzle-meta{display:flex;flex-wrap:wrap;gap:0 12px;margin:4px 0 0;font-size:14px;color:#5C534B}",
+  // UI-RULES: de link naar de spelregels, met de opvulling 44 pixels hoog.
+  ".page-links{margin:0;font-size:15px;line-height:20px}",
+  ".page-links a{display:inline-block;padding:12px 0;color:inherit}",
   // Smal scherm: één kolom, het bord boven het dossier. `minmax(0,1fr)` houdt beide binnen de
   // breedte van het scherm, zodat de pagina niet horizontaal scrolt.
   ".play{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}",
@@ -194,6 +199,8 @@ export const PREVIEW_CSS: string = [
  *   "Makkelijk", "Gemiddeld" of "Moeilijk", uit `difficulty`, D-1) en de rastergrootte
  *   (`.puzzle-size`: "6 × 6"). Het formaat heeft geen titelveld (G-5): bij een golden fixture
  *   is de titel de naam van de fixture, bij een gegenereerde testpuzzel zijn testseed.
+ * - UI-RULES: in de kop staat de link "Spelregels" (`.page-links a`) naar de pagina met de
+ *   spelregels (rules-page.ts). Het adres is relatief, net als dat van de browsercode.
  * - UI-MOBILE: `.play` zet het bord boven het dossier op een smal scherm en ernaast op een
  *   breed scherm.
  * - UI-MESSAGE: onder het bord staat de statusregio (`p.message` met `role="status"` en
@@ -252,6 +259,7 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     `<span class="puzzle-difficulty">${DIFFICULTY_TEXT[puzzle.difficulty]}</span>`,
     `<span class="puzzle-size">${puzzle.size} × ${puzzle.size}</span>`,
     "</p>",
+    `<p class="page-links"><a href="${RULES_HREF_FROM_PUZZLE}">${RULES_LINK_TEXT}</a></p>`,
     "</header>",
     '<main class="play">',
     '<div class="play-board">',
