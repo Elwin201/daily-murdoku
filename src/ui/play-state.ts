@@ -2,6 +2,7 @@ import { isObjectType, isOccupiable } from "../model/catalog.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { cellCoordinate, cellKey } from "./board.js";
+import { checkPlacement } from "./check-placement.js";
 
 /*
  * De speltoestand van het speelscherm (spec §9.4): wie gekozen is, wie waar staat, welke cellen
@@ -9,17 +10,21 @@ import { cellCoordinate, cellKey } from "./board.js";
  * puzzel en de vorige toestand niet. De pagina (play.ts) tekent bord en dossier opnieuw uit
  * de toestand (`renderBoard`, `renderDossier`).
  *
- * De toestand kent twee teksten (besluit van de product owner bij PR #88). `message` is de
+ * De toestand kent twee teksten (UI-MESSAGE en UI-ANNOUNCE, besluit V72). `message` is de
  * melding die de speler ziet, zoals "Op dit object kan niemand staan."; ze verdwijnt bij de
  * volgende stap op het bord of de keuze, of vanzelf na `MESSAGE_DURATION_MS` (de timer zit in
  * play.ts en roept dan `dismissMessage` aan). `announcement` is wat alleen een schermlezer
  * hoort: plaatsen, verplaatsen, verdringen, oppakken, doorstrepen en wissen. Dat staat niet
  * zichtbaar op de pagina, want het bord en het dossier tonen het al. Een stap zet hooguit een
  * van de twee. Een clue afvinken is een notitie naast het bord en laat beide teksten zoals ze
- * zijn (besluit van de product owner bij PR #90).
+ * zijn.
  *
- * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/, en gebruikt
- * geen DOM en geen Node-module.
+ * Na "Opgelost" (`checkSolution`) is het bord vergrendeld (`solved`, UI-LOCK): kiezen, plaatsen,
+ * oppakken, doorstrepen, wissen en nog eens controleren doen niets meer, en de melding
+ * "Opgelost. …" blijft staan, welke stap er ook volgt (besluiten V73 en V74).
+ *
+ * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/ (en via de
+ * controle uit de clue-predicaten), en gebruikt geen DOM en geen Node-module.
  */
 
 export interface PlayState {
@@ -34,10 +39,15 @@ export interface PlayState {
   readonly crossed: ReadonlySet<string>;
   /** UI-TICK: de afgevinkte clues, elk als `clueKey`. */
   readonly ticked: ReadonlySet<string>;
-  /** De melding die de speler ziet, in de statusregio (UI-BLOCKED-CLICK), of `null` als er geen is. */
+  /** De melding die de speler ziet, in de statusregio (UI-MESSAGE), of `null` als er geen is. */
   readonly message: string | null;
   /** Wat de pagina alleen voor een schermlezer aankondigt, in de visueel verborgen live-regio (UI-KEYS), of `null`. */
   readonly announcement: string | null;
+  /**
+   * UI-LOCK: de controle heeft "Opgelost. …" gemeld en het bord is vergrendeld. Die melding is
+   * dan `message` en blijft dat (UI-MESSAGE, besluit V73), en niemand is gekozen (besluit V74).
+   */
+  readonly solved: boolean;
 }
 
 /** UI-BLOCKED-CLICK: de melding bij een klik op een cel met een blokkerend object. */
@@ -50,19 +60,21 @@ export const ANNOUNCEMENT_SOLUTION_SHOWN = "De oplossing staat op het bord.";
 export const ANNOUNCEMENT_BOARD_CLEARED = "Het bord is gewist.";
 
 /**
- * Hoe lang een zichtbare melding blijft staan, in milliseconden: daarna verdwijnt ze vanzelf
- * (besluit van de product owner bij PR #88: "een paar seconden"). Een nieuwe melding of een
- * stap op het bord of de keuze vervangt haar eerder; een clue afvinken niet (`tickClue`).
+ * UI-MESSAGE: hoe lang een zichtbare melding blijft staan, in milliseconden: daarna verdwijnt
+ * ze vanzelf (minstens 3 en hoogstens 10 seconden; de precieze duur is een bouwkeuze). Een
+ * nieuwe melding of een stap op het bord of de keuze vervangt haar eerder; een clue afvinken
+ * niet (`tickClue`). "Opgelost. …" verdwijnt niet (`dismissMessage`).
  */
 export const MESSAGE_DURATION_MS = 5000;
 
 /**
  * De toestand bij het openen van de pagina: niemand gekozen, niemand op het bord, niets
- * doorgestreept, niets afgevinkt, geen melding en geen aankondiging.
+ * doorgestreept, niets afgevinkt, geen melding en geen aankondiging, en niet opgelost.
  */
 export function initialPlayState(): PlayState {
-  return { selected: null, placements: new Map(), crossed: new Set(), ticked: new Set(), message: null, announcement: null };
+  return { selected: null, placements: new Map(), crossed: new Set(), ticked: new Set(), message: null, announcement: null, solved: false };
 }
+
 
 /**
  * UI-TICK: de sleutel van een clue in `ticked`: de persoon bij wie de clue staat, of `null`
@@ -91,11 +103,15 @@ function personAt(state: PlayState, [row, col]: Cell): string | undefined {
  * UI-SELECT: een klik op een persoon in het dossier. Was hij niet gekozen, dan is hij het nu,
  * en niemand anders; was hij het wel, dan is niemand meer gekozen. Een eerdere melding en een
  * eerdere aankondiging verdwijnen. Een naam die niet in de puzzel staat geeft een fout.
+ *
+ * UI-LOCK: op een vergrendeld bord is niemand te kiezen (besluit V74): dezelfde toestand komt
+ * terug, met "Opgelost. …" er nog in (UI-MESSAGE).
  */
 export function togglePerson(puzzle: Puzzle, state: PlayState, name: string): PlayState {
   if (!puzzle.persons.some((person) => person.name === name)) {
     throw new Error(`${JSON.stringify(name)} is geen persoon van deze puzzel`);
   }
+  if (state.solved) return state;
   return { ...state, selected: state.selected === name ? null : name, message: null, announcement: null };
 }
 
@@ -116,6 +132,9 @@ export function togglePerson(puzzle: Puzzle, state: PlayState, name: string): Pl
  *
  * De vinkjes bij de clues blijven bij elke klik staan (UI-TICK).
  *
+ * UI-LOCK: op een vergrendeld bord doet een klik op een cel niets, ook geen melding bij een
+ * blokkerend object (UI-BLOCKED-CLICK, besluit V73): dezelfde toestand komt terug.
+ *
  * Een cel buiten het bord geeft een fout.
  */
 export function clickCell(puzzle: Puzzle, state: PlayState, cell: Cell): PlayState {
@@ -124,6 +143,7 @@ export function clickCell(puzzle: Puzzle, state: PlayState, cell: Cell): PlaySta
   if (!onBoard(row) || !onBoard(col)) {
     throw new Error(`cel [${row}, ${col}] ligt buiten het bord van ${puzzle.size} × ${puzzle.size}`);
   }
+  if (state.solved) return state;
   if (isBlocked(puzzle, cell)) {
     return { ...state, message: MESSAGE_BLOCKED, announcement: null };
   }
@@ -183,8 +203,10 @@ export function tickClue(puzzle: Puzzle, state: PlayState, person: string | null
 /**
  * UI-CLEAR: "Wis het bord": alle personen, alle doorstrepingen, de keuze en de melding zijn
  * weg. De vinkjes bij de clues blijven staan. Het wissen wordt alleen aangekondigd (UI-KEYS).
+ * UI-LOCK: op een vergrendeld bord doet wissen niets: dezelfde toestand komt terug.
  */
 export function clearBoard(state: PlayState): PlayState {
+  if (state.solved) return state;
   return {
     selected: null,
     placements: new Map(),
@@ -192,16 +214,35 @@ export function clearBoard(state: PlayState): PlayState {
     ticked: state.ticked,
     message: null,
     announcement: ANNOUNCEMENT_BOARD_CLEARED,
+    solved: false,
   };
 }
 
 /**
- * De zichtbare melding heeft `MESSAGE_DURATION_MS` gestaan en verdwijnt (besluit van de product
- * owner bij PR #88): dezelfde toestand zonder melding. De keuze, de plaatsingen en de
- * aankondiging blijven. Is er geen melding, dan komt de toestand ongewijzigd terug.
+ * UI-MESSAGE: de zichtbare melding heeft `MESSAGE_DURATION_MS` gestaan en verdwijnt: dezelfde
+ * toestand zonder melding. De keuze, de plaatsingen en de aankondiging blijven. Is er geen
+ * melding, dan komt de toestand ongewijzigd terug, en ook op een vergrendeld bord: "Opgelost. …"
+ * verdwijnt niet vanzelf (UI-LOCK, besluit V73).
  */
 export function dismissMessage(state: PlayState): PlayState {
-  return state.message === null ? state : { ...state, message: null };
+  return state.message === null || state.solved ? state : { ...state, message: null };
+}
+
+/**
+ * UI-CHECK: "Controleer oplossing": controleert de plaatsingen met de clue-predicaten
+ * (`checkPlacement`, G-4) en zet de uitkomst als melding (UI-MESSAGE): "Plaats eerst alle …
+ * personen.", "Dat klopt nog niet. …" of "Opgelost. …". De statusregio is zelf een live-regio,
+ * dus er komt geen aankondiging bij. De plaatsingen, de doorstrepingen en de vinkjes blijven
+ * zoals ze waren, en bij een onvolledige of foute plaatsing ook de keuze.
+ *
+ * UI-LOCK: na "Opgelost. …" is het bord vergrendeld (`solved`), en wie gekozen was, is dat niet
+ * meer (besluit V74). Op een vergrendeld bord verandert de controle niets: dezelfde toestand
+ * komt terug, met de melding die er al staat en zonder nieuwe aankondiging (besluit V74).
+ */
+export function checkSolution(puzzle: Puzzle, state: PlayState): PlayState {
+  if (state.solved) return state;
+  const { solved, message } = checkPlacement(puzzle, state.placements);
+  return { ...state, selected: solved ? null : state.selected, message, announcement: null, solved };
 }
 
 /**
@@ -210,7 +251,8 @@ export function dismissMessage(state: PlayState): PlayState {
  * verdwijnt. Daarna is niemand gekozen, en net als een plaatsing wordt het alleen aangekondigd.
  * Wie er stond of gekozen was, doet er niet toe. De andere doorstrepingen en de vinkjes van
  * `state` blijven staan. Mist de oplossing een persoon van de puzzel, dan geeft de functie een
- * fout.
+ * fout. UI-LOCK noemt deze knop niet: hij werkt ook op een vergrendeld bord, dat vergrendeld
+ * blijft en "Opgelost. …" houdt (UI-MESSAGE, besluit V73).
  */
 export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solution): PlayState {
   const placements = new Map<string, Cell>();
@@ -224,5 +266,14 @@ export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solutio
     placements.set(name, [cell[0], cell[1]]);
     crossed.delete(cellKey(cell));
   }
-  return { selected: null, placements, crossed, ticked: state.ticked, message: null, announcement: ANNOUNCEMENT_SOLUTION_SHOWN };
+  return {
+    selected: null,
+    placements,
+    crossed,
+    ticked: state.ticked,
+    // UI-MESSAGE: op een vergrendeld bord blijft "Opgelost. …" staan (besluit V73).
+    message: state.solved ? state.message : null,
+    announcement: ANNOUNCEMENT_SOLUTION_SHOWN,
+    solved: state.solved,
+  };
 }

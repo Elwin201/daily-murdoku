@@ -558,14 +558,15 @@ test("ALG: een preview-build bevat het entrypunt van de browsercode en elke modu
   }
 });
 
-test("ALG: de modulegraaf vanaf het browser-entrypunt bevat geen node:-import en geen bestand uit src/verifier/, src/solver/, src/generator/ of src/publish/", async (t) => {
+test("ALG: de modulegraaf vanaf het browser-entrypunt bevat geen node:-import en geen bestand uit src/verifier/, src/solver/, src/generator/ of src/publish/: alleen src/ui/, src/model/ en de clue-predicaten (G-4)", async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   const modules = modulesIn(outDir);
   assert.ok(modules.length >= 5, "te weinig modules: de proef bewijst niets");
   for (const file of modules) {
     assert.doesNotMatch(file, /^(verifier|solver|generator|publish)\//, `${file} hoort niet in de browser`);
-    assert.match(file, /^(ui|model)\/[\w-]+\.js$/, `${file} komt niet uit src/ui/ of src/model/`);
+    // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
+    assert.match(file, /^(ui|model|clues)\/[\w-]+\.js$/, `${file} komt niet uit src/ui/, src/model/ of src/clues/`);
     assert.doesNotMatch(file, /\.test\.js$/);
     for (const specifier of importSpecifiers(read(outDir, `js/${file}`))) {
       assert.ok(!specifier.startsWith("node:"), `${file} importeert ${specifier}`);

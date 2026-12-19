@@ -292,9 +292,9 @@ test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnum
   const html = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
   assert.equal(html.match(/<button type="button" class="cell /g)?.length, 36);
   // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT)
-  // en de knop "Wis het bord" (UI-CLEAR).
+  // en de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR).
   assert.equal(html.match(/<button type="button" class="person-select" /g)?.length, 6);
-  assert.equal(html.match(/<button\b/g)?.length, 43);
+  assert.equal(html.match(/<button\b/g)?.length, 44);
   const numbers = "<span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>";
   assert.ok(html.includes(`<div class="axis axis-cols" aria-hidden="true">${numbers}</div>`));
   assert.ok(html.includes(`<div class="axis axis-rows" aria-hidden="true">${numbers}</div>`));
@@ -305,7 +305,11 @@ test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnum
 test('UI-PREVIEW: een puzzelpagina zonder oplossing heeft geen knop "Toon oplossing (alleen preview)" en bevat geen "placements" (G-4)', () => {
   for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
     const html = renderPuzzlePage(name, golden(name));
-    assert.doesNotMatch(html, /placements|solution|oplossing/i);
+    // Het woord "oplossing" staat er precies één keer: in de tekst van de knop "Controleer
+    // oplossing" (UI-CHECK). Die controleert met de clue-predicaten en heeft geen oplossing nodig.
+    const checkButton = '<button type="button" class="check-placement">Controleer oplossing</button>';
+    assert.equal(html.split(checkButton).length - 1, 1);
+    assert.doesNotMatch(html.replace(checkButton, ""), /placements|solution|oplossing/i);
     assert.equal(jsonData(html, "solution-data"), undefined);
   }
 });
@@ -379,6 +383,16 @@ test('UI-CLEAR: elke puzzelpagina heeft precies één knop "Wis het bord", onder
   for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
     assert.equal(html.split(button).length - 1, 1);
     assert.equal(html.match(/Wis het bord/g)?.length, 1);
+    assert.ok(html.indexOf(button) > html.lastIndexOf('class="cell '), "de knop staat niet na het bord");
+    assert.ok(html.indexOf(button) < html.indexOf('<section class="dossier"'), "de knop staat niet vóór het dossier");
+  }
+});
+
+test('UI-CHECK: elke puzzelpagina heeft precies één knop "Controleer oplossing", onder het bord, met of zonder oplossing (G-4)', () => {
+  const button = '<button type="button" class="check-placement">Controleer oplossing</button>';
+  for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
+    assert.equal(html.split(button).length - 1, 1);
+    assert.equal(html.match(/Controleer oplossing/g)?.length, 1);
     assert.ok(html.indexOf(button) > html.lastIndexOf('class="cell '), "de knop staat niet na het bord");
     assert.ok(html.indexOf(button) < html.indexOf('<section class="dossier"'), "de knop staat niet vóór het dossier");
   }

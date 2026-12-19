@@ -60,7 +60,8 @@ test("ALG: de modulegraaf vanaf het browser-entrypunt, met de imports van alleen
   const sources = checkedSources();
   assert.ok(sources.length >= 5, "te weinig bestanden: de proef bewijst niets");
   for (const file of sources) {
-    assert.match(file, /^src\/(ui|model)\/[\w-]+\.ts$/, `${file} hoort niet bij de browsercode`);
+    // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
+    assert.match(file, /^src\/(ui|model|clues)\/[\w-]+\.ts$/, `${file} hoort niet bij de browsercode`);
     assert.doesNotMatch(file, /^src\/(verifier|solver|generator|publish)\//);
     assert.doesNotMatch(file, /\.test\.ts$/);
   }
