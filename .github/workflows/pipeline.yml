@@ -51,6 +51,23 @@ jobs:
       - run: npm run audit
         if: ${{ !cancelled() }}
 
+  daily-gate:
+    name: Poort voor de puzzels van de dag (30 dagen)
+    # De pipeline-poort (spec §7, story 6f): maakt en verifieert de puzzels van vandaag
+    # (Amsterdamse datum, G-2) en de 29 dagen erna, zodat een fout van de generator niet pas op
+    # de dag zelf opvalt. De job wacht nergens op; beide deploys wachten op hem. De log noemt
+    # per datum de seed, de poging en de duur, en bij een rode datum de redenen.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run gate:daily
+
   property:
     name: Property-test (shard ${{ matrix.shard }} van 4)
     # De volle set van de property-test (spec §7, story 6e): 1000 seeds per N, verdeeld over
@@ -109,8 +126,9 @@ jobs:
   deploy-preview:
     name: Deploy preview (Vercel)
     # Bij een PR en bij een push naar main: de E2E-tests draaien tegen deze deploy (spec 1.16,
-    # besluiten V69 en V70). De deploy wacht daarom niet op de E2E-tests.
-    needs: [quality, static]
+    # besluiten V69 en V70). De deploy wacht daarom niet op de E2E-tests. Hij wacht wel op de
+    # poort voor de puzzels van de dag (spec §7, story 6f).
+    needs: [quality, static, daily-gate]
     runs-on: ubuntu-latest
     environment:
       name: preview
@@ -172,8 +190,9 @@ jobs:
     # Productie wacht op de E2E-tests tegen de preview-deploy van dezelfde commit (V70). Het
     # is een eigen productiebuild van die commit, zonder testpuzzels: de geteste preview
     # gaat nooit zelf naar productie. Productie wacht ook op de volle set van de
-    # property-test en het rapport daarover (story 6e).
-    needs: [e2e, property, property-report]
+    # property-test en het rapport daarover (story 6e), en op de poort voor de puzzels van de
+    # dag (spec §7, story 6f).
+    needs: [e2e, property, property-report, daily-gate]
     runs-on: ubuntu-latest
     # De productie-deploys lopen na elkaar. Met queue: max blijft elke wachtende deploy
     # staan; geen ervan wordt geannuleerd (V70).

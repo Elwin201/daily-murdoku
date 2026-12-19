@@ -10,6 +10,7 @@
     "test": "tsc && node --test dist/",
     "test:property": "tsc && PROPERTY_SEEDS=${PROPERTY_SEEDS:-1000} node --test dist/property/generator-property.test.js",
     "property:report": "tsc && node dist/property/report.js",
+    "gate:daily": "tsc && node dist/run-daily-gate.js",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json && tsc -p tsconfig.browser.json",
     "lint": "biome lint --error-on-warnings src e2e playwright.config.ts",
