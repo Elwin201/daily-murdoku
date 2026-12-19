@@ -125,6 +125,9 @@ export const BROWSER_ENTRY = "ui/play.js";
 /** UI-PREVIEW: de tekst van de knop die op een testpuzzel de oplossing toont. */
 export const SHOW_SOLUTION_TEXT = "Toon oplossing (alleen preview)";
 
+/** UI-CHECK: de tekst van de knop die de plaatsing controleert. */
+export const CHECK_SOLUTION_TEXT = "Controleer oplossing";
+
 /** UI-CLEAR: de tekst van de knop die het bord wist. */
 export const CLEAR_BOARD_TEXT = "Wis het bord";
 
@@ -149,8 +152,9 @@ export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
 
 /**
  * De stijl van de pagina van een puzzel: de kop (UI-HEAD), de plaats van bord en dossier
- * (UI-MOBILE), de melding onder het bord (UI-BLOCKED-CLICK), de knop "Wis het bord" (UI-CLEAR)
- * en de visueel verborgen live-regio voor plaatsingen (UI-KEYS). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
+ * (UI-MOBILE), de melding onder het bord (UI-MESSAGE), de knoppen "Controleer oplossing"
+ * (UI-CHECK) en "Wis het bord" (UI-CLEAR) en de visueel verborgen live-regio voor plaatsingen
+ * (UI-ANNOUNCE). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
  * CHIP_CSS, DOSSIER_CSS). Het lettertype is dat van het systeem: de site haalt nergens een
  * font op (UI-FONTS).
  */
@@ -166,7 +170,7 @@ export const PAGE_CSS: string = [
   ".play-board{display:flex;flex-direction:column;gap:12px;min-width:0}",
   // De melding houdt haar regel vast, ook als ze leeg is: het dossier verspringt niet.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
-  // UI-CLEAR: de knoppen onder het bord.
+  // UI-CHECK, UI-CLEAR: de knoppen onder het bord.
   ".board-tools{display:flex;flex-wrap:wrap;gap:8px}",
   ".board-tools button{min-height:44px;padding:8px 14px;border:1px solid #5C534B;border-radius:6px;color:inherit;background-color:#FBF7EE;font:inherit;font-size:14px;cursor:pointer}",
   // Voor het oog verborgen, niet voor een schermlezer: 1 × 1 pixel, afgeknipt en buiten de
@@ -192,9 +196,13 @@ export const PREVIEW_CSS: string = [
  *   is de titel de naam van de fixture, bij een gegenereerde testpuzzel zijn testseed.
  * - UI-MOBILE: `.play` zet het bord boven het dossier op een smal scherm en ernaast op een
  *   breed scherm.
- * - UI-BLOCKED-CLICK: onder het bord staat de statusregio (`p.message` met `role="status"` en
+ * - UI-MESSAGE: onder het bord staat de statusregio (`p.message` met `role="status"` en
  *   `aria-live="polite"`), leeg bij het openen. De browsercode zet er de meldingen in die de
- *   speler ziet; ze verdwijnen na een vaste duur vanzelf.
+ *   speler ziet (UI-BLOCKED-CLICK, UI-CHECK); ze verdwijnen na een vaste duur vanzelf, behalve
+ *   "Opgelost. …" (UI-LOCK).
+ * - UI-CHECK: onder het bord staat de knop "Controleer oplossing" (`button.check-placement`), op
+ *   elke pagina van een puzzel. De browsercode controleert de plaatsing met de clue-predicaten
+ *   en de puzzel van de pagina; een oplossing heeft ze daar niet voor nodig (G-4).
  * - UI-KEYS: daarnaast staat er een visueel verborgen live-regio (`p.announcement` met
  *   `aria-live="polite"`), ook leeg bij het openen. De browsercode kondigt er plaatsen,
  *   verplaatsen, verdringen, oppakken, doorstrepen en wissen in aan, alleen voor een
@@ -250,7 +258,10 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     renderBoard(puzzle).trimEnd(),
     '<p class="message" role="status" aria-live="polite"></p>',
     '<p class="announcement visually-hidden" aria-live="polite"></p>',
-    `<div class="board-tools"><button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button></div>`,
+    '<div class="board-tools">',
+    `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
+    `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
+    "</div>",
     ...(solution === undefined
       ? []
       : [`<div class="preview-tools"><button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button></div>`]),

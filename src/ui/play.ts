@@ -5,6 +5,7 @@ import { renderBoard } from "./board.js";
 import { renderDossier } from "./dossier.js";
 import {
   MESSAGE_DURATION_MS,
+  checkSolution,
   clearBoard,
   clickCell,
   dismissMessage,
@@ -24,14 +25,19 @@ import {
  * preview-build, de oplossing (`#solution-data`, UI-PREVIEW). Elke klik en elk vinkje is één
  * stap op de speltoestand; daarna tekent de pagina bord en dossier opnieuw met dezelfde
  * functies als de build (`renderBoard`, `renderDossier`). Een melding voor de speler komt
- * zichtbaar in de statusregio (UI-BLOCKED-CLICK) en verdwijnt na `MESSAGE_DURATION_MS` vanzelf;
- * plaatsen, doorstrepen en wissen worden alleen voor een schermlezer aangekondigd, in de
- * visueel verborgen live-regio (UI-KEYS). De timer van de melding zit hier: de speltoestand
- * zelf blijft puur. Een vinkje bij een clue laat de melding, haar timer en de aankondiging
- * zoals ze zijn (besluit van de product owner bij PR #90).
+ * zichtbaar in de statusregio (UI-MESSAGE) en verdwijnt na `MESSAGE_DURATION_MS` vanzelf,
+ * behalve "Opgelost. …" op een vergrendeld bord (UI-LOCK); plaatsen, doorstrepen en wissen
+ * worden alleen voor een schermlezer aangekondigd, in de visueel verborgen live-regio
+ * (UI-ANNOUNCE). De timer van de melding zit hier: de speltoestand zelf blijft puur. Een vinkje
+ * bij een clue laat de melding, haar timer en de aankondiging zoals ze zijn.
+ *
+ * "Controleer oplossing" (UI-CHECK) controleert de plaatsing met de clue-predicaten en de
+ * puzzel van de pagina (`checkSolution`). De oplossing van de pagina gebruikt alleen "Toon
+ * oplossing (alleen preview)"; een pagina zonder oplossing controleert precies zo (G-4).
  *
  * Dit is het enige bestand met DOM-code. Het draait alleen in de browser; de tests ervan zijn
- * de E2E-tests (e2e/kiezen-plaatsen.spec.ts en e2e/dimmen-doorstrepen.spec.ts).
+ * de E2E-tests (e2e/kiezen-plaatsen.spec.ts, e2e/dimmen-doorstrepen.spec.ts en
+ * e2e/controleren-vergrendelen.spec.ts).
  * tsconfig.browser.json controleert het met de typen van de DOM en zonder die van Node.
  */
 
@@ -107,23 +113,26 @@ let state: PlayState = initialPlayState();
 let messageTimer: number | undefined;
 
 /**
- * UI-BLOCKED-CLICK: zet de melding van de toestand zichtbaar in de statusregio. Staat er een
+ * UI-MESSAGE: zet de melding van de toestand zichtbaar in de statusregio. Staat er een
  * melding, dan verdwijnt ze na `MESSAGE_DURATION_MS` vanzelf. Elke stap op het bord of de
  * keuze komt hier langs (`update`) en stopt eerst de lopende timer: een nieuwe melding blijft
  * dus zelf de volle duur staan, en een stap zonder melding haalt de oude meteen weg. Een
  * vinkje bij een clue komt hier niet langs (`redraw`): de timer loopt dan door.
+ *
+ * UI-LOCK: op een vergrendeld bord loopt er geen timer: "Opgelost. …" verdwijnt niet vanzelf
+ * (besluit V73).
  */
 function showMessage(): void {
   window.clearTimeout(messageTimer);
   messageTimer = undefined;
   element(".message").textContent = state.message ?? "";
-  if (state.message === null) return;
+  if (state.message === null || state.solved) return;
   messageTimer = window.setTimeout(() => {
     messageTimer = undefined;
     // Alleen de melding verandert: bord en dossier blijven staan, zodat een klik die net
     // bezig is zijn knop niet kwijtraakt.
     state = dismissMessage(state);
-    element(".message").textContent = "";
+    element(".message").textContent = state.message ?? "";
   }, MESSAGE_DURATION_MS);
 }
 
@@ -148,8 +157,8 @@ function update(next: PlayState): void {
   if (next === state) return;
   redraw(next);
   showMessage();
-  // UI-KEYS: plaatsen, verplaatsen, verdringen en oppakken worden alleen voor een schermlezer
-  // aangekondigd, in de visueel verborgen live-regio.
+  // UI-ANNOUNCE: plaatsen, verplaatsen, verdringen en oppakken worden alleen voor een
+  // schermlezer aangekondigd, in de visueel verborgen live-regio.
   element(".announcement").textContent = state.announcement ?? "";
 }
 
@@ -170,6 +179,11 @@ document.addEventListener("click", (event) => {
     // UI-SELECT.
     const name = personOf(select);
     if (name !== undefined) update(togglePerson(puzzle, state, name));
+    return;
+  }
+  if (target.closest(".check-placement") !== null) {
+    // UI-CHECK: "Controleer oplossing", met de clue-predicaten en zonder oplossing (G-4).
+    update(checkSolution(puzzle, state));
     return;
   }
   if (target.closest(".clear-board") !== null) {

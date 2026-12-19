@@ -416,7 +416,10 @@ test('UI-PREVIEW: een puzzelpagina zonder oplossing heeft geen knop "Toon oploss
   await page.goto(url);
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(FEEST);
-  await expect(page.getByRole("button", { name: /oplossing/i })).toHaveCount(0);
+  // De enige knop met "oplossing" in de naam is "Controleer oplossing" (UI-CHECK): die
+  // controleert met de clue-predicaten en heeft geen oplossing nodig.
+  await expect(page.getByRole("button", { name: /oplossing/i })).toHaveText(["Controleer oplossing"]);
+  await expect(page.getByRole("button", { name: SHOW_SOLUTION, exact: true })).toHaveCount(0);
   expect(await page.content()).not.toContain("placements");
 
   await place(page, "Femke", [1, 1]);
@@ -559,6 +562,7 @@ test("ALG: de pagina van een testpuzzel laadt en speelt zonder paginafouten, con
   expect(scripts.length).toBeGreaterThan(0);
   for (const url of scripts) {
     expect(new URL(url).origin, url).toBe(origin);
-    expect(new URL(url).pathname, url).toMatch(/^\/js\/(ui|model)\/[\w-]+\.js$/);
+    // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
+    expect(new URL(url).pathname, url).toMatch(/^\/js\/(ui|model|clues)\/[\w-]+\.js$/);
   }
 });
