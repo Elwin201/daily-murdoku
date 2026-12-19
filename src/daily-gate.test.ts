@@ -95,7 +95,7 @@ test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meld
   }
 });
 
-test("G-3: de log van een geslaagde poort heeft per datum één regel met de datum, de poging en de duur in milliseconden, en eindigt met het oordeel", () => {
+test("ALG: de log van een geslaagde poort heeft per datum één regel met de datum, de poging en de duur in milliseconden, en eindigt met het oordeel", () => {
   const { fake } = recorder({}, { "daily-murdoku:2026-12-20": 4 });
   const { lines } = run(fake);
   for (const date of DATES) {
@@ -136,7 +136,7 @@ test("G-3: gooit generate voor de 27e datum een G-3-fout, dan controleert de poo
   assert.equal(result.days[29]?.attempt, 1);
 });
 
-test("G-3: de log van een rode poort noemt de datum zonder puzzel, het aantal pogingen en per poging de seed en de redenen met hun regel-ID, ook een poging zonder puzzel (V54)", () => {
+test("ALG: de log van een rode poort noemt de datum zonder puzzel, het aantal pogingen en per poging de seed en de redenen met hun regel-ID, ook een poging zonder puzzel (V54)", () => {
   const { fake } = recorder({ "daily-murdoku:2027-01-10": REJECTED });
   const { lines, text } = run(fake);
   const at = lines.findIndex((line) => line.startsWith("2027-01-10 "));

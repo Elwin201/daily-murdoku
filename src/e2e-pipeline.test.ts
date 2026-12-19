@@ -679,7 +679,9 @@ test("ALG: de poort controleert de dag van de run en altijd 30 dagen: de stap he
   assert.doesNotMatch(JSON.stringify(gate), /\bTZ\b|faketime|--days|--date/);
 });
 
-test("ALG: de job daily-gate gebruikt geen geheim, deployt niets en bewaart niets: geen artefact, geen output en geen omgeving (story 6f)", () => {
+test("ALG: het blok van de job daily-gate noemt zelf geen geheim, in het bijzonder geen token, deployt niets en bewaart niets: geen artefact, geen output en geen omgeving (story 6f)", () => {
+  // Dit gaat alleen over het blok van de job. Het env van de workflow geeft elke job, dus ook
+  // deze, VERCEL_ORG_ID en VERCEL_PROJECT_ID mee: dat zijn ID's, geen token.
   const gate = job("daily-gate");
   const everything = JSON.stringify(gate);
   assert.doesNotMatch(everything, /secrets\.|github\.token|VERCEL/i);

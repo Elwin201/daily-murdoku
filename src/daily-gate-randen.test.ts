@@ -84,7 +84,7 @@ test("G-3: de poort is rood als alle 30 datums zonder puzzel zijn, en noemt er 3
   for (const day of result.days) assert.ok(lines.at(-1)!.includes(day.date), day.date);
 });
 
-test("G-3: een rode datum staat in de log tussen de groene in datumvolgorde, met de datum voor zijn redenen", () => {
+test("ALG: een rode datum staat in de log tussen de groene in datumvolgorde, met de datum voor zijn redenen", () => {
   const { lines } = gate("2026-12-15T12:00:00Z", (seed) => {
     if (seed === "daily-murdoku:2026-12-20") throw new PublicationError(seed, REJECTED);
     return published();
@@ -97,7 +97,7 @@ test("G-3: een rode datum staat in de log tussen de groene in datumvolgorde, met
   assert.ok(lines[at + 2]!.startsWith("2026-12-21 "), lines.join("\n"));
 });
 
-test("G-1: dezelfde run met dezelfde generate geeft dezelfde aanroepen en dezelfde uitkomst, op de duur na", () => {
+test("ALG: de poort is zelf deterministisch: dezelfde run met dezelfde vervangende generate geeft dezelfde aanroepen en dezelfde uitkomst, op de duur na", () => {
   const stub: Generate = (seed) => {
     if (seed.endsWith("2026-12-30")) throw new PublicationError(seed, REJECTED);
     return published(seed.endsWith("2026-12-18") ? 3 : 1);
