@@ -5,10 +5,12 @@ import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 
 /*
- * De code in src/ui/ draait ook in de browser (story F4 gebruikt de helpers daar). Ze
- * importeert daarom alleen uit src/ui/ en uit het puzzelformaat (src/model/), en geen
- * enkele ingebouwde Node-module. Dat geldt ook voor wat ze indirect binnenhaalt: een
- * bestand uit src/model/ dat "node:fs" importeert, werkt in de browser evenmin.
+ * De code in src/ui/ draait ook in de browser. Ze importeert daarom alleen uit src/ui/, uit
+ * het puzzelformaat (src/model/) en uit de clue-predicaten (src/clues/), en geen enkele
+ * ingebouwde Node-module. De clue-predicaten horen erbij sinds story F4: de browser controleert
+ * een plaatsing met de clue-predicaten (G-4, besluit V38), en die zijn gedeeld (S-2). Uit de
+ * verifier, de solver en de generator komt niets. Dat geldt ook voor wat ze indirect
+ * binnenhaalt: een bestand uit src/model/ dat "node:fs" importeert, werkt in de browser evenmin.
  *
  * Testbestanden (*.test.ts) tellen niet mee: die draaien alleen onder Node.
  *
@@ -16,7 +18,7 @@ import { posix } from "node:path";
  * het pad loopt vanuit `dist/ui/` terug naar `src/`.
  */
 const SRC = new URL("../../src/", import.meta.url);
-const ALLOWED = ["ui", "model"];
+const ALLOWED = ["ui", "model", "clues"];
 
 /** De .ts-bestanden (zonder *.test.ts) van src/ui/, als pad vanaf src/. */
 function uiSources(): string[] {
@@ -58,7 +60,7 @@ function importTarget(file: string, specifier: string): string {
   return area === undefined || area === ".." || rest.length === 0 ? specifier : area;
 }
 
-/** De imports die niet naar src/ui/ of src/model/ wijzen, als "bestand -> specifier". */
+/** De imports die niet naar src/ui/, src/model/ of src/clues/ wijzen, als "bestand -> specifier". */
 function forbiddenImports(file: string, source: string): string[] {
   return importSpecifiers(source)
     .filter((specifier) => !ALLOWED.includes(importTarget(file, specifier)))
@@ -101,7 +103,7 @@ function sourceOnDisk(file: string): string | undefined {
   return existsSync(new URL(file, SRC)) ? read(file) : undefined;
 }
 
-test("ALG: src/ui/ importeert alleen uit src/ui/ en src/model/, dus geen node:-module en geen pakket", () => {
+test("ALG: src/ui/ importeert alleen uit src/ui/, src/model/ en de clue-predicaten (src/clues/), dus geen node:-module en geen pakket", () => {
   assert.deepEqual(
     uiSources().flatMap((file) => forbiddenImports(file, read(file))),
     [],
@@ -128,7 +130,8 @@ test("ALG: de controle ziet de bestanden van de clue-zinnen en hun imports, en s
   assert.ok(specifiers.includes("../model/names.js"));
 
   const all = reachable(files, sourceOnDisk);
-  for (const expected of ["ui/clue-sentence.ts", "model/validate-clues.ts", "model/names.ts", "model/catalog.ts"]) {
+  // De controle van een plaatsing gebruikt de clue-predicaten (G-4), en die tellen dus mee.
+  for (const expected of ["ui/clue-sentence.ts", "model/validate-clues.ts", "model/names.ts", "model/catalog.ts", "ui/check-placement.ts", "clues/holds.ts", "clues/geometry.ts"]) {
     assert.ok(all.includes(expected), `${expected} is bereikbaar vanuit src/ui/`);
   }
 });
@@ -150,7 +153,6 @@ test("ALG: de controle herkent een import uit node:, uit een andere map, uit src
   assert.deepEqual(forbiddenImports("ui/clue-sentence.ts", source), [
     "ui/clue-sentence.ts -> node:fs",
     "ui/clue-sentence.ts -> node:assert/strict",
-    "ui/clue-sentence.ts -> ../clues/holds.js",
     "ui/clue-sentence.ts -> ../verifier/verify.js",
     "ui/clue-sentence.ts -> ../solver/solve.js",
     "ui/clue-sentence.ts -> ../generator/generate-board.js",
