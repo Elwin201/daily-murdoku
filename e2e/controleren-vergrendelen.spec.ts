@@ -232,7 +232,7 @@ test('UI-MESSAGE: een melding die al liep toen de puzzel werd opgelost, haalt "O
 });
 
 const KEEPS_SOLVED: ReadonlyArray<[action: string, step: (page: Page) => Promise<void>]> = [
-  ["Femke kiezen", async (page) => person(page, "Femke").click()],
+  ["een klik op Femke in het dossier", async (page) => person(page, "Femke").click()],
   ['een klik op "Wis het bord"', async (page) => button(page, CLEAR_BOARD).click()],
   ['een klik op "Toon oplossing (alleen preview)"', async (page) => button(page, SHOW_SOLUTION).click()],
   ["een clue afvinken", async (page) => page.getByRole("checkbox", { name: "Zat op een kruk.", exact: true }).check()],
@@ -262,8 +262,49 @@ test('UI-BLOCKED-CLICK: op een vergrendeld bord geeft een klik op een cel met ee
 
 // --- UI-LOCK -----------------------------------------------------------------------------------
 
+test('UI-LOCK: op een vergrendeld bord is niemand te kiezen: na een klik op een persoon in het dossier blijft aria-pressed "false", bij iedereen (besluit V74)', async ({ page }) => {
+  await openSolvedFeest(page);
+
+  for (const name of Object.keys(FEEST_SOLUTION)) {
+    await person(page, name).click();
+    await expect(person(page, name), name).toHaveAttribute("aria-pressed", "false");
+  }
+  await expect(page.locator('[aria-pressed="true"]')).toHaveCount(0);
+  await expect(status(page)).toHaveText(FEEST_SOLVED);
+});
+
+test('UI-LOCK: wie gekozen was toen de puzzel werd opgelost, is na "Opgelost" niet meer gekozen (besluit V74)', async ({ page }) => {
+  await openTestPuzzle(page, FEEST);
+  await placeAll(page, FEEST_SOLUTION);
+  // Femke staat al op het bord en is daarna in het dossier gekozen (UI-SELECT).
+  await person(page, "Femke").click();
+  await expect(person(page, "Femke")).toHaveAttribute("aria-pressed", "true");
+
+  await button(page, CHECK).click();
+
+  await expect(status(page)).toHaveText(FEEST_SOLVED);
+  await expect(person(page, "Femke")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator('[aria-pressed="true"]')).toHaveCount(0);
+});
+
+test('UI-LOCK: "Controleer oplossing" verandert op een vergrendeld bord niets: de melding en de aankondiging voor de schermlezer blijven zoals ze stonden (besluit V74)', async ({ page }) => {
+  await openSolvedFeest(page);
+  // "Toon oplossing (alleen preview)" zet een aankondiging; de controle daarna laat haar staan.
+  await button(page, SHOW_SOLUTION).click();
+  const announcer = page.locator('[aria-live]:not([role="status"])');
+  const announced = await announcer.textContent();
+  expect(announced).not.toBe("");
+  const before = await boardNames(page);
+
+  await button(page, CHECK).click();
+
+  await expect(status(page)).toHaveText(FEEST_SOLVED);
+  await expect(announcer).toHaveText(announced ?? "");
+  expect(await boardNames(page)).toEqual(before);
+});
+
 const LOCKED: ReadonlyArray<[action: string, step: (page: Page) => Promise<void>]> = [
-  ["Femke kiezen en op [0, 0] klikken", async (page) => {
+  ["op Femke in het dossier en dan op [0, 0] klikken", async (page) => {
     await person(page, "Femke").click();
     await cell(page, [0, 0]).click();
   }],

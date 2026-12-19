@@ -162,8 +162,7 @@ test('UI-MESSAGE: "Opgelost. …" verdwijnt niet vanzelf: na de vaste duur staat
 });
 
 const KEEPS_SOLVED_MESSAGE: ReadonlyArray<[action: string, step: (puzzle: Puzzle, state: PlayState) => PlayState]> = [
-  ["Femke kiezen", (puzzle, state) => togglePerson(puzzle, state, "Femke")],
-  ["Femke kiezen en de keuze weer opheffen", (puzzle, state) => togglePerson(puzzle, togglePerson(puzzle, state, "Femke"), "Femke")],
+  ["een klik op Femke in het dossier", (puzzle, state) => togglePerson(puzzle, state, "Femke")],
   ['"Wis het bord"', (_puzzle, state) => clearBoard(state)],
   ['"Toon oplossing (alleen preview)"', (puzzle, state) => showSolution(puzzle, state, feestSolution())],
   ["een clue afvinken", (puzzle, state) => tickClue(puzzle, state, "Femke", 0, true)],
@@ -187,15 +186,14 @@ test('UI-BLOCKED-CLICK: op een vergrendeld bord geeft een klik op een cel met ee
   const solved = solvedState(puzzle);
   assert.equal(clickCell(puzzle, solved, PLANT), solved);
   assert.notEqual(clickCell(puzzle, solved, PLANT).message, MESSAGE_BLOCKED);
-  // Ook met een gekozen persoon.
-  const chosen = togglePerson(puzzle, solved, "Femke");
-  assert.equal(clickCell(puzzle, chosen, PLANT).message, SOLVED_MESSAGE);
+  // Ook na een klik op een persoon in het dossier.
+  assert.equal(clickCell(puzzle, togglePerson(puzzle, solved, "Femke"), PLANT).message, SOLVED_MESSAGE);
 });
 
 // --- UI-LOCK -----------------------------------------------------------------------------------
 
 const LOCKED_ACTIONS: ReadonlyArray<[action: string, step: (puzzle: Puzzle, state: PlayState) => PlayState]> = [
-  ["Femke kiezen en op [0, 0] klikken (plaatsen)", (puzzle, state) => place(puzzle, state, "Femke", [0, 0])],
+  ["op Femke in het dossier en dan op [0, 0] klikken (plaatsen)", (puzzle, state) => place(puzzle, state, "Femke", [0, 0])],
   ["zonder keuze op [1, 1] klikken (Femke oppakken)", (puzzle, state) => clickCell(puzzle, state, [1, 1])],
   ["zonder keuze op [0, 0] klikken (de doorstreping weghalen)", (puzzle, state) => clickCell(puzzle, state, [0, 0])],
   ["zonder keuze op [0, 5] klikken (doorstrepen)", (puzzle, state) => clickCell(puzzle, state, [0, 5])],
@@ -220,13 +218,42 @@ test("UI-LOCK: oppakken doet op een vergrendeld bord niets: de persoon op de cel
   assert.equal(clickCell(puzzle, solved, [1, 1]).selected, null);
 });
 
-test('UI-LOCK: UI-LOCK noemt kiezen niet: op een vergrendeld bord is een persoon nog te kiezen (UI-SELECT), maar een klik op een cel zet hem niet neer', () => {
+test("UI-LOCK: op een vergrendeld bord is niemand te kiezen: een klik op een persoon in het dossier doet niets (besluit V74)", () => {
   const puzzle = feest();
-  const chosen = togglePerson(puzzle, solvedState(puzzle), "Femke");
+  const solved = solvedState(puzzle);
+  for (const { name } of puzzle.persons) {
+    assert.equal(togglePerson(puzzle, solved, name), solved, name);
+  }
+  assert.equal(togglePerson(puzzle, solved, "Femke").selected, null);
+});
+
+test("UI-LOCK: wie gekozen was toen de puzzel werd opgelost, is na het vergrendelen niet meer gekozen (besluit V74)", () => {
+  const puzzle = feest();
+  // Femke staat al op het bord en is daarna in het dossier gekozen (UI-SELECT).
+  const chosen = togglePerson(puzzle, placeAll(puzzle, initialPlayState(), feestSolution().placements), "Femke");
   assert.equal(chosen.selected, "Femke");
-  const after = clickCell(puzzle, chosen, [0, 0]);
-  assert.deepEqual(after.placements.get("Femke"), [1, 1]);
-  assert.equal(after.selected, "Femke");
+
+  const solved = checkSolution(puzzle, chosen);
+  assert.equal(solved.solved, true);
+  assert.equal(solved.selected, null);
+});
+
+test("UI-LOCK: na een foute of onvolledige controle blijft de gekozen persoon gekozen: alleen \"Opgelost\" vergrendelt (besluit V74, negatief)", () => {
+  const puzzle = feest();
+  const wrong = checkSolution(puzzle, togglePerson(puzzle, placeAll(puzzle, initialPlayState(), feestAlternative()), "Femke"));
+  assert.equal(wrong.message, MESSAGE_NOT_SOLVED);
+  assert.equal(wrong.selected, "Femke");
+  assert.equal(togglePerson(puzzle, wrong, "Koen").selected, "Koen");
+});
+
+test('UI-LOCK: "Controleer oplossing" verandert op een vergrendeld bord niets: dezelfde toestand, zonder nieuwe melding of aankondiging (besluit V74)', () => {
+  const puzzle = feest();
+  const solved = solvedState(puzzle);
+  assert.equal(checkSolution(puzzle, solved), solved);
+  // Ook na "Toon oplossing (alleen preview)", dat een aankondiging zet: de controle laat haar staan.
+  const shown = showSolution(puzzle, solved, feestSolution());
+  assert.equal(checkSolution(puzzle, shown), shown);
+  assert.equal(checkSolution(puzzle, shown).announcement, ANNOUNCEMENT_SOLUTION_SHOWN);
 });
 
 test('UI-LOCK: "Toon oplossing (alleen preview)" en afvinken noemt UI-LOCK niet: ze werken nog, en laten plaatsingen en doorstrepingen zoals ze waren', () => {

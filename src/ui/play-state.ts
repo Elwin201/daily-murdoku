@@ -19,9 +19,9 @@ import { checkPlacement } from "./check-placement.js";
  * van de twee. Een clue afvinken is een notitie naast het bord en laat beide teksten zoals ze
  * zijn.
  *
- * Na "Opgelost" (`checkSolution`) is het bord vergrendeld (`solved`, UI-LOCK): plaatsen,
- * oppakken, doorstrepen en wissen doen niets meer, en de melding "Opgelost. …" blijft staan,
- * welke stap er ook volgt (besluit V73).
+ * Na "Opgelost" (`checkSolution`) is het bord vergrendeld (`solved`, UI-LOCK): kiezen, plaatsen,
+ * oppakken, doorstrepen, wissen en nog eens controleren doen niets meer, en de melding
+ * "Opgelost. …" blijft staan, welke stap er ook volgt (besluiten V73 en V74).
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/ (en via de
  * controle uit de clue-predicaten), en gebruikt geen DOM en geen Node-module.
@@ -45,7 +45,7 @@ export interface PlayState {
   readonly announcement: string | null;
   /**
    * UI-LOCK: de controle heeft "Opgelost. …" gemeld en het bord is vergrendeld. Die melding is
-   * dan `message` en blijft dat (UI-MESSAGE, besluit V73).
+   * dan `message` en blijft dat (UI-MESSAGE, besluit V73), en niemand is gekozen (besluit V74).
    */
   readonly solved: boolean;
 }
@@ -75,13 +75,6 @@ export function initialPlayState(): PlayState {
   return { selected: null, placements: new Map(), crossed: new Set(), ticked: new Set(), message: null, announcement: null, solved: false };
 }
 
-/**
- * UI-MESSAGE: de melding na een stap die een melding weghaalt. Op een vergrendeld bord blijft
- * "Opgelost. …" staan (UI-LOCK, besluit V73); anders is er daarna geen melding.
- */
-function messageAfterStep(state: PlayState): string | null {
-  return state.solved ? state.message : null;
-}
 
 /**
  * UI-TICK: de sleutel van een clue in `ticked`: de persoon bij wie de clue staat, of `null`
@@ -109,15 +102,17 @@ function personAt(state: PlayState, [row, col]: Cell): string | undefined {
 /**
  * UI-SELECT: een klik op een persoon in het dossier. Was hij niet gekozen, dan is hij het nu,
  * en niemand anders; was hij het wel, dan is niemand meer gekozen. Een eerdere melding en een
- * eerdere aankondiging verdwijnen; alleen "Opgelost. …" blijft staan (UI-MESSAGE). UI-LOCK
- * noemt kiezen niet: ook op een vergrendeld bord is een persoon te kiezen. Een naam die niet in
- * de puzzel staat geeft een fout.
+ * eerdere aankondiging verdwijnen. Een naam die niet in de puzzel staat geeft een fout.
+ *
+ * UI-LOCK: op een vergrendeld bord is niemand te kiezen (besluit V74): dezelfde toestand komt
+ * terug, met "Opgelost. …" er nog in (UI-MESSAGE).
  */
 export function togglePerson(puzzle: Puzzle, state: PlayState, name: string): PlayState {
   if (!puzzle.persons.some((person) => person.name === name)) {
     throw new Error(`${JSON.stringify(name)} is geen persoon van deze puzzel`);
   }
-  return { ...state, selected: state.selected === name ? null : name, message: messageAfterStep(state), announcement: null };
+  if (state.solved) return state;
+  return { ...state, selected: state.selected === name ? null : name, message: null, announcement: null };
 }
 
 /**
@@ -237,16 +232,17 @@ export function dismissMessage(state: PlayState): PlayState {
  * UI-CHECK: "Controleer oplossing": controleert de plaatsingen met de clue-predicaten
  * (`checkPlacement`, G-4) en zet de uitkomst als melding (UI-MESSAGE): "Plaats eerst alle …
  * personen.", "Dat klopt nog niet. …" of "Opgelost. …". De statusregio is zelf een live-regio,
- * dus er komt geen aankondiging bij. De keuze, de plaatsingen, de doorstrepingen en de vinkjes
- * blijven zoals ze waren.
+ * dus er komt geen aankondiging bij. De plaatsingen, de doorstrepingen en de vinkjes blijven
+ * zoals ze waren, en bij een onvolledige of foute plaatsing ook de keuze.
  *
- * UI-LOCK: na "Opgelost. …" is het bord vergrendeld (`solved`). Op een vergrendeld bord doet de
- * controle niets meer: dezelfde toestand komt terug, met de melding die er al staat.
+ * UI-LOCK: na "Opgelost. …" is het bord vergrendeld (`solved`), en wie gekozen was, is dat niet
+ * meer (besluit V74). Op een vergrendeld bord verandert de controle niets: dezelfde toestand
+ * komt terug, met de melding die er al staat en zonder nieuwe aankondiging (besluit V74).
  */
 export function checkSolution(puzzle: Puzzle, state: PlayState): PlayState {
   if (state.solved) return state;
   const { solved, message } = checkPlacement(puzzle, state.placements);
-  return { ...state, message, announcement: null, solved };
+  return { ...state, selected: solved ? null : state.selected, message, announcement: null, solved };
 }
 
 /**
@@ -275,7 +271,8 @@ export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solutio
     placements,
     crossed,
     ticked: state.ticked,
-    message: messageAfterStep(state),
+    // UI-MESSAGE: op een vergrendeld bord blijft "Opgelost. …" staan (besluit V73).
+    message: state.solved ? state.message : null,
     announcement: ANNOUNCEMENT_SOLUTION_SHOWN,
     solved: state.solved,
   };
