@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
  * De opbouw van .github/workflows/pipeline.yml rond de E2E-tests (spec §7, rij "E2E";
  * UI-BUILD; besluiten V69 en V70): de E2E draait tegen de preview-deploy van de run, de
  * productie-deploy wacht daarop, en op main wordt geen run geannuleerd. Onderaan staat de
- * opbouw rond de volle set van de property-test (spec §7, rij "Property-based"; story 6e).
+ * opbouw rond de volle set van de property-test (spec §7, rij "Property-based"; story 6e) en
+ * rond de poort voor de puzzels van de dag (spec §7, rij "Pipeline-poort"; story 6f).
  * De pipeline zelf draait hier niet; de scripts die hij aanroept, hebben hun eigen tests
  * (pipeline-scripts.test.ts). Er is geen YAML-parser als dependency, dus leest een kleine
  * extractie de onderdelen die de tests nodig hebben: per job `needs`, `if`, de stappen en
@@ -399,10 +400,10 @@ test("ALG: de pipeline uploadt geen uitvoer van Playwright: geen enkele job uplo
 
 // --- De deploys (V70) --------------------------------------------------------------
 
-test("UI-BUILD: deploy-preview draait bij een PR en bij een push naar main, na quality en static en niet na e2e (V70)", () => {
+test("UI-BUILD: deploy-preview draait bij een PR en bij een push naar main, na quality, static en de poort voor de puzzels van de dag, en niet na e2e (V70, story 6f)", () => {
   const preview = job("deploy-preview");
   assert.equal(preview.fields.if, undefined, "deploy-preview slaat een gebeurtenis over");
-  assert.deepEqual([...preview.needs].sort(), ["quality", "static"]);
+  assert.deepEqual([...preview.needs].sort(), ["daily-gate", "quality", "static"]);
   assert.match(WORKFLOW_CODE, /^on:\n {2}pull_request:\n {4}branches: \[main\]\n {2}push:\n {4}branches: \[main\]\n/m);
 });
 
@@ -632,4 +633,62 @@ test("ALG: de jobs van de property-test gebruiken geen geheim en deployen niets 
     assert.doesNotMatch(everything, /secrets\.|github\.token|VERCEL/i, name);
     assert.equal(job(name).maps.environment, undefined, name);
   }
+});
+
+// --- De poort voor de puzzels van de dag (spec §7, rij "Pipeline-poort"; story 6f) -------------
+
+const isDailyGate = (step: Step): boolean => step.fields.run === "npm run gate:daily";
+
+test("ALG: de job daily-gate draait de poort na checkout, Node uit .nvmrc en npm ci, met een tijdslimiet van 10 minuten (§7 Pipeline-poort, story 6f)", () => {
+  const gate = job("daily-gate");
+  assert.equal(gate.fields["timeout-minutes"], "10");
+  const run = stepIndex("daily-gate", isDailyGate, "npm run gate:daily");
+  assertInOrder([...setupSteps("daily-gate"), run]);
+  assert.equal(gate.steps.filter(isDailyGate).length, 1);
+  // De poort draait alleen hier, en `npm test` draait hem niet mee.
+  for (const name of Object.keys(JOBS).filter((other) => other !== "daily-gate")) {
+    for (const command of runs(name)) assert.doesNotMatch(command, /gate:daily|run-daily-gate/, name);
+  }
+});
+
+test("ALG: geen deploy zonder groene poort: deploy-preview en deploy-production hebben allebei daily-gate in needs, en de poort zelf wacht nergens op (§7 Pipeline-poort, story 6f)", () => {
+  for (const name of DEPLOYS) assert.ok(job(name).needs.includes("daily-gate"), `${name} wacht niet op daily-gate`);
+  // De poort begint tegelijk met quality en static: de preview-deploy wacht er niet langer door.
+  assert.deepEqual(job("daily-gate").needs, []);
+  // Verder wacht geen job op de poort.
+  for (const name of Object.keys(JOBS).filter((other) => !DEPLOYS.includes(other))) {
+    assert.ok(!job(name).needs.includes("daily-gate"), `${name} wacht op daily-gate`);
+  }
+});
+
+test("ALG: een rode daily-gate blijft de pipeline rood maken, bij een PR en op main: geen if, geen continue-on-error, geen || true (§7 Pipeline-poort, story 6f)", () => {
+  const gate = job("daily-gate");
+  assert.equal(gate.fields.if, undefined);
+  assert.equal(gate.fields["continue-on-error"], undefined);
+  for (const step of gate.steps) {
+    assert.equal(step.fields.if, undefined);
+    assert.equal(step.fields["continue-on-error"], undefined);
+  }
+  for (const command of runs("daily-gate")) assert.doesNotMatch(command, /\|\||;\s*true|set \+e/, command);
+});
+
+test("ALG: de poort controleert de dag van de run en altijd 30 dagen: de stap heeft geen env en geen opties, en de job zet geen tijdzone of datum (§7 Pipeline-poort, G-2, story 6f)", () => {
+  const gate = job("daily-gate");
+  assert.equal(gate.maps.env, undefined);
+  assert.deepEqual(gate.steps[stepIndex("daily-gate", isDailyGate, "npm run gate:daily")]?.maps, {});
+  assert.doesNotMatch(JSON.stringify(gate), /\bTZ\b|faketime|--days|--date/);
+});
+
+test("ALG: het blok van de job daily-gate noemt zelf geen geheim, in het bijzonder geen token, deployt niets en bewaart niets: geen artefact, geen output en geen omgeving (story 6f)", () => {
+  // Dit gaat alleen over het blok van de job. Het env van de workflow geeft elke job, dus ook
+  // deze, VERCEL_ORG_ID en VERCEL_PROJECT_ID mee: dat zijn ID's, geen token.
+  const gate = job("daily-gate");
+  const everything = JSON.stringify(gate);
+  assert.doesNotMatch(everything, /secrets\.|github\.token|VERCEL/i);
+  assert.doesNotMatch(everything, /upload-artifact|GITHUB_OUTPUT|GITHUB_STEP_SUMMARY|actions\/cache/);
+  assert.equal(gate.maps.environment, undefined);
+  assert.equal(gate.maps.outputs, undefined);
+  assert.equal(gate.maps.permissions, undefined);
+  // Alleen de vier stappen: checkout, Node, npm ci en de poort.
+  assert.equal(gate.steps.length, 4);
 });

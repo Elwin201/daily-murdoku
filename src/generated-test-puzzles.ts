@@ -1,3 +1,4 @@
+import { DAILY_SEED_PREFIX } from "./daily-seed.js";
 import type { Difficulty } from "./model/puzzle.js";
 import { PublicationError, generate as publish, type Published, type RejectedAttempt } from "./publish/generate.js";
 import { SNAPSHOT_SEEDS } from "./publish/snapshot-seeds.js";
@@ -32,11 +33,8 @@ export const PREVIEW_SEEDS: readonly string[] = [
  */
 export const TEST_SEEDS: readonly string[] = [...SNAPSHOT_SEEDS, ...PREVIEW_SEEDS];
 
-/**
- * G-2: zo begint de seed van een puzzel van de dag. Zo'n seed is nooit een testseed (besluit
- * V65): de oplossing van een echte puzzel van de dag komt nooit op een site (G-4).
- */
-export const DAILY_SEED_PREFIX = "daily-murdoku:";
+// G-2: zo begint de seed van een puzzel van de dag. Zo'n seed is nooit een testseed (V65).
+export { DAILY_SEED_PREFIX };
 
 /**
  * De naam van de pagina van een testseed, zonder map en achtervoegsel: de seed met een streepje

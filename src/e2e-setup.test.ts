@@ -58,10 +58,10 @@ test("UI-BUILD: build:preview is de gewone build met VERCEL_ENV=preview, voor de
   assert.equal(scripts["test:e2e"], "playwright test");
 });
 
-test("ALG: de preview-deploy wacht op quality en static, de E2E op de preview-deploy en productie op de E2E en op de property-test met zijn rapport (V70, story 6e)", () => {
-  assert.deepEqual(needs("deploy-preview").sort(), ["quality", "static"]);
+test("ALG: de preview-deploy wacht op quality, static en de poort voor de puzzels van de dag, de E2E op de preview-deploy en productie op de E2E, op de property-test met zijn rapport en op de poort (V70, story 6e, story 6f)", () => {
+  assert.deepEqual(needs("deploy-preview").sort(), ["daily-gate", "quality", "static"]);
   assert.deepEqual(needs("e2e"), ["deploy-preview"]);
-  assert.deepEqual(needs("deploy-production"), ["e2e", "property", "property-report"]);
+  assert.deepEqual(needs("deploy-production"), ["e2e", "property", "property-report", "daily-gate"]);
 });
 
 test("ALG: npm test draait geen E2E-tests: niets in dist/ gebruikt Playwright", () => {
