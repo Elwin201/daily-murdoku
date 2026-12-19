@@ -9,12 +9,13 @@ import {
   clearBoard,
   clickCell,
   dismissMessage,
-  initialPlayState,
+  restartPuzzle,
   showSolution,
   tickClue,
   togglePerson,
   type PlayState,
 } from "./play-state.js";
+import { progressKey, restoreProgress, serializeProgress } from "./saved-progress.js";
 
 /*
  * Het entrypunt van de browsercode (spec §9.4): het koppelt de pagina van een puzzel aan de
@@ -31,13 +32,18 @@ import {
  * (UI-ANNOUNCE). De timer van de melding zit hier: de speltoestand zelf blijft puur. Een vinkje
  * bij een clue laat de melding, haar timer en de aankondiging zoals ze zijn.
  *
+ * De voortgang (plaatsingen, doorstrepingen, vinkjes en of de puzzel is opgelost) staat in de
+ * opslag van de browser (`localStorage`), apart per puzzel (UI-SAVE): na elke stap schrijft de
+ * pagina haar weg, en bij het openen leest ze haar terug (saved-progress.ts). Werkt de opslag
+ * niet, dan is de puzzel gewoon speelbaar. Er gaat niets naar een server.
+ *
  * "Controleer oplossing" (UI-CHECK) controleert de plaatsing met de clue-predicaten en de
  * puzzel van de pagina (`checkSolution`). De oplossing van de pagina gebruikt alleen "Toon
  * oplossing (alleen preview)"; een pagina zonder oplossing controleert precies zo (G-4).
  *
  * Dit is het enige bestand met DOM-code. Het draait alleen in de browser; de tests ervan zijn
- * de E2E-tests (e2e/kiezen-plaatsen.spec.ts, e2e/dimmen-doorstrepen.spec.ts en
- * e2e/controleren-vergrendelen.spec.ts).
+ * de E2E-tests (e2e/kiezen-plaatsen.spec.ts, e2e/dimmen-doorstrepen.spec.ts,
+ * e2e/controleren-vergrendelen.spec.ts en e2e/voortgang-bewaren.spec.ts).
  * tsconfig.browser.json controleert het met de typen van de DOM en zonder die van Node.
  */
 
@@ -107,7 +113,44 @@ const puzzle = loadedPuzzle;
 // UI-PREVIEW: alleen de pagina van een testpuzzel in een preview-build heeft een oplossing.
 const solution = readData("solution-data", parseSolution);
 
-let state: PlayState = initialPlayState();
+/** UI-SAVE: de sleutel van deze puzzel in de opslag van de browser: de titel van de pagina (UI-HEAD). */
+const storageKey = progressKey(element(".puzzle-title").textContent ?? "");
+
+/*
+ * UI-SAVE: de opslag van de browser. Elke aanroep kan een fout gooien, ook het opvragen van
+ * `localStorage` zelf: de opslag staat uit, is vol of mag niet van de browser. Dan is de puzzel
+ * gewoon speelbaar, zonder foutmelding: er wordt alleen niets bewaard.
+ */
+
+/** Wat er voor deze puzzel bewaard is, of `null` als er niets staat of de opslag niet werkt. */
+function readSaved(): string | null {
+  try {
+    return window.localStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+}
+
+/** Bewaart de voortgang van de toestand: plaatsingen, doorstrepingen, vinkjes en of de puzzel is opgelost. */
+function save(): void {
+  try {
+    window.localStorage.setItem(storageKey, serializeProgress(puzzle, state));
+  } catch {
+    // De opslag werkt niet: de puzzel blijft speelbaar.
+  }
+}
+
+/** UI-RESTART: wist de bewaarde gegevens van deze puzzel. */
+function forget(): void {
+  try {
+    window.localStorage.removeItem(storageKey);
+  } catch {
+    // De opslag werkt niet: er was ook niets bewaard.
+  }
+}
+
+// UI-SAVE: gegevens die niet bij deze puzzel horen of ongeldig zijn, geven een leeg bord.
+let state: PlayState = restoreProgress(puzzle, readSaved());
 
 /** De timer die de zichtbare melding weghaalt; `undefined` als er geen loopt. */
 let messageTimer: number | undefined;
@@ -136,17 +179,23 @@ function showMessage(): void {
   }, MESSAGE_DURATION_MS);
 }
 
-/**
- * Neemt de nieuwe toestand over en tekent bord en dossier opnieuw. De statusregio, de timer
- * van de melding en de verborgen live-regio blijven onaangeroerd: een schermlezer hoort een
- * tekst die er al stond dus niet nog eens.
- */
-function redraw(next: PlayState): void {
-  state = next;
+/** Tekent bord en dossier opnieuw uit de toestand, en zet de focus terug waar hij stond. */
+function draw(): void {
   const restoreFocus = rememberFocus();
   element(".board-section").outerHTML = renderBoard(puzzle, state).trim();
   element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
   restoreFocus();
+}
+
+/**
+ * Neemt de nieuwe toestand over, tekent bord en dossier opnieuw en bewaart de voortgang
+ * (UI-SAVE). De statusregio, de timer van de melding en de verborgen live-regio blijven
+ * onaangeroerd: een schermlezer hoort een tekst die er al stond dus niet nog eens.
+ */
+function redraw(next: PlayState): void {
+  state = next;
+  draw();
+  save();
 }
 
 /**
@@ -194,6 +243,14 @@ document.addEventListener("click", (event) => {
   if (solution !== undefined && target.closest(".show-solution") !== null) {
     // UI-PREVIEW: "Toon oplossing (alleen preview)".
     update(showSolution(puzzle, state, solution));
+    return;
+  }
+  if (target.closest(".restart-puzzle") !== null) {
+    // UI-RESTART: "Begin opnieuw (alleen preview)", zonder bevestiging en ook op een vergrendeld
+    // bord. De knop staat alleen op de pagina van een testpuzzel. Na het tekenen van het lege
+    // bord gaan ook de bewaarde gegevens weg: er is dan niets meer bewaard.
+    update(restartPuzzle());
+    forget();
   }
 });
 
@@ -206,3 +263,9 @@ document.addEventListener("change", (event) => {
   if (!(target instanceof HTMLInputElement) || !target.matches(".clue-tick")) return;
   redraw(tickClue(puzzle, state, clueOwner(target), Number(target.dataset.clueIndex), target.checked));
 });
+
+// UI-SAVE: bij het openen staat de bewaarde voortgang op het bord en in het dossier. Was de
+// puzzel opgelost, dan staat "Opgelost. …" weer in de statusregio (UI-LOCK, besluit V64). Er is
+// niets aan te kondigen, en er wordt niets weggeschreven: dat gebeurt pas bij de eerste stap.
+draw();
+showMessage();
