@@ -21,7 +21,11 @@ import { checkPlacement } from "./check-placement.js";
  *
  * Na "Opgelost" (`checkSolution`) is het bord vergrendeld (`solved`, UI-LOCK): kiezen, plaatsen,
  * oppakken, doorstrepen, wissen en nog eens controleren doen niets meer, en de melding
- * "Opgelost. …" blijft staan, welke stap er ook volgt (besluiten V73 en V74).
+ * "Opgelost. …" blijft staan, welke stap er ook volgt (besluiten V73 en V74). Alleen "Begin
+ * opnieuw (alleen preview)" heft dat op (`restartPuzzle`, UI-RESTART).
+ *
+ * De pagina bewaart de plaatsingen, de doorstrepingen, de vinkjes en `solved` in de opslag van
+ * de browser en leest ze bij het openen terug (UI-SAVE, saved-progress.ts).
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/ (en via de
  * controle uit de clue-predicaten), en gebruikt geen DOM en geen Node-module.
@@ -59,6 +63,9 @@ export const ANNOUNCEMENT_SOLUTION_SHOWN = "De oplossing staat op het bord.";
 /** UI-CLEAR: de aankondiging na "Wis het bord", alleen voor een schermlezer (UI-KEYS). */
 export const ANNOUNCEMENT_BOARD_CLEARED = "Het bord is gewist.";
 
+/** UI-RESTART: de aankondiging na "Begin opnieuw (alleen preview)", alleen voor een schermlezer (UI-KEYS). */
+export const ANNOUNCEMENT_RESTARTED = "De puzzel is opnieuw begonnen.";
+
 /**
  * UI-MESSAGE: hoe lang een zichtbare melding blijft staan, in milliseconden: daarna verdwijnt
  * ze vanzelf (minstens 3 en hoogstens 10 seconden; de precieze duur is een bouwkeuze). Een
@@ -86,7 +93,7 @@ export function clueKey(person: string | null, index: number): string {
 }
 
 /** R-OBJ-1: staat op deze cel een blokkerend object? */
-function isBlocked(puzzle: Puzzle, [row, col]: Cell): boolean {
+export function isBlocked(puzzle: Puzzle, [row, col]: Cell): boolean {
   const object = puzzle.objects.find((candidate) => candidate.cells.some(([r, c]) => r === row && c === col));
   return object !== undefined && isObjectType(object.type) && !isOccupiable(object.type);
 }
@@ -276,4 +283,15 @@ export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solutio
     announcement: ANNOUNCEMENT_SOLUTION_SHOWN,
     solved: state.solved,
   };
+}
+
+/**
+ * UI-RESTART: "Begin opnieuw (alleen preview)": alle personen, doorstrepingen en vinkjes, de
+ * keuze, de melding en de vergrendeling zijn weg (besluit V61). Wat er stond doet er niet toe:
+ * het werkt ook op een vergrendeld bord (UI-LOCK), en alleen deze stap haalt "Opgelost. …" weg
+ * (UI-MESSAGE, besluit V73). Net als wissen wordt het alleen aangekondigd. De pagina wist
+ * daarbij ook de bewaarde gegevens van de puzzel (UI-SAVE, play.ts).
+ */
+export function restartPuzzle(): PlayState {
+  return { ...initialPlayState(), announcement: ANNOUNCEMENT_RESTARTED };
 }

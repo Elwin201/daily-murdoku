@@ -5,6 +5,7 @@ import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, type Solution } from "../model/solution.js";
 import { MESSAGE_NOT_SOLVED } from "./check-placement.js";
 import {
+  ANNOUNCEMENT_RESTARTED,
   ANNOUNCEMENT_SOLUTION_SHOWN,
   MESSAGE_BLOCKED,
   checkSolution,
@@ -12,6 +13,7 @@ import {
   clickCell,
   dismissMessage,
   initialPlayState,
+  restartPuzzle,
   showSolution,
   tickClue,
   togglePerson,
@@ -288,6 +290,30 @@ test('UI-LOCK: "Toon oplossing (alleen preview)" alleen vergrendelt niet: pas de
   const checked = checkSolution(puzzle, shown);
   assert.equal(checked.solved, true);
   assert.equal(checked.message, SOLVED_MESSAGE);
+});
+
+test('UI-RESTART: "Begin opnieuw (alleen preview)" haalt op een vergrendeld bord alles weg: personen, doorstrepingen, vinkjes, de melding "Opgelost. …" en de vergrendeling (UI-LOCK, UI-MESSAGE, besluiten V61 en V73)', () => {
+  const puzzle = feest();
+  const solved = solvedState(puzzle);
+  assert.equal(solved.ticked.size, 1);
+
+  const after = restartPuzzle();
+
+  assert.equal(after.solved, false);
+  assert.equal(after.message, null);
+  assert.equal(after.selected, null);
+  assert.deepEqual(board(after), { placements: {}, crossed: [] });
+  assert.equal(after.ticked.size, 0);
+  // Het bord is niet meer vergrendeld: plaatsen en doorstrepen werken weer.
+  assert.deepEqual(board(clickCell(puzzle, place(puzzle, after, "Femke", [1, 1]), [0, 0])), { placements: { Femke: [1, 1] }, crossed: ["0,0"] });
+});
+
+test('UI-RESTART: "Begin opnieuw (alleen preview)" kondigt het alleen voor een schermlezer aan, zonder melding (UI-MESSAGE)', () => {
+  const after = restartPuzzle();
+
+  assert.equal(after.message, null);
+  assert.equal(after.announcement, ANNOUNCEMENT_RESTARTED);
+  assert.equal(ANNOUNCEMENT_RESTARTED, "De puzzel is opnieuw begonnen.");
 });
 
 test("ALG: checkSolution wijzigt de puzzel en de vorige toestand niet", () => {

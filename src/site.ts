@@ -125,6 +125,9 @@ export const BROWSER_ENTRY = "ui/play.js";
 /** UI-PREVIEW: de tekst van de knop die op een testpuzzel de oplossing toont. */
 export const SHOW_SOLUTION_TEXT = "Toon oplossing (alleen preview)";
 
+/** UI-RESTART: de tekst van de knop waarmee je een testpuzzel opnieuw begint. */
+export const RESTART_TEXT = "Begin opnieuw (alleen preview)";
+
 /** UI-CHECK: de tekst van de knop die de plaatsing controleert. */
 export const CHECK_SOLUTION_TEXT = "Controleer oplossing";
 
@@ -216,6 +219,10 @@ export const PREVIEW_CSS: string = [
  *   oplossing als JSON op de pagina (`#solution-data`), met de knop "Toon oplossing (alleen
  *   preview)" (`button.show-solution`). Zonder `solution` heeft de pagina geen knop en geen
  *   oplossing, in geen enkele vorm (G-4).
+ * - UI-RESTART: een testpuzzel heeft daarnaast de knop "Begin opnieuw (alleen preview)"
+ *   (`button.restart-puzzle`). Zonder `solution` heeft de pagina die knop niet (besluit V61).
+ * - UI-SAVE: de browsercode bewaart de voortgang in de opslag van de browser, apart per puzzel:
+ *   de sleutel is de titel in `.puzzle-title`.
  * - UI-CLUE-ERROR: kan voor een clue geen zin worden gemaakt (T-4, T-8), dan gooit de functie
  *   de `ClueSentenceError` met het regel-ID: er komt geen halve pagina terug.
  *
@@ -264,7 +271,12 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     "</div>",
     ...(solution === undefined
       ? []
-      : [`<div class="preview-tools"><button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button></div>`]),
+      : [
+          '<div class="preview-tools">',
+          `<button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button>`,
+          `<button type="button" class="restart-puzzle">${RESTART_TEXT}</button>`,
+          "</div>",
+        ]),
     "</div>",
     renderDossier(puzzle).trimEnd(),
     "</main>",
