@@ -296,7 +296,16 @@ test("ALG: de workflow-lezer vindt de jobs, hun needs, voorwaarden en concurrenc
 });
 
 test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vormen geen kring", () => {
-  assert.deepEqual(Object.keys(JOBS).sort(), ["deploy-preview", "deploy-production", "e2e", "e2e-issue", "quality", "static"]);
+  assert.deepEqual(Object.keys(JOBS).sort(), [
+    "deploy-preview",
+    "deploy-production",
+    "e2e",
+    "e2e-issue",
+    "property",
+    "property-report",
+    "quality",
+    "static",
+  ]);
   simulate("push", {}); // een kring in needs laat dit vastlopen
 });
 
@@ -345,47 +354,87 @@ function simulate(
   return results;
 }
 
+/** De jobs van de property-test (story 6e): ze wachten op geen andere job en draaien dus bij elke run. */
+const PROPERTY = ["property", "property-report"];
+
 const ran = (results: Record<string, Result>): string[] =>
   Object.entries(results).filter(([, result]) => result !== "skipped").map(([name]) => name).sort();
 
 test("UI-BUILD: bij een push naar main met alles groen: preview, E2E en daarna productie, zonder issue (V70)", () => {
   const results = simulate("push", {});
-  assert.deepEqual(ran(results), ["deploy-preview", "deploy-production", "e2e", "quality", "static"]);
+  assert.deepEqual(ran(results), ["deploy-preview", "deploy-production", "e2e", "property", "property-report", "quality", "static"]);
   assert.equal(results["e2e-issue"], "skipped");
 });
 
 test("UI-BUILD: bij een push naar main met een rode E2E: geen productie, wel precies één issue-job (V70)", () => {
   const results = simulate("push", { e2e: "failure" });
-  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "e2e-issue", "quality", "static"]);
+  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "e2e-issue", "property", "property-report", "quality", "static"]);
   assert.equal(results.e2e, "failure");
   assert.equal(results["deploy-production"], "skipped");
 });
 
 test("UI-BUILD: bij een push naar main met een rode preview-deploy: geen E2E, geen productie en geen issue (V70)", () => {
   const results = simulate("push", { "deploy-preview": "failure" });
-  assert.deepEqual(ran(results), ["deploy-preview", "quality", "static"]);
+  assert.deepEqual(ran(results), ["deploy-preview", "property", "property-report", "quality", "static"]);
   assert.equal(results.e2e, "skipped");
 });
 
 test("UI-BUILD: bij een push naar main waar quality of static rood is: geen preview, geen E2E, geen productie en geen issue (V70)", () => {
   for (const red of ["quality", "static"]) {
     const results = simulate("push", { [red]: "failure" });
-    assert.deepEqual(ran(results), ["quality", "static"], red);
+    assert.deepEqual(ran(results), ["property", "property-report", "quality", "static"], red);
   }
 });
 
 test("UI-BUILD: bij een push naar main waar de E2E is geannuleerd: geen productie en geen issue (V70)", () => {
   const results = simulate("push", { e2e: "cancelled" }, true);
-  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "quality", "static"]);
+  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "property", "property-report", "quality", "static"]);
   assert.equal(results["deploy-production"], "skipped");
   assert.equal(results["e2e-issue"], "skipped");
 });
 
 test("UI-BUILD: bij een pull request draaien preview en E2E na elkaar en nooit productie of een issue (V70)", () => {
-  assert.deepEqual(ran(simulate("pull", {})), ["deploy-preview", "e2e", "quality", "static"]);
+  assert.deepEqual(ran(simulate("pull", {})), ["deploy-preview", "e2e", ...PROPERTY, "quality", "static"]);
   // Ook niet met een rode E2E of een rode preview-deploy.
-  assert.deepEqual(ran(simulate("pull", { e2e: "failure" })), ["deploy-preview", "e2e", "quality", "static"]);
-  assert.deepEqual(ran(simulate("pull", { "deploy-preview": "failure" })), ["deploy-preview", "quality", "static"]);
+  assert.deepEqual(ran(simulate("pull", { e2e: "failure" })), ["deploy-preview", "e2e", ...PROPERTY, "quality", "static"]);
+  assert.deepEqual(ran(simulate("pull", { "deploy-preview": "failure" })), ["deploy-preview", ...PROPERTY, "quality", "static"]);
+});
+
+// --- De property-test (spec §7, rij "Property-based"; story 6e) -------------------------------
+
+test("ALG: bij een push naar main met een rode property-test: geen rapport en geen productie, wel de preview en de E2E, en geen issue (story 6e)", () => {
+  const results = simulate("push", { property: "failure" });
+  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "property", "quality", "static"]);
+  assert.equal(results["deploy-preview"], "success");
+  assert.equal(results.e2e, "success");
+  assert.equal(results["property-report"], "skipped");
+  assert.equal(results["deploy-production"], "skipped");
+  assert.equal(results["e2e-issue"], "skipped");
+});
+
+test("ALG: bij een push naar main met een rood rapport van de property-test: geen productie en geen issue (story 6e)", () => {
+  const results = simulate("push", { "property-report": "failure" });
+  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "property", "property-report", "quality", "static"]);
+  assert.equal(results["deploy-production"], "skipped");
+  assert.equal(results["e2e-issue"], "skipped");
+});
+
+test("ALG: bij een push naar main met een geannuleerde property-test: geen productie (story 6e)", () => {
+  const results = simulate("push", { property: "cancelled" }, true);
+  assert.equal(results["property-report"], "skipped");
+  assert.equal(results["deploy-production"], "skipped");
+});
+
+test("ALG: bij een pull request draait de property-test met zijn rapport, ook als quality, static, de preview-deploy of de E2E rood is (story 6e)", () => {
+  for (const red of ["quality", "static", "deploy-preview", "e2e"]) {
+    const results = simulate("pull", { [red]: "failure" });
+    assert.equal(results.property, "success", red);
+    assert.equal(results["property-report"], "success", red);
+  }
+  // Een rode property-test houdt de preview-deploy en de E2E bij een PR niet tegen.
+  const results = simulate("pull", { property: "failure" });
+  assert.deepEqual(ran(results), ["deploy-preview", "e2e", "property", "quality", "static"]);
+  assert.equal(results.property, "failure");
 });
 
 // --- De stappen van deploy-production -------------------------------------------------------

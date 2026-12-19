@@ -466,3 +466,63 @@ test("S-2: de controle op imports uit de publicatie ziet ze in de generator, de 
   );
   assert.equal(importTarget("solver/solve.ts", "../generator/generate-candidate.js"), "generator");
 });
+
+/*
+ * De property-test (src/property/, spec §7) is testcode die, net als de publicatie, de
+ * generator, de deductie-solver en de verifier naast elkaar gebruikt: hij controleert de
+ * kandidaten van de generator met de verifier en vergelijkt de solver ermee. Hij mag ze dus
+ * alle drie gebruiken, en ook de publicatie en fast-check. Omgekeerd gebruikt niemand van hen
+ * de property-test: zo blijven ze los van elkaar (S-2), en blijft fast-check een dependency
+ * van de tests alleen.
+ */
+const PROPERTY_ALLOWED = ["node:", "property", "publish", "generator", "verifier", "solver", "model", "clues", "fast-check"];
+
+test("S-2: src/property/ importeert alleen uit node:, src/property/, src/publish/, src/generator/, src/verifier/, src/solver/, src/model/, src/clues/ en fast-check", () => {
+  assert.deepEqual(forbiddenImportsIn("property", PROPERTY_ALLOWED), []);
+});
+
+test("S-2: src/generator/, src/solver/, src/verifier/, src/publish/, src/model/ en src/clues/ importeren niets uit src/property/", () => {
+  for (const dir of ["generator", "solver", "verifier", "publish", "model", "clues"]) {
+    assert.deepEqual(importsInto("property", dir), [], dir);
+  }
+});
+
+test("S-2: de controle ziet de property-test en zijn imports: property.ts bestaat, testbestanden tellen niet mee en hij gebruikt de kandidaatgenerator, de solver, de verifier, de publicatie en fast-check", () => {
+  const files = sourceFiles("property");
+  assert.ok(files.includes("property/property.ts"));
+  assert.deepEqual(
+    files.filter((file) => file.endsWith(".test.ts")),
+    [],
+  );
+  const property = importSpecifiers(readFileSync(new URL("property/property.ts", SRC), "utf8"));
+  for (const expected of [
+    "../generator/generate-candidate.js",
+    "../solver/solve.js",
+    "../verifier/verify.js",
+    "../verifier/deduce.js",
+    "../publish/generate.js",
+    "fast-check",
+  ]) {
+    assert.ok(property.includes(expected), expected);
+  }
+});
+
+test("S-2: de controle op imports uit de property-test ziet ze in de generator, de solver, de verifier, de publicatie, het formaat en de predicaten", () => {
+  const source = 'import { checkCandidate } from "../property/property.js";';
+  for (const [file, allowed] of [
+    ["generator/generate-candidate.ts", GENERATOR_ALLOWED],
+    ["solver/solve.ts", SOLVER_ALLOWED],
+    ["verifier/verify.ts", ["node:", "verifier", "model", "clues"]],
+    ["publish/generate.ts", PUBLISH_ALLOWED],
+    ["model/puzzle.ts", ["node:", "model", "clues"]],
+    ["clues/holds.ts", ["node:", "model", "clues"]],
+  ] as const) {
+    assert.deepEqual(forbiddenImports(file, source, [...allowed]), [`${file} -> ../property/property.js`]);
+    assert.equal(importTarget(file, "../property/property.js"), "property");
+  }
+  // De property-test zelf mag niet uit de site of uit een ander pakket importeren.
+  assert.deepEqual(
+    forbiddenImports("property/property.ts", 'import { buildSite } from "../site-builder.js";\nimport ts from "typescript";', PROPERTY_ALLOWED),
+    ["property/property.ts -> ../site-builder.js", "property/property.ts -> typescript"],
+  );
+});
