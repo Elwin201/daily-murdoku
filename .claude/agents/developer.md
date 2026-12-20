@@ -1,7 +1,7 @@
 ---
 name: developer
 description: Implementeert een goedgekeurde story (GitHub-issue) test-first op een feature-branch en levert een PR met groene pipeline op. Gebruik als een story klaar is om gebouwd te worden, of om review-bevindingen op een bestaande PR te verwerken.
-model: fable
+model: opus
 effort: high
 skills:
   - implement-story
