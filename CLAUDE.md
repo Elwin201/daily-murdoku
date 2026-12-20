@@ -29,9 +29,13 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 | Lint | `npm run lint` |
 | Tests (bouwt eerst) | `npm test` |
 | CVE-check van de dependencies | `npm run audit` |
+| Property-test lokaal, alle seeds | `npm run test:property:local` |
+| Poort voor de puzzels van de dag | `npm run gate:daily` |
 | Site bouwen | `npm run build` |
 | Pipeline van een PR volgen | `gh pr checks <nr> --watch` |
 | Fout-log van een run | `gh run view <run-id> --log-failed` |
+
+Raakt een PR `src/generator/`, `src/solver/`, `src/verifier/`, `src/publish/`, `src/clues/`, `src/model/` of `src/property/`, dan draait de `tester` in fase *uitvoeren* `npm run test:property:local` en noemt hij de uitkomst in zijn rapport. In CI draait de volle property-test alleen wekelijks en op verzoek (`.github/workflows/property.yml`).
 
 `gh` staat lokaal in `~/.local/bin/gh`. Staat het niet op het `PATH`, gebruik dan dat volledige pad.
 
