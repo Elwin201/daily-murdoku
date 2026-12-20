@@ -23,7 +23,8 @@ import { randomSeeds } from "./property.js";
  *   puzzels met een clue weggelaten of omgedraaid, waar de stand niet triviaal is (L-6, L-10);
  * - de zinnen van alle clues van een kandidaat (T-1, T-9).
  *
- * Deze controles zijn een steekproef: de volle set draait in de job `property`.
+ * Deze controles zijn een steekproef: de volle set draait in de job `property` van de workflow
+ * property.yml (wekelijks en op verzoek) en lokaal met `npm run test:property:local`.
  */
 
 const SAMPLE_FAST_CHECK_SEED = 551;

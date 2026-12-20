@@ -6,8 +6,10 @@ import { readFileSync } from "node:fs";
  * De opbouw van .github/workflows/pipeline.yml rond de E2E-tests (spec §7, rij "E2E";
  * UI-BUILD; besluiten V69 en V70): de E2E draait tegen de preview-deploy van de run, de
  * productie-deploy wacht daarop, en op main wordt geen run geannuleerd. Onderaan staat de
- * opbouw rond de volle set van de property-test (spec §7, rij "Property-based"; story 6e) en
- * rond de poort voor de puzzels van de dag (spec §7, rij "Pipeline-poort"; story 6f).
+ * opbouw van de eigen workflow .github/workflows/property.yml voor de volle set van de
+ * property-test (spec §7, rij "Property-based"; story 6e), die wekelijks en op verzoek draait
+ * en niet in pipeline.yml, en de opbouw rond de poort voor de puzzels van de dag (spec §7, rij
+ * "Pipeline-poort"; story 6f).
  * De pipeline zelf draait hier niet; de scripts die hij aanroept, hebben hun eigen tests
  * (pipeline-scripts.test.ts). Er is geen YAML-parser als dependency, dus leest een kleine
  * extractie de onderdelen die de tests nodig hebben: per job `needs`, `if`, de stappen en
@@ -152,20 +154,21 @@ const JOBS = parseJobs(WORKFLOW_TEXT);
 const DEPLOYS = ["deploy-preview", "deploy-production"];
 const MAIN_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
 
-function job(name: string): Job {
-  const found = JOBS[name];
-  assert.ok(found, `de pipeline heeft geen job "${name}"`);
+/** Een job uit `jobs`, standaard uit pipeline.yml. */
+function job(name: string, jobs: Record<string, Job> = JOBS): Job {
+  const found = jobs[name];
+  assert.ok(found, `de workflow heeft geen job "${name}"`);
   return found;
 }
 
-const runs = (name: string): string[] =>
-  job(name).steps.flatMap((step) => (step.fields.run === undefined ? [] : [step.fields.run]));
+const runs = (name: string, jobs: Record<string, Job> = JOBS): string[] =>
+  job(name, jobs).steps.flatMap((step) => (step.fields.run === undefined ? [] : [step.fields.run]));
 
 const allRuns = (): string[] => Object.keys(JOBS).flatMap((name) => runs(name));
 
 /** De plaats van de eerste stap van een job die aan `match` voldoet; faalt als die stap er niet is. */
-function stepIndex(name: string, match: (step: Step) => boolean, what: string): number {
-  const found = job(name).steps.findIndex(match);
+function stepIndex(name: string, match: (step: Step) => boolean, what: string, jobs: Record<string, Job> = JOBS): number {
+  const found = job(name, jobs).steps.findIndex(match);
   assert.notEqual(found, -1, `de job ${name} mist de stap: ${what}`);
   return found;
 }
@@ -527,52 +530,97 @@ test("ALG: geen job wacht op de issue-job, dus een issue houdt niets tegen en ma
 });
 
 // --- De property-test (spec §7, rij "Property-based"; story 6e) -------------------------
+//
+// De volle set van de property-test draait niet meer bij elke push of PR: dat kostte te veel
+// minuten van GitHub Actions. Hij heeft een eigen workflow, property.yml, die wekelijks en op
+// verzoek draait en bij een rode run op main een issue maakt. Lokaal draait hij met
+// `npm run test:property:local` (src/property/local.ts).
+
+const PROPERTY_WORKFLOW_TEXT = readFileSync(new URL("../.github/workflows/property.yml", import.meta.url), "utf8");
+/** property.yml zonder volledige commentaarregels. */
+const PROPERTY_WORKFLOW_CODE = PROPERTY_WORKFLOW_TEXT.split("\n")
+  .filter((line) => !line.trim().startsWith("#"))
+  .join("\n");
+const PROPERTY_JOBS_IN = parseJobs(PROPERTY_WORKFLOW_TEXT);
 
 const SHARDS = [1, 2, 3, 4];
 const PROPERTY_JOBS = ["property", "property-report"];
 const isPropertyTest = (step: Step): boolean => step.fields.run === "npm run test:property";
 const isPropertyReport = (step: Step): boolean => step.fields.run === "npm run property:report";
+const propertyJob = (name: string): Job => job(name, PROPERTY_JOBS_IN);
 
 /** De plaats van checkout, Node uit .nvmrc en npm ci in een job, in die volgorde. */
-function setupSteps(name: string): number[] {
-  const checkout = stepIndex(name, (s) => s.fields.uses?.startsWith("actions/checkout@") ?? false, "checkout");
-  const node = stepIndex(name, (s) => s.fields.uses?.startsWith("actions/setup-node@") ?? false, "setup-node");
-  const install = stepIndex(name, (s) => s.fields.run === "npm ci", "npm ci");
-  assert.equal(job(name).steps[node]?.maps.with?.["node-version-file"], ".nvmrc");
+function setupSteps(name: string, jobs: Record<string, Job> = JOBS): number[] {
+  const checkout = stepIndex(name, (s) => s.fields.uses?.startsWith("actions/checkout@") ?? false, "checkout", jobs);
+  const node = stepIndex(name, (s) => s.fields.uses?.startsWith("actions/setup-node@") ?? false, "setup-node", jobs);
+  const install = stepIndex(name, (s) => s.fields.run === "npm ci", "npm ci", jobs);
+  assert.equal(job(name, jobs).steps[node]?.maps.with?.["node-version-file"], ".nvmrc");
   return [checkout, node, install];
 }
 
-test("ALG: de job property draait de volle set van de property-test: 1000 seeds per N in vier shards, elk met een tijdslimiet van 30 minuten (story 6e)", () => {
-  const property = job("property");
-  assert.equal(property.fields["timeout-minutes"], "30");
-  assert.equal(property.maps.strategy?.matrix, `{ shard: [${SHARDS.join(", ")}] }`);
+/** De regels van een blok op het hoogste niveau van een workflow, zoals `on:`, zonder commentaar. */
+function topLevelBlock(code: string, key: string): string[] {
+  const lines = code.split("\n").filter((line) => line.trim() !== "");
+  const start = lines.indexOf(`${key}:`);
+  assert.notEqual(start, -1, `geen veld ${key}: op het hoogste niveau`);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => !line.startsWith(" "));
+  return end === -1 ? rest : rest.slice(0, end);
+}
 
-  const test = stepIndex("property", isPropertyTest, "npm run test:property");
-  assertInOrder([...setupSteps("property"), test]);
+test("ALG: pipeline.yml draait de property-test niet meer: geen job property of property-report, en geen stap of variabele van de property-test (story 6e)", () => {
+  for (const name of PROPERTY_JOBS) assert.equal(JOBS[name], undefined, `pipeline.yml heeft nog de job ${name}`);
+  for (const command of allRuns()) assert.doesNotMatch(command, /test:property|property:report|generator-property/, command);
+  assert.doesNotMatch(WORKFLOW_CODE, /PROPERTY_|property-report|matrix\.shard/);
+});
+
+test("ALG: de productie-deploy wacht niet op de property-test: alleen op de E2E-tests en de poort voor de puzzels van de dag (V70, story 6f)", () => {
+  assert.deepEqual(job("deploy-production").needs, ["e2e", "daily-gate"]);
+});
+
+test("ALG: de workflow property.yml draait alleen wekelijks (maandag 03:00 UTC) en op verzoek, niet bij een push of een pull request", () => {
+  assert.deepEqual(topLevelBlock(PROPERTY_WORKFLOW_CODE, "on"), ["  schedule:", `    - cron: "0 3 * * 1"`, "  workflow_dispatch:"]);
+  assert.doesNotMatch(PROPERTY_WORKFLOW_CODE, /\bpush:|pull_request|workflow_run|repository_dispatch/);
+});
+
+test("ALG: property.yml heeft precies de jobs property, property-report en property-issue", () => {
+  assert.deepEqual(Object.keys(PROPERTY_JOBS_IN), ["property", "property-report", "property-issue"]);
+});
+
+test("ALG: de job property draait de volle set van de property-test: 1000 seeds per N in vier shards, elk met een tijdslimiet van 30 minuten, en een rode shard breekt de andere niet af (story 6e)", () => {
+  const property = propertyJob("property");
+  assert.equal(property.fields["timeout-minutes"], "30");
+  assert.deepEqual(property.maps.strategy, { "fail-fast": "false", matrix: `{ shard: [${SHARDS.join(", ")}] }` });
+  assert.deepEqual(property.needs, []);
+
+  const test = stepIndex("property", isPropertyTest, "npm run test:property", PROPERTY_JOBS_IN);
+  assertInOrder([...setupSteps("property", PROPERTY_JOBS_IN), test]);
   assert.equal(property.steps.filter(isPropertyTest).length, 1);
   assert.deepEqual(property.steps[test]?.maps.env, {
     PROPERTY_SEEDS: "1000",
     PROPERTY_SHARD: `\${{ matrix.shard }}/${SHARDS.length}`,
     PROPERTY_REPORT: "property-report.json",
   });
-  // De volle set draait alleen hier: de job quality draait met `npm test` de kleine set.
-  for (const name of Object.keys(JOBS).filter((other) => other !== "property")) {
-    for (const command of runs(name)) assert.doesNotMatch(command, /test:property/, name);
-    assert.doesNotMatch(JSON.stringify(job(name)), /PROPERTY_SEEDS|PROPERTY_SHARD/, name);
+  // De volle set draait alleen hier: de andere jobs van property.yml draaien hem niet.
+  for (const name of Object.keys(PROPERTY_JOBS_IN).filter((other) => other !== "property")) {
+    for (const command of runs(name, PROPERTY_JOBS_IN)) assert.doesNotMatch(command, /test:property/, name);
+    assert.doesNotMatch(JSON.stringify(propertyJob(name)), /PROPERTY_SEEDS|PROPERTY_SHARD/, name);
   }
 });
 
-test("ALG: in CI staat de fast-check-seed vast: geen job zet FAST_CHECK_SEED, dus elke run controleert dezelfde seeds (story 6e)", () => {
+test("ALG: in CI staat de fast-check-seed vast: property.yml zet FAST_CHECK_SEED niet, dus elke run controleert dezelfde seeds (story 6e)", () => {
+  assert.doesNotMatch(PROPERTY_WORKFLOW_CODE, /FAST_CHECK_SEED/);
   assert.doesNotMatch(WORKFLOW_CODE, /FAST_CHECK_SEED/);
 });
 
-test("ALG: npm run test:property draait zonder instelling 1000 seeds per N, en npm test draait de property-test mee zonder het aantal te zetten: de kleine set (story 6e)", () => {
+test("ALG: npm run test:property draait zonder instelling 1000 seeds per N, npm run test:property:local draait de volle set op de eigen machine, en npm test draait de property-test mee zonder het aantal te zetten: de kleine set (story 6e)", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
   assert.equal(
     scripts["test:property"],
     `tsc && PROPERTY_SEEDS=\${PROPERTY_SEEDS:-1000} node --test dist/property/generator-property.test.js`,
   );
   assert.equal(scripts["property:report"], "tsc && node dist/property/report.js");
+  assert.equal(scripts["test:property:local"], "tsc && node dist/property/run-local.js");
   // `node --test dist/` draait ook dist/property/; zonder PROPERTY_SEEDS zijn dat 10 seeds per N (property.test.ts).
   assert.equal(scripts.test, "tsc && node --test dist/");
   assert.ok(runs("quality").includes("npm test"));
@@ -580,58 +628,77 @@ test("ALG: npm run test:property draait zonder instelling 1000 seeds per N, en n
 });
 
 test("ALG: elke shard geeft zijn rapport door als output van de job property, na de property-test (story 6e)", () => {
-  const property = job("property");
+  const property = propertyJob("property");
   assert.deepEqual(
     property.maps.outputs,
     Object.fromEntries(SHARDS.map((shard) => [`report_${shard}`, `\${{ steps.report.outputs.report_${shard} }}`])),
   );
-  const write = stepIndex("property", (s) => s.fields.id === "report", "het rapport doorgeven");
-  assertInOrder([stepIndex("property", isPropertyTest, "npm run test:property"), write]);
+  const write = stepIndex("property", (s) => s.fields.id === "report", "het rapport doorgeven", PROPERTY_JOBS_IN);
+  assertInOrder([stepIndex("property", isPropertyTest, "npm run test:property", PROPERTY_JOBS_IN), write]);
   // Het bestand dat de property-test schreef, onder de naam van deze shard.
   assert.equal(property.steps[write]?.fields.run, `echo "report_\${{ matrix.shard }}=$(cat property-report.json)" >> "$GITHUB_OUTPUT"`);
   assert.equal(property.steps.filter((step) => step.fields.id === "report").length, 1);
 });
 
 test("ALG: de job property-report wacht op alle shards en maakt van hun vier rapporten het rapport over de hele set (story 6e)", () => {
-  const report = job("property-report");
+  const report = propertyJob("property-report");
   assert.deepEqual(report.needs, ["property"]);
-  assert.ok(Number(report.fields["timeout-minutes"]) > 0);
-  const run = stepIndex("property-report", isPropertyReport, "npm run property:report");
-  assertInOrder([...setupSteps("property-report"), run]);
+  assert.equal(report.fields["timeout-minutes"], "10");
+  const run = stepIndex("property-report", isPropertyReport, "npm run property:report", PROPERTY_JOBS_IN);
+  assertInOrder([...setupSteps("property-report", PROPERTY_JOBS_IN), run]);
   assert.deepEqual(
     report.steps[run]?.maps.env,
     Object.fromEntries(SHARDS.map((shard) => [`PROPERTY_REPORT_${shard}`, `\${{ needs.property.outputs.report_${shard} }}`])),
   );
 });
 
-test("ALG: de productie-deploy wacht op de property-test en zijn rapport; de preview-deploy en de E2E wachten er niet op (story 6e)", () => {
-  const production = job("deploy-production");
-  for (const name of PROPERTY_JOBS) assert.ok(production.needs.includes(name), `deploy-production wacht niet op ${name}`);
-  // De property-test zelf wacht nergens op: hij begint tegelijk met quality en static.
-  assert.deepEqual(job("property").needs, []);
-  for (const name of Object.keys(JOBS).filter((other) => other !== "deploy-production" && other !== "property-report")) {
-    for (const waitsFor of PROPERTY_JOBS) assert.ok(!job(name).needs.includes(waitsFor), `${name} wacht op ${waitsFor}`);
-  }
-});
-
 for (const name of PROPERTY_JOBS) {
-  test(`ALG: een rode ${name} blijft de pipeline rood maken, bij een PR en op main: geen if, geen continue-on-error, geen || true (story 6e)`, () => {
-    const found = job(name);
+  test(`ALG: een rode ${name} maakt de run van property.yml rood: geen if, geen continue-on-error, geen || true (story 6e)`, () => {
+    const found = propertyJob(name);
     assert.equal(found.fields.if, undefined);
     assert.equal(found.fields["continue-on-error"], undefined);
     for (const step of found.steps) {
       assert.equal(step.fields.if, undefined);
       assert.equal(step.fields["continue-on-error"], undefined);
     }
-    for (const command of runs(name)) assert.doesNotMatch(command, /\|\||;\s*true|set \+e/, command);
+    for (const command of runs(name, PROPERTY_JOBS_IN)) assert.doesNotMatch(command, /\|\||;\s*true|set \+e/, command);
   });
 }
 
-test("ALG: de jobs van de property-test gebruiken geen geheim en deployen niets (story 6e)", () => {
+test("ALG: een rode property-test of een rood rapport op main maakt een issue: de job property-issue wacht op beide en draait alleen na een rode job, op main", () => {
+  const issue = propertyJob("property-issue");
+  assert.deepEqual(issue.needs, ["property", "property-report"]);
+  // failure() is waar als een job waar de issue-job op wacht, rood is; niet als de run is geannuleerd.
+  assert.equal(issue.fields.if, "failure() && github.ref == 'refs/heads/main'");
+  assert.equal(issue.fields["continue-on-error"], undefined);
+
+  const create = issue.steps.filter((step) => step.fields.run !== undefined);
+  assert.equal(create.length, 1);
+  assert.equal(create[0]?.fields.run, "bash .github/scripts/property-issue.sh");
+  assert.deepEqual(create[0]?.maps.env, { GH_TOKEN: `\${{ github.token }}` });
+  assert.equal(create[0]?.fields.if, undefined);
+  assert.ok(issue.steps[0]?.fields.uses?.startsWith("actions/checkout@"), "de issue-job haalt het script niet op");
+  assert.equal(issue.steps.length, 2);
+  // Geen job wacht op de issue-job: een issue houdt niets tegen en maakt niets groen.
+  for (const [name, other] of Object.entries(PROPERTY_JOBS_IN)) assert.ok(!other.needs.includes("property-issue"), name);
+});
+
+test("ALG: in property.yml mag alleen de issue-job issues schrijven; de rest blijft bij contents: read", () => {
+  assert.deepEqual(parseTopLevelMap(PROPERTY_WORKFLOW_TEXT, "permissions"), { contents: "read" });
+  assert.deepEqual(propertyJob("property-issue").maps.permissions, { contents: "read", issues: "write" });
   for (const name of PROPERTY_JOBS) {
-    const everything = JSON.stringify(job(name));
-    assert.doesNotMatch(everything, /secrets\.|github\.token|VERCEL/i, name);
-    assert.equal(job(name).maps.environment, undefined, name);
+    assert.equal(propertyJob(name).maps.permissions, undefined, name);
+    assert.equal(propertyJob(name).fields.permissions, undefined, name);
+  }
+});
+
+test("ALG: property.yml gebruikt geen geheim, deployt niets en uploadt niets; alleen de issue-job krijgt het token van de run (story 6e)", () => {
+  assert.doesNotMatch(PROPERTY_WORKFLOW_CODE, /secrets\.|VERCEL/i);
+  assert.throws(() => parseTopLevelMap(PROPERTY_WORKFLOW_TEXT, "env"), "property.yml zet variabelen voor alle jobs");
+  assert.doesNotMatch(PROPERTY_WORKFLOW_CODE, /upload-artifact|actions\/cache|environment:/);
+  for (const name of PROPERTY_JOBS) {
+    assert.doesNotMatch(JSON.stringify(propertyJob(name)), /github\.token|GH_TOKEN/, name);
+    assert.equal(propertyJob(name).maps.environment, undefined, name);
   }
 });
 

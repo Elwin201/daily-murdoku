@@ -68,61 +68,6 @@ jobs:
       - run: npm ci
       - run: npm run gate:daily
 
-  property:
-    name: Property-test (shard ${{ matrix.shard }} van 4)
-    # De volle set van de property-test (spec §7, story 6e): 1000 seeds per N, verdeeld over
-    # vier shards. De job wacht nergens op en de preview-deploy wacht niet op hem; de
-    # productie-deploy wel.
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      # Een rode shard breekt de andere niet af: zo meldt elke shard zijn eigen falende seed.
-      fail-fast: false
-      matrix: { shard: [1, 2, 3, 4] }
-    # Elke shard geeft zijn rapport door onder een eigen naam; property-report voegt ze samen.
-    outputs:
-      report_1: ${{ steps.report.outputs.report_1 }}
-      report_2: ${{ steps.report.outputs.report_2 }}
-      report_3: ${{ steps.report.outputs.report_3 }}
-      report_4: ${{ steps.report.outputs.report_4 }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      # De fast-check-seed staat vast in de code (FAST_CHECK_SEED ontbreekt): elke run
-      # controleert dezelfde seeds.
-      - run: npm run test:property
-        env:
-          PROPERTY_SEEDS: "1000"
-          PROPERTY_SHARD: ${{ matrix.shard }}/4
-          PROPERTY_REPORT: property-report.json
-      - id: report
-        run: echo "report_${{ matrix.shard }}=$(cat property-report.json)" >> "$GITHUB_OUTPUT"
-
-  property-report:
-    name: Property-test (rapport over alle seeds)
-    # Wat alleen over de hele set te zeggen is: elk clue-type komt voor, de opbrengst, en de
-    # tijden en het aantal pogingen over alle 1000 seeds per N. Het rapport staat in de log.
-    needs: [property]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run property:report
-        env:
-          PROPERTY_REPORT_1: ${{ needs.property.outputs.report_1 }}
-          PROPERTY_REPORT_2: ${{ needs.property.outputs.report_2 }}
-          PROPERTY_REPORT_3: ${{ needs.property.outputs.report_3 }}
-          PROPERTY_REPORT_4: ${{ needs.property.outputs.report_4 }}
-
   deploy-preview:
     name: Deploy preview (Vercel)
     # Bij een PR en bij een push naar main: de E2E-tests draaien tegen deze deploy (spec 1.16,
@@ -189,10 +134,10 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # Productie wacht op de E2E-tests tegen de preview-deploy van dezelfde commit (V70). Het
     # is een eigen productiebuild van die commit, zonder testpuzzels: de geteste preview
-    # gaat nooit zelf naar productie. Productie wacht ook op de volle set van de
-    # property-test en het rapport daarover (story 6e), en op de poort voor de puzzels van de
-    # dag (spec §7, story 6f).
-    needs: [e2e, property, property-report, daily-gate]
+    # gaat nooit zelf naar productie. Productie wacht ook op de poort voor de puzzels van de
+    # dag (spec §7, story 6f). De volle set van de property-test draait niet hier maar in
+    # property.yml, wekelijks en op verzoek; productie wacht er dus niet op (story 6e).
+    needs: [e2e, daily-gate]
     runs-on: ubuntu-latest
     # De productie-deploys lopen na elkaar. Met queue: max blijft elke wachtende deploy
     # staan; geen ervan wordt geannuleerd (V70).

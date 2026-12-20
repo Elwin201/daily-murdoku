@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
  * workflow. Deze laten elke run van de pipeline zien: bij een pull request en bij een push
  * naar main, met een geslaagde of falende job, en vragen dan welke jobs en stappen draaien en
  * welke concurrency-groep een run krijgt. Dat bewijst de uitkomst, ook als iemand een voorwaarde
- * anders opschrijft.
+ * anders opschrijft. Onderaan staat hetzelfde voor .github/workflows/property.yml, de
+ * wekelijkse run van de volle property-test (spec §7, rij "Property-based"; story 6e).
  *
  * De pipeline zelf draait hier niet: een kleine nabootsing van GitHub Actions rekent de
  * `if`-voorwaarden en concurrency-uitdrukkingen uit. Ze kent alleen wat de pipeline gebruikt en
@@ -302,8 +303,6 @@ test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vorme
     "deploy-production",
     "e2e",
     "e2e-issue",
-    "property",
-    "property-report",
     "quality",
     "static",
   ]);
@@ -314,29 +313,44 @@ test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vorme
 
 type Result = "success" | "failure" | "cancelled" | "skipped";
 
-const MAIN = { event: "push", ref: "refs/heads/main", runId: "1001" };
-const PULL = { event: "pull_request", ref: "refs/pull/7/merge", runId: "1002" };
+interface Run {
+  event: string;
+  ref: string;
+  runId: string;
+}
 
-function githubLookup(run: { event: string; ref: string; runId: string }): Record<string, string> {
+const MAIN: Run = { event: "push", ref: "refs/heads/main", runId: "1001" };
+const PULL: Run = { event: "pull_request", ref: "refs/pull/7/merge", runId: "1002" };
+
+function githubLookup(run: Run): Record<string, string> {
   return { "github.event_name": run.event, "github.ref": run.ref, "github.run_id": run.runId };
 }
 
 /**
- * Laat een run draaien. `outcomes` zegt hoe een job afloopt als hij draait (standaard
- * geslaagd). Een run die is geannuleerd, annuleert ook zijn lopende job.
+ * Laat een run van pipeline.yml draaien. `outcomes` zegt hoe een job afloopt als hij draait
+ * (standaard geslaagd). Een run die is geannuleerd, annuleert ook zijn lopende job.
  */
 function simulate(
   kind: "push" | "pull",
   outcomes: Partial<Record<string, "failure" | "cancelled">>,
   cancelledRun = false,
 ): Record<string, Result> {
-  const run = kind === "push" ? MAIN : PULL;
+  return simulateRun(JOBS, kind === "push" ? MAIN : PULL, outcomes, cancelledRun);
+}
+
+/** Laat een run van de workflow met `jobs` draaien, zoals `simulate`. */
+function simulateRun(
+  jobs: Record<string, JobInfo>,
+  run: Run,
+  outcomes: Partial<Record<string, "failure" | "cancelled">>,
+  cancelledRun = false,
+): Record<string, Result> {
   const results: Record<string, Result> = {};
-  const ancestors = (name: string): string[] => JOBS[name]!.needs.flatMap((need) => [need, ...ancestors(need)]);
+  const ancestors = (name: string): string[] => jobs[name]!.needs.flatMap((need) => [need, ...ancestors(need)]);
   let progress = true;
   while (progress) {
     progress = false;
-    for (const [name, found] of Object.entries(JOBS)) {
+    for (const [name, found] of Object.entries(jobs)) {
       if (results[name] !== undefined || !found.needs.every((need) => results[need] !== undefined)) continue;
       progress = true;
       const lookup = githubLookup(run);
@@ -351,91 +365,51 @@ function simulate(
       results[name] = runs ? (outcomes[name] ?? "success") : "skipped";
     }
   }
-  assert.equal(Object.keys(results).length, Object.keys(JOBS).length, "needs vormen een kring of verwijzen naar een onbekende job");
+  assert.equal(Object.keys(results).length, Object.keys(jobs).length, "needs vormen een kring of verwijzen naar een onbekende job");
   return results;
 }
-
-/** De jobs van de property-test (story 6e): ze wachten op geen andere job en draaien dus bij elke run. */
-const PROPERTY = ["property", "property-report"];
 
 const ran = (results: Record<string, Result>): string[] =>
   Object.entries(results).filter(([, result]) => result !== "skipped").map(([name]) => name).sort();
 
 test("UI-BUILD: bij een push naar main met alles groen: preview, E2E en daarna productie, zonder issue (V70)", () => {
   const results = simulate("push", {});
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "deploy-production", "e2e", "property", "property-report", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "deploy-production", "e2e", "quality", "static"]);
   assert.equal(results["e2e-issue"], "skipped");
 });
 
 test("UI-BUILD: bij een push naar main met een rode E2E: geen productie, wel precies één issue-job (V70)", () => {
   const results = simulate("push", { e2e: "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-issue", "property", "property-report", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-issue", "quality", "static"]);
   assert.equal(results.e2e, "failure");
   assert.equal(results["deploy-production"], "skipped");
 });
 
 test("UI-BUILD: bij een push naar main met een rode preview-deploy: geen E2E, geen productie en geen issue (V70)", () => {
   const results = simulate("push", { "deploy-preview": "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "property", "property-report", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "quality", "static"]);
   assert.equal(results.e2e, "skipped");
 });
 
 test("UI-BUILD: bij een push naar main waar quality of static rood is: geen preview, geen E2E, geen productie en geen issue (V70)", () => {
   for (const red of ["quality", "static"]) {
     const results = simulate("push", { [red]: "failure" });
-    assert.deepEqual(ran(results), ["daily-gate", "property", "property-report", "quality", "static"], red);
+    assert.deepEqual(ran(results), ["daily-gate", "quality", "static"], red);
   }
 });
 
 test("UI-BUILD: bij een push naar main waar de E2E is geannuleerd: geen productie en geen issue (V70)", () => {
   const results = simulate("push", { e2e: "cancelled" }, true);
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "property", "property-report", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "quality", "static"]);
   assert.equal(results["deploy-production"], "skipped");
   assert.equal(results["e2e-issue"], "skipped");
 });
 
 test("UI-BUILD: bij een pull request draaien preview en E2E na elkaar en nooit productie of een issue (V70)", () => {
-  assert.deepEqual(ran(simulate("pull", {})), ["daily-gate", "deploy-preview", "e2e", ...PROPERTY, "quality", "static"]);
+  assert.deepEqual(ran(simulate("pull", {})), ["daily-gate", "deploy-preview", "e2e", "quality", "static"]);
   // Ook niet met een rode E2E of een rode preview-deploy.
-  assert.deepEqual(ran(simulate("pull", { e2e: "failure" })), ["daily-gate", "deploy-preview", "e2e", ...PROPERTY, "quality", "static"]);
-  assert.deepEqual(ran(simulate("pull", { "deploy-preview": "failure" })), ["daily-gate", "deploy-preview", ...PROPERTY, "quality", "static"]);
-});
-
-// --- De property-test (spec §7, rij "Property-based"; story 6e) -------------------------------
-
-test("ALG: bij een push naar main met een rode property-test: geen rapport en geen productie, wel de preview en de E2E, en geen issue (story 6e)", () => {
-  const results = simulate("push", { property: "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "property", "quality", "static"]);
-  assert.equal(results["deploy-preview"], "success");
-  assert.equal(results.e2e, "success");
-  assert.equal(results["property-report"], "skipped");
-  assert.equal(results["deploy-production"], "skipped");
-  assert.equal(results["e2e-issue"], "skipped");
-});
-
-test("ALG: bij een push naar main met een rood rapport van de property-test: geen productie en geen issue (story 6e)", () => {
-  const results = simulate("push", { "property-report": "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "property", "property-report", "quality", "static"]);
-  assert.equal(results["deploy-production"], "skipped");
-  assert.equal(results["e2e-issue"], "skipped");
-});
-
-test("ALG: bij een push naar main met een geannuleerde property-test: geen productie (story 6e)", () => {
-  const results = simulate("push", { property: "cancelled" }, true);
-  assert.equal(results["property-report"], "skipped");
-  assert.equal(results["deploy-production"], "skipped");
-});
-
-test("ALG: bij een pull request draait de property-test met zijn rapport, ook als quality, static, de preview-deploy of de E2E rood is (story 6e)", () => {
-  for (const red of ["quality", "static", "deploy-preview", "e2e"]) {
-    const results = simulate("pull", { [red]: "failure" });
-    assert.equal(results.property, "success", red);
-    assert.equal(results["property-report"], "success", red);
-  }
-  // Een rode property-test houdt de preview-deploy en de E2E bij een PR niet tegen.
-  const results = simulate("pull", { property: "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "property", "quality", "static"]);
-  assert.equal(results.property, "failure");
+  assert.deepEqual(ran(simulate("pull", { e2e: "failure" })), ["daily-gate", "deploy-preview", "e2e", "quality", "static"]);
+  assert.deepEqual(ran(simulate("pull", { "deploy-preview": "failure" })), ["daily-gate", "deploy-preview", "quality", "static"]);
 });
 
 // --- De poort voor de puzzels van de dag (spec §7, rij "Pipeline-poort"; story 6f) ------------
@@ -443,7 +417,7 @@ test("ALG: bij een pull request draait de property-test met zijn rapport, ook al
 test("ALG: geen deploy zonder groene poort: bij een rode daily-gate geen preview, geen E2E, geen productie en geen issue, bij een pull request en bij een push naar main (§7 Pipeline-poort, story 6f)", () => {
   for (const kind of ["pull", "push"] as const) {
     const results = simulate(kind, { "daily-gate": "failure" });
-    assert.deepEqual(ran(results), ["daily-gate", ...PROPERTY, "quality", "static"], kind);
+    assert.deepEqual(ran(results), ["daily-gate", "quality", "static"], kind);
     assert.equal(results["daily-gate"], "failure", kind);
     for (const name of ["deploy-preview", "e2e", "deploy-production", "e2e-issue"]) assert.equal(results[name], "skipped", `${kind}: ${name}`);
   }
@@ -454,9 +428,9 @@ test("ALG: ook een geannuleerde poort houdt beide deploys tegen (§7 Pipeline-po
   for (const name of ["deploy-preview", "e2e", "deploy-production", "e2e-issue"]) assert.equal(results[name], "skipped", name);
 });
 
-test("ALG: de poort draait bij elke run, ook als quality, static, de property-test of zijn rapport rood is (§7 Pipeline-poort, story 6f)", () => {
+test("ALG: de poort draait bij elke run, ook als quality of static rood is (§7 Pipeline-poort, story 6f)", () => {
   for (const kind of ["pull", "push"] as const) {
-    for (const red of ["quality", "static", "property", "property-report"]) {
+    for (const red of ["quality", "static"]) {
       assert.equal(simulate(kind, { [red]: "failure" })["daily-gate"], "success", `${kind}: ${red}`);
     }
   }
@@ -522,7 +496,7 @@ function template(text: string, context: Context): string {
   return text.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression: string) => String(evaluate(`always() && (${expression})`, context)));
 }
 
-function concurrencyOf(run: { event: string; ref: string; runId: string }): { group: string; cancel: boolean } {
+function concurrencyOf(run: Run): { group: string; cancel: boolean } {
   const context: Context = { lookup: githubLookup(run), success: true, failure: false, cancelled: false };
   const group = WORKFLOW.concurrency.group;
   const cancel = WORKFLOW.concurrency["cancel-in-progress"];
@@ -556,5 +530,56 @@ test("ALG: elke productie-deploy deelt dezelfde groep, wordt nooit geannuleerd e
   assert.equal(concurrency["cancel-in-progress"], undefined);
   for (const [name, found] of Object.entries(JOBS)) {
     if (name !== "deploy-production") assert.deepEqual(found.concurrency, {}, name);
+  }
+});
+
+// --- De workflow property.yml (spec §7, rij "Property-based"; story 6e) ----------------------
+//
+// De volle set van de property-test draait wekelijks en op verzoek, niet bij een push of PR.
+// Een rode run op main maakt een issue (property-issue.sh, zoals e2e-issue.sh bij de E2E).
+
+const PROPERTY_WORKFLOW = readWorkflow(readFileSync(new URL("../.github/workflows/property.yml", import.meta.url), "utf8"));
+const PROPERTY_JOBS = PROPERTY_WORKFLOW.jobs;
+
+const SCHEDULE: Run = { event: "schedule", ref: "refs/heads/main", runId: "4001" };
+const DISPATCH_MAIN: Run = { event: "workflow_dispatch", ref: "refs/heads/main", runId: "4002" };
+const DISPATCH_BRANCH: Run = { event: "workflow_dispatch", ref: "refs/heads/chore/proef", runId: "4003" };
+const ON_MAIN = [SCHEDULE, DISPATCH_MAIN];
+
+const runProperty = (run: Run, outcomes: Partial<Record<string, "failure" | "cancelled">> = {}, cancelledRun = false): Record<string, Result> =>
+  simulateRun(PROPERTY_JOBS, run, outcomes, cancelledRun);
+
+test("ALG: property.yml heeft de jobs property, property-report en property-issue, en hun needs vormen geen kring", () => {
+  assert.deepEqual(Object.keys(PROPERTY_JOBS).sort(), ["property", "property-issue", "property-report"]);
+  runProperty(SCHEDULE); // een kring in needs laat dit vastlopen
+});
+
+test("ALG: een groene run van property.yml draait de shards en het rapport, en maakt geen issue", () => {
+  for (const run of [...ON_MAIN, DISPATCH_BRANCH]) {
+    assert.deepEqual(runProperty(run), { property: "success", "property-report": "success", "property-issue": "skipped" }, run.event);
+  }
+});
+
+test("ALG: een rode shard op main: geen rapport, wel precies één issue-job, bij de geplande run en bij een run op verzoek", () => {
+  for (const run of ON_MAIN) {
+    assert.deepEqual(runProperty(run, { property: "failure" }), { property: "failure", "property-report": "skipped", "property-issue": "success" }, run.event);
+  }
+});
+
+test("ALG: een rood rapport over de hele set op main maakt ook een issue", () => {
+  for (const run of ON_MAIN) {
+    assert.deepEqual(runProperty(run, { "property-report": "failure" }), { property: "success", "property-report": "failure", "property-issue": "success" }, run.event);
+  }
+});
+
+test("ALG: een geannuleerde run van property.yml maakt geen issue", () => {
+  for (const red of ["property", "property-report"]) {
+    assert.equal(runProperty(SCHEDULE, { [red]: "cancelled" }, true)["property-issue"], "skipped", red);
+  }
+});
+
+test("ALG: een rode run op verzoek op een andere branch dan main maakt geen issue", () => {
+  for (const red of ["property", "property-report"]) {
+    assert.equal(runProperty(DISPATCH_BRANCH, { [red]: "failure" })["property-issue"], "skipped", red);
   }
 });

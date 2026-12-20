@@ -1,0 +1,85 @@
+name: Property-test
+
+# De volle set van de property-test (spec §7, rij "Property-based"; story 6e): 1000 seeds per
+# N, in vier shards, en daarna het rapport over alle seeds. Hij draait niet bij elke push of
+# pull request, want dat kost te veel minuten van GitHub Actions: alleen wekelijks (maandag
+# 03:00 UTC, op main) en op verzoek ("Run workflow"). Lokaal draait dezelfde set met
+# `npm run test:property:local`. Een rode run op main maakt een issue met label bug.
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  property:
+    name: Property-test (shard ${{ matrix.shard }} van 4)
+    # 1000 seeds per N, verdeeld over vier shards.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # Een rode shard breekt de andere niet af: zo meldt elke shard zijn eigen falende seed.
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4] }
+    # Elke shard geeft zijn rapport door onder een eigen naam; property-report voegt ze samen.
+    outputs:
+      report_1: ${{ steps.report.outputs.report_1 }}
+      report_2: ${{ steps.report.outputs.report_2 }}
+      report_3: ${{ steps.report.outputs.report_3 }}
+      report_4: ${{ steps.report.outputs.report_4 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # De fast-check-seed staat vast in de code (FAST_CHECK_SEED ontbreekt): elke run
+      # controleert dezelfde seeds.
+      - run: npm run test:property
+        env:
+          PROPERTY_SEEDS: "1000"
+          PROPERTY_SHARD: ${{ matrix.shard }}/4
+          PROPERTY_REPORT: property-report.json
+      - id: report
+        run: echo "report_${{ matrix.shard }}=$(cat property-report.json)" >> "$GITHUB_OUTPUT"
+
+  property-report:
+    name: Property-test (rapport over alle seeds)
+    # Wat alleen over de hele set te zeggen is: elk clue-type komt voor, de opbrengst, en de
+    # tijden en het aantal pogingen over alle 1000 seeds per N. Het rapport staat in de log.
+    needs: [property]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run property:report
+        env:
+          PROPERTY_REPORT_1: ${{ needs.property.outputs.report_1 }}
+          PROPERTY_REPORT_2: ${{ needs.property.outputs.report_2 }}
+          PROPERTY_REPORT_3: ${{ needs.property.outputs.report_3 }}
+          PROPERTY_REPORT_4: ${{ needs.property.outputs.report_4 }}
+
+  property-issue:
+    name: Issue bij een rode property-test op main
+    # Alleen als een shard of het rapport rood is, en alleen op main: de geplande run, of een
+    # run op verzoek op main. Niet als de run is geannuleerd, en niet bij een run op verzoek op
+    # een andere branch. Eén issue per commit (property-issue.sh).
+    if: failure() && github.ref == 'refs/heads/main'
+    needs: [property, property-report]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/property-issue.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

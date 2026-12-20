@@ -7,13 +7,17 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /*
- * De twee scripts van de pipeline onder .github/scripts/ (spec §7, rij "E2E"; besluit V70):
+ * De scripts van de workflows onder .github/scripts/ (spec §7, rijen "E2E" en
+ * "Property-based"; besluit V70):
  *
  * - main-head.sh: is de commit van deze run nog de laatste commit van main?
  * - e2e-issue.sh: maakt één issue voor een commit op main waarvan de E2E-tests falen.
+ * - property-issue.sh: maakt één issue voor een commit op main waarvan de property-test faalt
+ *   (workflow property.yml).
+ * - issue.sh: wat beide issue-scripts delen; het wordt alleen door hen ingelezen.
  *
  * De tests draaien de scripts echt, met bash. `main-head.sh` praat met een git-repository
- * in een tijdelijke map; `e2e-issue.sh` krijgt een nagemaakte `gh` op het PATH die alleen
+ * in een tijdelijke map; de issue-scripts krijgen een nagemaakte `gh` op het PATH die alleen
  * opschrijft hoe hij is aangeroepen. Er gaat niets naar GitHub.
  */
 const script = (name: string): string => fileURLToPath(new URL(`../.github/scripts/${name}`, import.meta.url));
@@ -162,17 +166,23 @@ test("ALG: main-head.sh faalt en meldt geen latest=true als de stand van main ni
   }
 });
 
-// --- e2e-issue.sh ---------------------------------------------------------------------
+// --- e2e-issue.sh en property-issue.sh ----------------------------------------------------
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const TITLE = "E2E faalt op main: 0123456";
 const RUN_URL = "https://github.example/eigenaar/repo/actions/runs/4242";
 
+/** De issue-scripts, met de titel van hun issue voor commit SHA en wat de tekst van het issue noemt. */
+const ISSUE_SCRIPTS = [
+  { name: "e2e-issue.sh", title: "E2E faalt op main: 0123456", topic: /E2E-tests falen/, why: "(V70)" },
+  { name: "property-issue.sh", title: "Property-test faalt op main: 0123456", topic: /property-test faalt[\s\S]*npm run test:property:local/, why: "(story 6e)" },
+];
+
 /**
- * Draait e2e-issue.sh met een nagemaakte `gh`. Die schrijft elke aanroep als JSON-regel
+ * Draait een issue-script met een nagemaakte `gh`. Die schrijft elke aanroep als JSON-regel
  * weg. Op `gh issue list` antwoordt hij met `list.stdout` en eindigt hij met `list.status`.
  */
-function e2eIssue(
+function issueScript(
+  name: string,
   list: { stdout: string; status?: number },
   env: Record<string, string> = {},
 ): Result & { calls: string[][] } {
@@ -194,7 +204,7 @@ function e2eIssue(
     ].join("\n"),
   );
   chmodSync(join(bin, "gh"), 0o755);
-  const result = run("bash", [script("e2e-issue.sh")], root, {
+  const result = run("bash", [script(name)], root, {
     PATH: [bin, dirname(process.execPath), process.env.PATH ?? ""].join(delimiter),
     FAKE_GH_LOG: log,
     FAKE_GH_LIST_STDOUT: list.stdout,
@@ -222,55 +232,65 @@ function flag(call: string[], name: string): string | undefined {
 
 const creates = (calls: string[][]): string[][] => calls.filter((call) => call[0] === "issue" && call[1] === "create");
 
-test("ALG: e2e-issue.sh maakt een issue met label bug, de korte sha in de titel, de volledige sha en de link naar de run (V70)", () => {
-  const result = e2eIssue({ stdout: "0\n" });
-  assert.equal(result.status, 0, result.stderr);
-  const created = creates(result.calls);
-  assert.equal(created.length, 1);
-  const call = created[0] ?? [];
-  assert.equal(flag(call, "--title"), TITLE);
-  assert.equal(flag(call, "--label"), "bug");
-  assert.equal(flag(call, "--repo"), "eigenaar/repo");
-  const body = flag(call, "--body") ?? "";
-  assert.ok(body.includes(SHA), body);
-  assert.ok(body.includes(RUN_URL), body);
-});
+for (const { name, title: TITLE, topic, why } of ISSUE_SCRIPTS) {
+  const issue = (list: { stdout: string; status?: number }, env: Record<string, string> = {}): Result & { calls: string[][] } =>
+    issueScript(name, list, env);
 
-test("ALG: e2e-issue.sh zoekt eerst een open issue met precies dezelfde titel, in dezelfde repository (V70)", () => {
-  const result = e2eIssue({ stdout: "0\n" });
-  assert.deepEqual(
-    result.calls.map((call) => call.slice(0, 2).join(" ")),
-    ["issue list", "issue create"],
-  );
-  const list = result.calls[0] ?? [];
-  assert.equal(flag(list, "--state"), "open");
-  assert.equal(flag(list, "--repo"), "eigenaar/repo");
-  assert.ok(flag(list, "--search")?.includes(`"${TITLE}"`), flag(list, "--search"));
-  // De zoekopdracht van GitHub vindt ook titels die erop lijken; alleen een gelijke titel telt.
-  assert.ok(flag(list, "--jq")?.includes(`.title == "${TITLE}"`), flag(list, "--jq"));
-});
-
-test("ALG: e2e-issue.sh maakt geen tweede issue als er al een open issue voor de commit is, en slaagt (V70)", () => {
-  for (const count of ["1\n", "2\n"]) {
-    const result = e2eIssue({ stdout: count });
+  test(`ALG: ${name} maakt een issue met label bug, de korte sha in de titel, de volledige sha en de link naar de run ${why}`, () => {
+    const result = issue({ stdout: "0\n" });
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(creates(result.calls), []);
-    assert.match(result.stdout, /al een open issue/);
-  }
-});
+    const created = creates(result.calls);
+    assert.equal(created.length, 1);
+    const call = created[0] ?? [];
+    assert.equal(flag(call, "--title"), TITLE);
+    assert.equal(flag(call, "--label"), "bug");
+    assert.equal(flag(call, "--repo"), "eigenaar/repo");
+    const body = flag(call, "--body") ?? "";
+    assert.ok(body.includes(SHA), body);
+    assert.ok(body.includes(RUN_URL), body);
+    assert.match(body, topic);
+  });
 
-test("ALG: e2e-issue.sh faalt zonder issue te maken als het zoeken mislukt of geen aantal oplevert (V70)", () => {
-  for (const list of [{ stdout: "", status: 1 }, { stdout: "0\n", status: 1 }, { stdout: "" }, { stdout: "geen getal\n" }]) {
-    const result = e2eIssue(list);
-    assert.notEqual(result.status, 0, JSON.stringify(list));
-    assert.deepEqual(creates(result.calls), [], JSON.stringify(list));
-  }
-});
+  test(`ALG: ${name} zoekt eerst een open issue met precies dezelfde titel, in dezelfde repository ${why}`, () => {
+    const result = issue({ stdout: "0\n" });
+    assert.deepEqual(
+      result.calls.map((call) => call.slice(0, 2).join(" ")),
+      ["issue list", "issue create"],
+    );
+    const list = result.calls[0] ?? [];
+    assert.equal(flag(list, "--state"), "open");
+    assert.equal(flag(list, "--repo"), "eigenaar/repo");
+    assert.ok(flag(list, "--search")?.includes(`"${TITLE}"`), flag(list, "--search"));
+    // De zoekopdracht van GitHub vindt ook titels die erop lijken; alleen een gelijke titel telt.
+    assert.ok(flag(list, "--jq")?.includes(`.title == "${TITLE}"`), flag(list, "--jq"));
+  });
 
-test("ALG: e2e-issue.sh faalt zonder gh aan te roepen als de gegevens van de run ontbreken (V70)", () => {
-  for (const name of ["GITHUB_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_RUN_ID"]) {
-    const result = e2eIssue({ stdout: "0\n" }, { [name]: "" });
-    assert.notEqual(result.status, 0, name);
-    assert.deepEqual(result.calls, [], name);
-  }
+  test(`ALG: ${name} maakt geen tweede issue als er al een open issue voor de commit is, en slaagt ${why}`, () => {
+    for (const count of ["1\n", "2\n"]) {
+      const result = issue({ stdout: count });
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(creates(result.calls), []);
+      assert.match(result.stdout, /al een open issue/);
+    }
+  });
+
+  test(`ALG: ${name} faalt zonder issue te maken als het zoeken mislukt of geen aantal oplevert ${why}`, () => {
+    for (const list of [{ stdout: "", status: 1 }, { stdout: "0\n", status: 1 }, { stdout: "" }, { stdout: "geen getal\n" }]) {
+      const result = issue(list);
+      assert.notEqual(result.status, 0, JSON.stringify(list));
+      assert.deepEqual(creates(result.calls), [], JSON.stringify(list));
+    }
+  });
+
+  test(`ALG: ${name} faalt zonder gh aan te roepen als de gegevens van de run ontbreken ${why}`, () => {
+    for (const variable of ["GITHUB_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_RUN_ID"]) {
+      const result = issue({ stdout: "0\n" }, { [variable]: "" });
+      assert.notEqual(result.status, 0, variable);
+      assert.deepEqual(result.calls, [], variable);
+    }
+  });
+}
+
+test("ALG: de twee issue-scripts hebben elk een eigen titel: een rode E2E en een rode property-test van dezelfde commit geven twee issues", () => {
+  assert.equal(new Set(ISSUE_SCRIPTS.map((entry) => entry.title)).size, ISSUE_SCRIPTS.length);
 });
