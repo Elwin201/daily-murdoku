@@ -14,6 +14,7 @@ import { SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
+import type { Generate } from "./generated-test-puzzles.js";
 import { FONT_DIR, FONTS } from "./ui/fonts.js";
 
 /*
@@ -35,15 +36,45 @@ const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
   .map((file) => `${FONT_DIR}/${file}`)
   .sort();
 
+/** Het buildmoment van de tests die `buildSite` aanroepen: het venster van de puzzels van de dag hangt er niet van af (UI-DAILY). */
+const MOMENT = new Date("2026-12-21T10:00:00Z");
+
 /**
- * De build zonder gegenereerde testpuzzels (`testSeeds: []`). De tests in dit bestand gaan over
- * de golden fixtures en de browsercode; de generator kost ongeveer een seconde per testseed.
- * De gegenereerde testpuzzels (besluit V58) hebben hun eigen tests in
- * src/site-builder-gegenereerd.test.ts. Het script (`BUILD_SCRIPT`) bouwt wel met de testseeds
- * en de echte generator: zie `previewBuildByScript`.
+ * Een vervangende `generate` voor de puzzels van de dag (UI-DAILY): geeft voor elke dagseed
+ * landhuis-6x6 terug, zonder tijd te kosten. Een andere seed is in deze tests een fout.
  */
-function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate">): Promise<BuildResult> {
-  return buildSiteWithTestSeeds({ ...options, testSeeds: [] });
+const LANDHUIS = (await loadTestPuzzles(GOLDEN_DIR)).find(({ title }) => title === "landhuis-6x6") ?? assert.fail("landhuis-6x6 ontbreekt");
+const dailyStub: Generate = (seed) => {
+  assert.ok(seed.startsWith("daily-murdoku:"), `onverwachte seed ${seed}`);
+  return { puzzle: LANDHUIS.puzzle, solution: LANDHUIS.solution, attempt: 1, rejected: [] };
+};
+
+/**
+ * De build zonder gegenereerde testpuzzels (`testSeeds: []`) en met een vervangende `generate`
+ * voor de puzzels van de dag (`dailyStub`). De tests in dit bestand gaan over de golden
+ * fixtures en de browsercode; de generator kost ongeveer een seconde per seed. De gegenereerde
+ * testpuzzels (besluit V58) hebben hun eigen tests in src/site-builder-gegenereerd.test.ts, de
+ * puzzels van de dag in src/site-builder-dagpuzzels.test.ts. Het script (`BUILD_SCRIPT`) bouwt
+ * wel met de testseeds en de echte generator: zie `previewBuildByScript`.
+ */
+function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate" | "now">): Promise<BuildResult> {
+  return buildSiteWithTestSeeds({ ...options, testSeeds: [], generate: dailyStub, now: MOMENT });
+}
+
+/** De regel met de puzzels van de dag op de startpagina (UI-DAILY). */
+const DAILY_LINE = /\n *<script type="application\/json" id="daily-puzzles">[\s\S]*?<\/script>(?=\n)/g;
+
+/** De startpagina zonder de regel met de puzzels van de dag: wat er voor story F6a stond. Faalt als die regel er niet precies één keer is. */
+function withoutDailyData(html: string): string {
+  assert.equal(html.match(DAILY_LINE)?.length, 1, "verwacht precies één regel met #daily-puzzles");
+  return html.replace(DAILY_LINE, "");
+}
+
+/** De datums van de puzzels van de dag op een startpagina, in volgorde (UI-DAILY). */
+function dailyDatesOn(html: string): string[] {
+  const data = /<script type="application\/json" id="daily-puzzles">([\s\S]*?)<\/script>/.exec(html)?.[1];
+  assert.ok(data !== undefined, "de startpagina heeft geen #daily-puzzles");
+  return Object.keys(JSON.parse(data) as object);
 }
 
 function tempDir(t: TestContext): string {
@@ -143,12 +174,15 @@ for (const vercelEnv of ["preview", "production"]) {
 
 // --- Productiebuild: geen testpuzzel en geen oplossing ----------------------------------
 
-test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina en de spelregels: geen pagina van een testpuzzel en geen overzicht (UI-RULES)", async (t) => {
+test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina, met de puzzels van de dag, en de spelregels: geen pagina van een testpuzzel en geen overzicht (UI-RULES, UI-DAILY)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   assert.deepEqual([...result.files].sort(), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-  assert.equal(read(outDir, "index.html"), renderPage());
+  // Story F6a: de startpagina is die van ervoor, met de puzzels van de dag erbij.
+  assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
+  assert.deepEqual(dailyDatesOn(read(outDir, "index.html")), result.dailyPuzzles.map(({ date }) => date));
+  assert.equal(result.dailyPuzzles.length, 30);
 });
 
 test('G-4: in een productiebuild bevat geen enkel bestand de tekst "placements" of de naam van een golden fixture', async (t) => {
@@ -196,7 +230,7 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "production", outDir, fixtureDir: dir });
     assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-    assert.equal(read(outDir, "index.html"), renderPage());
+    assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
   }
   // Dezelfde mappen laten een preview-build wel falen.
   for (const dir of [fixtureDir, join(fixtureDir, "bestaat-niet")]) {
@@ -215,7 +249,7 @@ test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, f
   assert.deepEqual([...result.files].sort(), filesIn(outDir));
 
   const testPuzzles = await loadTestPuzzles(GOLDEN_DIR);
-  assert.equal(read(outDir, "index.html"), renderPreviewStartPage(GOLDEN_NAMES));
+  assert.equal(withoutDailyData(read(outDir, "index.html")), renderPreviewStartPage(GOLDEN_NAMES));
   for (const { title, puzzle, solution } of testPuzzles) {
     assert.equal(read(outDir, page(title)), renderPuzzlePage(title, puzzle, solution));
   }
@@ -386,10 +420,12 @@ for (const { what, id, puzzle, solution } of INVALID) {
     assert.deepEqual(filesIn(outDir), []);
 
     // Dezelfde fixturemap breekt een productiebuild niet (G-4: die leest geen testpuzzel).
+    // Sinds story F6a maakt die de 30 puzzels van de dag met de echte generator (UI-DAILY): dat
+    // kost tijd, net als de testseeds in `runBuildScript`.
     const production = spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir, "--fixtures", fixtureDir], {
       encoding: "utf8",
       env: { ...process.env, VERCEL_ENV: "production" },
-      timeout: 60_000,
+      timeout: 300_000,
     });
     assert.equal(production.status, 0, production.stderr);
     assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
@@ -442,10 +478,37 @@ test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview
     const production = runBuildScript(vercelEnv, outDir);
     assert.equal(production.status, 0, production.stderr);
     assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-    assert.equal(read(outDir, "index.html"), renderPage());
-    // G-4: een productiebuild genereert niets, dus logt hij ook geen testseed.
+    assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
+    // G-4: een productiebuild genereert geen testpuzzel, dus logt hij ook geen testseed.
     assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
+    // UI-DAILY: hij maakt wel de puzzels van de dag, en logt per datum de poging en de duur.
+    assertDailyLog(production.stdout, dailyDatesOn(read(outDir, "index.html")));
   }
+});
+
+/**
+ * UI-DAILY: de buildlog van het script heeft per puzzel van de dag, in de volgorde van `dates`,
+ * een regel met de datum, de seed, de poging en de tijd in milliseconden. `dates` zijn de 30
+ * opeenvolgende datums op de startpagina van die build.
+ */
+function assertDailyLog(stdout: string, dates: readonly string[]): void {
+  assert.equal(dates.length, 30);
+  for (const [index, date] of dates.entries()) {
+    const next = new Date(`${dates[0]}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + index);
+    assert.equal(date, next.toISOString().slice(0, 10), "de datums volgen elkaar niet op");
+  }
+  const logged = stdout.split("\n").filter((line) => line.startsWith("Puzzel van de dag "));
+  assert.equal(logged.length, 30, stdout);
+  for (const [index, line] of logged.entries()) {
+    const date = dates[index] ?? "";
+    assert.match(line, new RegExp(`^Puzzel van de dag ${date} "daily-murdoku:${date}": poging [1-9]\\d*, \\d+ ms$`));
+  }
+}
+
+test("ALG: node dist/build-site.js logt in een preview-build per puzzel van de dag de datum, de seed, de poging en de tijd in milliseconden (UI-DAILY)", () => {
+  const { outDir, stdout } = previewBuildByScript();
+  assertDailyLog(stdout, dailyDatesOn(read(outDir, "index.html")));
 });
 
 test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testseed de pagina van generate(seed, "makkelijk"), met de seed als titel, en logt per seed de poging en de tijd in milliseconden (UI-PREVIEW, UI-HEAD, UI-INDEX)', () => {
@@ -547,7 +610,7 @@ test("UI-PREVIEW: een productiebuild in een map waar een preview-build stond, la
   assert.ok(filesIn(outDir).length > 1);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-  assert.equal(read(outDir, "index.html"), renderPage());
+  assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
 });
 
 test("UI-PREVIEW: een preview-build na het verwijderen van een fixture laat de pagina van die fixture niet achter", async (t) => {
