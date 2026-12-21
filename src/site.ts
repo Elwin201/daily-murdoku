@@ -8,6 +8,7 @@ import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { renderDossier } from "./ui/dossier.js";
+import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 import { escapeHtml } from "./ui/html.js";
 
 /*
@@ -16,11 +17,32 @@ import { escapeHtml } from "./ui/html.js";
  * preview-build ook het overzicht van de testpuzzels en een pagina per testpuzzel (UI-PREVIEW,
  * UI-INDEX). De pagina met de spelregels staat in rules-page.ts (UI-RULES).
  *
- * Een pagina is HTML met de stijl in een `<style>`-element. De startpagina's verwijzen naar
- * geen enkel ander bestand. De pagina van een puzzel laadt als enige bestand het entrypunt van
- * de browsercode (`BROWSER_ENTRY`), van de eigen site (UI-FONTS). Fonts en de verdere
- * huisstijl komen in een latere story.
+ * Een pagina is HTML met de stijl in een `<style>`-element, in de huisstijl van mock-up v0.1
+ * ("detectivedossier": papierkleurig, titels in de schreefletter Fraunces, tekst in Inter). De
+ * enige andere bestanden zijn van de eigen site (UI-FONTS): de fonts (`fontFaceCss`, fonts.ts)
+ * en, op de pagina van een puzzel, het entrypunt van de browsercode (`BROWSER_ENTRY`).
  */
+
+/** De kleur van de inkt: tekst, lijnen en de knop "Controleer oplossing". */
+const INK = "#2B2622";
+
+/** De achtergrond van de pagina: papier. */
+const PAPER = "#F3ECDD";
+
+/** De kleur van een link (mock-up v0.1). */
+const LINK = "#7A2622";
+
+/** De stijl van de startpagina: de titel en, op een preview-build, de lijst met testpuzzels (UI-INDEX). */
+const START_CSS: string = [
+  `body{margin:0;padding:32px 16px 48px;font-family:${SANS_FONT};font-feature-settings:"calt" 0;color:${INK};background-color:${PAPER}}`,
+  "main{max-width:1180px;margin:0 auto}",
+  `h1{margin:0 0 24px;padding-bottom:18px;border-bottom:2px solid ${INK};font-family:${SERIF_FONT};font-size:clamp(32px,8vw,44px);font-weight:700;line-height:1.05;overflow-wrap:anywhere}`,
+  `.test-puzzles h2{margin:0 0 8px;font-family:${SERIF_FONT};font-size:26px;font-weight:500;line-height:1.2}`,
+  ".test-puzzles ul{margin:0;padding-left:1.2em;font-size:16px;line-height:1.5}",
+  ".test-puzzles ol{margin:0 0 6px;font-size:14px}",
+  // Een link is minstens 44 pixels hoog, zodat hij op een telefoon goed te raken is.
+  `.test-puzzles a{display:inline-block;padding:10px 0;color:${LINK}}`,
+].join("\n");
 
 /** De startpagina. `extra` komt aan het eind van `<main>`; een productiebuild heeft er geen. */
 function startPage(message: string, extra: string): string {
@@ -31,6 +53,10 @@ function startPage(message: string, extra: string): string {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Daily Murdoku</title>
+    <style>
+${fontFaceCss("")}
+${START_CSS}
+    </style>
   </head>
   <body>
     <main>
@@ -160,17 +186,22 @@ export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
  * (UI-MOBILE), de melding onder het bord (UI-MESSAGE), de knoppen "Controleer oplossing"
  * (UI-CHECK) en "Wis het bord" (UI-CLEAR) en de visueel verborgen live-regio voor plaatsingen
  * (UI-ANNOUNCE). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
- * CHIP_CSS, DOSSIER_CSS). Het lettertype is dat van het systeem: de site haalt nergens een
- * font op (UI-FONTS).
+ * CHIP_CSS, DOSSIER_CSS). De tekst staat in Inter, de titel in Fraunces (mock-up v0.1); hun
+ * `@font-face`-regels staan apart (`fontFaceCss`), want het pad naar de fonts hangt af van de
+ * map van de pagina (UI-FONTS).
  */
 export const PAGE_CSS: string = [
-  "body{margin:0;padding:16px;font-family:system-ui,sans-serif;color:#2B2622;background-color:#F4EEDF}",
-  ".page-head{margin:0 0 20px}",
-  ".puzzle-title{margin:0;font-size:28px;font-weight:500;line-height:1.2;overflow-wrap:anywhere}",
-  ".puzzle-meta{display:flex;flex-wrap:wrap;gap:0 12px;margin:4px 0 0;font-size:14px;color:#5C534B}",
+  `body{margin:0;padding:24px 16px 48px;font-family:${SANS_FONT};font-feature-settings:"calt" 0;color:${INK};background-color:${PAPER}}`,
+  // De kop en het spel staan in het midden, hoogstens 1180 pixels breed.
+  ".page-head,.play{max-width:1180px;margin-left:auto;margin-right:auto}",
+  // UI-HEAD: de titel links, de graad en de rastergrootte als labels ernaast, en een lijn eronder.
+  `.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px;margin-bottom:28px;padding-bottom:14px;border-bottom:2px solid ${INK}}`,
+  `.puzzle-title{flex:1 1 12em;margin:0;font-family:${SERIF_FONT};font-size:clamp(32px,8vw,44px);font-weight:700;line-height:1.05;overflow-wrap:anywhere}`,
+  ".puzzle-meta{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 4px;font-size:13px;line-height:1.2}",
+  `.puzzle-meta span{padding:6px 12px;border:1.5px solid ${INK};border-radius:999px}`,
   // UI-RULES: de link naar de spelregels, met de opvulling 44 pixels hoog.
   ".page-links{margin:0;font-size:15px;line-height:20px}",
-  ".page-links a{display:inline-block;padding:12px 0;color:inherit}",
+  `.page-links a{display:inline-block;padding:12px 0;color:${LINK}}`,
   // Smal scherm: één kolom, het bord boven het dossier. `minmax(0,1fr)` houdt beide binnen de
   // breedte van het scherm, zodat de pagina niet horizontaal scrolt.
   ".play{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}",
@@ -178,20 +209,21 @@ export const PAGE_CSS: string = [
   ".play-board{display:flex;flex-direction:column;gap:12px;min-width:0}",
   // De melding houdt haar regel vast, ook als ze leeg is: het dossier verspringt niet.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
-  // UI-CHECK, UI-CLEAR: de knoppen onder het bord.
-  ".board-tools{display:flex;flex-wrap:wrap;gap:8px}",
-  ".board-tools button{min-height:44px;padding:8px 14px;border:1px solid #5C534B;border-radius:6px;color:inherit;background-color:#FBF7EE;font:inherit;font-size:14px;cursor:pointer}",
+  // UI-CHECK, UI-CLEAR: de knoppen onder het bord. "Controleer oplossing" is de hoofdknop.
+  ".board-tools{display:flex;flex-wrap:wrap;gap:10px}",
+  `.board-tools button{min-height:44px;padding:8px 18px;border:1.5px solid ${INK};border-radius:6px;color:${INK};background-color:transparent;font:inherit;font-size:14px;font-weight:500;cursor:pointer}`,
+  `.board-tools .check-placement{color:${PAPER};background-color:${INK};font-weight:600}`,
   // Voor het oog verborgen, niet voor een schermlezer: 1 × 1 pixel, afgeknipt en buiten de
   // opmaak. Geen display:none of visibility:hidden: dan leest een schermlezer niets voor.
   ".visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
-  // Breed scherm: bord en dossier naast elkaar.
-  `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){.play{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}`,
+  // Breed scherm: bord en dossier naast elkaar, met wat meer ruimte.
+  `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){body{padding:40px 24px 64px}.play{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px}}`,
 ].join("\n");
 
 /** UI-PREVIEW: de stijl van de knoppen die alleen op een testpuzzel staan. Een pagina zonder oplossing heeft haar niet. */
 export const PREVIEW_CSS: string = [
   ".preview-tools{display:flex;flex-wrap:wrap;gap:8px}",
-  ".preview-tools button{min-height:44px;padding:8px 14px;border:1px dashed #5C534B;border-radius:6px;color:inherit;background-color:#FBF7EE;font:inherit;font-size:14px;cursor:pointer}",
+  ".preview-tools button{min-height:44px;padding:8px 18px;border:1.5px dashed #8A7F72;border-radius:6px;color:#5C534B;background-color:transparent;font:inherit;font-size:14px;cursor:pointer}",
 ].join("\n");
 
 /**
@@ -252,6 +284,7 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     '<meta name="viewport" content="width=device-width, initial-scale=1" />',
     `<title>${safeTitle} · Daily Murdoku</title>`,
     "<style>",
+    fontFaceCss("../"),
     PAGE_CSS,
     BOARD_CSS,
     CHIP_CSS,

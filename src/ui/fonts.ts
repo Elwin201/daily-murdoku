@@ -32,7 +32,11 @@ export const FONTS: readonly SiteFont[] = [
 /** De schreefletter voor titels, namen en fiches, met een systeemfont als het font (nog) niet geladen is. */
 export const SERIF_FONT = '"Fraunces",Georgia,serif';
 
-/** De letter voor de rest van de tekst. */
+/**
+ * De letter voor de rest van de tekst. Zet bij Inter de contextuele varianten uit
+ * (`font-feature-settings:"calt" 0`): anders toont Inter de "x" in "feest-6x6" als "×", en de
+ * titel van een testpuzzel is de naam van zijn fixture, letterlijk (UI-HEAD).
+ */
 export const SANS_FONT = '"Inter",system-ui,sans-serif';
 
 /**

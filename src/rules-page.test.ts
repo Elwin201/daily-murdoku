@@ -5,6 +5,7 @@ import { DIRECTIONS, type UncheckedClue } from "./model/clue.js";
 import type { Puzzle } from "./model/puzzle.js";
 import { RULES_HREF_FROM_PUZZLE, RULES_LINK_TEXT, RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { clueSentence } from "./ui/clue-sentence.js";
+import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 import { OBJECT_NAMES } from "./ui/object-names.js";
 
 /*
@@ -241,10 +242,27 @@ test("G-4: de spelregelpagina bevat geen puzzel en geen oplossing: geen script, 
   assert.doesNotMatch(PAGE, /<button\b|Toon oplossing|alleen preview/i);
 });
 
-test("UI-FONTS: de spelregelpagina verwijst nergens naar een ander bestand of een andere herkomst: geen script, stylesheet, afbeelding, font, url() of link", () => {
-  assert.doesNotMatch(PAGE, /<(script|link|img|iframe|object|embed|video|audio|source|form|a)\b/i);
-  assert.doesNotMatch(PAGE, /\b(src|href)\s*=|@import|@font-face|url\s*\(/i);
+test("UI-FONTS: de spelregelpagina verwijst nergens naar een ander bestand of een andere herkomst dan de eigen fonts: geen script, stylesheet, afbeelding, url() of link", () => {
+  // De enige bestanden zijn de fonts van de eigen site (fonts.ts), vanaf spelregels/ één map omhoog.
+  const fonts = fontFaceCss("../");
+  assert.equal(PAGE.split(fonts).length, 2, "de pagina heeft precies één keer de @font-face-regels van fonts.ts");
+  const rest = PAGE.replace(fonts, "");
+  assert.doesNotMatch(rest, /<(script|link|img|iframe|object|embed|video|audio|source|form|a)\b/i);
+  assert.doesNotMatch(rest, /\b(src|href)\s*=|@import|@font-face|url\s*\(/i);
   assert.doesNotMatch(PAGE, /https?:|\/\//i);
+});
+
+test("UI-FONTS: de koppen van de spelregels staan in de zelf gehoste schreefletter Fraunces, de tekst in Inter (mock-up v0.1)", () => {
+  const css = /<style>([\s\S]*?)<\/style>/.exec(PAGE)?.[1] ?? "";
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, declarations]) => ({
+    selectors: (selectors ?? "").split(",").map((part) => part.trim()),
+    declarations: declarations ?? "",
+  }));
+  const fontOf = (selector: string): boolean | undefined =>
+    rules.some((rule) => rule.selectors.includes(selector) && rule.declarations.includes(`font-family:${SERIF_FONT}`));
+  assert.ok(rules.some((rule) => rule.selectors.includes("body") && rule.declarations.includes(`font-family:${SANS_FONT}`)));
+  assert.ok(fontOf(".rules h1"), "de hoofdkop staat niet in Fraunces");
+  assert.ok(fontOf(".rules h2"), "de koppen staan niet in Fraunces");
 });
 
 test("ALG: renderRulesPage geeft twee keer dezelfde pagina", () => {

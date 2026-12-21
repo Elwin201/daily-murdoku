@@ -9,8 +9,11 @@
  * elke voorbeeldzin met de vertaaltabel (src/rules-page.test.ts).
  *
  * De pagina is dezelfde in een productiebuild en in een preview-build. Ze bevat geen puzzel,
- * geen oplossing en geen script (G-4), en verwijst naar geen enkel ander bestand (UI-FONTS).
+ * geen oplossing en geen script (G-4), en verwijst alleen naar de fonts van de eigen site
+ * (UI-FONTS).
  */
+
+import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 
 /** De map van de spelregels in de site. */
 const RULES_DIR = "spelregels";
@@ -25,15 +28,15 @@ export const RULES_HREF_FROM_PUZZLE = `../${RULES_DIR}/`;
 export const RULES_LINK_TEXT = "Spelregels";
 
 /**
- * De stijl van de spelregels: één smalle kolom tekst. De kleuren en het lettertype zijn die
- * van de pagina van een puzzel (`PAGE_CSS` in site.ts); de site haalt nergens een font op
- * (UI-FONTS).
+ * De stijl van de spelregels: één smalle kolom tekst. De kleuren en de lettertypen zijn die van
+ * de pagina van een puzzel (`PAGE_CSS` in site.ts): koppen in Fraunces, tekst in Inter, van de
+ * eigen site (UI-FONTS).
  */
 const RULES_CSS: string = [
-  "body{margin:0;padding:16px;font-family:system-ui,sans-serif;color:#2B2622;background-color:#F4EEDF}",
-  ".rules{max-width:40em;font-size:16px;line-height:1.5}",
-  ".rules h1{margin:0 0 12px;font-size:28px;font-weight:500;line-height:1.2}",
-  ".rules h2{margin:28px 0 8px;font-size:20px;font-weight:600;line-height:1.3}",
+  `body{margin:0;padding:32px 16px 48px;font-family:${SANS_FONT};font-feature-settings:"calt" 0;color:#2B2622;background-color:#F3ECDD}`,
+  ".rules{max-width:40em;margin:0 auto;font-size:16px;line-height:1.5}",
+  `.rules h1{margin:0 0 16px;padding-bottom:14px;border-bottom:2px solid #2B2622;font-family:${SERIF_FONT};font-size:clamp(32px,8vw,44px);font-weight:700;line-height:1.05}`,
+  `.rules h2{margin:28px 0 8px;font-family:${SERIF_FONT};font-size:22px;font-weight:500;line-height:1.3}`,
   ".rules p{margin:0 0 10px}",
   ".rules ul{margin:0 0 10px;padding-left:1.2em}",
   ".rules li{margin:0 0 6px}",
@@ -120,6 +123,8 @@ export function renderRulesPage(): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1" />',
     `<title>${RULES_LINK_TEXT} · Daily Murdoku</title>`,
     "<style>",
+    // De spelregels staan in spelregels/, één map onder de map van de site.
+    fontFaceCss("../"),
     RULES_CSS,
     "</style>",
     "</head>",

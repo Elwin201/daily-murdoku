@@ -12,6 +12,7 @@ import { CHIP_CSS } from "./ui/chip-css.js";
 import { ClueSentenceError } from "./ui/clue-sentence.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { renderDossier } from "./ui/dossier.js";
+import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 
 /** Een golden fixture. `tsc` kopieert geen JSON naar dist/, dus het pad loopt vanuit dist/ terug naar src/. */
 function golden(name: string): Puzzle {
@@ -49,7 +50,8 @@ function links(html: string): Array<[href: string, text: string]> {
   return [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
 }
 
-// De startpagina zoals ze vóór story F2c was, byte voor byte.
+// De startpagina zoals ze vóór story F2c was, byte voor byte. Sinds story F8 (UI-FONTS, mock-up
+// v0.1) heeft ze daarnaast een `<style>`-element in de kop; `withoutStyle` haalt dat weg.
 const START_PAGE_BEFORE = `<!DOCTYPE html>
 <html lang="nl">
   <head>
@@ -77,8 +79,16 @@ test("ALG: renderPage escapet HTML in het bericht", () => {
   assert.ok(html.includes("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"));
 });
 
-test("UI-INDEX: de startpagina van een productiebuild is byte voor byte de pagina van vóór story F2c, zonder lijst en zonder link", () => {
-  assert.equal(renderPage(), START_PAGE_BEFORE);
+/** Een startpagina zonder haar `<style>`-element (story F8). Faalt als ze er niet precies één heeft, met de eigen fonts erin. */
+function withoutStyle(html: string): string {
+  const styles = [...html.matchAll(/ {4}<style>\n([\s\S]*?)\n {4}<\/style>\n/g)];
+  assert.equal(styles.length, 1, "verwacht precies één <style>-element");
+  assert.ok(styles[0]?.[1]?.startsWith(`${fontFaceCss("")}\n`), "de stijl begint niet met de @font-face-regels van fonts.ts");
+  return html.replace(styles[0]?.[0] ?? "", "");
+}
+
+test("UI-INDEX: de startpagina van een productiebuild is byte voor byte de pagina van vóór story F2c, op haar stijl na, zonder lijst en zonder link", () => {
+  assert.equal(withoutStyle(renderPage()), START_PAGE_BEFORE);
   assert.deepEqual(links(renderPage()), []);
   assert.doesNotMatch(renderPage(), /<ul|<li|testpuzzel/i);
 });
@@ -97,7 +107,9 @@ test("UI-INDEX: de startpagina van een preview-build toont een link per testpuzz
 });
 
 test("UI-INDEX: de startpagina van een preview-build is de startpagina van productie met de lijst erbij", () => {
-  const html = renderPreviewStartPage(["feest-6x6"]);
+  const html = withoutStyle(renderPreviewStartPage(["feest-6x6"]));
+  const head = (page: string): string => page.slice(0, page.indexOf("  <body>"));
+  assert.equal(head(renderPreviewStartPage(["feest-6x6"])), head(renderPage()), "de kop van de pagina, met de stijl, wijkt af van de startpagina van productie");
   const [before, after] = START_PAGE_BEFORE.split("    </main>\n");
   assert.ok(before !== undefined && after !== undefined);
   assert.ok(html.startsWith(before), "het begin van de pagina wijkt af van de startpagina van productie");
@@ -493,19 +505,29 @@ test("UI-CLUE-ERROR: voor een puzzel met een C-ROOM over een kamer buiten de kam
   );
 });
 
-test("UI-FONTS: een pagina verwijst nergens naar een andere herkomst: geen stylesheet, afbeelding, font of url(), en als enige bestand het eigen entrypunt van de browsercode", () => {
+/**
+ * Elke pagina van site.ts, met het relatieve pad van die pagina naar de map van de site ("" of
+ * "../") en de CSS-selector van haar titel.
+ */
+function allPages(): Array<[page: string, toRoot: string, title: string]> {
   const names = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
-  const pages = [
-    renderPage(),
-    renderPreviewStartPage(["feest-6x6", "tuinhuis-4x4"]),
-    ...names.map((name) => renderPuzzlePage(name, golden(name))),
-    ...names.map((name) => renderPuzzlePage(name, golden(name), goldenSolution(name))),
+  return [
+    [renderPage(), "", "h1"],
+    [renderPreviewStartPage(["feest-6x6", "tuinhuis-4x4"]), "", "h1"],
+    ...names.map((name): [string, string, string] => [renderPuzzlePage(name, golden(name)), "../", ".puzzle-title"]),
+    ...names.map((name): [string, string, string] => [renderPuzzlePage(name, golden(name), goldenSolution(name)), "../", ".puzzle-title"]),
   ];
-  for (const page of pages) {
+}
+
+test("UI-FONTS: een pagina verwijst nergens naar een andere herkomst: geen stylesheet, afbeelding, import of url() buiten de eigen fonts, en als enige bestand het eigen entrypunt van de browsercode", () => {
+  for (const [page, toRoot] of allPages()) {
     // De gegevens voor de browser zijn geen verwijzing: een script met JSON, zonder adres.
     const withoutData = page.replace(/<script type="application\/json" id="[\w-]+">[\s\S]*?<\/script>/g, "");
-    // Het enige andere bestand is het entrypunt van de browsercode, met een relatief adres binnen de site.
-    const html = withoutData.replace(ENTRY_SCRIPT, "");
+    // De andere bestanden zijn de fonts van de eigen site (fonts.ts), met een relatief adres
+    // vanaf de pagina, en het entrypunt van de browsercode, met een relatief adres binnen de site.
+    const fonts = fontFaceCss(toRoot);
+    assert.equal(withoutData.split(fonts).length, 2, "de pagina heeft precies één keer de @font-face-regels van fonts.ts");
+    const html = withoutData.replace(fonts, "").replace(ENTRY_SCRIPT, "");
     assert.doesNotMatch(html, /<(script|link|img|iframe|object|embed|video|audio|source|form)\b/i);
     assert.doesNotMatch(html, /\bsrc\s*=|@import|@font-face|url\s*\(/i);
     assert.doesNotMatch(page, /https?:|\/\//i);
@@ -515,6 +537,27 @@ test("UI-FONTS: een pagina verwijst nergens naar een andere herkomst: geen style
       assert.match(href ?? "", /^(testpuzzels\/[^/:]+\.html|\.\.\/spelregels\/)$/);
     }
     assert.doesNotMatch(html, /\bhref\s*=\s*[^"]/);
+  }
+});
+
+/** De declaraties van elke CSS-regel in `<style>` van `page` waarvan de selectorlijst `selector` bevat. */
+function declarationsFor(page: string, selector: string): string[] {
+  const css = /<style>([\s\S]*?)<\/style>/.exec(page)?.[1] ?? "";
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selectors]) => (selectors ?? "").split(",").some((part) => part.trim() === selector))
+    .map(([, , declarations]) => declarations ?? "");
+}
+
+test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter Fraunces, de tekst in Inter (mock-up v0.1)", () => {
+  for (const [page, , title] of allPages()) {
+    assert.ok(declarationsFor(page, "body").some((rule) => rule.includes(`font-family:${SANS_FONT}`)), "body staat niet in Inter");
+    assert.equal(page.match(/<h1\b/g)?.length, 1);
+    if (title !== "h1") assert.match(page, new RegExp(`<h1 class="${title.slice(1)}">`));
+    assert.ok(declarationsFor(page, title).some((rule) => rule.includes(`font-family:${SERIF_FONT}`)), "de titel staat niet in Fraunces");
+  }
+  const puzzlePage = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
+  for (const selector of [".dossier-title", ".person-name", ".chip"]) {
+    assert.ok(declarationsFor(puzzlePage, selector).some((rule) => rule.includes(`font-family:${SERIF_FONT}`)), `${selector} staat niet in Fraunces`);
   }
 });
 
