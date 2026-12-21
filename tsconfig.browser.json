@@ -1,5 +1,6 @@
 {
-  // Typecheck van de browsercode: het entrypunt src/ui/play.ts en alles wat het importeert.
+  // Typecheck van de browsercode: de entrypunten src/ui/play.ts (testpuzzels) en src/ui/daily.ts
+  // (startpagina) en alles wat ze importeren.
   // Met de typen van de DOM en zonder die van Node: gebruikt de browsercode iets van Node
   // (`process`, `Buffer`, een "node:"-module), dan faalt `npm run typecheck`. De build zelf
   // (tsconfig.json) zet dezelfde bestanden naar dist/; dit bestand schrijft niets.
@@ -9,5 +10,5 @@
     "lib": ["ES2022", "DOM"],
     "types": []
   },
-  "include": ["src/ui/play.ts"]
+  "include": ["src/ui/play.ts", "src/ui/daily.ts"]
 }

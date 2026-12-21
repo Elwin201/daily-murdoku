@@ -4,11 +4,11 @@ import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeDailyPuzzles, type DailyPuzzleReport } from "./daily-puzzles.js";
 import { TEST_SEEDS, generateTestPuzzle, testSeedName, type Generate } from "./generated-test-puzzles.js";
-import { greet } from "./index.js";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import {
   BROWSER_ENTRY,
   BROWSER_MODULE_DIR,
+  DAILY_ENTRY,
   renderPage,
   renderPreviewStartPage,
   renderPuzzlePage,
@@ -176,19 +176,21 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  *   een productiebuild en in een preview-build dezelfde, en bevat geen puzzel en geen oplossing.
  * - Elke build, productie en preview, maakt de puzzels van de dag van het venster van `now`
  *   (`makeDailyPuzzles`, UI-DAILY, besluit V76) en zet ze zonder oplossing als gegevens op de
- *   startpagina (G-4). Een preview-build linkt er niet naar.
+ *   startpagina (G-4). De browser kiest er de puzzel van vandaag uit en toont die als
+ *   speelscherm; daarvoor kopieert elke build de ES-modules van de browsercode van de
+ *   startpagina (`DAILY_ENTRY` en alles wat het importeert, `browserModules`) naar
+ *   `BROWSER_MODULE_DIR`.
  * - Een productiebuild (UI-BUILD) schrijft verder alleen de startpagina, `index.html`. Hij
  *   leest `fixtureDir` niet en roept `generate` alleen aan voor de puzzels van de dag: een
- *   productiebuild bevat geen testpuzzel en geen oplossing (UI-PREVIEW, G-4). Hij heeft nog
- *   geen puzzelpagina en dus ook geen browsercode.
+ *   productiebuild bevat geen testpuzzel en geen oplossing (UI-PREVIEW, G-4).
  * - Een preview-build schrijft de startpagina met de lijst van de testpuzzels (UI-INDEX) en
  *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
  *   (alleen preview)". De testpuzzels zijn de golden fixtures uit `fixtureDir`
  *   (`loadTestPuzzles`) en daarna, per testseed, de puzzel uit `generate(seed, "makkelijk")`
  *   (`generateTestPuzzle`, besluit V58). Zo'n puzzel heeft zijn seed als titel (UI-HEAD) en
- *   staat op de pagina met de naam van `testSeedName`. Daarnaast kopieert de build de
- *   ES-modules van de browsercode uit `dist/` naar `BROWSER_MODULE_DIR`: het entrypunt en alles
- *   wat het importeert (`browserModules`). Er is geen bundler.
+ *   staat op de pagina met de naam van `testSeedName`. Daarnaast kopieert de build ook de
+ *   ES-modules van de browsercode van die pagina's uit `dist/` naar `BROWSER_MODULE_DIR`: het
+ *   entrypunt `BROWSER_ENTRY` en alles wat het importeert (`browserModules`). Er is geen bundler.
  *
  * Heeft `generate` voor een testseed na het maximum aantal pogingen geen goedgekeurde puzzel
  * (G-3), dan slaagt de build: de seed krijgt geen pagina, en de lijst toont bij die seed "Geen
@@ -259,11 +261,15 @@ export async function buildSite({
         daily.puzzles,
       ),
     );
-    for (const [file, source] of await browserModules(DIST_DIR, BROWSER_ENTRY)) {
+  } else {
+    pages.set("index.html", renderPage(daily.puzzles));
+  }
+  // De browsercode: in elke build die van de startpagina (UI-DAILY), in een preview-build ook die
+  // van de pagina's van de testpuzzels.
+  for (const entry of kind === "preview" ? [DAILY_ENTRY, BROWSER_ENTRY] : [DAILY_ENTRY]) {
+    for (const [file, source] of await browserModules(DIST_DIR, entry)) {
       pages.set(`${BROWSER_MODULE_DIR}/${file}`, source);
     }
-  } else {
-    pages.set("index.html", renderPage(greet(), daily.puzzles));
   }
   // UI-RULES: de spelregels staan in elke build.
   pages.set(RULES_PAGE_PATH, renderRulesPage());
