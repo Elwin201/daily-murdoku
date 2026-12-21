@@ -29,6 +29,8 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 | Lint | `npm run lint` |
 | Tests (bouwt eerst) | `npm test` |
 | CVE-check van de dependencies | `npm run audit` |
+| Property-test lokaal, alle seeds (zoals in CI) | `npm run test:property:local` |
+| Poort voor de puzzels van de dag | `npm run gate:daily` |
 | Site bouwen | `npm run build` |
 | Pipeline van een PR volgen | `gh pr checks <nr> --watch` |
 | Fout-log van een run | `gh run view <run-id> --log-failed` |
