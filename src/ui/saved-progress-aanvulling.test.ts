@@ -656,7 +656,7 @@ function apply(state: PlayState, action: Action): PlayState {
   }
 }
 
-test("ALG: na elke reeks handelingen geeft bewaren en teruglezen de plaatsingen, doorstrepingen, vinkjes en vergrendeling van de toestand terug, zonder keuze en zonder aankondiging (vaste seed)", () => {
+test("UI-SAVE: na elke reeks handelingen geeft bewaren en teruglezen de plaatsingen, doorstrepingen, vinkjes en vergrendeling van de toestand terug, zonder keuze en zonder aankondiging (vaste seed)", () => {
   fc.assert(
     fc.property(fc.array(actionArb, { maxLength: 40 }), (actions) => {
       let state = initialPlayState();
@@ -678,7 +678,7 @@ test("ALG: na elke reeks handelingen geeft bewaren en teruglezen de plaatsingen,
   );
 });
 
-test("ALG: teruglezen gooit nooit een fout voor willekeurige JSON, willekeurige tekst of een willekeurig gewijzigde geldige tekst, en geeft altijd een toestand die aan de regels voldoet (vaste seed)", () => {
+test("UI-SAVE: teruglezen gooit nooit een fout voor willekeurige JSON, willekeurige tekst of een willekeurig gewijzigde geldige tekst, en geeft altijd een toestand die aan de regels voldoet (vaste seed)", () => {
   const valid = JSON.parse(serializeProgress(feest, solvedFeest(feest))) as Record<string, unknown>;
   const mutated = fc.tuple(fc.constantFrom(...Object.keys(valid)), fc.jsonValue()).map(([key, value]) => JSON.stringify({ ...valid, [key]: value }));
   const texts = fc.oneof(fc.jsonValue().map((value) => JSON.stringify(value)), fc.string(), mutated, mutated);
@@ -715,7 +715,7 @@ test("ALG: teruglezen gooit nooit een fout voor willekeurige JSON, willekeurige 
   );
 });
 
-test("ALG: teruglezen van een willekeurige geldige voortgang op elk golden-bord geeft precies die voortgang terug (vaste seed)", () => {
+test("UI-SAVE: teruglezen van een willekeurige geldige voortgang op elk golden-bord geeft precies die voortgang terug (vaste seed)", () => {
   for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
     const puzzle = golden(name);
     const personNames = puzzle.persons.map((person) => person.name);
