@@ -206,14 +206,14 @@ function tableSentences(): Set<string> {
   return new Set([...sentences, clueSentence({ type: "R-KILL-1" }, "Eva", EXAMPLE_PUZZLE)]);
 }
 
-test("T-1: elke voorbeeldzin in de spelregels is letterlijk een zin uit de vertaaltabel van §4.3 (UI-RULES)", () => {
+test("UI-RULES: elke voorbeeldzin in de spelregels is letterlijk een zin uit de vertaaltabel van §4.3 (T-1)", () => {
   const table = tableSentences();
   const found = examples(PAGE);
   assert.ok(found.length >= 10, `verwacht minstens tien voorbeeldzinnen, gevonden: ${found.length}`);
   for (const example of found) assert.ok(table.has(example), `"${example}" is geen zin uit de vertaaltabel`);
 });
 
-test("T-1: elke tekst tussen aanhalingstekens die op een punt eindigt, is als voorbeeldzin gemarkeerd, en elke voorbeeldzin staat tussen aanhalingstekens (UI-RULES)", () => {
+test("UI-RULES: elke tekst tussen aanhalingstekens die op een punt eindigt, is als voorbeeldzin gemarkeerd, en elke voorbeeldzin staat tussen aanhalingstekens (T-1)", () => {
   // Zo ontsnapt geen clue-zin aan de controle tegen de vertaaltabel hierboven.
   const quoted = [...textOf(PAGE).matchAll(/“([^”]*\.)”/g)].map((match) => match[1] ?? "");
   assert.deepEqual(quoted, examples(PAGE));

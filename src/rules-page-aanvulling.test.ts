@@ -52,12 +52,12 @@ const H_NOT = "“Niet” in een clue";
 
 // --- R-PLACE ---------------------------------------------------------------------------
 
-test("R-PLACE-3: de spelregels zeggen dat twee personen nooit in dezelfde rij, kolom of cel staan", () => {
+test("UI-RULES: de spelregels zeggen dat twee personen nooit in dezelfde rij, kolom of cel staan (R-PLACE-3)", () => {
   const text = blocksUnder(H_PLACE).join(" ");
   assert.match(text, /Twee personen staan dus nooit in dezelfde rij, in dezelfde kolom of in dezelfde cel/);
 });
 
-test("R-PLACE-1: de plaatsingsregel zegt niet 'maximaal' of 'meerdere' (het is precies één) en laat het slachtoffer niet buiten de regel", () => {
+test("UI-RULES: de plaatsingsregel zegt niet 'maximaal' of 'meerdere' (het is precies één) en laat het slachtoffer niet buiten de regel (R-PLACE-1)", () => {
   const text = blocksUnder(H_PLACE).join(" ");
   assert.doesNotMatch(text, /maximaal|hooguit|meerdere|\bmag\b|telt niet mee|buiten/i);
   assert.match(text, /Het slachtoffer telt mee\./);
@@ -69,7 +69,7 @@ test("R-PLACE-1: de plaatsingsregel zegt niet 'maximaal' of 'meerdere' (het is p
 const BLOCKING = ["tafel", "plant", "cactus", "kast", "boekenplank", "tv", "piano", "haard", "standbeeld", "ton", "bureau"];
 const OCCUPIABLE = ["stoel", "fauteuil", "bank", "kruk", "bed", "tapijt", "plas"];
 
-test("R-OBJ-CAT: elk voorbeeld bij 'blokkerende objecten' is volgens de catalogus van de spec blokkerend, en elk voorbeeld bij 'andere objecten' bezetbaar", () => {
+test("UI-RULES: elk voorbeeld bij 'blokkerende objecten' is volgens de catalogus van de spec blokkerend, en elk voorbeeld bij 'andere objecten' bezetbaar (R-OBJ-CAT)", () => {
   const blocks = blocksUnder(H_OBJ);
   const blockingBlock = blocks.find((block) => block.startsWith("Op sommige objecten")) ?? "";
   const occupiableBlock = blocks.find((block) => block.startsWith("Op andere objecten")) ?? "";
@@ -84,13 +84,13 @@ test("R-OBJ-CAT: elk voorbeeld bij 'blokkerende objecten' is volgens de catalogu
   for (const name of onOccupiableSide) assert.ok(OCCUPIABLE.includes(name), `"${name}" is in de catalogus blokkerend, niet bezetbaar`);
 });
 
-test("R-OBJ-1: bij een blokkerend object staat dat daar nooit een persoon staat", () => {
+test("UI-RULES: bij een blokkerend object staat dat daar nooit een persoon staat (R-OBJ-1)", () => {
   const block = blockWith(H_OBJ, "gearceerd");
   assert.match(block, /blokkerend object/);
   assert.match(block, /daar staat nooit een persoon/);
 });
 
-test("R-OBJ-2: de spelregels zeggen dat iemand wel op een bezetbaar object en in een cel zonder object kan staan", () => {
+test("UI-RULES: de spelregels zeggen dat iemand wel op een bezetbaar object en in een cel zonder object kan staan (R-OBJ-2)", () => {
   const block = blockWith(H_OBJ, "Op andere objecten");
   assert.match(block, /Op andere objecten kan wel iemand zitten, liggen of staan/);
   assert.match(block, /Ook in een cel zonder object kan iemand staan/);
@@ -98,22 +98,22 @@ test("R-OBJ-2: de spelregels zeggen dat iemand wel op een bezetbaar object en in
 
 // --- R-KILL ----------------------------------------------------------------------------
 
-test("R-KILL-1: het slachtoffer heeft als enige clue de moordregel, en de zin is die van de vertaaltabel", () => {
+test("UI-RULES: het slachtoffer heeft als enige clue de moordregel, en de zin is die van de vertaaltabel (R-KILL-1)", () => {
   const block = blockWith(H_KILL, "Daarom heeft het slachtoffer");
   assert.match(block, /Daarom heeft het slachtoffer als enige clue “Was alleen met de moordenaar\.”$/);
 });
 
-test("R-KILL-2: de spelregels zeggen dat de moordenaar niet in het dossier staat maar uit de oplossing volgt", () => {
+test("UI-RULES: de spelregels zeggen dat de moordenaar niet in het dossier staat maar uit de oplossing volgt (R-KILL-2)", () => {
   const block = blockWith(H_KILL, "Wie de moordenaar is");
   assert.match(block, /^Wie de moordenaar is, staat nergens in het dossier: dat volgt uit de oplossing\./);
 });
 
-test("R-KILL-3: de spelregels zeggen dat in de andere kamers elk aantal personen mag staan, ook niemand, tenzij een clue iets anders zegt", () => {
+test("UI-RULES: de spelregels zeggen dat in de andere kamers elk aantal personen mag staan, ook niemand, tenzij een clue iets anders zegt (R-KILL-3)", () => {
   const block = blockWith(H_KILL, "In de andere kamers");
   assert.match(block, /In de andere kamers mag elk aantal personen staan, ook niemand, tenzij een clue iets anders zegt\./);
 });
 
-test("R-KILL-1: elke zin over de kamer van het slachtoffer noemt dat er precies twee personen staan, en nergens staat dat de moordenaar 'bij' hem staat zonder 'alleen' of 'precies'", () => {
+test("UI-RULES: elke zin over de kamer van het slachtoffer noemt dat er precies twee personen staan, en nergens staat dat de moordenaar 'bij' hem staat zonder 'alleen' of 'precies' (R-KILL-1)", () => {
   const text = blocksUnder(H_KILL).join(" ");
   for (const sentence of sentences(text)) {
     if (/kamer van het slachtoffer/.test(sentence)) assert.match(sentence, /precies twee personen/, sentence);
@@ -123,7 +123,7 @@ test("R-KILL-1: elke zin over de kamer van het slachtoffer noemt dat er precies 
 
 // --- Naast, muur en hoek (§4.1) --------------------------------------------------------
 
-test("§4.1: de uitleg van 'naast' noemt een zijde in dezelfde kamer, en elke zin over 'diagonaal' of een 'muur' bij 'naast' bevat een ontkenning", () => {
+test("UI-RULES: de uitleg van 'naast' noemt een zijde in dezelfde kamer, en elke zin over 'diagonaal' of een 'muur' bij 'naast' bevat een ontkenning (§4.1)", () => {
   const blocks = blocksUnder(H_BESIDE);
   const text = blocks.join(" ");
   assert.match(text, /met een zijde aan elkaar grenzen \(boven, onder, links of rechts\) en in dezelfde kamer liggen/);
@@ -134,7 +134,7 @@ test("§4.1: de uitleg van 'naast' noemt een zijde in dezelfde kamer, en elke zi
   assert.match(blockWith(H_BESIDE, "“Stond naast een plant.”"), /betekent dus: in een cel direct boven, onder, links of rechts van die persoon, in dezelfde kamer, staat een plant\.$/);
 });
 
-test("§4.1: een muur is de grens tussen cellen van verschillende kamers, niet van dezelfde kamer", () => {
+test("UI-RULES: een muur is de grens tussen cellen van verschillende kamers, niet van dezelfde kamer (§4.1)", () => {
   const text = blocksUnder(H_WALL).join(" ");
   const definition = sentences(text).find((sentence) => sentence.startsWith("Een muur is")) ?? "";
   assert.match(definition, /^Een muur is de grens tussen twee cellen die aan elkaar grenzen en in verschillende kamers liggen\.$/);
@@ -142,7 +142,7 @@ test("§4.1: een muur is de grens tussen cellen van verschillende kamers, niet v
   assert.match(text, /Objecten zijn geen muur\./);
 });
 
-test("V18: een hoek heeft een muur of de rand aan een verticale én een horizontale zijde; een kamer van één cel en het eind van een gang zijn hoeken, een binnenhoek niet", () => {
+test("UI-RULES: een hoek heeft een muur of de rand aan een verticale én een horizontale zijde; een kamer van één cel en het eind van een gang zijn hoeken, een binnenhoek niet (V18)", () => {
   const text = blocksUnder(H_WALL).join(" ");
   const sentenceList = sentences(text);
   const definition = sentenceList.find((sentence) => sentence.startsWith("Een hoek van een kamer is")) ?? "";
@@ -157,7 +157,7 @@ test("V18: een hoek heeft een muur of de rand aan een verticale én een horizont
   }
 });
 
-test("C-ROOM-CORNER: de zin over de hoek gaat over de kamer waarin de persoon zelf stond", () => {
+test("UI-RULES: de zin over de hoek gaat over de kamer waarin de persoon zelf stond (C-ROOM-CORNER)", () => {
   const block = blockWith(H_WALL, "“Stond in een hoek van de kamer.”");
   assert.match(block, /gaat over de kamer waarin de persoon zelf stond\.$/);
 });
@@ -172,13 +172,13 @@ const DIRECTION_CASES: Array<[direction: string, example: string, explanation: R
 ];
 
 for (const [direction, example, explanation] of DIRECTION_CASES) {
-  test(`V3: de uitleg bij "${direction}" telt alleen de ${direction === "boven" || direction === "onder" ? "rij" : "kolom"} van de ander, niet de directe buur`, () => {
+  test(`UI-RULES: de uitleg bij "${direction}" telt alleen de ${direction === "boven" || direction === "onder" ? "rij" : "kolom"} van de ander, niet de directe buur (V3)`, () => {
     const block = blockWith(H_DIR, `“${example}”`);
     assert.match(block, new RegExp(`“${example.replaceAll(".", "\\.")}” ${explanation.source}`));
   });
 }
 
-test("V3: boven en onder gaan over de rij en links en rechts over de kolom, niet andersom, en niets heet 'direct', 'recht' of 'dezelfde'", () => {
+test("UI-RULES: boven en onder gaan over de rij en links en rechts over de kolom, niet andersom, en niets heet 'direct', 'recht' of 'dezelfde' (V3)", () => {
   const blocks = blocksUnder(H_DIR);
   const vertical = blocks.find((block) => block.startsWith("Bij “boven” en “onder”")) ?? "";
   const horizontal = blocks.find((block) => block.startsWith("Bij “links van” en “rechts van”")) ?? "";
@@ -191,18 +191,18 @@ test("V3: boven en onder gaan over de rij en links en rechts over de kolom, niet
   assert.doesNotMatch(text, /dezelfde (rij|kolom)/);
 });
 
-test("C-OFFSET: bij een aantal klopt ook de afstand, in rijen, nog steeds in welke kolom dan ook", () => {
+test("UI-RULES: bij een aantal klopt ook de afstand, in rijen, nog steeds in welke kolom dan ook (C-OFFSET)", () => {
   const block = blockWith(H_DIR, "“Stond precies twee rijen boven Anna.”");
   assert.match(block, /^Staat er een aantal bij, dan klopt ook de afstand\. “Stond precies twee rijen boven Anna\.” betekent: precies twee rijen boven die van Anna, nog steeds in welke kolom dan ook\.$/);
 });
 
-test("§4.1: de spelregels gebruiken geen windrichtingen, maar boven, onder, links en rechts", () => {
+test("UI-RULES: de spelregels gebruiken geen windrichtingen, maar boven, onder, links en rechts (§4.1)", () => {
   assert.doesNotMatch(textOf(PAGE), /\b(noord|zuid|oost|west|noorden|zuiden|oosten|westen)\w*/i);
 });
 
 // --- Alleen, samen met, alleen met (§4.1) ----------------------------------------------
 
-test("§4.1: 'samen met' laat anderen toe en 'alleen met' niet, en 'alleen' noemt geen tweede persoon", () => {
+test("UI-RULES: 'samen met' laat anderen toe en 'alleen met' niet, en 'alleen' noemt geen tweede persoon (§4.1)", () => {
   const alone = blockWith(H_ALONE, "“Was alleen.”");
   const with_ = blockWith(H_ALONE, "“Was samen met Bas.”");
   const aloneWith = blockWith(H_ALONE, "“Was alleen met Bas.”");
@@ -215,19 +215,19 @@ test("§4.1: 'samen met' laat anderen toe en 'alleen met' niet, en 'alleen' noem
   assert.doesNotMatch(alone, /Bas|samen/);
 });
 
-test("C-WITH-GENDER: 'samen met een vrouw' telt de persoon zelf niet mee en het slachtoffer wel, en 'een man' werkt hetzelfde", () => {
+test("UI-RULES: 'samen met een vrouw' telt de persoon zelf niet mee en het slachtoffer wel, en 'een man' werkt hetzelfde (C-WITH-GENDER)", () => {
   const block = blockWith(H_ALONE, "“Was samen met een vrouw.”");
   assert.match(block, /^“Was samen met een vrouw\.” betekent: in dezelfde kamer stond minstens één vrouw, de persoon zelf niet meegeteld\. Het slachtoffer telt mee\. Voor “Was samen met een man\.” geldt hetzelfde\.$/);
 });
 
 // --- "Niet" in een clue (R-CLUE-4) -----------------------------------------------------
 
-test('R-CLUE-4: de regel zegt dat een clue met "niet" waar is waar dezelfde clue zonder "niet" onwaar is', () => {
+test('UI-RULES: de regel zegt dat een clue met "niet" waar is waar dezelfde clue zonder "niet" onwaar is (R-CLUE-4)', () => {
   const rule = blockWith(H_NOT, "Een clue met");
   assert.match(rule, /^Een clue met “niet” is waar in elk geval waarin dezelfde clue zonder “niet” niet waar is\./);
 });
 
-test('R-CLUE-4: "niet samen met een vrouw" wordt niet uitgelegd als "samen met een man", en "niet alleen met" niet als "samen met"', () => {
+test('UI-RULES: "niet samen met een vrouw" wordt niet uitgelegd als "samen met een man", en "niet alleen met" niet als "samen met" (R-CLUE-4)', () => {
   const woman = blockWith(H_NOT, "“Was niet samen met een vrouw.”");
   const aloneWith = blockWith(H_NOT, "“Was niet alleen met Bas.”");
   assert.match(woman, /^“Was niet samen met een vrouw\.” is ook waar als de persoon alleen was\.$/);
@@ -236,7 +236,7 @@ test('R-CLUE-4: "niet samen met een vrouw" wordt niet uitgelegd als "samen met e
   assert.doesNotMatch(aloneWith, /samen met|zonder Bas/);
 });
 
-test('R-CLUE-4: "niet boven" is "onder" omdat twee personen nooit in dezelfde rij staan, en voor links en rechts geldt hetzelfde met kolommen', () => {
+test('UI-RULES: "niet boven" is "onder" omdat twee personen nooit in dezelfde rij staan, en voor links en rechts geldt hetzelfde met kolommen (R-CLUE-4)', () => {
   const block = blockWith(H_NOT, "“Stond niet boven Anna.”");
   assert.match(
     block,
@@ -248,7 +248,7 @@ test('R-CLUE-4: "niet boven" is "onder" omdat twee personen nooit in dezelfde ri
 
 // --- Inleiding -------------------------------------------------------------------------
 
-test("V-UNIQUE: de inleiding zegt dat elke puzzel precies één oplossing heeft en zonder gokken op te lossen is (V-LOGIC)", () => {
+test("UI-RULES: de inleiding zegt dat elke puzzel precies één oplossing heeft en zonder gokken op te lossen is (V-UNIQUE, V-LOGIC)", () => {
   const intro = textOf(PAGE.split("<h2")[0] ?? "");
   assert.match(intro, /Elke puzzel heeft precies één oplossing, en die vind je zonder te gokken\./);
   assert.match(intro, /Staat iedereen goed, dan weet je wie de moordenaar is\./);
@@ -286,7 +286,7 @@ const SENTENCE_PATTERNS: Array<[id: string, pattern: RegExp]> = [
   ["R-KILL-1", /^Was alleen met de moordenaar\.$/],
 ];
 
-test("T-1: elke voorbeeldzin past op een rij van de vertaaltabel van §4.3, met namen en kamers uit de lijsten (onafhankelijk orakel)", () => {
+test("UI-RULES: elke voorbeeldzin past op een rij van de vertaaltabel van §4.3, met namen en kamers uit de lijsten (onafhankelijk orakel, T-1)", () => {
   const examples = [...PAGE.matchAll(/<span class="clue-example">([^<]*)<\/span>/g)].map((match) => match[1] ?? "");
   assert.ok(examples.length >= 10);
   for (const example of examples) {
@@ -297,7 +297,7 @@ test("T-1: elke voorbeeldzin past op een rij van de vertaaltabel van §4.3, met 
   }
 });
 
-test("T-1: het orakel weigert bijna-goede zinnen (bewijs dat de controle iets vangt)", () => {
+test("UI-RULES: het orakel weigert bijna-goede zinnen (bewijs dat de controle iets vangt, T-1)", () => {
   const wrong = [
     "Stond bovenop Anna.",
     "Stond boven Anna",
@@ -316,7 +316,7 @@ test("T-1: het orakel weigert bijna-goede zinnen (bewijs dat de controle iets va
   }
 });
 
-test("T-1: de voorbeeldzinnen van de pagina raken minstens de rijen C-ALONE, C-WITH, C-ALONE-WITH, C-WITH-GENDER, C-DIR, C-OFFSET, C-BESIDE, C-ROOM-CORNER en R-KILL-1", () => {
+test("UI-RULES: de voorbeeldzinnen van de pagina raken minstens de rijen C-ALONE, C-WITH, C-ALONE-WITH, C-WITH-GENDER, C-DIR, C-OFFSET, C-BESIDE, C-ROOM-CORNER en R-KILL-1 (T-1)", () => {
   const examples = [...PAGE.matchAll(/<span class="clue-example">([^<]*)<\/span>/g)].map((match) => match[1] ?? "");
   const hit = new Set(SENTENCE_PATTERNS.filter(([, pattern]) => examples.some((example) => pattern.test(example))).map(([id]) => id));
   for (const id of ["C-ALONE", "C-WITH", "C-ALONE-WITH", "C-WITH-GENDER", "C-DIR", "C-OFFSET", "C-BESIDE", "C-ROOM-CORNER", "R-KILL-1"]) {
