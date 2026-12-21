@@ -21,7 +21,9 @@ import { REGRESSION_SEEDS } from "./regression-seeds.js";
  * `checkCandidate` in property.ts.
  *
  * `npm test` draait de kleine set: 10 seeds per N. `npm run test:property` draait de volle
- * set van 1000 seeds per N; in de pipeline is dat de job `property`, in vier shards. De
+ * set van 1000 seeds per N; in de pipeline is dat de job `property`, in vier shards.
+ * `npm run test:property:local` draait die vier shards tegelijk op de eigen machine, met het
+ * rapport erna (local.ts). De
  * omgevingsvariabelen staan bij `propertyConfig`:
  * - `PROPERTY_SEEDS=50 npm run test:property`: een kleinere set;
  * - `PROPERTY_SHARD=2/4 npm run test:property`: alleen de tweede van vier shards;

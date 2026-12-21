@@ -8,7 +8,8 @@ import { formatReport, mergeShardReports, parseShardReport, setProblems } from "
  * omgevingsvariabelen `PROPERTY_REPORT_1`, `PROPERTY_REPORT_2`, enzovoort (de inhoud van die
  * bestanden), voegt ze samen en schrijft per rastergrootte de opbrengst, de tijden van
  * `generate` en `verifyPuzzle` (p50, p99 en max), de verdeling van het aantal pogingen en de
- * clue-typen. In de pipeline is dat de job `property-report`.
+ * clue-typen. In de pipeline is dat de job `property-report`; lokaal draait
+ * `npm run test:property:local` het na de shards (local.ts).
  *
  * Klopt er iets niet aan de hele set (`setProblems`: een seed is niet gecontroleerd, de
  * opbrengst is te laag of een clue-type komt niet voor), of ontbreekt er een rapport, dan
