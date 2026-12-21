@@ -14,6 +14,7 @@ import { SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
+import { FONT_DIR, FONTS } from "./ui/fonts.js";
 
 /*
  * De build van de site (spec UI-BUILD, UI-PREVIEW, UI-INDEX; §7, rij "Speelscherm"): een
@@ -27,6 +28,12 @@ const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.
 const MODEL_FIXTURES_DIR = fileURLToPath(new URL("../src/model/fixtures/", import.meta.url));
 const BUILD_SCRIPT = fileURLToPath(new URL("./build-site.js", import.meta.url));
 const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+const FONT_ASSETS_DIR = fileURLToPath(new URL("../assets/fonts/", import.meta.url));
+
+/** UI-FONTS: de fonts en hun licenties die elke build in de map fonts/ zet, gesorteerd. */
+const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
+  .map((file) => `${FONT_DIR}/${file}`)
+  .sort();
 
 /**
  * De build zonder gegenereerde testpuzzels (`testSeeds: []`). De tests in dit bestand gaan over
@@ -53,9 +60,9 @@ function filesIn(dir: string): string[] {
     .sort();
 }
 
-/** De pagina's van een build: alle bestanden behalve de ES-modules van de browsercode onder js/. */
+/** De pagina's van een build: alle bestanden behalve de ES-modules van de browsercode onder js/ en de fonts (UI-FONTS). */
 function pagesIn(dir: string): string[] {
-  return filesIn(dir).filter((file) => !file.startsWith("js/"));
+  return filesIn(dir).filter((file) => !file.startsWith("js/") && !file.startsWith(`${FONT_DIR}/`));
 }
 
 /** De ES-modules van de browsercode in een build, als pad vanaf js/. */
@@ -119,13 +126,28 @@ for (const [vercelEnv, kind] of KINDS) {
   });
 }
 
+// --- UI-FONTS: de fonts staan op de eigen site ------------------------------------------
+
+for (const vercelEnv of ["preview", "production"]) {
+  test(`UI-FONTS: een ${vercelEnv === "preview" ? "preview-build" : "productiebuild"} zet elk font met zijn licentie in ${FONT_DIR}/, byte-gelijk aan assets/fonts`, async (t) => {
+    const outDir = tempDir(t);
+    const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
+    const expected = FONTS.flatMap(({ file, license }) => [file, license]).map((file) => `${FONT_DIR}/${file}`);
+    assert.deepEqual(filesIn(outDir).filter((file) => file.startsWith(`${FONT_DIR}/`)), [...expected].sort());
+    for (const file of expected) {
+      assert.ok(result.files.includes(file), `${file} ontbreekt in result.files`);
+      assert.deepEqual(readFileSync(join(outDir, file)), readFileSync(join(FONT_ASSETS_DIR, file.slice(FONT_DIR.length + 1))));
+    }
+  });
+}
+
 // --- Productiebuild: geen testpuzzel en geen oplossing ----------------------------------
 
 test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina en de spelregels: geen pagina van een testpuzzel en geen overzicht (UI-RULES)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
-  assert.deepEqual(result.files, ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.deepEqual([...result.files].sort(), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   assert.equal(read(outDir, "index.html"), renderPage());
 });
 
@@ -157,7 +179,7 @@ test("G-4: een productiebuild leest geen testpuzzel: de naam, de personen en de 
   });
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   for (const file of filesIn(outDir)) assert.doesNotMatch(read(outDir, file), /zzqx|placements/i, file);
 
   // De sentinel is echt een testpuzzel: een preview-build uit dezelfde map toont hem wel.
@@ -173,7 +195,7 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
   for (const dir of [fixtureDir, join(fixtureDir, "bestaat-niet")]) {
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "production", outDir, fixtureDir: dir });
-    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
   }
   // Dezelfde mappen laten een preview-build wel falen.
@@ -370,7 +392,7 @@ for (const { what, id, puzzle, solution } of INVALID) {
       timeout: 60_000,
     });
     assert.equal(production.status, 0, production.stderr);
-    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   });
 }
 
@@ -419,7 +441,7 @@ test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview
     const outDir = tempDir(t);
     const production = runBuildScript(vercelEnv, outDir);
     assert.equal(production.status, 0, production.stderr);
-    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
     // G-4: een productiebuild genereert niets, dus logt hij ook geen testseed.
     assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
@@ -524,7 +546,7 @@ test("UI-PREVIEW: een productiebuild in een map waar een preview-build stond, la
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(filesIn(outDir).length > 1);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   assert.equal(read(outDir, "index.html"), renderPage());
 });
 
@@ -544,10 +566,12 @@ test("ALG: de build laat andere bestanden in de uitvoermap staan en maakt de map
   const outDir = join(base, "nog", "niet");
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(existsSync(join(outDir, "index.html")));
-  mkdirSync(join(outDir, "fonts"));
-  writeFileSync(join(outDir, "fonts", "eigen.woff2"), "font");
+  // Een eigen map, en een eigen bestand in de map met fonts die de build zelf vult (UI-FONTS).
+  mkdirSync(join(outDir, "eigen"));
+  writeFileSync(join(outDir, "eigen", "bestand.txt"), "eigen");
+  writeFileSync(join(outDir, FONT_DIR, "eigen.woff2"), "font");
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["fonts/eigen.woff2", "index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), ["eigen/bestand.txt", `${FONT_DIR}/eigen.woff2`, ...FONT_FILES, "index.html", RULES_PAGE_PATH].sort());
 });
 
 test("ALG: de build wijzigt de fixturemap niet", async (t) => {
@@ -652,14 +676,14 @@ test("ALG: de pagina van een testpuzzel verwijst naar het entrypunt met een adre
 test("G-4: een productiebuild bevat geen browsercode, ook niet in een map waar een preview-build stond", async (t) => {
   const outDir = tempDir(t);
   const fresh = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(fresh.files, ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual([...fresh.files].sort(), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   assert.ok(!existsSync(join(outDir, "js")));
 
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(existsSync(join(outDir, "js", ENTRY)));
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(!existsSync(join(outDir, "js")));
-  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
 });
 
 test("ALG: een preview-build laat geen module van een eerdere build achter", async (t) => {

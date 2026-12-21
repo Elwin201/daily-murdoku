@@ -12,6 +12,7 @@ import { RULES_PAGE_PATH } from "./rules-page.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { buildSite, testSeedLogLine } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
+import { FONT_DIR, FONTS } from "./ui/fonts.js";
 
 /*
  * De gegenereerde testpuzzels in de build (story F2d; spec UI-PREVIEW, UI-INDEX, UI-HEAD,
@@ -25,6 +26,11 @@ import { loadTestPuzzles } from "./test-puzzles.js";
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
 const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+
+/** UI-FONTS: de fonts en hun licenties die elke build in de map fonts/ zet, gesorteerd. */
+const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
+  .map((file) => `${FONT_DIR}/${file}`)
+  .sort();
 const SEED_PAGES: Record<string, string> = {
   "snapshot:1": "testpuzzels/snapshot-1.html",
   "snapshot:2": "testpuzzels/snapshot-2.html",
@@ -55,9 +61,9 @@ function filesIn(dir: string): string[] {
     .sort();
 }
 
-/** De pagina's van een build: alle bestanden behalve de ES-modules van de browsercode onder js/. */
+/** De pagina's van een build: alle bestanden behalve de ES-modules van de browsercode onder js/ en de fonts (UI-FONTS). */
 function pagesIn(dir: string): string[] {
-  return filesIn(dir).filter((file) => !file.startsWith("js/"));
+  return filesIn(dir).filter((file) => !file.startsWith("js/") && !file.startsWith(`${FONT_DIR}/`));
 }
 
 const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
@@ -210,7 +216,7 @@ for (const vercelEnv of [undefined, "", "production", "development", "Preview", 
     assert.equal(result.kind, "production");
     assert.deepEqual(calls, []);
     assert.deepEqual(result.testSeeds, []);
-    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
     assert.doesNotMatch(read(outDir, "index.html"), /preview:|snapshot:|placements|Geen puzzel/);
   });
@@ -225,7 +231,7 @@ test("G-4: een productiebuild in een map waar een preview-build met testseeds st
 
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
   assert.deepEqual(calls, []);
-  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
 });
 
 test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de dag of een generate die altijd een fout gooit: hij gebruikt geen van beide", async (t) => {
@@ -239,7 +245,7 @@ test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de da
       throw new TypeError("niet aanroepen");
     },
   });
-  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
 });
 
 // --- De generator heeft geen puzzel (G-3, besluit V60) -----------------------------------
