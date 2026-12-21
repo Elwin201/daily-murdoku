@@ -36,7 +36,8 @@ test("ALG: een pagina die niet in de build staat geeft 404 en niet de startpagin
   const response = await page.goto("/bestaat-niet/");
 
   expect(response?.status()).toBe(404);
-  await expect(page).not.toHaveTitle("Daily Murdoku");
+  // De startpagina heet "Daily Murdoku" of "{titel} · Daily Murdoku" (UI-DAILY).
+  await expect(page).not.toHaveTitle(/Daily Murdoku/);
 });
 
 test("ALG: de E2E draait alleen in Chromium, in precies de twee projecten van de viewports", async ({

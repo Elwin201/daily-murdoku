@@ -11,7 +11,7 @@ import { serializeSolution } from "./model/solution.js";
 import { generate } from "./publish/generate.js";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
-import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
+import { DAILY_ENTRY, renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
 import type { Generate } from "./generated-test-puzzles.js";
@@ -35,6 +35,13 @@ const FONT_ASSETS_DIR = fileURLToPath(new URL("../assets/fonts/", import.meta.ur
 const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
   .map((file) => `${FONT_DIR}/${file}`)
   .sort();
+
+/**
+ * UI-DAILY: de browsercode van de startpagina in elke build: het entrypunt `DAILY_ENTRY` en alles
+ * wat het importeert, als pad vanaf de map van de site, gesorteerd. Een productiebuild heeft
+ * sinds story F6b alleen deze browsercode.
+ */
+const DAILY_MODULE_FILES = [...(await browserModules(fileURLToPath(new URL("./", import.meta.url)), DAILY_ENTRY)).keys()].map((file) => `js/${file}`).sort();
 
 /** Het buildmoment van de tests die `buildSite` aanroepen: het venster van de puzzels van de dag hangt er niet van af (UI-DAILY). */
 const MOMENT = new Date("2026-12-21T10:00:00Z");
@@ -177,20 +184,23 @@ for (const vercelEnv of ["preview", "production"]) {
 test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina, met de puzzels van de dag, en de spelregels: geen pagina van een testpuzzel en geen overzicht (UI-RULES, UI-DAILY)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-  assert.deepEqual([...result.files].sort(), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual([...result.files].sort(), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   // Story F6a: de startpagina is die van ervoor, met de puzzels van de dag erbij.
   assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
   assert.deepEqual(dailyDatesOn(read(outDir, "index.html")), result.dailyPuzzles.map(({ date }) => date));
   assert.equal(result.dailyPuzzles.length, 30);
 });
 
-test('G-4: in een productiebuild bevat geen enkel bestand de tekst "placements" of de naam van een golden fixture', async (t) => {
+test('G-4: in een productiebuild bevat geen enkel bestand de naam van een golden fixture, en geen bestand buiten de browsercode de tekst "placements"', async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   for (const file of filesIn(outDir)) {
     const content = read(outDir, file);
-    for (const text of ["placements", ...GOLDEN_NAMES]) {
+    // De browsercode van de startpagina (UI-DAILY) is vaste code uit dist/: de controle van een
+    // plaatsing en de clue-predicaten gebruiken het veld placements, zonder oplossing (G-4).
+    const texts = DAILY_MODULE_FILES.includes(file) ? GOLDEN_NAMES : ["placements", ...GOLDEN_NAMES];
+    for (const text of texts) {
       assert.ok(!content.includes(text), `${file} bevat ${JSON.stringify(text)}`);
       assert.ok(!file.includes(text), `de bestandsnaam ${file} bevat ${JSON.stringify(text)}`);
     }
@@ -213,8 +223,11 @@ test("G-4: een productiebuild leest geen testpuzzel: de naam, de personen en de 
   });
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-  for (const file of filesIn(outDir)) assert.doesNotMatch(read(outDir, file), /zzqx|placements/i, file);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  for (const file of filesIn(outDir)) {
+    // De browsercode van de startpagina gebruikt het veld placements van een plaatsing (UI-DAILY).
+    assert.doesNotMatch(read(outDir, file), DAILY_MODULE_FILES.includes(file) ? /zzqx/i : /zzqx|placements/i, file);
+  }
 
   // De sentinel is echt een testpuzzel: een preview-build uit dezelfde map toont hem wel.
   const previewDir = tempDir(t);
@@ -229,7 +242,7 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
   for (const dir of [fixtureDir, join(fixtureDir, "bestaat-niet")]) {
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "production", outDir, fixtureDir: dir });
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
   }
   // Dezelfde mappen laten een preview-build wel falen.
@@ -430,7 +443,7 @@ test("G-4: een fixturemap met elke kapotte golden fixture hierboven breekt een p
   const outDir = tempDir(t);
   const production = await runBuildScriptAsync("production", outDir, ["--fixtures", fixtureDir]);
   assert.equal(production.status, 0, production.stderr);
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.doesNotMatch(read(outDir, "index.html"), /kapot/);
   // De fixturemap is echt kapot: een preview-build uit dezelfde map faalt.
   await assert.rejects(buildSite({ vercelEnv: "preview", outDir: tempDir(t), fixtureDir }), /kapot-/);
@@ -505,7 +518,7 @@ test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview
   );
   for (const { outDir, production } of runs) {
     assert.equal(production.status, 0, production.stderr);
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
     // G-4: een productiebuild genereert geen testpuzzel, dus logt hij ook geen testseed.
     assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
@@ -637,7 +650,7 @@ test("UI-PREVIEW: een productiebuild in een map waar een preview-build stond, la
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(filesIn(outDir).length > 1);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
 });
 
@@ -662,7 +675,7 @@ test("ALG: de build laat andere bestanden in de uitvoermap staan en maakt de map
   writeFileSync(join(outDir, "eigen", "bestand.txt"), "eigen");
   writeFileSync(join(outDir, FONT_DIR, "eigen.woff2"), "font");
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["eigen/bestand.txt", `${FONT_DIR}/eigen.woff2`, ...FONT_FILES, "index.html", RULES_PAGE_PATH].sort());
+  assert.deepEqual(filesIn(outDir), ["eigen/bestand.txt", `${FONT_DIR}/eigen.woff2`, ...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH].sort());
 });
 
 test("ALG: de build wijzigt de fixturemap niet", async (t) => {
@@ -677,6 +690,7 @@ test("ALG: de build wijzigt de fixturemap niet", async (t) => {
 /** De map met de gebouwde modules: de tests draaien zelf uit dist/. */
 const DIST_DIR = fileURLToPath(new URL("./", import.meta.url));
 const ENTRY = "ui/play.js";
+const DAILY = "ui/daily.js";
 
 /** Elke import-specifier in de tekst van een module: `from "x"`, `import "x"` en `import("x")`. */
 function importSpecifiers(source: string): string[] {
@@ -697,15 +711,11 @@ function writeModules(dir: string, sources: Record<string, string>): void {
   }
 }
 
-test("ALG: een preview-build bevat het entrypunt van de browsercode en elke module die het importeert, en geen andere", async (t) => {
-  const outDir = tempDir(t);
-  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+/** Vanaf `entries` de imports volgen, in de bestanden van de build zelf: de bereikbare modules, als pad vanaf js/. */
+function reachableIn(outDir: string, entries: readonly string[]): string[] {
   const modules = modulesIn(outDir);
-  assert.ok(modules.includes(ENTRY), "het entrypunt ontbreekt");
-
-  // Vanaf het entrypunt de imports volgen, in de bestanden van de build zelf.
   const reachable = new Set<string>();
-  const queue = [ENTRY];
+  const queue = [...entries];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
     if (reachable.has(file)) continue;
     assert.ok(modules.includes(file), `${file} wordt geïmporteerd maar staat niet in de build`);
@@ -715,12 +725,37 @@ test("ALG: een preview-build bevat het entrypunt van de browsercode en elke modu
       queue.push(importedFile(file, specifier));
     }
   }
-  assert.deepEqual([...reachable].sort(), modules);
+  return [...reachable].sort();
+}
+
+test("ALG: een preview-build bevat de entrypunten van de browsercode, van de testpuzzels en van de startpagina, en elke module die ze importeren, en geen andere", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  const modules = modulesIn(outDir);
+  for (const entry of [ENTRY, DAILY]) assert.ok(modules.includes(entry), `het entrypunt ${entry} ontbreekt`);
+  assert.deepEqual(reachableIn(outDir, [ENTRY, DAILY]), modules);
   // De speltoestand, het bord, het dossier en het puzzelformaat horen erbij.
   for (const expected of ["ui/play-state.js", "ui/board.js", "ui/dossier.js", "model/puzzle.js", "model/solution.js"]) {
     assert.ok(modules.includes(expected), `${expected} ontbreekt in de build`);
   }
 });
+
+for (const vercelEnv of ["preview", "production"]) {
+  test(`G-4: in een ${vercelEnv === "preview" ? "preview-build" : "productiebuild"} importeert geen module van de startpagina, direct of indirect, model/solution.js, de browsercode van een testpuzzel of iets uit verifier/, solver/, generator/ of publish/ (UI-DAILY, UI-PREVIEW)`, async (t) => {
+    const outDir = tempDir(t);
+    await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
+    const html = read(outDir, "index.html");
+    const sources = [...html.matchAll(/<script type="module" src="([^"]*)"><\/script>/g)].map((match) => match[1] ?? "");
+    assert.deepEqual(sources, [`js/${DAILY}`]);
+    const reachable = reachableIn(outDir, [DAILY]);
+    assert.ok(reachable.length >= 10 && reachable.includes("ui/play-session.js") && reachable.includes("ui/check-placement.js"), "te weinig modules: de proef bewijst niets");
+    assert.ok(!reachable.includes("model/solution.js"), "de startpagina laadt model/solution.js");
+    assert.ok(!reachable.includes(ENTRY), "de startpagina laadt de browsercode van een testpuzzel");
+    for (const file of reachable) assert.doesNotMatch(file, /^(verifier|solver|generator|publish)\//, file);
+    // Een productiebuild heeft alleen de browsercode van de startpagina.
+    if (vercelEnv === "production") assert.deepEqual(modulesIn(outDir), reachable);
+  });
+}
 
 test("ALG: de modulegraaf vanaf het browser-entrypunt bevat geen node:-import en geen bestand uit src/verifier/, src/solver/, src/generator/ of src/publish/: alleen src/ui/, src/model/ en de clue-predicaten (G-4)", async (t) => {
   const outDir = tempDir(t);
@@ -764,17 +799,19 @@ test("ALG: de pagina van een testpuzzel verwijst naar het entrypunt met een adre
   }
 });
 
-test("G-4: een productiebuild bevat geen browsercode, ook niet in een map waar een preview-build stond", async (t) => {
+test("G-4: een productiebuild bevat alleen de browsercode van de startpagina, zonder model/solution.js en zonder die van een testpuzzel, ook in een map waar een preview-build stond (UI-DAILY)", async (t) => {
   const outDir = tempDir(t);
   const fresh = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual([...fresh.files].sort(), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-  assert.ok(!existsSync(join(outDir, "js")));
+  assert.deepEqual([...fresh.files].sort(), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.ok(!existsSync(join(outDir, "js", ENTRY)));
+  assert.ok(!existsSync(join(outDir, "js", "model", "solution.js")));
 
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(existsSync(join(outDir, "js", ENTRY)));
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.ok(!existsSync(join(outDir, "js")));
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.ok(!existsSync(join(outDir, "js", ENTRY)));
+  assert.ok(!existsSync(join(outDir, "js", "model", "solution.js")));
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
 });
 
 test("ALG: een preview-build laat geen module van een eerdere build achter", async (t) => {

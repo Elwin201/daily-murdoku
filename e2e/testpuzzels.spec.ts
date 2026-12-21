@@ -36,11 +36,13 @@ test("UI-INDEX: de startpagina van de preview toont een link naar elke testpuzze
   expect(TEST_SEEDS).toEqual(["snapshot:1", "snapshot:2", "snapshot:3", ...Array.from({ length: 10 }, (_, index) => `preview:${index + 1}`)]);
   const titles = [...GOLDEN_NAMES, ...TEST_SEEDS];
   await page.goto("/");
-  const links = page.getByRole("main").getByRole("listitem").getByRole("link");
+  // De lijst staat sinds story F6b onder het speelscherm van de puzzel van vandaag (UI-DAILY).
+  const list = page.getByRole("region", { name: "Testpuzzels (alleen preview)" });
+  const links = list.getByRole("listitem").getByRole("link");
   await expect(links).toHaveText(titles);
   for (const name of titles) await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
-  // Er staan geen andere links op de startpagina, en voor elke testseed is er een puzzel (besluit V60).
-  await expect(page.getByRole("main").getByRole("link")).toHaveCount(titles.length);
+  // Er staan geen andere links in de lijst, en voor elke testseed is er een puzzel (besluit V60).
+  await expect(list.getByRole("link")).toHaveCount(titles.length);
   await expect(page.getByText("Geen puzzel")).toHaveCount(0);
 });
 

@@ -11,7 +11,7 @@ const VIEWPORTS: Record<string, { width: number; height: number }> = {
   "chromium-1280x800": { width: 1280, height: 800 },
 };
 
-test("UI-BUILD: de preview toont de startpagina met de titel Daily Murdoku", async ({ page, baseURL }, testInfo) => {
+test("UI-BUILD: de preview toont de startpagina met de titel van de puzzel van vandaag en Daily Murdoku (UI-DAILY)", async ({ page, baseURL }, testInfo) => {
   const response = await page.goto("/");
 
   expect(response?.status()).toBe(200);
@@ -19,7 +19,8 @@ test("UI-BUILD: de preview toont de startpagina met de titel Daily Murdoku", asy
   // loginpagina van Vercel.
   expect(baseURL).toBeDefined();
   expect(new URL(page.url()).origin).toBe(new URL(baseURL ?? "").origin);
-  await expect(page).toHaveTitle("Daily Murdoku");
+  // UI-DAILY: de documenttitel is "{titel} · Daily Murdoku", met de titel van de puzzel van vandaag.
+  await expect(page).toHaveTitle(/^Puzzel van [1-9]\d? [a-z]+ \d{4} · Daily Murdoku$/);
 
   const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
   expect(viewport).toEqual(VIEWPORTS[testInfo.project.name]);
