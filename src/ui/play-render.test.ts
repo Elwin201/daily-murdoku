@@ -46,7 +46,7 @@ interface BoardCell {
 /** De cel `[r, c]` van een bord; faalt als ze er niet precies één keer is. */
 function cellAt(html: string, [row, col]: Cell): BoardCell {
   const pattern = new RegExp(
-    `<button type="button" class="(cell[^"]*)" data-row="${row}" data-col="${col}" aria-label="([^"]*)">([\\s\\S]*?)</button>`,
+    `<button type="button" class="(cell[^"]*)" data-row="${row}" data-col="${col}" aria-label="([^"]*)"[^>]*>([\\s\\S]*?)</button>`,
     "g",
   );
   const found = [...html.matchAll(pattern)];
