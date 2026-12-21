@@ -36,7 +36,7 @@ function unescapeHtml(text: string): string {
 
 /** De toegankelijke naam van elke cel van het bord, in leesvolgorde, met haar coördinaat. */
 function cellNames(html: string): Array<{ row: number; col: number; name: string; content: string }> {
-  return [...html.matchAll(/<button type="button" class="cell[^"]*" data-row="(\d+)" data-col="(\d+)" aria-label="([^"]*)">([\s\S]*?)<\/button>/g)].map(
+  return [...html.matchAll(/<button type="button" class="cell[^"]*" data-row="(\d+)" data-col="(\d+)" aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map(
     (match) => ({ row: Number(match[1]), col: Number(match[2]), name: unescapeHtml(match[3] ?? ""), content: match[4] ?? "" }),
   );
 }
