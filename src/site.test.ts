@@ -573,3 +573,44 @@ test("ALG: renderPuzzlePage wijzigt de puzzel en de oplossing niet en geeft twee
   assert.equal(renderPuzzlePage("landhuis-6x6", puzzle), first);
   assert.equal(renderPuzzlePage("landhuis-6x6", puzzle, solution), firstWithSolution);
 });
+
+// --- UI-DAILY: de puzzels van de dag als gegevens op de startpagina (story F6a) -----------
+
+/** De gegevens in het ene `#daily-puzzles` van een pagina, of `undefined` als dat er niet is. */
+function dailyScript(html: string): string | undefined {
+  const matches = [...html.matchAll(/<script type="application\/json" id="daily-puzzles">([\s\S]*?)<\/script>/g)];
+  assert.ok(matches.length <= 1, "meer dan één #daily-puzzles");
+  return matches[0]?.[1];
+}
+
+test("UI-DAILY: de startpagina zet de puzzels van de dag als één JSON-object op de pagina, per datum de puzzel in het puzzelformaat, in de volgorde van de datums, zonder oplossing (G-4, G-5)", () => {
+  const daily = [
+    { date: "2026-12-21", puzzle: golden("landhuis-6x6") },
+    { date: "2026-12-22", puzzle: golden("feest-6x6") },
+  ];
+  for (const html of [renderPage(undefined, daily), renderPreviewStartPage(["feest-6x6"], [], daily)]) {
+    const data = dailyScript(html);
+    assert.ok(data !== undefined, "geen #daily-puzzles");
+    const parsed = JSON.parse(data) as Record<string, Puzzle>;
+    assert.deepEqual(Object.keys(parsed), ["2026-12-21", "2026-12-22"]);
+    assert.deepEqual(parsed["2026-12-21"], golden("landhuis-6x6"));
+    assert.deepEqual(parsed["2026-12-22"], golden("feest-6x6"));
+    assert.doesNotMatch(html, /placements|solution-data|Toon oplossing|Begin opnieuw/);
+    // De gegevens staan na <main>, als eigen regel: de pagina toont ze niet.
+    assert.ok(html.indexOf("</main>") < html.indexOf('id="daily-puzzles"'));
+  }
+});
+
+test("UI-DAILY: een < in een naam van een puzzel van de dag kan het script-element niet sluiten; JSON.parse leest de naam ongewijzigd terug", () => {
+  const puzzle = golden("landhuis-6x6");
+  const room = puzzle.rooms[0] ?? assert.fail();
+  room.name = "</script><b>Hal";
+  const data = dailyScript(renderPage(undefined, [{ date: "2026-12-21", puzzle }])) ?? assert.fail("geen #daily-puzzles");
+  assert.ok(!data.includes("<"));
+  assert.equal((JSON.parse(data) as Record<string, Puzzle>)["2026-12-21"]?.rooms[0]?.name, "</script><b>Hal");
+});
+
+test("ALG: zonder puzzels van de dag heeft de startpagina geen element #daily-puzzles", () => {
+  assert.equal(dailyScript(renderPage()), undefined);
+  assert.equal(dailyScript(renderPreviewStartPage(["feest-6x6"])), undefined);
+});

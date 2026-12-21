@@ -8,6 +8,9 @@ import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { renderPage } from "./site.js";
 import { buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { FONT_DIR, FONTS } from "./ui/fonts.js";
+import type { Generate } from "./generated-test-puzzles.js";
+import { greet } from "./index.js";
+import { parsePuzzle } from "./model/puzzle.js";
 
 /*
  * Aanvulling op src/site-builder.test.ts voor story F2c (UI-BUILD, UI-PREVIEW, UI-INDEX,
@@ -23,13 +26,52 @@ const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
   .map((file) => `${FONT_DIR}/${file}`)
   .sort();
 
+/** Het buildmoment van de tests: het venster van de puzzels van de dag hangt er niet van af (UI-DAILY). */
+const MOMENT = new Date("2026-12-21T10:00:00Z");
+
 /**
- * De build zonder gegenereerde testpuzzels (`testSeeds: []`). De tests in dit bestand gaan over
- * de golden fixtures; de generator kost ongeveer een seconde per testseed. De gegenereerde
- * testpuzzels (besluit V58) hebben hun eigen tests in src/site-builder-gegenereerd.test.ts.
+ * De puzzel die de vervangende `generate` voor elke dagseed teruggeeft (UI-DAILY): landhuis-6x6,
+ * met een oplossing die in deze tests niet wordt gelezen.
  */
-function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate">): Promise<BuildResult> {
-  return buildSiteWithTestSeeds({ ...options, testSeeds: [] });
+const DAILY_PUZZLE_RESULT = parsePuzzle(readFileSync(join(GOLDEN_DIR, "landhuis-6x6.puzzle.json"), "utf8"));
+if (!DAILY_PUZZLE_RESULT.ok) throw new Error("landhuis-6x6 is niet in te lezen");
+const DAILY_PUZZLE = DAILY_PUZZLE_RESULT.value;
+const dailyStub: Generate = (seed) => {
+  assert.ok(seed.startsWith("daily-murdoku:"), `onverwachte seed ${seed}`);
+  return { puzzle: DAILY_PUZZLE, solution: { formatVersion: 1, placements: {} }, attempt: 1, rejected: [] };
+};
+
+/**
+ * De build zonder gegenereerde testpuzzels (`testSeeds: []`) en met een vervangende `generate`
+ * voor de puzzels van de dag (`dailyStub`). De tests in dit bestand gaan over de golden
+ * fixtures; de generator kost ongeveer een seconde per seed. De gegenereerde testpuzzels
+ * (besluit V58) hebben hun eigen tests in src/site-builder-gegenereerd.test.ts, de puzzels van
+ * de dag in src/site-builder-dagpuzzels.test.ts.
+ */
+function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate" | "now">): Promise<BuildResult> {
+  return buildSiteWithTestSeeds({ ...options, testSeeds: [], generate: dailyStub, now: MOMENT });
+}
+
+/** De regel met de puzzels van de dag op de startpagina (UI-DAILY). */
+const DAILY_LINE = /\n *<script type="application\/json" id="daily-puzzles">[\s\S]*?<\/script>(?=\n)/g;
+
+/**
+ * Een bestand van de build, en bij de startpagina zonder de regel met de puzzels van de dag
+ * (UI-DAILY): die komen uit `generate` met een dagseed, niet uit een testpuzzel, en noemen
+ * namen uit dezelfde lijsten als de golden fixtures (R-NAME-2). Faalt als de startpagina die
+ * regel niet precies één keer heeft.
+ */
+function readWithoutDaily(dir: string, file: string): string {
+  const content = readFileSync(join(dir, file), "utf8");
+  if (file !== "index.html") return content;
+  assert.equal(content.match(DAILY_LINE)?.length, 1, "verwacht precies één regel met #daily-puzzles");
+  return content.replace(DAILY_LINE, "");
+}
+
+/** De startpagina die een build met `dailyStub` op `MOMENT` schrijft. */
+function expectedStartPage(): string {
+  const dates = Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(2026, 11, 21 + index)).toISOString().slice(0, 10));
+  return renderPage(greet(), dates.map((date) => ({ date, puzzle: DAILY_PUZZLE })));
 }
 
 function tempDir(t: TestContext): string {
@@ -97,7 +139,9 @@ for (const vercelEnv of NOT_PREVIEW) {
     const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
     assert.equal(result.kind, "production");
     assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-    assert.equal(read(outDir, "index.html"), renderPage());
+    // Story F6a: de startpagina van ervoor, met de puzzels van de dag erbij (UI-DAILY).
+    assert.equal(read(outDir, "index.html"), expectedStartPage());
+    assert.equal(readWithoutDaily(outDir, "index.html"), renderPage());
     assert.doesNotMatch(read(outDir, "index.html"), /<a\b|href=|<ul|<li/i);
     // UI-RULES: de spelregels zijn een vaste pagina, in elke build dezelfde.
     assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
@@ -109,9 +153,12 @@ test("G-4: een productiebuild bevat geen enkele naam, oplossing of knop van een 
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   // De vaste pagina's: de startpagina en de spelregels (UI-RULES). Ze hebben geen invoer, dus
   // wat erin staat komt niet uit een testpuzzel. De voorbeeldzinnen van de spelregels noemen
-  // Anna en Bas, namen uit de namenlijst die ook in een golden fixture voorkomen.
+  // Anna en Bas, namen uit de namenlijst die ook in een golden fixture voorkomen. De puzzels
+  // van de dag op de startpagina komen uit `generate` met een dagseed (UI-DAILY): hier de
+  // vervangende, die landhuis-6x6 teruggeeft. Ze blijven buiten de vergelijking hieronder.
   const baseline = renderPage() + renderRulesPage();
-  assert.equal(read(outDir, "index.html"), renderPage());
+  assert.equal(read(outDir, "index.html"), expectedStartPage());
+  assert.equal(readWithoutDaily(outDir, "index.html"), renderPage());
   assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
 
   // Alles wat uit de golden fixtures komt, uit de bestanden van de fixtures zelf gelezen.
@@ -127,7 +174,7 @@ test("G-4: een productiebuild bevat geen enkele naam, oplossing of knop van een 
     if (baseline.includes(marker)) continue;
     for (const file of filesIn(outDir)) {
       assert.ok(!file.includes(marker), `de bestandsnaam ${file} bevat ${JSON.stringify(marker)}`);
-      assert.ok(!read(outDir, file).includes(marker), `${file} bevat ${JSON.stringify(marker)}`);
+      assert.ok(!readWithoutDaily(outDir, file).includes(marker), `${file} bevat ${JSON.stringify(marker)}`);
     }
   }
 });
@@ -163,7 +210,10 @@ test("G-4: een sentinel-fixture met unieke namen en een unieke oplossing staat i
     assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
     const text = filesIn(outDir).map((file) => `${file}\n${read(outDir, file)}`).join("\n");
     for (const marker of markers) assert.ok(!text.includes(marker), `de productiebuild bevat ${marker}`);
-    assert.doesNotMatch(text, /placements|formatVersion/);
+    assert.doesNotMatch(text, /placements/);
+    // Alleen de puzzels van de dag zijn een puzzel in het formaat (UI-DAILY).
+    const withoutDaily = filesIn(outDir).map((file) => readWithoutDaily(outDir, file)).join("\n");
+    assert.doesNotMatch(withoutDaily, /formatVersion/);
   }
 });
 

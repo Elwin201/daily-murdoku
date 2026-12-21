@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliDecompressSync } from "node:zlib";
+import type { Generate } from "../generated-test-puzzles.js";
 import { buildSite, type BuildResult } from "../site-builder.js";
+import { loadTestPuzzles } from "../test-puzzles.js";
 import { FONT_DIR, FONTS } from "./fonts.js";
 
 /*
@@ -37,11 +39,23 @@ interface Built {
   result: BuildResult;
 }
 
+/**
+ * Een vervangende `generate` voor de 30 puzzels van de dag die elke build maakt (UI-DAILY):
+ * geeft voor elke dagseed landhuis-6x6 terug. De echte generator kost een seconde per seed, en
+ * de puzzels van de dag zijn gegevens zonder stijl of adres; ze hebben hun eigen tests in
+ * src/site-builder-dagpuzzels.test.ts.
+ */
+const LANDHUIS = (await loadTestPuzzles(GOLDEN_DIR)).find(({ title }) => title === "landhuis-6x6") ?? assert.fail("landhuis-6x6 ontbreekt");
+const dailyStub: Generate = (seed) => {
+  assert.ok(seed.startsWith("daily-murdoku:"), `onverwachte seed ${seed}`);
+  return { puzzle: LANDHUIS.puzzle, solution: LANDHUIS.solution, attempt: 1, rejected: [] };
+};
+
 /** Bouwt de site in een tijdelijke map, zonder gegenereerde testpuzzels (`testSeeds: []`): die kosten een seconde per seed en hebben dezelfde pagina-opmaak. */
 async function build(t: TestContext, vercelEnv: string): Promise<Built> {
   const outDir = mkdtempSync(join(tmpdir(), "daily-murdoku-fonts-"));
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
-  const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, testSeeds: [] });
+  const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, testSeeds: [], generate: dailyStub });
   return { outDir, result };
 }
 

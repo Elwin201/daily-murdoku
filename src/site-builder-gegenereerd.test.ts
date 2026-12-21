@@ -10,7 +10,7 @@ import { serializeSolution } from "./model/solution.js";
 import { PublicationError, type Published, type RejectedAttempt } from "./publish/generate.js";
 import { RULES_PAGE_PATH } from "./rules-page.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
-import { buildSite, testSeedLogLine } from "./site-builder.js";
+import { buildSite as buildSiteAt, testSeedLogLine, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
 import { FONT_DIR, FONTS } from "./ui/fonts.js";
 
@@ -23,7 +23,30 @@ import { FONT_DIR, FONTS } from "./ui/fonts.js";
  * De tests geven de build een vervangende `generate` mee: die kost geen tijd en kan een
  * afkeuring of een bug nadoen. De echte generator draait één keer, via het script, in
  * src/site-builder.test.ts ("Het script en de map waarin het bouwt").
+ *
+ * Sinds story F6a roept elke build `generate` ook aan voor de puzzels van de dag (UI-DAILY,
+ * besluit V76). Die hebben hun eigen tests in src/site-builder-dagpuzzels.test.ts; hier houdt
+ * de vervangende `generate` ze apart (`dailyCalls`), zodat `calls` alleen over de testseeds gaat.
  */
+
+/** Het buildmoment van de tests: het venster van de puzzels van de dag hangt er niet van af (UI-DAILY). */
+const MOMENT = new Date("2026-12-21T10:00:00Z");
+
+/** De build op `MOMENT`. */
+function buildSite(options: Omit<BuildOptions, "now">): Promise<BuildResult> {
+  return buildSiteAt({ ...options, now: MOMENT });
+}
+
+/** De regel met de puzzels van de dag op de startpagina (UI-DAILY). */
+const DAILY_LINE = /\n *<script type="application\/json" id="daily-puzzles">[\s\S]*?<\/script>(?=\n)/g;
+
+/** De startpagina zonder de regel met de puzzels van de dag: wat er voor story F6a stond. Faalt als die regel er niet precies één keer is. */
+function withoutDailyData(html: string): string {
+  assert.equal(html.match(DAILY_LINE)?.length, 1, "verwacht precies één regel met #daily-puzzles");
+  return html.replace(DAILY_LINE, "");
+}
+
+const isDailySeed = (seed: string): boolean => seed.startsWith("daily-murdoku:");
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
 const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
 
@@ -83,18 +106,28 @@ function jsonData(html: string, id: string): string {
 }
 
 /**
- * Een vervangende `generate`: geeft voor elke seed een golden fixture terug als goedgekeurde
- * puzzel (per seed een andere, om de beurt), en onthoudt zijn aanroepen. `special` vervangt
- * de uitkomst van één seed.
+ * Een vervangende `generate`: geeft voor elke testseed een golden fixture terug als
+ * goedgekeurde puzzel (per seed een andere, om de beurt), en onthoudt zijn aanroepen in
+ * `calls`. Een dagseed (UI-DAILY) krijgt altijd de eerste golden fixture en komt in
+ * `dailyCalls`. `special` vervangt de uitkomst van één seed.
  */
-async function stub(special: Record<string, () => Published> = {}): Promise<{ generate: Generate; calls: Array<[string, string]>; published: Map<string, Published> }> {
+async function stub(
+  special: Record<string, () => Published> = {},
+): Promise<{ generate: Generate; calls: Array<[string, string]>; dailyCalls: Array<[string, string]>; published: Map<string, Published> }> {
   const goldens = await loadTestPuzzles(GOLDEN_DIR);
   const calls: Array<[string, string]> = [];
+  const dailyCalls: Array<[string, string]> = [];
   const published = new Map<string, Published>();
   return {
     calls,
+    dailyCalls,
     published,
     generate: (seed, difficulty) => {
+      if (isDailySeed(seed)) {
+        dailyCalls.push([seed, difficulty]);
+        const first = goldens[0] ?? assert.fail("geen golden fixtures");
+        return { puzzle: first.puzzle, solution: first.solution, attempt: 1, rejected: [] };
+      }
       calls.push([seed, difficulty]);
       const replaced = special[seed];
       if (replaced !== undefined) return replaced();
@@ -152,10 +185,10 @@ test("UI-PREVIEW: de pagina van een testseed heeft geen dubbele punt in haar bes
   for (const file of filesIn(withSeeds)) assert.ok(!file.includes(":"), file);
 
   const without = tempDir(t);
-  await buildSite({ vercelEnv: "preview", outDir: without, fixtureDir: GOLDEN_DIR, testSeeds: [] });
+  await buildSite({ vercelEnv: "preview", outDir: without, fixtureDir: GOLDEN_DIR, testSeeds: [], generate: fake });
   assert.deepEqual(pagesIn(without), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage)]);
   for (const name of GOLDEN_NAMES) assert.equal(read(withSeeds, goldenPage(name)), read(without, goldenPage(name)), name);
-  assert.equal(read(without, "index.html"), renderPreviewStartPage(GOLDEN_NAMES));
+  assert.equal(withoutDailyData(read(without, "index.html")), renderPreviewStartPage(GOLDEN_NAMES));
 });
 
 test("UI-INDEX: de startpagina van een preview-build toont eerst de golden fixtures op naam en dan de testseeds in hun volgorde, met de seed als linktekst; elke link wijst naar een pagina van de build (besluit V59)", async (t) => {
@@ -207,22 +240,26 @@ test("UI-PREVIEW: de build maakt alleen een pagina voor de testseeds die hij mee
 
 // --- Productiebuild: geen gegenereerde testpuzzel ----------------------------------------
 
+// Story F6a: een productiebuild roept generate nu wel aan, alleen voor de 30 puzzels van de
+// dag (UI-DAILY, besluit V76). Voor een testseed nog steeds nul keer.
 for (const vercelEnv of [undefined, "", "production", "development", "Preview", "preview "]) {
   const shown = vercelEnv === undefined ? "niet gezet" : JSON.stringify(vercelEnv);
-  test(`G-4: een productiebuild (VERCEL_ENV ${shown}) roept generate nul keer aan en bevat geen pagina van een testseed (UI-PREVIEW, UI-BUILD)`, async (t) => {
-    const { generate: fake, calls } = await stub();
+  test(`G-4: een productiebuild (VERCEL_ENV ${shown}) roept generate voor geen enkele testseed aan, alleen voor de 30 puzzels van de dag, en bevat geen pagina van een testseed (UI-PREVIEW, UI-BUILD, UI-DAILY)`, async (t) => {
+    const { generate: fake, calls, dailyCalls } = await stub();
     const outDir = tempDir(t);
     const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, generate: fake });
     assert.equal(result.kind, "production");
     assert.deepEqual(calls, []);
+    assert.equal(dailyCalls.length, 30);
+    for (const [, difficulty] of dailyCalls) assert.equal(difficulty, "makkelijk");
     assert.deepEqual(result.testSeeds, []);
     assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
-    assert.equal(read(outDir, "index.html"), renderPage());
+    assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
     assert.doesNotMatch(read(outDir, "index.html"), /preview:|snapshot:|placements|Geen puzzel/);
   });
 }
 
-test("G-4: een productiebuild in een map waar een preview-build met testseeds stond, laat geen pagina van een testseed achter en roept generate niet aan", async (t) => {
+test("G-4: een productiebuild in een map waar een preview-build met testseeds stond, laat geen pagina van een testseed achter en roept generate voor geen testseed aan", async (t) => {
   const { generate: fake, calls } = await stub();
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
@@ -234,15 +271,18 @@ test("G-4: een productiebuild in een map waar een preview-build met testseeds st
   assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
 });
 
-test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de dag of een generate die altijd een fout gooit: hij gebruikt geen van beide", async (t) => {
+test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de dag of een generate die voor elke testseed een fout gooit: hij gebruikt geen van beide, alleen generate voor de puzzels van de dag", async (t) => {
+  const { generate: daily } = await stub();
   const outDir = tempDir(t);
   await buildSite({
     vercelEnv: "production",
     outDir,
     fixtureDir: GOLDEN_DIR,
     testSeeds: ["daily-murdoku:2026-12-17"],
-    generate: () => {
-      throw new TypeError("niet aanroepen");
+    generate: (seed, difficulty) => {
+      // 2026-12-17 ligt voor het venster van MOMENT: ook die seed is hier een testseed.
+      if (!isDailySeed(seed) || seed === "daily-murdoku:2026-12-17") throw new TypeError("niet aanroepen");
+      return daily(seed, difficulty);
     },
   });
   assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
@@ -272,7 +312,7 @@ test('UI-INDEX: heeft generate voor "preview:3" geen goedgekeurde puzzel (G-3), 
   const index = read(outDir, "index.html");
   assert.deepEqual(links(index).map(([, text]) => text), [...GOLDEN_NAMES, ...others]);
   assert.equal(
-    index,
+    withoutDailyData(index),
     renderPreviewStartPage(
       GOLDEN_NAMES,
       TEST_SEEDS.map((seed) => (seed === "preview:3" ? { seed, path: undefined, rejected: REJECTED } : { seed, path: seedPage(seed), rejected: [] })),
@@ -295,12 +335,15 @@ test('UI-INDEX: heeft generate voor "preview:3" geen goedgekeurde puzzel (G-3), 
 });
 
 test("UI-INDEX: heeft generate voor geen enkele testseed een goedgekeurde puzzel, dan slaagt de preview-build met alleen de pagina's van de golden fixtures", async (t) => {
+  const { generate: dailyOnly } = await stub();
   const outDir = tempDir(t);
   await buildSite({
     vercelEnv: "preview",
     outDir,
     fixtureDir: GOLDEN_DIR,
-    generate: (seed) => {
+    generate: (seed, difficulty) => {
+      // De puzzels van de dag lukken wel: zonder die faalt elke build (UI-DAILY).
+      if (isDailySeed(seed)) return dailyOnly(seed, difficulty);
       throw new PublicationError(seed, [{ seed, candidate: false, reasons: [{ rule: "G-3", message: "G-7: geen puzzel" }] }]);
     },
   });
@@ -339,13 +382,15 @@ for (const [what, thrown, text] of BUGS) {
 }
 
 test('UI-PREVIEW: een preview-build weigert een testseed die begint met "daily-murdoku:", roept generate er niet voor aan en schrijft niets (G-4, besluit V65)', async (t) => {
-  const { generate: fake, calls } = await stub();
+  const { generate: fake, calls, dailyCalls } = await stub();
   const outDir = tempDir(t);
   await assert.rejects(
     buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, testSeeds: ["preview:1", "daily-murdoku:2026-12-17"], generate: fake }),
     /daily-murdoku:2026-12-17/,
   );
-  assert.ok(!calls.some(([seed]) => seed.startsWith("daily-murdoku:")));
+  assert.ok(!calls.some(([seed]) => isDailySeed(seed)));
+  // De seed 2026-12-17 ligt voor het venster van MOMENT: ook als puzzel van de dag niet aangeroepen.
+  assert.ok(!dailyCalls.some(([seed]) => seed === "daily-murdoku:2026-12-17"));
   assert.deepEqual(filesIn(outDir), []);
 });
 

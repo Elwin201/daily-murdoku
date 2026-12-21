@@ -1,3 +1,4 @@
+import type { DailyPuzzle } from "./daily-puzzles.js";
 import { greet } from "./index.js";
 import { serializePuzzle, type Difficulty, type Puzzle } from "./model/puzzle.js";
 import { serializeSolution, type Solution } from "./model/solution.js";
@@ -44,8 +45,25 @@ const START_CSS: string = [
   `.test-puzzles a{display:inline-block;padding:10px 0;color:${LINK}}`,
 ].join("\n");
 
-/** De startpagina. `extra` komt aan het eind van `<main>`; een productiebuild heeft er geen. */
-function startPage(message: string, extra: string): string {
+/** UI-DAILY: het id van het element met de puzzels van de dag op de startpagina. */
+export const DAILY_PUZZLES_ID = "daily-puzzles";
+
+/**
+ * UI-DAILY: de puzzels van de dag als gegevens, voor de browser (besluit V76): één JSON-object
+ * met per datum (YYYY-MM-DD) de puzzel in het puzzelformaat (`serializePuzzle`, G-5), in de
+ * volgorde van `daily`. Er staat geen oplossing in (G-4). Zonder puzzels is er geen element.
+ */
+function dailyPuzzlesLine(daily: readonly DailyPuzzle[]): string {
+  if (daily.length === 0) return "";
+  const data = Object.fromEntries(daily.map(({ date, puzzle }) => [date, JSON.parse(serializePuzzle(puzzle)) as unknown]));
+  return `    ${jsonScript(DAILY_PUZZLES_ID, JSON.stringify(data))}\n`;
+}
+
+/**
+ * De startpagina. `extra` komt aan het eind van `<main>`; een productiebuild heeft er geen.
+ * De puzzels van de dag (`daily`, UI-DAILY) staan als gegevens na `<main>`.
+ */
+function startPage(message: string, extra: string, daily: readonly DailyPuzzle[]): string {
   const safe = escapeHtml(message);
   return `<!DOCTYPE html>
 <html lang="nl">
@@ -62,14 +80,17 @@ ${START_CSS}
     <main>
       <h1 data-testid="greeting">${safe}</h1>
 ${extra}    </main>
-  </body>
+${dailyPuzzlesLine(daily)}  </body>
 </html>
 `;
 }
 
-/** De startpagina van een productiebuild. Ze toont geen lijst met testpuzzels (UI-INDEX). */
-export function renderPage(message: string = greet()): string {
-  return startPage(message, "");
+/**
+ * De startpagina van een productiebuild. Ze toont geen lijst met testpuzzels (UI-INDEX). De
+ * puzzels van de dag (`daily`, UI-DAILY) staan er als gegevens op, zonder oplossing (G-4).
+ */
+export function renderPage(message: string = greet(), daily: readonly DailyPuzzle[] = []): string {
+  return startPage(message, "", daily);
 }
 
 /**
@@ -124,9 +145,15 @@ function noPuzzleItem({ seed, rejected }: GeneratedListItem): string {
  * Eerst staan de golden fixtures, in de volgorde van `titles`; de build geeft ze gesorteerd aan
  * (test-puzzles.ts). Daarna de gegenereerde testpuzzels, in de volgorde van `generated`: de
  * volgorde van de testseeds (besluit V59). Een testseed zonder goedgekeurde puzzel heeft geen
- * link: daar staat de seed met "Geen puzzel" en de afkeuring per poging (besluit V60).
+ * link: daar staat de seed met "Geen puzzel" en de afkeuring per poging (besluit V60). De
+ * puzzels van de dag (`daily`, UI-DAILY) staan er als gegevens op, net als in productie, en de
+ * lijst linkt er niet naar.
  */
-export function renderPreviewStartPage(titles: readonly string[], generated: readonly GeneratedListItem[] = []): string {
+export function renderPreviewStartPage(
+  titles: readonly string[],
+  generated: readonly GeneratedListItem[] = [],
+  daily: readonly DailyPuzzle[] = [],
+): string {
   const link = (path: string, title: string): string =>
     `          <li><a href="${escapeHtml(hrefOf(path))}">${escapeHtml(title)}</a></li>\n`;
   const list = [
@@ -138,7 +165,7 @@ export function renderPreviewStartPage(titles: readonly string[], generated: rea
     "        </ul>\n",
     "      </section>\n",
   ].join("");
-  return startPage(greet(), list);
+  return startPage(greet(), list, daily);
 }
 
 /** De map in de site met de ES-modules van de browsercode. De build vult haar (site-builder.ts). */

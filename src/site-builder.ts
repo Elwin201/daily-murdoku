@@ -2,7 +2,9 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeDailyPuzzles, type DailyPuzzleReport } from "./daily-puzzles.js";
 import { TEST_SEEDS, generateTestPuzzle, testSeedName, type Generate } from "./generated-test-puzzles.js";
+import { greet } from "./index.js";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import {
   BROWSER_ENTRY,
@@ -49,8 +51,16 @@ export interface BuildOptions {
    * seconde per seed.
    */
   testSeeds?: readonly string[];
-  /** Alleen voor tests: vervangt `generate` uit src/publish/generate.ts (G-3). */
+  /**
+   * Alleen voor tests: vervangt `generate` uit src/publish/generate.ts (G-3), voor de testseeds
+   * en voor de puzzels van de dag.
+   */
   generate?: Generate;
+  /**
+   * Het moment van de build: het venster van de puzzels van de dag begint bij de Amsterdamse
+   * datum van dit moment (UI-DAILY, G-2). Standaard nu; `src/build-site.ts` geeft `new Date()` mee.
+   */
+  now?: Date;
 }
 
 /** Wat een preview-build over één testseed meldt, voor de buildlog. */
@@ -70,6 +80,8 @@ export interface BuildResult {
   files: string[];
   /** Per testseed van een preview-build, in volgorde, wat `generate` deed. Leeg bij een productiebuild. */
   testSeeds: TestSeedReport[];
+  /** Per puzzel van de dag, in de volgorde van het venster, wat `generate` deed (UI-DAILY). */
+  dailyPuzzles: DailyPuzzleReport[];
 }
 
 /** De regel van één testseed in de buildlog: de seed, de poging en de tijd in milliseconden. */
@@ -162,10 +174,13 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  *
  * - Elke build schrijft de pagina met de spelregels (`RULES_PAGE_PATH`, UI-RULES). Ze is in
  *   een productiebuild en in een preview-build dezelfde, en bevat geen puzzel en geen oplossing.
+ * - Elke build, productie en preview, maakt de puzzels van de dag van het venster van `now`
+ *   (`makeDailyPuzzles`, UI-DAILY, besluit V76) en zet ze zonder oplossing als gegevens op de
+ *   startpagina (G-4). Een preview-build linkt er niet naar.
  * - Een productiebuild (UI-BUILD) schrijft verder alleen de startpagina, `index.html`. Hij
- *   leest `fixtureDir` niet en roept `generate` niet aan: een productiebuild bevat geen
- *   testpuzzel en geen oplossing (UI-PREVIEW, G-4). Hij heeft nog geen puzzelpagina en dus ook
- *   geen browsercode.
+ *   leest `fixtureDir` niet en roept `generate` alleen aan voor de puzzels van de dag: een
+ *   productiebuild bevat geen testpuzzel en geen oplossing (UI-PREVIEW, G-4). Hij heeft nog
+ *   geen puzzelpagina en dus ook geen browsercode.
  * - Een preview-build schrijft de startpagina met de lijst van de testpuzzels (UI-INDEX) en
  *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
  *   (alleen preview)". De testpuzzels zijn de golden fixtures uit `fixtureDir`
@@ -179,7 +194,12 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  * (G-3), dan slaagt de build: de seed krijgt geen pagina, en de lijst toont bij die seed "Geen
  * puzzel" met de afkeuring per poging (UI-INDEX, besluit V60).
  *
- * Een preview-build faalt, en schrijft dan niets (er komt geen halve site), als:
+ * Elke build faalt, en schrijft dan niets (er komt geen halve site), als een datum in het venster
+ * geen goedgekeurde puzzel heeft of er voor een clue van zo'n puzzel geen zin te maken is (een
+ * `DailyPuzzleError` met de datum, de seed en het regel-ID), of als `generate` bij een dagseed
+ * een andere fout gooit (een bug: de fout noemt de seed, met de oorspronkelijke fout als oorzaak).
+ *
+ * Een preview-build faalt daarnaast, en schrijft dan ook niets, als:
  * - een golden fixture niet in te lezen of niet geldig is, of er van een testpuzzel geen pagina
  *   te maken is (T-4, T-8, UI-CLUE-ERROR): een `TestPuzzleError` met de titel en het regel-ID;
  * - `generate` bij een testseed een andere fout gooit dan de afkeuring van G-3: dat is een bug,
@@ -195,18 +215,27 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  * eerdere build uit `outDir` weg, zodat een productiebuild in een map waar een preview-build
  * stond geen testpuzzel bevat. Andere bestanden in `outDir` blijven staan.
  */
-export async function buildSite({ vercelEnv, outDir, fixtureDir, testSeeds = TEST_SEEDS, generate }: BuildOptions): Promise<BuildResult> {
+export async function buildSite({
+  vercelEnv,
+  outDir,
+  fixtureDir,
+  testSeeds = TEST_SEEDS,
+  generate,
+  now = new Date(),
+}: BuildOptions): Promise<BuildResult> {
   const kind = buildKind(vercelEnv);
 
   // Eerst alle bestanden maken, dan pas schrijven: faalt er één, dan staat er niets.
   const pages = new Map<string, string | Buffer>();
   const reports: TestSeedReport[] = [];
+  // Eerst de golden fixtures: die kosten geen tijd, dus een fout daarin blijkt meteen.
+  const testPuzzles = kind === "preview" ? await loadTestPuzzles(fixtureDir) : [];
+  for (const testPuzzle of testPuzzles) {
+    pages.set(testPuzzlePath(testPuzzle.title), testPuzzlePage(testPuzzle));
+  }
+  // UI-DAILY: de puzzels van de dag, in elke build.
+  const daily = makeDailyPuzzles(now, generate);
   if (kind === "preview") {
-    // Eerst de golden fixtures: die kosten geen tijd, dus een fout daarin blijkt meteen.
-    const testPuzzles = await loadTestPuzzles(fixtureDir);
-    for (const testPuzzle of testPuzzles) {
-      pages.set(testPuzzlePath(testPuzzle.title), testPuzzlePage(testPuzzle));
-    }
     const generated: GeneratedListItem[] = [];
     for (const seed of testSeeds) {
       const { published, rejected, ms } = generateTestPuzzle(seed, generate);
@@ -227,13 +256,14 @@ export async function buildSite({ vercelEnv, outDir, fixtureDir, testSeeds = TES
       renderPreviewStartPage(
         testPuzzles.map((testPuzzle) => testPuzzle.title),
         generated,
+        daily.puzzles,
       ),
     );
     for (const [file, source] of await browserModules(DIST_DIR, BROWSER_ENTRY)) {
       pages.set(`${BROWSER_MODULE_DIR}/${file}`, source);
     }
   } else {
-    pages.set("index.html", renderPage());
+    pages.set("index.html", renderPage(greet(), daily.puzzles));
   }
   // UI-RULES: de spelregels staan in elke build.
   pages.set(RULES_PAGE_PATH, renderRulesPage());
@@ -249,5 +279,5 @@ export async function buildSite({ vercelEnv, outDir, fixtureDir, testSeeds = TES
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, content);
   }
-  return { kind, files: [...pages.keys()], testSeeds: reports };
+  return { kind, files: [...pages.keys()], testSeeds: reports, dailyPuzzles: daily.reports };
 }
