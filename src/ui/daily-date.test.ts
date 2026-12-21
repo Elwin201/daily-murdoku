@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { dailyDates } from "../daily-seed.js";
 import { amsterdamDate, dailyTitle, todaysDailyDate } from "./daily-date.js";
 
 /*
@@ -61,6 +62,17 @@ for (const [moment, date, what] of AMSTERDAM_DATES) {
     assert.equal(amsterdamDate(new Date(moment)), date);
   });
 }
+
+test("G-2: amsterdamDate geeft elk kwartier van een jaar, en de seconden rond middernacht en de klokwissels, dezelfde datum als dailyDates van de build en de pipeline-poort", () => {
+  // src/daily-seed.ts importeert niets (de poort neemt niets van de site mee) en src/ui/ niets
+  // buiten src/ui/, src/model/ en src/clues/: de browser heeft dus een eigen amsterdamDate. Deze
+  // test houdt beide gelijk.
+  const start = Date.parse("2026-03-27T00:00:00Z");
+  const moments = Array.from({ length: 4 * 24 * 366 }, (_, index) => new Date(start + index * 15 * 60 * 1000));
+  for (const [moment] of AMSTERDAM_DATES) moments.push(new Date(moment));
+  for (const moment of ["2026-03-29T00:59:59Z", "2026-03-29T01:00:00Z", "2026-10-25T00:59:59Z", "2026-10-25T01:00:00Z"]) moments.push(new Date(moment));
+  for (const moment of moments) assert.equal(amsterdamDate(moment), dailyDates(moment, 1)[0], moment.toISOString());
+});
 
 test("ALG: amsterdamDate weigert een ongeldig moment met een RangeError", () => {
   assert.throws(() => amsterdamDate(new Date(Number.NaN)), RangeError);

@@ -1,9 +1,11 @@
 /*
  * De datum en de titel van de puzzel van de dag (spec G-2, UI-DAILY, UI-HEAD; besluit V76). De
- * browser kiest met `todaysDailyDate` de puzzel van de startpagina; de build en de
- * pipeline-poort rekenen met dezelfde `amsterdamDate` (src/daily-seed.ts).
+ * browser kiest met `todaysDailyDate` de puzzel van de startpagina.
  *
- * Deze code draait ook in de browser: ze importeert niets en gebruikt geen DOM.
+ * Deze code draait ook in de browser: ze importeert niets en gebruikt geen DOM. Daarom rekent
+ * ze de Amsterdamse datum zelf uit, net als src/daily-seed.ts voor de build en de
+ * pipeline-poort; dat bestand mag niets importeren, en src/ui/ niets daarbuiten.
+ * src/ui/daily-date.test.ts houdt de twee gelijk.
  */
 
 /** De tijdzone van "de dag" (G-2, besluit V2). */
