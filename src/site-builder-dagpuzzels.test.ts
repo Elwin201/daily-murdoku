@@ -1,0 +1,347 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DailyPuzzleError, dailyPuzzleLogLine } from "./daily-puzzles.js";
+import { TEST_SEEDS, testSeedName, type Generate } from "./generated-test-puzzles.js";
+import { greet } from "./index.js";
+import { serializePuzzle, type Puzzle } from "./model/puzzle.js";
+import { serializeSolution } from "./model/solution.js";
+import { PublicationError, generate as realGenerate, type Published, type RejectedAttempt } from "./publish/generate.js";
+import { renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
+import { buildSite } from "./site-builder.js";
+import { loadTestPuzzles } from "./test-puzzles.js";
+
+/*
+ * De puzzels van de dag als gegevens op de startpagina (story F6a; spec UI-DAILY, G-2, G-3,
+ * G-4, UI-PREVIEW, UI-INDEX, UI-CLUE-ERROR, §7 Pipeline-poort; besluit V76). Elke build,
+ * productie en preview, maakt de puzzels van een venster van 30 datums met
+ * `generate("daily-murdoku:" + datum, "makkelijk")` en zet ze zonder oplossing in
+ * `<script type="application/json" id="daily-puzzles">` op de startpagina.
+ *
+ * De meeste tests geven de build een vervangende `generate` mee, die geen tijd kost. De tests
+ * die bewijzen dat de gegevens de echte puzzels van de dag zijn, gebruiken de echte generator,
+ * één keer per seed voor het hele bestand (`real`).
+ */
+const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
+const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+
+/** Het buildmoment van de story: 10:00 UTC is 11:00 in Amsterdam, op 21 december 2026. */
+const MOMENT = new Date("2026-12-21T10:00:00Z");
+
+/** De 30 datums van het venster bij `MOMENT`, onafhankelijk van src/daily-seed.ts uitgerekend. */
+const WINDOW: string[] = Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(2026, 11, 21 + index)).toISOString().slice(0, 10));
+
+function tempDir(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), "daily-murdoku-dagpuzzels-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** Alle bestanden onder `dir`, met "/" als scheidingsteken, gesorteerd. */
+function filesIn(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((entry) => statSync(join(dir, entry)).isFile())
+    .map((entry) => entry.split("\\").join("/"))
+    .sort();
+}
+
+const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
+
+/** De regel met de puzzels van de dag op de startpagina. */
+const DAILY_LINE = /\n *<script type="application\/json" id="daily-puzzles">[\s\S]*?<\/script>(?=\n)/g;
+
+/** De puzzels van de dag op een startpagina, per datum, zoals de browser ze leest. Faalt als er niet precies één element is. */
+function dailyData(html: string): Record<string, unknown> {
+  const matches = [...html.matchAll(/<script type="application\/json" id="daily-puzzles">([\s\S]*?)<\/script>/g)];
+  assert.equal(matches.length, 1, "verwacht precies één element #daily-puzzles");
+  const text = matches[0]?.[1] ?? "";
+  assert.ok(!text.includes("<"), "een < in de gegevens kan het script-element sluiten");
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+/** De startpagina zonder de regel met de puzzels van de dag. */
+function withoutDailyData(html: string): string {
+  assert.equal(html.match(DAILY_LINE)?.length, 1, "verwacht precies één regel met #daily-puzzles");
+  return html.replace(DAILY_LINE, "");
+}
+
+const GOLDENS = await loadTestPuzzles(GOLDEN_DIR);
+const LANDHUIS = GOLDENS.find(({ title }) => title === "landhuis-6x6") ?? assert.fail("landhuis-6x6 ontbreekt");
+
+/** Een vervangende `generate`: geeft voor elke seed landhuis-6x6 terug en onthoudt zijn aanroepen. `special` vervangt de uitkomst van één seed. */
+function stub(special: Record<string, () => Published> = {}): { generate: Generate; calls: Array<[string, string]> } {
+  const calls: Array<[string, string]> = [];
+  return {
+    calls,
+    generate: (seed, difficulty) => {
+      calls.push([seed, difficulty]);
+      const replaced = special[seed];
+      if (replaced !== undefined) return replaced();
+      return { puzzle: LANDHUIS.puzzle, solution: LANDHUIS.solution, attempt: 1, rejected: [] };
+    },
+  };
+}
+
+/** De echte generator, met per seed één aanroep voor het hele bestand: de tests lezen de uitkomst alleen. */
+const realResults = new Map<string, Published>();
+const real: Generate = (seed, difficulty) => {
+  const key = `${seed}\n${difficulty}`;
+  const known = realResults.get(key);
+  if (known !== undefined) return known;
+  const result = realGenerate(seed, difficulty);
+  realResults.set(key, result);
+  return result;
+};
+
+const BUILDS = [
+  ["production", "productiebuild"],
+  ["preview", "preview-build"],
+] as const;
+
+// --- Elke build levert de puzzels van 30 datums ------------------------------------------
+
+for (const [vercelEnv, kind] of BUILDS) {
+  test(`UI-DAILY: een ${kind} op 2026-12-21T10:00:00Z zet de puzzels van precies 2026-12-21 tot en met 2027-01-19 op de startpagina, elk gelijk aan serializePuzzle(generate("daily-murdoku:" + datum, "makkelijk").puzzle) (G-2, G-3, §7)`, async (t) => {
+    const outDir = tempDir(t);
+    await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, testSeeds: [], generate: real, now: MOMENT });
+    const data = dailyData(read(outDir, "index.html"));
+    assert.deepEqual(Object.keys(data), WINDOW);
+    assert.equal(WINDOW[0], "2026-12-21");
+    assert.equal(WINDOW[29], "2027-01-19");
+    for (const date of WINDOW) {
+      const { puzzle } = real(`daily-murdoku:${date}`, "makkelijk");
+      assert.equal(serializePuzzle(data[date] as Puzzle), serializePuzzle(puzzle), date);
+      // De gegevens zijn het puzzelformaat zelf, zonder iets erbij (G-5).
+      assert.equal(JSON.stringify(data[date], null, 2), serializePuzzle(puzzle), date);
+    }
+  });
+}
+
+// --- Het venster begint bij de Amsterdamse datum van het buildmoment ----------------------
+
+const STARTS: Array<[moment: string, first: string]> = [
+  ["2026-12-21T22:59:59Z", "2026-12-21"],
+  ["2026-12-21T23:00:00Z", "2026-12-22"],
+  ["2027-06-30T21:59:59Z", "2027-06-30"],
+  ["2027-06-30T22:00:00Z", "2027-07-01"],
+];
+
+for (const [moment, first] of STARTS) {
+  test(`G-2: een build op het moment ${moment} begint het venster bij ${first}, met 30 opeenvolgende datums (UI-DAILY)`, async (t) => {
+    const { generate, calls } = stub();
+    const outDir = tempDir(t);
+    await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate, now: new Date(moment) });
+    const dates = Object.keys(dailyData(read(outDir, "index.html")));
+    const [year, month, day] = first.split("-").map(Number);
+    const expected = Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, (day ?? 0) + index)).toISOString().slice(0, 10));
+    assert.deepEqual(dates, expected);
+    assert.deepEqual(calls, expected.map((date) => [`daily-murdoku:${date}`, "makkelijk"]));
+  });
+}
+
+test("ALG: zonder buildmoment begint het venster bij de Amsterdamse datum van nu", async (t) => {
+  const { generate, calls } = stub();
+  const before = Date.now();
+  await buildSite({ vercelEnv: "production", outDir: tempDir(t), fixtureDir: GOLDEN_DIR, generate });
+  const after = Date.now();
+  const amsterdam = (ms: number): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date(ms));
+  assert.equal(calls.length, 30);
+  assert.ok([amsterdam(before), amsterdam(after)].map((date) => `daily-murdoku:${date}`).includes(calls[0]?.[0] ?? ""), calls[0]?.[0]);
+});
+
+// --- Geen oplossing van een puzzel van de dag, in geen enkele build -----------------------
+
+for (const [vercelEnv, kind] of BUILDS) {
+  test(`G-4: in een ${kind} staat de oplossing van geen enkele puzzel van de dag, niet als serializeSolution en niet als JSON-object met de placements, en de startpagina heeft geen #solution-data (UI-PREVIEW)`, async (t) => {
+    const outDir = tempDir(t);
+    await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, testSeeds: [], generate: real, now: MOMENT });
+    const contents = filesIn(outDir).map((file) => [file, read(outDir, file)] as const);
+    for (const date of WINDOW) {
+      const { solution } = real(`daily-murdoku:${date}`, "makkelijk");
+      const forms = [serializeSolution(solution), JSON.stringify(solution.placements), JSON.stringify(solution.placements, null, 2)];
+      for (const [file, content] of contents) {
+        for (const form of forms) assert.ok(!content.includes(form), `${file} bevat de oplossing van ${date}`);
+      }
+    }
+    const index = read(outDir, "index.html");
+    assert.doesNotMatch(index, /id="solution-data"|placements/);
+  });
+}
+
+// --- Een productiebuild bevat nog steeds geen testpuzzel ---------------------------------
+
+test('UI-PREVIEW: een productiebuild roept generate precies 30 keer aan, elke keer met een seed die begint met "daily-murdoku:" en met "makkelijk", en bevat geen map testpuzzels/, geen naam van een golden fixture en geen testseed (UI-BUILD, G-4)', async (t) => {
+  const { generate, calls } = stub();
+  const outDir = tempDir(t);
+  const result = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
+  assert.equal(result.kind, "production");
+  assert.equal(calls.length, 30);
+  for (const [seed, difficulty] of calls) {
+    assert.ok(seed.startsWith("daily-murdoku:"), seed);
+    assert.equal(difficulty, "makkelijk");
+  }
+  assert.ok(!filesIn(outDir).some((file) => file.startsWith("testpuzzels/")));
+  for (const file of filesIn(outDir)) {
+    for (const text of [...GOLDEN_NAMES, ...TEST_SEEDS, "Toon oplossing", "Begin opnieuw"]) {
+      assert.ok(!file.includes(text), `de bestandsnaam ${file} bevat ${text}`);
+      assert.ok(!read(outDir, file).includes(text), `${file} bevat ${text}`);
+    }
+  }
+});
+
+// --- De lijst testpuzzels blijft ongewijzigd ----------------------------------------------
+
+test("UI-INDEX: in een preview-build staan de testpuzzels en de lijst er zoals voor story F6a, en de lijst linkt naar geen puzzel van de dag (UI-PREVIEW, besluit V65)", async (t) => {
+  const { generate, calls } = stub();
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
+  // Eerst de 30 puzzels van de dag, dan de testseeds: elk één keer.
+  assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, "makkelijk"]));
+
+  const index = read(outDir, "index.html");
+  const generated = TEST_SEEDS.map((seed) => ({ seed, path: testPuzzlePath(testSeedName(seed)), rejected: [] }));
+  assert.equal(withoutDailyData(index), renderPreviewStartPage(GOLDEN_NAMES, generated));
+  for (const { title, puzzle, solution } of GOLDENS) assert.equal(read(outDir, testPuzzlePath(title)), renderPuzzlePage(title, puzzle, solution), title);
+  const hrefs = [...index.matchAll(/<a href="([^"]*)">/g)].map((match) => match[1] ?? "");
+  assert.equal(hrefs.length, GOLDEN_NAMES.length + TEST_SEEDS.length);
+  for (const href of hrefs) {
+    assert.ok(href.startsWith("testpuzzels/"), href);
+    assert.doesNotMatch(href, /daily|\d{4}-\d{2}-\d{2}/, href);
+  }
+});
+
+test("UI-DAILY: een productiebuild heeft op de startpagina, naast de puzzels van de dag, dezelfde pagina als voor story F6a", async (t) => {
+  const { generate } = stub();
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
+  const index = read(outDir, "index.html");
+  assert.equal(withoutDailyData(index), renderPage());
+  assert.equal(
+    index,
+    renderPage(
+      greet(),
+      WINDOW.map((date) => ({ date, puzzle: LANDHUIS.puzzle })),
+    ),
+  );
+});
+
+// --- Geen goedgekeurde puzzel voor een datum in het venster -------------------------------
+
+const REJECTED: RejectedAttempt[] = [
+  {
+    seed: "daily-murdoku:2027-01-05",
+    candidate: true,
+    reasons: [
+      { rule: "V-UNIQUE", message: "de verifier keurt deze eis af" },
+      { rule: "V-MINIMAL", message: "de verifier heeft deze eis niet beoordeeld" },
+      { rule: "V-UNIQUE", message: "nog een keer" },
+    ],
+  },
+  { seed: "daily-murdoku:2027-01-05:1", candidate: false, reasons: [{ rule: "G-3", message: "D-3: met de kandidaatclues is geen puzzel gevonden" }] },
+  { seed: "daily-murdoku:2027-01-05:2", candidate: true, reasons: [{ rule: "S-3", message: "de deductie-solver vindt een andere oplossing" }] },
+];
+
+for (const [vercelEnv, kind] of BUILDS) {
+  test(`UI-DAILY: heeft generate voor "daily-murdoku:2027-01-05" geen goedgekeurde puzzel (G-3), dan faalt een ${kind} met de datum, de seed en per poging de regel-ID's, en schrijft hij niets`, async (t) => {
+    const { generate } = stub({
+      "daily-murdoku:2027-01-05": () => {
+        throw new PublicationError("daily-murdoku:2027-01-05", REJECTED);
+      },
+    });
+    const outDir = tempDir(t);
+    await assert.rejects(buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, testSeeds: [], generate, now: MOMENT }), (error) => {
+      assert.ok(error instanceof DailyPuzzleError, String(error));
+      assert.equal(error.date, "2027-01-05");
+      assert.equal(error.seed, "daily-murdoku:2027-01-05");
+      assert.ok(error.message.includes("2027-01-05") && error.message.includes('"daily-murdoku:2027-01-05"'), error.message);
+      assert.ok(error.message.includes('"daily-murdoku:2027-01-05": V-UNIQUE, V-MINIMAL'), error.message);
+      assert.ok(error.message.includes('"daily-murdoku:2027-01-05:1": G-3'), error.message);
+      assert.ok(error.message.includes('"daily-murdoku:2027-01-05:2": S-3'), error.message);
+      assert.deepEqual(error.rules, ["G-3"]);
+      return true;
+    });
+    assert.deepEqual(filesIn(outDir), []);
+  });
+}
+
+// --- Een onverwachte fout van de generator bij een dagseed --------------------------------
+
+for (const [vercelEnv, kind] of BUILDS) {
+  test(`G-3: een TypeError van generate bij een dagseed laat een ${kind} falen met de seed in de melding en de oorspronkelijke fout als oorzaak, en hij schrijft niets`, async (t) => {
+    const thrown = new TypeError("Cannot read properties of undefined (reading 'cells')");
+    const { generate } = stub({
+      "daily-murdoku:2026-12-30": () => {
+        throw thrown;
+      },
+    });
+    const outDir = tempDir(t);
+    await assert.rejects(buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, testSeeds: [], generate, now: MOMENT }), (error) => {
+      assert.ok(error instanceof Error);
+      assert.ok(!(error instanceof DailyPuzzleError), "een bug is geen afkeuring");
+      assert.ok(error.message.includes('"daily-murdoku:2026-12-30"'), error.message);
+      assert.ok(error.message.includes("Cannot read properties of undefined (reading 'cells')"), error.message);
+      assert.equal(error.cause, thrown);
+      return true;
+    });
+    assert.deepEqual(filesIn(outDir), []);
+  });
+}
+
+// --- Van een puzzel van de dag is geen clue-zin te maken ----------------------------------
+
+for (const [vercelEnv, kind] of BUILDS) {
+  test(`UI-CLUE-ERROR: heeft een puzzel van de dag een kamer buiten de kamerlijst, dan faalt een ${kind} met regel-ID T-4 en de datum, en schrijft hij niets (UI-DAILY)`, async (t) => {
+    const puzzle: Puzzle = structuredClone(LANDHUIS.puzzle);
+    for (const room of puzzle.rooms) room.name = `Zolder ${room.name}`;
+    const { generate } = stub({
+      "daily-murdoku:2027-01-02": () => ({ puzzle, solution: LANDHUIS.solution, attempt: 1, rejected: [] }),
+    });
+    const outDir = tempDir(t);
+    await assert.rejects(buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, testSeeds: [], generate, now: MOMENT }), (error) => {
+      assert.ok(error instanceof DailyPuzzleError, String(error));
+      assert.deepEqual(error.rules, ["T-4"]);
+      assert.equal(error.date, "2027-01-02");
+      assert.ok(error.message.includes("2027-01-02") && error.message.includes("T-4"), error.message);
+      return true;
+    });
+    assert.deepEqual(filesIn(outDir), []);
+  });
+}
+
+// --- De buildlog noemt per datum de poging en de duur -------------------------------------
+
+test("ALG: een build meldt per puzzel van de dag, in volgorde, de datum, de seed, de goedgekeurde poging en de tijd in hele milliseconden", async (t) => {
+  const earlier: RejectedAttempt[] = [REJECTED[0] ?? assert.fail(), REJECTED[1] ?? assert.fail()];
+  const { generate } = stub({
+    "daily-murdoku:2026-12-23": () => {
+      const until = performance.now() + 25;
+      while (performance.now() < until);
+      return { puzzle: LANDHUIS.puzzle, solution: LANDHUIS.solution, attempt: 3, rejected: earlier };
+    },
+  });
+  const result = await buildSite({ vercelEnv: "production", outDir: tempDir(t), fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
+  assert.deepEqual(
+    result.dailyPuzzles.map(({ date, seed }) => [date, seed]),
+    WINDOW.map((date) => [date, `daily-murdoku:${date}`]),
+  );
+  for (const report of result.dailyPuzzles) assert.ok(Number.isInteger(report.ms) && report.ms >= 0, `${report.date}: ${report.ms}`);
+  const third = result.dailyPuzzles[2];
+  assert.deepEqual({ ...third, ms: 0 }, { date: "2026-12-23", seed: "daily-murdoku:2026-12-23", attempt: 3, rejected: 2, ms: 0 });
+  assert.ok((third?.ms ?? 0) >= 24);
+  // De log staat niet in een bestand: de uitkomst van de build hangt niet af van de tijd.
+  assert.equal(result.testSeeds.length, 0);
+});
+
+test("ALG: de regel in de buildlog noemt de datum, de seed, de poging en de tijd in milliseconden", () => {
+  assert.equal(
+    dailyPuzzleLogLine({ date: "2026-12-21", seed: "daily-murdoku:2026-12-21", attempt: 1, rejected: 0, ms: 734 }),
+    'Puzzel van de dag 2026-12-21 "daily-murdoku:2026-12-21": poging 1, 734 ms',
+  );
+  assert.equal(
+    dailyPuzzleLogLine({ date: "2027-01-19", seed: "daily-murdoku:2027-01-19", attempt: 3, rejected: 2, ms: 0 }),
+    'Puzzel van de dag 2027-01-19 "daily-murdoku:2027-01-19": poging 3, 0 ms',
+  );
+});
