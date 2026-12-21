@@ -94,3 +94,26 @@ export function e2eTarget(env: Readonly<Record<string, string | undefined>>): E2
     },
   };
 }
+
+/**
+ * Zo vaak probeert de E2E een verzoek naar de preview-deploy hoogstens (`withRetries`). Een
+ * verzoek dat op het netwerk mislukt (geen antwoord, verbinding verbroken), zou anders de
+ * browsercode van een pagina kunnen tegenhouden: dan doet een klik niets, en faalt een test
+ * met een melding die niets met de site te maken heeft.
+ */
+export const FETCH_ATTEMPTS = 3;
+
+/**
+ * Voert `attempt` uit tot het lukt, hoogstens `FETCH_ATTEMPTS` keer, en geeft de fout van de
+ * laatste poging als het nooit lukt. Alleen een gegooide fout telt als mislukt: een antwoord
+ * van de site, ook een foutstatus, is een antwoord.
+ */
+export async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (tries >= FETCH_ATTEMPTS) throw error;
+    }
+  }
+}
