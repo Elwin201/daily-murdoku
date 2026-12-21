@@ -1,6 +1,6 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
@@ -418,19 +418,23 @@ for (const { what, id, puzzle, solution } of INVALID) {
     assert.match(run.stderr, /kapot-6x6/);
     assert.ok(run.stderr.includes(id), `stderr noemt ${id} niet: ${run.stderr}`);
     assert.deepEqual(filesIn(outDir), []);
-
-    // Dezelfde fixturemap breekt een productiebuild niet (G-4: die leest geen testpuzzel).
-    // Sinds story F6a maakt die de 30 puzzels van de dag met de echte generator (UI-DAILY): dat
-    // kost tijd, net als de testseeds in `runBuildScript`.
-    const production = spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir, "--fixtures", fixtureDir], {
-      encoding: "utf8",
-      env: { ...process.env, VERCEL_ENV: "production" },
-      timeout: 300_000,
-    });
-    assert.equal(production.status, 0, production.stderr);
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   });
 }
+
+test("G-4: een fixturemap met elke kapotte golden fixture hierboven breekt een productiebuild van het script niet: die leest geen testpuzzel", async (t) => {
+  // Sinds story F6a maakt een productiebuild de 30 puzzels van de dag met de echte generator
+  // (UI-DAILY). Daarom één productiebuild voor alle kapotte fixtures samen, in plaats van één
+  // per fixture: ook dan leest hij er geen enkele.
+  const fixtureDir = goldenCopy(t);
+  for (const [index, { puzzle, solution }] of INVALID.entries()) copyGolden(fixtureDir, "feest-6x6", `kapot-${index}`, { puzzle, solution });
+  const outDir = tempDir(t);
+  const production = await runBuildScriptAsync("production", outDir, ["--fixtures", fixtureDir]);
+  assert.equal(production.status, 0, production.stderr);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.doesNotMatch(read(outDir, "index.html"), /kapot/);
+  // De fixturemap is echt kapot: een preview-build uit dezelfde map faalt.
+  await assert.rejects(buildSite({ vercelEnv: "preview", outDir: tempDir(t), fixtureDir }), /kapot-/);
+});
 
 test("V-DIFFICULTY: geen pagina van een preview-build toont een lege graad, undefined of null in de kop (UI-HEAD)", async (t) => {
   const outDir = tempDir(t);
@@ -454,6 +458,25 @@ function runBuildScript(vercelEnv: string | undefined, outDir: string) {
 }
 
 /**
+ * Draait het script zoals `runBuildScript`, maar zonder te wachten, zodat meer builds tegelijk
+ * kunnen lopen: elke build maakt 30 puzzels van de dag met de echte generator (UI-DAILY).
+ */
+function runBuildScriptAsync(vercelEnv: string | undefined, outDir: string, extra: readonly string[] = []): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.VERCEL_ENV;
+  if (vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [BUILD_SCRIPT, "--out", outDir, ...extra], { env, timeout: 300_000 });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+/**
  * Eén preview-build van het script, met de echte generator, gedeeld door de tests hieronder: de
  * generator kost ongeveer een seconde per testseed, in CI meer. De tests lezen de build alleen.
  */
@@ -473,9 +496,14 @@ test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview
   assert.deepEqual(pagesIn(previewDir), ["index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
   assert.ok(modulesIn(previewDir).includes("ui/play.js"), "de preview-build van het script heeft geen browsercode");
 
-  for (const vercelEnv of [undefined, "production", "Preview"]) {
-    const outDir = tempDir(t);
-    const production = runBuildScript(vercelEnv, outDir);
+  // De drie productiebuilds lopen tegelijk: elk maakt de 30 puzzels van de dag (UI-DAILY).
+  const runs = await Promise.all(
+    [undefined, "production", "Preview"].map(async (vercelEnv) => {
+      const outDir = tempDir(t);
+      return { outDir, production: await runBuildScriptAsync(vercelEnv, outDir) };
+    }),
+  );
+  for (const { outDir, production } of runs) {
     assert.equal(production.status, 0, production.stderr);
     assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
     assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
