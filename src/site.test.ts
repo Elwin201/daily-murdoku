@@ -330,6 +330,19 @@ test('UI-PREVIEW: met de oplossing erbij heeft de pagina precies één knop "Too
   }
 });
 
+test('UI-RESTART: met de oplossing erbij (een testpuzzel) heeft de pagina precies één knop "Begin opnieuw (alleen preview)", onder het bord; zonder oplossing heeft ze die knop niet (besluit V61)', () => {
+  const button = '<button type="button" class="restart-puzzle">Begin opnieuw (alleen preview)</button>';
+  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+    const html = renderPuzzlePage(name, golden(name), goldenSolution(name));
+    assert.equal(html.split(button).length - 1, 1, `${name}: de knop staat er niet precies één keer`);
+    assert.equal(html.match(/Begin opnieuw/g)?.length, 1);
+    assert.ok(html.indexOf(button) > html.lastIndexOf('class="cell '), "de knop staat niet na het bord");
+    assert.ok(html.indexOf(button) < html.indexOf('<section class="dossier"'), "de knop staat niet vóór het dossier");
+
+    assert.doesNotMatch(renderPuzzlePage(name, golden(name)), /Begin opnieuw|restart-puzzle/);
+  }
+});
+
 test("UI-PREVIEW: de oplossing verandert verder niets aan de pagina: bord, dossier en puzzel zijn gelijk aan die zonder oplossing", () => {
   const puzzle = golden("feest-6x6");
   const without = renderPuzzlePage("feest-6x6", puzzle);

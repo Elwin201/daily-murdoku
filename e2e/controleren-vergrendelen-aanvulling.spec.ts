@@ -147,7 +147,11 @@ test('UI-CHECK: "Toon oplossing (alleen preview)" en dan "Controleer oplossing" 
   await button(page, CHECK).click();
   await expect(status(page)).toHaveText(FEEST_SOLVED);
 
+  // Een nieuwe pagina, zonder bewaarde voortgang: sinds story F3c blijft een opgeloste puzzel
+  // na herladen vergrendeld (UI-SAVE, UI-LOCK, besluit V64), dus eerst gaat de opslag leeg.
+  await page.evaluate(() => window.localStorage.clear());
   await page.reload();
+  await expect(status(page)).toHaveText("");
   await button(page, SHOW_SOLUTION).click();
   await cell(page, [1, 1]).click();
   await button(page, CHECK).click();
