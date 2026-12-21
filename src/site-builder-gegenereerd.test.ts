@@ -8,6 +8,7 @@ import { TEST_SEEDS, type Generate } from "./generated-test-puzzles.js";
 import { serializePuzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
 import { PublicationError, type Published, type RejectedAttempt } from "./publish/generate.js";
+import { RULES_PAGE_PATH } from "./rules-page.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { buildSite, testSeedLogLine } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
@@ -124,7 +125,7 @@ test('UI-PREVIEW: een preview-build heeft naast de golden fixtures een pagina pe
   assert.deepEqual(calls, TEST_SEEDS.map((seed) => [seed, "makkelijk"]));
   assert.equal(TEST_SEEDS.length, 13);
 
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(goldenPage), ...TEST_SEEDS.map(seedPage)].sort());
+  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage), ...TEST_SEEDS.map(seedPage)].sort());
   assert.deepEqual([...result.files].sort(), filesIn(outDir));
   for (const seed of TEST_SEEDS) {
     const { puzzle, solution } = published.get(seed) ?? assert.fail(seed);
@@ -146,7 +147,7 @@ test("UI-PREVIEW: de pagina van een testseed heeft geen dubbele punt in haar bes
 
   const without = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir: without, fixtureDir: GOLDEN_DIR, testSeeds: [] });
-  assert.deepEqual(pagesIn(without), ["index.html", ...GOLDEN_NAMES.map(goldenPage)]);
+  assert.deepEqual(pagesIn(without), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage)]);
   for (const name of GOLDEN_NAMES) assert.equal(read(withSeeds, goldenPage(name)), read(without, goldenPage(name)), name);
   assert.equal(read(without, "index.html"), renderPreviewStartPage(GOLDEN_NAMES));
 });
@@ -191,7 +192,7 @@ test("UI-PREVIEW: de build maakt alleen een pagina voor de testseeds die hij mee
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, testSeeds: ["preview:9", "snapshot:2"], generate: fake });
   assert.deepEqual(calls, [["preview:9", "makkelijk"], ["snapshot:2", "makkelijk"]]);
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(goldenPage), "testpuzzels/preview-9.html", "testpuzzels/snapshot-2.html"].sort());
+  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage), "testpuzzels/preview-9.html", "testpuzzels/snapshot-2.html"].sort());
   assert.deepEqual(links(read(outDir, "index.html")).slice(GOLDEN_NAMES.length), [
     ["testpuzzels/preview-9.html", "preview:9"],
     ["testpuzzels/snapshot-2.html", "snapshot:2"],
@@ -209,7 +210,7 @@ for (const vercelEnv of [undefined, "", "production", "development", "Preview", 
     assert.equal(result.kind, "production");
     assert.deepEqual(calls, []);
     assert.deepEqual(result.testSeeds, []);
-    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
     assert.doesNotMatch(read(outDir, "index.html"), /preview:|snapshot:|placements|Geen puzzel/);
   });
@@ -224,7 +225,7 @@ test("G-4: een productiebuild in een map waar een preview-build met testseeds st
 
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
   assert.deepEqual(calls, []);
-  assert.deepEqual(filesIn(outDir), ["index.html"]);
+  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
 });
 
 test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de dag of een generate die altijd een fout gooit: hij gebruikt geen van beide", async (t) => {
@@ -238,7 +239,7 @@ test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de da
       throw new TypeError("niet aanroepen");
     },
   });
-  assert.deepEqual(filesIn(outDir), ["index.html"]);
+  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
 });
 
 // --- De generator heeft geen puzzel (G-3, besluit V60) -----------------------------------
@@ -256,7 +257,7 @@ test('UI-INDEX: heeft generate voor "preview:3" geen goedgekeurde puzzel (G-3), 
   // Geen pagina voor "preview:3"; alle andere testseeds en alle golden fixtures wel.
   const others = TEST_SEEDS.filter((seed) => seed !== "preview:3");
   assert.equal(others.length, 12);
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(goldenPage), ...others.map(seedPage)].sort());
+  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage), ...others.map(seedPage)].sort());
   for (const seed of others) {
     const { puzzle, solution } = published.get(seed) ?? assert.fail(seed);
     assert.equal(read(outDir, seedPage(seed)), renderPuzzlePage(seed, puzzle, solution), seed);
@@ -297,7 +298,7 @@ test("UI-INDEX: heeft generate voor geen enkele testseed een goedgekeurde puzzel
       throw new PublicationError(seed, [{ seed, candidate: false, reasons: [{ rule: "G-3", message: "G-7: geen puzzel" }] }]);
     },
   });
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(goldenPage)]);
+  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage)]);
   const index = read(outDir, "index.html");
   assert.deepEqual(links(index).map(([, text]) => text), GOLDEN_NAMES);
   assert.equal(index.match(/Geen puzzel/g)?.length, 13);

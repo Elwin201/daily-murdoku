@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { renderPage } from "./site.js";
 import { buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 
@@ -85,20 +86,27 @@ const NOT_PREVIEW: Array<string | undefined> = [undefined, "", "production", "de
 
 for (const vercelEnv of NOT_PREVIEW) {
   const shown = vercelEnv === undefined ? "niet gezet" : JSON.stringify(vercelEnv);
-  test(`UI-BUILD: met VERCEL_ENV ${shown} bevat de build alleen de gewone startpagina: geen lijst, geen link, geen pagina van een testpuzzel`, async (t) => {
+  test(`UI-BUILD: met VERCEL_ENV ${shown} bevat de build alleen de gewone startpagina en de spelregels: geen lijst, geen link, geen pagina van een testpuzzel (UI-RULES)`, async (t) => {
     const outDir = tempDir(t);
     const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
     assert.equal(result.kind, "production");
-    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
     assert.doesNotMatch(read(outDir, "index.html"), /<a\b|href=|<ul|<li/i);
+    // UI-RULES: de spelregels zijn een vaste pagina, in elke build dezelfde.
+    assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
   });
 }
 
 test("G-4: een productiebuild bevat geen enkele naam, oplossing of knop van een testpuzzel, in geen bestand en in geen bestandsnaam", async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  const baseline = renderPage();
+  // De vaste pagina's: de startpagina en de spelregels (UI-RULES). Ze hebben geen invoer, dus
+  // wat erin staat komt niet uit een testpuzzel. De voorbeeldzinnen van de spelregels noemen
+  // Anna en Bas, namen uit de namenlijst die ook in een golden fixture voorkomen.
+  const baseline = renderPage() + renderRulesPage();
+  assert.equal(read(outDir, "index.html"), renderPage());
+  assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
 
   // Alles wat uit de golden fixtures komt, uit de bestanden van de fixtures zelf gelezen.
   const markers = new Set<string>(["Toon oplossing", "Begin opnieuw", "preview:", "placements", "formatVersion", "testpuzzels"]);
@@ -146,7 +154,7 @@ test("G-4: een sentinel-fixture met unieke namen en een unieke oplossing staat i
   await buildSite({ vercelEnv: "production", outDir: emptyDir, fixtureDir });
   await buildSite({ vercelEnv: "production", outDir: previewDir, fixtureDir });
   for (const outDir of [emptyDir, previewDir]) {
-    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
     const text = filesIn(outDir).map((file) => `${file}\n${read(outDir, file)}`).join("\n");
     for (const marker of markers) assert.ok(!text.includes(marker), `de productiebuild bevat ${marker}`);
     assert.doesNotMatch(text, /placements|formatVersion/);
@@ -166,7 +174,7 @@ test("UI-INDEX: de preview-build uit de echte map heeft een unieke link per *.pu
   for (const [href] of links) {
     assert.ok(existsSync(join(outDir, decodeURIComponent(href))), `${href} wijst naar een pagina die er niet is`);
   }
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map((name) => `testpuzzels/${name}.html`)]);
+  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map((name) => `testpuzzels/${name}.html`)]);
 });
 
 test("UI-HEAD: de kop van elke golden fixture uit de echte map toont zijn naam, zijn graad in woorden uit het veld difficulty en zijn rastergrootte uit het veld size", async (t) => {
@@ -244,7 +252,7 @@ for (const [what, edit] of BAD_DIFFICULTY) {
     assert.deepEqual(filesIn(outDir), []);
     // Een productiebuild uit dezelfde map slaagt: hij leest geen testpuzzel.
     await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
   });
 }
 
@@ -254,7 +262,7 @@ test("V-DIFFICULTY: de geldige graden makkelijk, gemiddeld en moeilijk laten de 
     copyGolden(fixtureDir, "tuinhuis-4x4", "graad", { puzzle: (puzzle) => { puzzle.difficulty = difficulty; } });
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-    assert.deepEqual(pagesIn(outDir), ["index.html", "testpuzzels/graad.html"]);
+    assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, "testpuzzels/graad.html"]);
   }
 });
 
