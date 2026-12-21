@@ -175,6 +175,7 @@ const RUN_URL = "https://github.example/eigenaar/repo/actions/runs/4242";
 function e2eIssue(
   list: { stdout: string; status?: number },
   env: Record<string, string> = {},
+  name = "e2e-issue.sh",
 ): Result & { calls: string[][] } {
   const root = dir("gh");
   const bin = join(root, "bin");
@@ -194,7 +195,7 @@ function e2eIssue(
     ].join("\n"),
   );
   chmodSync(join(bin, "gh"), 0o755);
-  const result = run("bash", [script("e2e-issue.sh")], root, {
+  const result = run("bash", [script(name)], root, {
     PATH: [bin, dirname(process.execPath), process.env.PATH ?? ""].join(delimiter),
     FAKE_GH_LOG: log,
     FAKE_GH_LIST_STDOUT: list.stdout,
@@ -270,6 +271,66 @@ test("ALG: e2e-issue.sh faalt zonder issue te maken als het zoeken mislukt of ge
 test("ALG: e2e-issue.sh faalt zonder gh aan te roepen als de gegevens van de run ontbreken (V70)", () => {
   for (const name of ["GITHUB_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_RUN_ID"]) {
     const result = e2eIssue({ stdout: "0\n" }, { [name]: "" });
+    assert.notEqual(result.status, 0, name);
+    assert.deepEqual(result.calls, [], name);
+  }
+});
+
+// --- explore-issue.sh (spec §7; besluit V75) ---------------------------------------------
+
+const EXPLORE_TITLE = "Verkenning faalt op main: 0123456";
+const exploreIssue = (list: { stdout: string; status?: number }, env: Record<string, string> = {}) =>
+  e2eIssue(list, { EXPLORE_GOALS: "1,2", ...env }, "explore-issue.sh");
+
+test("ALG: explore-issue.sh maakt een issue met label bug, de korte sha in de titel, de volledige sha, de doelen en de link naar de run (V75)", () => {
+  const result = exploreIssue({ stdout: "0\n" });
+  assert.equal(result.status, 0, result.stderr);
+  const created = creates(result.calls);
+  assert.equal(created.length, 1);
+  const call = created[0] ?? [];
+  assert.equal(flag(call, "--title"), EXPLORE_TITLE);
+  assert.equal(flag(call, "--label"), "bug");
+  assert.equal(flag(call, "--repo"), "eigenaar/repo");
+  const body = flag(call, "--body") ?? "";
+  assert.ok(body.includes(SHA), body);
+  assert.ok(body.includes(RUN_URL), body);
+  assert.ok(body.includes("niet gehaald: doel 1, doel 2"), body);
+  assert.ok(body.includes("adviserend"), body);
+});
+
+test("ALG: explore-issue.sh noemt het doel dat niet gehaald is, of een fout van de verkenning zelf als er geen doel is (V75)", () => {
+  const one = flag(creates(exploreIssue({ stdout: "0\n" }, { EXPLORE_GOALS: "2" }).calls)[0] ?? [], "--body") ?? "";
+  assert.ok(one.includes("niet gehaald: doel 2."), one);
+  for (const env of [{ EXPLORE_GOALS: "" }]) {
+    const body = flag(creates(exploreIssue({ stdout: "0\n" }, env).calls)[0] ?? [], "--body") ?? "";
+    assert.ok(body.includes("de verkenning zelf draaide niet goed"), body);
+  }
+  const bad = exploreIssue({ stdout: "0\n" }, { EXPLORE_GOALS: "1; rm -rf" });
+  assert.notEqual(bad.status, 0);
+  assert.deepEqual(bad.calls, []);
+});
+
+test("ALG: explore-issue.sh zoekt eerst een open issue met precies dezelfde titel en maakt dan geen tweede (V75)", () => {
+  const result = exploreIssue({ stdout: "0\n" });
+  const list = result.calls[0] ?? [];
+  assert.deepEqual(result.calls.map((call) => call.slice(0, 2).join(" ")), ["issue list", "issue create"]);
+  assert.equal(flag(list, "--state"), "open");
+  assert.ok(flag(list, "--search")?.includes(`"${EXPLORE_TITLE}"`), flag(list, "--search"));
+  assert.ok(flag(list, "--jq")?.includes(`.title == "${EXPLORE_TITLE}"`), flag(list, "--jq"));
+  for (const count of ["1\n", "2\n"]) {
+    const again = exploreIssue({ stdout: count });
+    assert.equal(again.status, 0, again.stderr);
+    assert.deepEqual(creates(again.calls), []);
+  }
+});
+
+test("ALG: explore-issue.sh faalt zonder issue te maken als het zoeken mislukt of de gegevens van de run ontbreken (V75)", () => {
+  for (const list of [{ stdout: "", status: 1 }, { stdout: "geen getal\n" }]) {
+    assert.notEqual(exploreIssue(list).status, 0, JSON.stringify(list));
+    assert.deepEqual(creates(exploreIssue(list).calls), []);
+  }
+  for (const name of ["GITHUB_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_RUN_ID"]) {
+    const result = exploreIssue({ stdout: "0\n" }, { [name]: "" });
     assert.notEqual(result.status, 0, name);
     assert.deepEqual(result.calls, [], name);
   }

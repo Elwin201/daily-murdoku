@@ -365,17 +365,19 @@ test("ALG: een falende E2E blijft de pipeline rood maken: geen continue-on-error
 
 // --- Het geheim voor de Vercel-login (V69) -------------------------------------------
 
-test("ALG: het geheim voor de Vercel-login staat één keer in de pipeline: in de env van de stap npm run test:e2e (V69)", () => {
+test("ALG: het geheim voor de Vercel-login staat twee keer in de pipeline: in de env van de stap npm run test:e2e en van de stap npm run explore (V69, V75)", () => {
   const name = "VERCEL_AUTOMATION_BYPASS_SECRET";
   const lines = WORKFLOW_CODE.split("\n").filter((line) => line.includes(name));
   assert.deepEqual(
     lines.map((line) => line.trim()),
-    [`${name}: \${{ secrets.${name} }}`],
+    [`${name}: \${{ secrets.${name} }}`, `${name}: \${{ secrets.${name} }}`],
   );
 
   const test = job("e2e").steps[stepIndex("e2e", isE2eTest, "npm run test:e2e")]!;
   assert.equal(test.maps.env?.[name], `\${{ secrets.${name} }}`);
   assert.deepEqual(Object.keys(test.maps.env ?? {}).sort(), ["E2E_BASE_URL", name]);
+  const explore = job("explore").steps[stepIndex("explore", isExplore, "npm run explore")]!;
+  assert.equal(explore.maps.env?.[name], `\${{ secrets.${name} }}`);
   // Niet op het niveau van de job of de workflow: dan krijgen npm ci en playwright install het ook.
   for (const other of Object.values(JOBS)) assert.equal(other.maps.env?.[name], undefined);
   assert.equal(parseTopLevelMap(WORKFLOW_TEXT, "env")[name], undefined);
@@ -390,11 +392,15 @@ test("ALG: geen stap echoot het geheim of zet het in een URL of query-parameter 
   for (const command of allRuns()) assert.doesNotMatch(command, /--trace|--reporter|--debug|DEBUG=/, command);
 });
 
-test("ALG: de pipeline uploadt geen uitvoer van Playwright: geen enkele job uploadt een artefact (V69)", () => {
-  assert.doesNotMatch(WORKFLOW_CODE, /upload-artifact|upload-pages-artifact|actions\/cache\/save/);
-  for (const found of Object.values(JOBS)) {
-    for (const step of found.steps) assert.doesNotMatch(step.fields.uses ?? "", /upload|artifact/i);
+test("ALG: de pipeline uploadt geen uitvoer van Playwright: alleen de verkenning uploadt een artefact, en alleen haar uitvoermap (V69, V75)", () => {
+  assert.doesNotMatch(WORKFLOW_CODE, /upload-pages-artifact|actions\/cache\/save/);
+  const uploads: string[] = [];
+  for (const [name, found] of Object.entries(JOBS)) {
+    for (const step of found.steps) {
+      if (/upload|artifact/i.test(step.fields.uses ?? "")) uploads.push(`${name}: ${step.fields.uses} ${step.maps.with?.path}`);
+    }
   }
+  assert.deepEqual(uploads, [`explore: actions/upload-artifact@v7 \${{ runner.temp }}/explore-report`]);
   for (const command of allRuns()) assert.doesNotMatch(command, /test-results|playwright-report/, command);
 });
 
@@ -512,18 +518,112 @@ test("ALG: alleen een falende job e2e bij een push naar main maakt een issue, ni
   assert.ok(issue.steps[0]?.fields.uses?.startsWith("actions/checkout@"), "de issue-job haalt het script niet op");
 });
 
-test("ALG: alleen de issue-job mag issues schrijven; de rest van de workflow blijft bij contents: read (V70)", () => {
+test("ALG: alleen de issue-jobs mogen issues schrijven; de rest van de workflow blijft bij contents: read (V70, V75)", () => {
   assert.deepEqual(parseTopLevelMap(WORKFLOW_TEXT, "permissions"), { contents: "read" });
   assert.deepEqual(job("e2e-issue").maps.permissions, { contents: "read", issues: "write" });
+  assert.deepEqual(job("explore-issue").maps.permissions, { contents: "read", issues: "write" });
   for (const [name, other] of Object.entries(JOBS)) {
-    if (name === "e2e-issue") continue;
+    if (name === "e2e-issue" || name === "explore-issue") continue;
     assert.equal(other.maps.permissions, undefined, `de job ${name} heeft eigen rechten`);
     assert.equal(other.fields.permissions, undefined, `de job ${name} heeft eigen rechten`);
   }
 });
 
 test("ALG: geen job wacht op de issue-job, dus een issue houdt niets tegen en maakt niets groen (V70)", () => {
-  for (const [name, other] of Object.entries(JOBS)) assert.ok(!other.needs.includes("e2e-issue"), name);
+  for (const [name, other] of Object.entries(JOBS)) assert.ok(!other.needs.includes("e2e-issue") && !other.needs.includes("explore-issue"), name);
+});
+
+// --- De exploratieve E2E (spec §7, besluit V75) ----------------------------------------
+
+const isExplore = (step: Step): boolean => step.fields.run === "npm run explore";
+
+test("ALG: de verkenning draait alleen bij een push naar main, na deploy-preview, met een tijdslimiet, en is adviserend: continue-on-error en niets wacht op haar (V75)", () => {
+  const explore = job("explore");
+  assert.equal(explore.fields.if, MAIN_PUSH);
+  assert.deepEqual(explore.needs, ["deploy-preview"]);
+  assert.equal(explore.fields["continue-on-error"], "true");
+  const minutes = Number(explore.fields["timeout-minutes"]);
+  assert.ok(minutes > 0 && minutes <= 60, `timeout-minutes: ${explore.fields["timeout-minutes"]}`);
+  for (const [name, other] of Object.entries(JOBS)) {
+    if (name !== "explore-issue") assert.ok(!other.needs.includes("explore"), `${name} wacht op de verkenning`);
+  }
+  // De stap van de runner zelf slaat niets over en verbergt geen fout: de job wordt rood.
+  const run = explore.steps[stepIndex("explore", isExplore, "npm run explore")]!;
+  assert.equal(run.fields.if, undefined);
+  assert.equal(run.fields["continue-on-error"], undefined);
+  assert.doesNotMatch(run.fields.run ?? "", /\|\||;\s*true|set \+e/);
+});
+
+test("ALG: de verkenning gebruikt dezelfde preview-URL als de E2E, nooit een vaste URL of productie, en er is geen handmatige start (V75)", () => {
+  const run = job("explore").steps[stepIndex("explore", isExplore, "npm run explore")]!;
+  assert.equal(run.maps.env?.EXPLORE_BASE_URL, `\${{ needs.deploy-preview.outputs.url }}`);
+  assert.doesNotMatch(JSON.stringify(job("explore")), /vercel\.app|--prod|production/i);
+  assert.doesNotMatch(WORKFLOW_CODE, /workflow_dispatch/);
+});
+
+test("ALG: de verkenning draait via het abonnementstoken, zonder API-sleutel; het token staat alleen in de stap van de runner (V75)", () => {
+  const token = "CLAUDE_CODE_OAUTH_TOKEN";
+  const lines = WORKFLOW_CODE.split("\n").filter((line) => line.includes(token));
+  assert.deepEqual(lines.map((line) => line.trim()), [`${token}: \${{ secrets.${token} }}`]);
+  const run = job("explore").steps[stepIndex("explore", isExplore, "npm run explore")]!;
+  assert.equal(run.maps.env?.[token], `\${{ secrets.${token} }}`);
+  assert.doesNotMatch(WORKFLOW_CODE, /ANTHROPIC_API_KEY|--bare/);
+});
+
+test("ALG: Claude Code en Playwright-MCP hebben een vaste versie en worden alleen in de job van de verkenning geïnstalleerd, met alleen Chromium (V75)", () => {
+  const explore = job("explore");
+  assert.match(explore.maps.env?.CLAUDE_CODE_VERSION ?? "", /^\d+\.\d+\.\d+$/);
+  assert.match(explore.maps.env?.PLAYWRIGHT_MCP_VERSION ?? "", /^\d+\.\d+\.\d+$/);
+  const install = runs("explore").find((command) => /@anthropic-ai\/claude-code@/.test(command)) ?? "";
+  assert.match(install, /^npm install --prefix "\$RUNNER_TEMP\/explore-tools" /);
+  assert.match(install, /"@anthropic-ai\/claude-code@\$CLAUDE_CODE_VERSION" "@playwright\/mcp@\$PLAYWRIGHT_MCP_VERSION"/);
+  const browsers = runs("explore").filter((command) => /\bplaywright install\b/.test(command));
+  assert.deepEqual(browsers, ["$RUNNER_TEMP/explore-tools/node_modules/.bin/playwright install --with-deps --only-shell chromium"]);
+  for (const [name] of Object.entries(JOBS)) {
+    if (name === "explore") continue;
+    for (const command of runs(name)) assert.doesNotMatch(command, /claude-code|@playwright\/mcp/, name);
+  }
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as Record<string, Record<string, string> | undefined>;
+  for (const field of ["dependencies", "devDependencies"]) {
+    assert.equal(pkg[field]?.["@anthropic-ai/claude-code"], undefined, field);
+    assert.equal(pkg[field]?.["@playwright/mcp"], undefined, field);
+  }
+});
+
+test("ALG: het artefact van de verkenning is de uitvoermap, niet de configuratie, met een beperkte bewaartijd; ook na een mislukte runner (V75)", () => {
+  const explore = job("explore");
+  const upload = explore.steps.find((step) => step.fields.uses?.startsWith("actions/upload-artifact@"));
+  assert.ok(upload, "de verkenning uploadt geen artefact");
+  const run = explore.steps[stepIndex("explore", isExplore, "npm run explore")]!;
+  assert.equal(upload.maps.with?.path, run.maps.env?.EXPLORE_OUT_DIR);
+  assert.notEqual(run.maps.env?.EXPLORE_CONFIG_DIR, run.maps.env?.EXPLORE_OUT_DIR);
+  assert.ok(!(run.maps.env?.EXPLORE_CONFIG_DIR ?? "").startsWith(run.maps.env?.EXPLORE_OUT_DIR ?? "-"));
+  const days = Number(upload.maps.with?.["retention-days"]);
+  assert.ok(days >= 1 && days <= 90, `retention-days: ${upload.maps.with?.["retention-days"]}`);
+  assert.equal(upload.fields.if, `\${{ !cancelled() }}`);
+  assert.ok(explore.steps.indexOf(upload) > explore.steps.indexOf(run));
+});
+
+test("ALG: een rode verkenning bij een push naar main maakt één issue via explore-issue.sh, met de doelen die niet gehaald zijn (V75)", () => {
+  const explore = job("explore");
+  const verdict = explore.steps.find((step) => step.fields.id === "verdict");
+  assert.ok(verdict, "de verkenning meldt niet of ze faalde");
+  assert.equal(verdict.fields.if, `\${{ !cancelled() }}`);
+  assert.equal(verdict.fields.run, `echo "failed=\${{ steps.explore.outcome != 'success' }}" >> "$GITHUB_OUTPUT"`);
+  assert.equal(explore.steps[stepIndex("explore", isExplore, "npm run explore")]?.fields.id, "explore");
+  assert.deepEqual(explore.maps.outputs, {
+    failed: `\${{ steps.verdict.outputs.failed }}`,
+    goals: `\${{ steps.explore.outputs.goals_not_reached }}`,
+  });
+
+  const issue = job("explore-issue");
+  assert.deepEqual(issue.needs, ["explore"]);
+  assert.equal(issue.fields.if, `\${{ !cancelled() && needs.explore.outputs.failed == 'true' && ${MAIN_PUSH} }}`);
+  const create = issue.steps.filter((step) => step.fields.run !== undefined);
+  assert.equal(create.length, 1);
+  assert.equal(create[0]?.fields.run, "bash .github/scripts/explore-issue.sh");
+  assert.deepEqual(create[0]?.maps.env, { GH_TOKEN: `\${{ github.token }}`, EXPLORE_GOALS: `\${{ needs.explore.outputs.goals }}` });
+  assert.ok(issue.steps[0]?.fields.uses?.startsWith("actions/checkout@"), "de issue-job haalt het script niet op");
 });
 
 // --- De property-test (spec §7, rij "Property-based"; story 6e) -------------------------
