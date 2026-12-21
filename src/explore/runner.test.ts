@@ -1,0 +1,215 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runExplore } from "./runner.js";
+import { clickResult, init, page, PREVIEW, result, screenshotResult, SOLVED_STATUS, toolResult, toolUse } from "./stream-samples.js";
+
+/*
+ * De runner van de exploratieve E2E (story F9, besluit V75): per doel een eigen sessie van
+ * Claude Code, de ruwe stroom, het rapport en de samenvatting. In plaats van Claude Code draait
+ * hier een nagemaakt programma dat een vaste stroom schrijft; Playwright-MCP start niet.
+ */
+
+const SECRET = "verzonnen-bypass-0123456789";
+const TOKEN = "verzonnen-token-9876543210";
+
+interface Fake {
+  lines: string[];
+  /** Het snapshot-bestand dat het nagemaakte programma in zijn map schrijft. */
+  page: string;
+}
+
+/** Een sessie die het doel haalt: via de startpagina naar de puzzel, en een snapshot met "Opgelost.". */
+function fake(goal: "doel-1" | "doel-2", verdict: "GEHAALD" | "NIET GEHAALD", extra = ""): Fake {
+  const title = goal === "doel-1" ? "landhuis-6x6" : "preview:3";
+  return {
+    lines: [
+      init(),
+      toolUse("t1", "browser_navigate", { url: `${PREVIEW}/` }),
+      toolResult("t1", clickResult(`await page.goto('${PREVIEW}/');${extra}`, `${PREVIEW}/`)),
+      toolUse("t2", "browser_click", { target: "e12" }),
+      toolResult("t2", clickResult(`await page.getByRole('link', { name: '${title}' }).click();`)),
+      toolUse("t3", "browser_take_screenshot", { filename: "eind.png", fullPage: true }),
+      toolResult("t3", screenshotResult("eind.png")),
+      result(`Klaar.\nOORDEEL: ${verdict}`),
+    ],
+    page: page(title, verdict === "GEHAALD" ? SOLVED_STATUS : "Dat klopt nog niet. Loop de clues nog eens na."),
+  };
+}
+
+interface Setup {
+  dir: string;
+  outDir: string;
+  configDir: string;
+  log: string;
+  summary: string;
+  output: string;
+  claude: string;
+}
+
+/**
+ * Een nagemaakt `claude`: logt zijn argumenten, map en de namen van de geheimen in zijn
+ * omgeving, schrijft per doel een snapshot en een screenshot in zijn map en de stroom naar
+ * stdout. "hang" blijft hangen.
+ */
+function setup(fakes: Record<string, Fake | "hang">): Setup {
+  const dir = mkdtempSync(join(tmpdir(), "explore-runner-"));
+  const log = join(dir, "calls.jsonl");
+  const claude = join(dir, "fake-claude.mjs");
+  writeFileSync(join(dir, "fakes.json"), JSON.stringify(fakes));
+  writeFileSync(
+    claude,
+    [
+      "#!/usr/bin/env node",
+      'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
+      `const fakes = JSON.parse(readFileSync(${JSON.stringify(join(dir, "fakes.json"))}, "utf8"));`,
+      "const args = process.argv.slice(2);",
+      'const goal = /landhuis-6x6/.test(args[1]) ? "doel-1" : "doel-2";',
+      `appendFileSync(${JSON.stringify(log)}, JSON.stringify({ goal, args, cwd: process.cwd(), secrets: ["VERCEL_AUTOMATION_BYPASS_SECRET", "CLAUDE_CODE_OAUTH_TOKEN"].filter((n) => process.env[n]) }) + "\\n");`,
+      "const found = fakes[goal];",
+      'if (found === "hang") { setInterval(() => {}, 1000); } else {',
+      '  writeFileSync("page-1.yml", found.page);',
+      '  writeFileSync("eind.png", "png");',
+      '  process.stderr.write("klaar\\n");',
+      '  process.stdout.write(found.lines.join("\\n") + "\\n");',
+      "}",
+    ].join("\n"),
+  );
+  chmodSync(claude, 0o755);
+  const summary = join(dir, "summary.md");
+  const output = join(dir, "output.txt");
+  writeFileSync(summary, "");
+  writeFileSync(output, "");
+  return { dir, outDir: join(dir, "out"), configDir: join(dir, "config"), log, summary, output, claude };
+}
+
+function options(s: Setup, extra: Record<string, string> = {}) {
+  return {
+    env: {
+      EXPLORE_BASE_URL: `${PREVIEW}/`,
+      VERCEL_AUTOMATION_BYPASS_SECRET: SECRET,
+      CLAUDE_CODE_OAUTH_TOKEN: TOKEN,
+      GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567",
+      GITHUB_STEP_SUMMARY: s.summary,
+      GITHUB_OUTPUT: s.output,
+      PATH: process.env.PATH ?? "",
+      ...extra,
+    },
+    claudeBin: s.claude,
+    mcpBin: "/opt/tools/playwright-mcp",
+    initPage: "/repo/dist/explore/init-page.js",
+    outDir: s.outDir,
+    configDir: s.configDir,
+    goalTimeoutMs: 5_000,
+  };
+}
+
+const calls = (s: Setup): { goal: string; args: string[]; cwd: string; secrets: string[] }[] =>
+  existsSync(s.log) ? readFileSync(s.log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
+
+/** Alle tekst die de runner wegschrijft: uitvoermap, configuratiemap en samenvatting. */
+function allWritten(s: Setup): string {
+  const texts: string[] = [readFileSync(s.summary, "utf8")];
+  for (const root of [s.outDir, s.configDir]) {
+    if (!existsSync(root)) continue;
+    for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      const path = join(root, file);
+      try {
+        texts.push(readFileSync(path, "utf8"));
+      } catch {
+        // een map
+      }
+    }
+  }
+  return texts.join("\n");
+}
+
+test("ALG: elk doel draait in een eigen sessie in een eigen map; rapport, ruwe stroom en samenvatting worden geschreven", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "GEHAALD"), "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore(options(s));
+  assert.equal(outcome.exitCode, 0);
+  const made = calls(s);
+  assert.deepEqual(made.map((call) => call.goal), ["doel-1", "doel-2"]);
+  assert.deepEqual(made.map((call) => call.cwd), [join(s.outDir, "doel-1"), join(s.outDir, "doel-2")]);
+  // De sessie krijgt het token en het bypass-geheim alleen via de omgeving, niet als argument.
+  for (const call of made) {
+    assert.deepEqual(call.secrets, ["VERCEL_AUTOMATION_BYPASS_SECRET", "CLAUDE_CODE_OAUTH_TOKEN"]);
+    assert.ok(!call.args.join(" ").includes(SECRET));
+    assert.ok(!call.args.join(" ").includes(TOKEN));
+    const mcp = call.args[call.args.indexOf("--mcp-config") + 1]!;
+    assert.ok(mcp.startsWith(s.configDir), "de MCP-configuratie staat niet in de configuratiemap");
+  }
+  for (const file of ["report.md", "doel-1.jsonl", "doel-2.jsonl", "doel-1/eind.png", "doel-1/page-1.yml"]) {
+    assert.ok(existsSync(join(s.outDir, file)), file);
+  }
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /\| 1 \|[^\n]*\| doel gehaald \|/);
+  assert.match(report, /\| 2 \|[^\n]*\| doel gehaald \|/);
+  assert.match(report, /\[eind\.png\]\(doel-1\/eind\.png\)/);
+  assert.equal(readFileSync(s.summary, "utf8").trim(), report.trim());
+  assert.equal(readFileSync(s.output, "utf8"), "goals_not_reached=\n");
+  // De configuratie staat buiten de uitvoermap, die als artefact wordt bewaard.
+  assert.ok(!readdirSync(s.outDir, { recursive: true, encoding: "utf8" }).some((file) => /mcp|playwright.*\.json$/.test(file)));
+});
+
+test("ALG: een doel dat niet gehaald is, stopt het andere doel niet; de runner eindigt dan met code 1", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "NIET GEHAALD"), "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore(options(s));
+  assert.equal(outcome.exitCode, 1);
+  assert.deepEqual(calls(s).map((call) => call.goal), ["doel-1", "doel-2"]);
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /\| 1 \|[^\n]*\| doel niet gehaald \|/);
+  assert.match(report, /\| 2 \|[^\n]*\| doel gehaald \|/);
+  // Voor het issue: welke doelen niet gehaald zijn.
+  assert.equal(readFileSync(s.output, "utf8"), "goals_not_reached=1\n");
+});
+
+test("ALG: een sessie die blijft hangen wordt na de tijdgrens gestopt, het doel is niet gehaald en het volgende doel draait", async (t) => {
+  const s = setup({ "doel-1": "hang", "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore({ ...options(s), goalTimeoutMs: 1_000 });
+  assert.equal(outcome.exitCode, 1);
+  assert.deepEqual(calls(s).map((call) => call.goal), ["doel-1", "doel-2"]);
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /time-out/);
+  assert.match(report, /\| 2 \|[^\n]*\| doel gehaald \|/);
+});
+
+test("ALG: ontbreekt het programma claude, dan is elk doel niet gehaald, met de reden, en crasht de runner niet", async (t) => {
+  const s = setup({});
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore({ ...options(s), claudeBin: join(s.dir, "bestaat-niet") });
+  assert.equal(outcome.exitCode, 1);
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.equal((report.match(/\| doel niet gehaald \|/g) ?? []).length, 2);
+  assert.match(report, /kon niet starten/);
+});
+
+test("ALG: geen geheim in het rapport, de samenvatting, de ruwe stroom, stderr, de snapshots of de configuratie", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "GEHAALD", ` // ${SECRET} ${TOKEN}`), "doel-2": { ...fake("doel-2", "GEHAALD"), page: `${page("preview:3", SOLVED_STATUS)}\n- generic: ${SECRET}` } });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  await runExplore(options(s));
+  const written = allWritten(s);
+  assert.ok(written.includes("***"), "er is niets weggelakt: de test bewijst niets");
+  assert.ok(!written.includes(SECRET), "het bypass-geheim staat in de uitvoer");
+  assert.ok(!written.includes(TOKEN), "het token staat in de uitvoer");
+  assert.ok(existsSync(join(s.outDir, "doel-1.stderr.txt")));
+  // Een gevonden geheim is een runnerfout: het doel is dan niet gehaald, ook al stond er "Opgelost.".
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.equal((report.match(/\| doel niet gehaald \|/g) ?? []).length, 2);
+  assert.match(report, /er stond een geheim in de uitvoer van de sessie/);
+  assert.equal(readFileSync(s.output, "utf8"), "goals_not_reached=1,2\n");
+});
+
+test("ALG: de runner weigert productie of een andere site en start dan geen sessie", async (t) => {
+  for (const url of ["https://daily-murdoku.vercel.app/", "https://example.com/"]) {
+    const s = setup({ "doel-1": fake("doel-1", "GEHAALD"), "doel-2": fake("doel-2", "GEHAALD") });
+    t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+    await assert.rejects(runExplore(options(s, { EXPLORE_BASE_URL: url })), /EXPLORE_BASE_URL/);
+    assert.deepEqual(calls(s), [], url);
+  }
+});
