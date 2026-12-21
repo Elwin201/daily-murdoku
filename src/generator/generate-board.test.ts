@@ -207,7 +207,7 @@ test("G-8: het slachtoffer staat als eerste in persons, daarna de verdachten op 
     assert.deepEqual(suspects, [...suspects].sort(), seed);
     assert.deepEqual(Object.keys(solution.placements), puzzle.persons.map((person) => person.name), seed);
   }
-  // Over de borden heen staat de moordenaar op elke plek tussen de verdachten en het slachtoffer in elke rij.
+  // Over de borden heen staat de moordenaar op elke plek tussen de verdachten.
   const killerIndexes = new Set(
     BOARDS.map(({ puzzle, solution }) => {
       const name = killer(puzzle, solution);
@@ -215,6 +215,9 @@ test("G-8: het slachtoffer staat als eerste in persons, daarna de verdachten op 
     }),
   );
   assert.deepEqual([...killerIndexes].sort(), [1, 2, 3, 4, 5]);
+});
+
+test("ALG: over de borden heen staat het slachtoffer in de oplossing in elke rij", () => {
   const victimRows = new Set(
     BOARDS.map(({ puzzle, solution }) => {
       const victim = puzzle.persons.find((person) => person.role === "victim")!;
