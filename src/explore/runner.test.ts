@@ -213,3 +213,111 @@ test("ALG: de runner weigert productie of een andere site en start dan geen sess
     assert.deepEqual(calls(s), [], url);
   }
 });
+
+// --- Aanvulling van de tester (besluit V75) ---------------------------------------------------
+
+const cheat = [
+  toolUse("t9", "browser_click", { target: "f1e99" }),
+  toolResult("t9", clickResult("await page.getByRole('button', { name: 'Toon oplossing (alleen preview)' }).click();")),
+];
+
+test("V75: een doel waarbij 'Toon oplossing' is gebruikt is niet gehaald, ook met 'Opgelost.' op de pagina; de runner eindigt met 1 en meldt alleen dat doel", async (t) => {
+  const solved = fake("doel-1", "GEHAALD");
+  const s = setup({ "doel-1": { ...solved, lines: [...solved.lines.slice(0, -1), ...cheat, solved.lines.at(-1)!] }, "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore(options(s));
+  assert.equal(outcome.exitCode, 1);
+  assert.equal(readFileSync(s.output, "utf8"), "goals_not_reached=1\n");
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /\| 1 \|[^\n]*\| doel niet gehaald \|/);
+  assert.match(report, /\| 2 \|[^\n]*\| doel gehaald \|/);
+  assert.match(report, /\*\*Overtreding\*\*: stap 4 \(browser_click\): bediening van "Toon oplossing \(alleen preview\)"/);
+});
+
+test("V75: alleen doel 2 niet gehaald: goals_not_reached=2, en doel 1 blijft gehaald", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "GEHAALD"), "doel-2": fake("doel-2", "NIET GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore(options(s));
+  assert.equal(outcome.exitCode, 1);
+  assert.equal(readFileSync(s.output, "utf8"), "goals_not_reached=2\n");
+});
+
+test("V75: een sessie die niets schrijft (lege uitvoer) is niet gehaald zonder crash, en het andere doel wordt gewoon verwerkt", async (t) => {
+  const s = setup({ "doel-1": { lines: [], page: "" }, "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore(options(s));
+  assert.equal(outcome.exitCode, 1);
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /\| 1 \|[^\n]*\| doel niet gehaald \| 0 \| - \|/);
+  assert.match(report, /geen eindresultaat/);
+  assert.match(report, /Geen stappen\./);
+  assert.match(report, /\| 2 \|[^\n]*\| doel gehaald \|/);
+  assert.equal(readFileSync(s.output, "utf8"), "goals_not_reached=1\n");
+});
+
+test("V75: een sessie die midden in een regel stopt wordt tot dan toe gelezen: de stappen staan in het rapport en het doel is niet gehaald", async (t) => {
+  const solved = fake("doel-1", "GEHAALD");
+  const cut = [...solved.lines.slice(0, 5), '{"type":"assistant","message":{"content":[{"type":"tool_u'];
+  const s = setup({ "doel-1": { ...solved, lines: cut }, "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const outcome = await runExplore(options(s));
+  assert.equal(outcome.exitCode, 1);
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /^1\. `browser_navigate`/m);
+  assert.match(report, /^2\. `browser_click`/m);
+  assert.match(report, /onleesbare uitvoer: 1 regel/);
+});
+
+/** Vervangt het nagemaakte claude door een programma met een eigen werking. */
+function replaceClaude(s: Setup, body: string): void {
+  writeFileSync(s.claude, `#!/usr/bin/env node\n${body}\n`);
+  chmodSync(s.claude, 0o755);
+}
+
+test("V75: een claude die met een fout stopt (geen toegang) en het geheim in zijn foutuitvoer zet: doel niet gehaald, de code in het rapport, het geheim nergens", async (t) => {
+  const s = setup({});
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  replaceClaude(
+    s,
+    [
+      `process.stderr.write("Invalid token ${TOKEN} voor ${SECRET}\\n");`,
+      `process.stdout.write(${JSON.stringify(result(`Authentication failed for ${TOKEN}`, { is_error: true, subtype: "error_during_execution" }))} + "\\n");`,
+      "process.exit(1);",
+    ].join("\n"),
+  );
+  const outcome = await runExplore(options(s));
+  assert.equal(outcome.exitCode, 1);
+  assert.equal(readFileSync(s.output, "utf8"), "goals_not_reached=1,2\n");
+  const written = allWritten(s);
+  assert.ok(!written.includes(SECRET) && !written.includes(TOKEN), "een geheim staat in de uitvoer");
+  assert.match(readFileSync(join(s.outDir, "report.md"), "utf8"), /claude eindigde met code 1/);
+  assert.match(readFileSync(join(s.outDir, "report.md"), "utf8"), /error_during_execution/);
+});
+
+test("V75: een geheim op elke plek van de stroom (argument, resultaat, eindtekst, weigering, ongeldige regel, bestandsnaam) komt in geen enkel bestand van het artefact of de samenvatting", async (t) => {
+  const lines = [
+    init(),
+    toolUse("t1", "browser_navigate", { url: `${PREVIEW}/?x-vercel-protection-bypass=${SECRET}&t=${TOKEN}` }, `Ik gebruik ${SECRET}.`),
+    toolResult("t1", `### Error\nheader x-vercel-protection-bypass: ${SECRET} en nog eens ${SECRET}`, true),
+    toolUse("t2", "browser_take_screenshot", { filename: `../../${SECRET}.png` }),
+    toolResult("t2", screenshotResult("eind.png")),
+    `{"type":"assistant","message":{"content":[{"type":"tool_use","input":{"k":"${SECRET}`,
+    result(`Klaar met ${TOKEN}.\nOORDEEL: GEHAALD`, { permission_denials: [{ tool_name: "mcp__playwright__browser_evaluate", tool_use_id: "t3", tool_input: { function: `() => "${SECRET}"` } }] }),
+  ];
+  const s = setup({ "doel-1": { lines, page: page("landhuis-6x6", SOLVED_STATUS) }, "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  await runExplore(options(s));
+  const written = allWritten(s);
+  assert.ok(written.includes("***"), "er is niets weggelakt: de test bewijst niets");
+  assert.ok(!written.includes(SECRET), "het bypass-geheim staat in de uitvoer");
+  assert.ok(!written.includes(TOKEN), "het token staat in de uitvoer");
+  for (const file of readdirSync(s.outDir, { recursive: true, encoding: "utf8" })) assert.ok(!file.includes(SECRET), file);
+});
+
+test("V75: de runner geeft de preview-URL zonder wijziging door aan het doel en schrijft de gebruikte URL in het rapport", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "GEHAALD"), "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  await runExplore(options(s));
+  for (const call of calls(s)) assert.equal(call.args[1]?.split(PREVIEW).length, 2, call.goal);
+  assert.ok(readFileSync(join(s.outDir, "report.md"), "utf8").includes(`${PREVIEW}/`));
+});

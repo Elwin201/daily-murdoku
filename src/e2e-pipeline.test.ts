@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { GOALS } from "./explore/goals.js";
 
 /*
  * De opbouw van .github/workflows/pipeline.yml rond de E2E-tests (spec §7, rij "E2E";
@@ -624,6 +625,41 @@ test("ALG: een rode verkenning bij een push naar main maakt één issue via expl
   assert.equal(create[0]?.fields.run, "bash .github/scripts/explore-issue.sh");
   assert.deepEqual(create[0]?.maps.env, { GH_TOKEN: `\${{ github.token }}`, EXPLORE_GOALS: `\${{ needs.explore.outputs.goals }}` });
   assert.ok(issue.steps[0]?.fields.uses?.startsWith("actions/checkout@"), "de issue-job haalt het script niet op");
+});
+
+/** De tekst van één job in de workflow, zonder volledige commentaarregels. */
+function jobText(name: string): string {
+  const lines = WORKFLOW_CODE.split("\n");
+  const start = lines.indexOf(`  ${name}:`);
+  assert.notEqual(start, -1, `geen job ${name}`);
+  const end = lines.findIndex((line, at) => at > start && /^ {2}[A-Za-z0-9_-]+:\s*$/.test(line));
+  return lines.slice(start, end === -1 ? undefined : end).join("\n");
+}
+
+test("V75: de verkenning gebruikt precies twee geheimen, alleen in de env van de stap npm run explore; geen run-regel, en de issue-job geen enkel geheim", () => {
+  const found = [...jobText("explore").matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1]).sort();
+  assert.deepEqual(found, ["CLAUDE_CODE_OAUTH_TOKEN", "VERCEL_AUTOMATION_BYPASS_SECRET"]);
+  for (const command of runs("explore")) assert.doesNotMatch(command, /secrets\.|github\.token|GH_TOKEN/, command);
+  assert.doesNotMatch(jobText("explore"), /github\.token|GH_TOKEN/);
+  assert.doesNotMatch(jobText("explore-issue"), /secrets\./);
+  assert.equal(job("explore").maps.permissions, undefined);
+  assert.equal(job("explore").fields.permissions, undefined);
+});
+
+test("V75: de tijdslimiet van de job laat ruimte voor alle doelen na elkaar, zodat het rapport en het artefact er ook na het laatste doel nog komen", () => {
+  const run = job("explore").steps[stepIndex("explore", isExplore, "npm run explore")]!;
+  const perGoal = Number(run.maps.env?.EXPLORE_GOAL_TIMEOUT_MINUTES);
+  assert.ok(Number.isFinite(perGoal) && perGoal > 0, `EXPLORE_GOAL_TIMEOUT_MINUTES: ${run.maps.env?.EXPLORE_GOAL_TIMEOUT_MINUTES}`);
+  const jobMinutes = Number(job("explore").fields["timeout-minutes"]);
+  assert.ok(jobMinutes >= GOALS.length * perGoal + 5, `de job (${jobMinutes} min) laat geen ruimte voor ${GOALS.length} doelen van ${perGoal} min en de installatie`);
+});
+
+test("V75: de uitvoermap en de configuratiemap van de verkenning staan onder de tijdelijke map van de runner, niet in de werkmap met de repo", () => {
+  const run = job("explore").steps[stepIndex("explore", isExplore, "npm run explore")]!;
+  for (const name of ["EXPLORE_OUT_DIR", "EXPLORE_CONFIG_DIR"]) {
+    assert.match(run.maps.env?.[name] ?? "", /^\$\{\{ runner\.temp \}\}\/[a-z-]+$/, name);
+  }
+  assert.doesNotMatch(jobText("explore"), /github\.workspace|GITHUB_WORKSPACE/);
 });
 
 // --- De property-test (spec §7, rij "Property-based"; story 6e) -------------------------
