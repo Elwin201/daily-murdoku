@@ -824,3 +824,14 @@ for (const [what, sources, message] of BAD_GRAPHS) {
     await assert.rejects(browserModules(dir, "ui/play.js"), message);
   });
 }
+
+test("UI-DAILY: node dist/build-site.js begint het venster van de puzzels van de dag bij de Amsterdamse datum van nu: het script geeft het moment van de build mee (G-2)", () => {
+  const amsterdam = (ms: number): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date(ms));
+  const before = Date.now();
+  const { outDir } = previewBuildByScript();
+  const after = Date.now();
+  // De gedeelde build is eerder gemaakt dan `before`: hij mag niet ouder zijn dan deze testrun.
+  const first = dailyDatesOn(read(outDir, "index.html"))[0] ?? "";
+  const startedAfter = amsterdam(performance.timeOrigin + 0);
+  assert.ok(first >= startedAfter && first <= amsterdam(after), `${first} valt buiten ${startedAfter} tot ${amsterdam(after)} (voor ${amsterdam(before)})`);
+});
