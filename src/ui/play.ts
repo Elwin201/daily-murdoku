@@ -274,9 +274,11 @@ document.addEventListener("focusin", (event) => {
   const cell = cellOf(event.target);
   if (cell === undefined) return;
   tabStop = [Number(cell.dataset.row), Number(cell.dataset.col)];
-  for (const other of document.querySelectorAll<HTMLElement>(".cell")) {
-    other.tabIndex = other === cell ? 0 : -1;
+  // Alleen de oude en de nieuwe tabstop veranderen; was deze cel het al, dan verandert er niets.
+  for (const other of document.querySelectorAll<HTMLElement>('.cell[tabindex="0"]')) {
+    if (other !== cell) other.tabIndex = -1;
   }
+  if (cell.tabIndex !== 0) cell.tabIndex = 0;
 });
 
 // UI-KEYS: de pijltjestoetsen verplaatsen de focus tussen de cellen en stoppen aan de rand. Met
