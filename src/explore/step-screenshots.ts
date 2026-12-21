@@ -28,8 +28,12 @@ export const SCREENSHOT_AFTER: ReadonlySet<string> = new Set([
 
 /** De submap van het doel met de screenshots na de stappen. */
 const DIR = "stappen";
-/** Zo lang wacht het antwoord van de agent hoogstens op de screenshot. */
-const SCREENSHOT_TIMEOUT_MS = 15_000;
+/**
+ * Zo lang wacht het antwoord van de agent hoogstens op de screenshot. Komt de screenshot later,
+ * dan heeft de agent zijn antwoord al en kan zijn volgende stap de pagina veranderen vóór de
+ * screenshot er is: die is dan mogelijk te laat (`onLate`).
+ */
+export const SCREENSHOT_TIMEOUT_MS = 15_000;
 /** Het voorvoegsel van de JSON-RPC-id's van het tussenstuk zelf; die antwoorden gaan nooit naar de agent. */
 const OWN_ID = "explore-step-screenshot-";
 const TOOL_USE_ID = "claudecode/toolUseId";
@@ -63,7 +67,7 @@ const parse = (line: string): Message | undefined => {
 const isResponse = (message: Message): boolean => message.id !== undefined && message.method === undefined;
 
 /** Het tussenstuk zelf, los van stdin en stdout, zodat het zonder processen te testen is. */
-export function stepScreenshots(io: ProxyIo, options: { timeoutMs?: number } = {}) {
+export function stepScreenshots(io: ProxyIo, options: { timeoutMs?: number; onLate?: (file: string) => void } = {}) {
   const timeoutMs = options.timeoutMs ?? SCREENSHOT_TIMEOUT_MS;
   /** Aanroepen van de agent waarna een screenshot volgt: JSON-RPC-id → bestandsnaam. */
   const awaiting = new Map<string, string>();
@@ -109,7 +113,11 @@ export function stepScreenshots(io: ProxyIo, options: { timeoutMs?: number } = {
         clearTimeout(timer);
         io.toClient(line);
       };
-      const timer = setTimeout(release, timeoutMs);
+      const timer = setTimeout(() => {
+        if (!held.has(id)) return;
+        release();
+        options.onLate?.(file);
+      }, timeoutMs);
       held.set(id, release);
       io.toServer(
         JSON.stringify({

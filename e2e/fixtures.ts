@@ -1,5 +1,5 @@
 import { test as base } from "@playwright/test";
-import { e2eTarget } from "../src/e2e-target.js";
+import { e2eTarget, withRetries } from "../src/e2e-target.js";
 
 /*
  * De `test` van alle E2E-specs. Tegen de preview-deploy op Vercel (spec §7, rij "E2E";
@@ -22,10 +22,15 @@ export const test = base.extend<{ previewAccess: undefined }>({
           async (route) => {
             const request = route.request();
             try {
-              const response = await route.fetch({
-                headers: { ...request.headers(), ...target.headersFor(request.url()) },
-                maxRedirects: 0,
-              });
+              // Mislukt het ophalen op het netwerk, dan opnieuw: één weggevallen verzoek voor een
+              // module zou de browsercode van de pagina tegenhouden, en dan doet een klik niets
+              // (zo faalde e2e/kiezen-plaatsen.spec.ts eens met een lege statusregio).
+              const response = await withRetries(() =>
+                route.fetch({
+                  headers: { ...request.headers(), ...target.headersFor(request.url()) },
+                  maxRedirects: 0,
+                }),
+              );
               await route.fulfill({ response });
             } catch {
               // De fout zelf gaat niet door: de melding van Playwright somt de headers van het

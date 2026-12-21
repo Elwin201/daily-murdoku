@@ -530,7 +530,7 @@ test("UI-BLOCKED-CLICK: elke cel van een blokkerend object van meer cellen weige
   }
 });
 
-test("UI-BLOCKED-CLICK: de melding verdwijnt bij de volgende stap die iets doet: kiezen, plaatsen en oppakken laten geen zichtbare melding achter", () => {
+test("UI-MESSAGE: de melding verdwijnt bij de volgende stap die iets doet: kiezen, plaatsen en oppakken laten geen zichtbare melding achter", () => {
   const puzzle = feest();
   const blocked = clickCell(puzzle, togglePerson(puzzle, initialPlayState(), "Femke"), PLANT);
   assert.equal(togglePerson(puzzle, blocked, "Koen").message, null);
@@ -553,7 +553,7 @@ test("UI-BLOCKED-CLICK: een weigering haalt de aankondiging van een eerdere plaa
 
 // --- De zichtbare melding verdwijnt vanzelf (besluit van de product owner bij PR #88) ----------
 
-test("UI-BLOCKED-CLICK: dismissMessage haalt de zichtbare melding weg en laat de keuze, de plaatsingen en de aankondiging staan", () => {
+test("UI-MESSAGE: dismissMessage haalt de zichtbare melding weg en laat de keuze, de plaatsingen en de aankondiging staan", () => {
   const puzzle = feest();
   const chosen = togglePerson(puzzle, place(puzzle, initialPlayState(), "Koen", EMPTY), "Femke");
   const refused = clickCell(puzzle, chosen, PLANT);
@@ -568,7 +568,7 @@ test("UI-BLOCKED-CLICK: dismissMessage haalt de zichtbare melding weg en laat de
   assert.equal(refused.message, MESSAGE_BLOCKED);
 });
 
-test("UI-BLOCKED-CLICK: dismissMessage zonder zichtbare melding geeft dezelfde toestand terug, met de aankondiging van de plaatsing er nog in", () => {
+test("UI-MESSAGE: dismissMessage zonder zichtbare melding geeft dezelfde toestand terug, met de aankondiging van de plaatsing er nog in", () => {
   const puzzle = feest();
   const start = initialPlayState();
   assert.equal(dismissMessage(start), start);
@@ -577,19 +577,19 @@ test("UI-BLOCKED-CLICK: dismissMessage zonder zichtbare melding geeft dezelfde t
   assert.ok(dismissMessage(placedState).announcement?.includes("Femke"));
 });
 
-test("UI-BLOCKED-CLICK: een zichtbare melding blijft een paar seconden staan: de vaste duur is 5 seconden", () => {
+test("UI-MESSAGE: een zichtbare melding blijft een paar seconden staan: de vaste duur is 5 seconden", () => {
   assert.equal(MESSAGE_DURATION_MS, 5000);
 });
 
 // --- UI-KEYS: de aankondiging voor de live-regio, alleen voor schermlezers --------------------
 
-test("UI-KEYS: een plaatsing meldt de persoon en de cel volgens UI-COORD: Femke op [1, 1] is Rij 2, kolom 2", () => {
+test("UI-ANNOUNCE: een plaatsing meldt de persoon en de cel volgens UI-COORD: Femke op [1, 1] is Rij 2, kolom 2", () => {
   const state = place(feest(), initialPlayState(), "Femke", STOOL);
   assert.ok(state.announcement?.includes("Femke"), state.announcement ?? "geen aankondiging");
   assert.ok(state.announcement?.includes("Rij 2, kolom 2"), state.announcement ?? "geen aankondiging");
 });
 
-test("UI-KEYS: plaatsen, verplaatsen, verdringen en oppakken worden aangekondigd maar geven geen zichtbare melding", () => {
+test("UI-ANNOUNCE: plaatsen, verplaatsen, verdringen en oppakken worden aangekondigd maar geven geen zichtbare melding", () => {
   const puzzle = feest();
   const placedState = place(puzzle, initialPlayState(), "Femke", STOOL);
   const moved = place(puzzle, placedState, "Femke", EMPTY);
@@ -610,7 +610,7 @@ test("UI-KEYS: een persoon kiezen of de keuze opheffen haalt de aankondiging van
   assert.equal(togglePerson(puzzle, chosen, "Koen").announcement, null);
 });
 
-test("UI-KEYS: een plaatsing die een ander van het bord zet, meldt beide personen", () => {
+test("UI-ANNOUNCE: een plaatsing die een ander van het bord zet, meldt beide personen", () => {
   const puzzle = feest();
   const state = place(puzzle, place(puzzle, initialPlayState(), "Femke", STOOL), "Koen", STOOL);
   for (const text of ["Koen", "Rij 2, kolom 2", "Femke"]) {
@@ -618,7 +618,7 @@ test("UI-KEYS: een plaatsing die een ander van het bord zet, meldt beide persone
   }
 });
 
-test("UI-KEYS: oppakken meldt de persoon en de cel waar hij stond", () => {
+test("UI-ANNOUNCE: oppakken meldt de persoon en de cel waar hij stond", () => {
   const puzzle = feest();
   const state = clickCell(puzzle, place(puzzle, initialPlayState(), "Femke", [3, 0]), [3, 0]);
   assert.ok(state.announcement?.includes("Femke"), state.announcement ?? "geen aankondiging");

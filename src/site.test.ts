@@ -433,14 +433,14 @@ test("UI-TICK: de pagina heeft bij elke clue-zin een afvinkvakje, en de stijl di
   assert.match(html, /\.clue-tick:checked\+\.clue-text\{[^}]*text-decoration:line-through/);
 });
 
-test("UI-BLOCKED-CLICK: de pagina heeft precies één statusregio (role=\"status\") voor de zichtbare meldingen, leeg bij het openen", () => {
+test("UI-MESSAGE: de pagina heeft precies één statusregio (role=\"status\") voor de zichtbare meldingen, leeg bij het openen", () => {
   for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
     assert.equal(html.match(/role="status"/g)?.length, 1);
     assert.ok(html.includes('<p class="message" role="status" aria-live="polite"></p>'));
   }
 });
 
-test("UI-KEYS: de pagina heeft daarnaast precies één live-regio voor plaatsingen, leeg bij het openen en visueel verborgen: geen statusregio, en niet verborgen voor een schermlezer", () => {
+test("UI-ANNOUNCE: de pagina heeft daarnaast precies één live-regio voor plaatsingen, leeg bij het openen en visueel verborgen: geen statusregio, en niet verborgen voor een schermlezer", () => {
   for (const html of [renderPuzzlePage("feest-6x6", golden("feest-6x6")), renderPuzzlePage("feest-6x6", golden("feest-6x6"), goldenSolution("feest-6x6"))]) {
     // Twee live-regio's: de zichtbare statusregio en de regio voor plaatsingen.
     assert.equal(html.match(/aria-live=/g)?.length, 2);

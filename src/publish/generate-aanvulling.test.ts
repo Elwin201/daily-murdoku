@@ -131,7 +131,7 @@ test("G-3: elke afgekeurde poging heeft minstens één reden met regel-ID en toe
   }
 });
 
-test("G-3: twee aanroepen delen geen rejected-lijst, en een bevroren options-object is geen probleem", () => {
+test("ALG: twee aanroepen delen geen rejected-lijst, en een bevroren options-object is geen probleem", () => {
   const { candidate } = scripted(NO_PUZZLE);
   const options: GenerateOptions = Object.freeze({ candidate, maxAttempts: 2 });
   const first = failureOf(() => generate("s", "makkelijk", options));

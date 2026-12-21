@@ -21,6 +21,8 @@ interface Script {
   /** Bestanden die de sessie in de map van het doel schrijft: pad → inhoud. */
   files: Record<string, string>;
   lines: string[];
+  /** De screenshots die het tussenstuk als te laat meldt (zijn bestand --te-laat). */
+  late?: string[];
 }
 
 interface Setup {
@@ -56,6 +58,10 @@ function setup(scripts: Record<"doel-1" | "doel-2", Script>): Setup {
       "for (const [path, content] of Object.entries(scripts[goal].files)) {",
       "  mkdirSync(dirname(path), { recursive: true });",
       "  writeFileSync(path, content);",
+      "}",
+      "if (scripts[goal].late) {",
+      '  const mcp = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1], "utf8")).mcpServers.playwright.args;',
+      '  writeFileSync(mcp[mcp.indexOf("--te-laat") + 1], scripts[goal].late.map((file) => file + "\\n").join(""));',
       "}",
       'process.stdout.write(scripts[goal].lines.join("\\n") + "\\n");',
     ].join("\n"),
@@ -170,6 +176,21 @@ test("V75: een id van een tool-aanroep met een pad erin (../) is nooit de naam v
   assert.match(report, /\*\*Screenshots na de stappen:\*\* 0, /);
 });
 
+test("V75: een screenshot die het tussenstuk als te laat meldde, staat bij zijn stap als 'mogelijk te laat'; een te late screenshot zonder stap verandert niets", async (t) => {
+  const files = { "page-1.yml": solvedPage("landhuis-6x6"), "stappen/toolu_a.png": "a", "stappen/toolu_b.png": "b" };
+  const lines = steps(["toolu_a", "browser_click"], ["toolu_b", "browser_click"]);
+  const late = ["stappen/toolu_b.png", "stappen/zonder-id-9.png", "geen-png"];
+  const s = setup({ "doel-1": { files, lines, late }, "doel-2": { files: { ...files, "page-1.yml": solvedPage("preview:3") }, lines } });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const { runs } = await runExplore(options(s));
+  assert.deepEqual(runs.map((run) => run.lateStepScreenshots), [[2], []]);
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  const goal1 = report.slice(report.indexOf("<summary>Doel 1"), report.indexOf("<summary>Doel 2"));
+  assert.match(goal1, /^1\. `browser_click`[^\n]*\n {3}Resultaat: (?:(?!mogelijk te laat)[^\n])*\n/m);
+  assert.match(goal1, /^2\. `browser_click`[^\n]*\n {3}Resultaat: [^\n]*\[stap-002\.png\]\(doel-1\/stappen\/stap-002\.png\) \(mogelijk te laat: /m);
+  assert.doesNotMatch(report.slice(report.indexOf("<summary>Doel 2")), /mogelijk te laat/);
+});
+
 test("V75: het tussenstuk staat in de configuratie van Claude Code, en zijn screenshots landen in de map waar de runner ze zoekt", async (t) => {
   const lines = steps(["toolu_a", "browser_click"]);
   const s = setup({
@@ -185,13 +206,15 @@ test("V75: het tussenstuk staat in de configuratie van Claude Code, en zijn scre
     assert.deepEqual(Object.keys(mcp.mcpServers), ["playwright"], "alleen Playwright-MCP, via het tussenstuk");
     const server = mcp.mcpServers.playwright!;
     assert.equal(server.command, process.execPath);
-    assert.deepEqual(server.args.slice(0, 3), [o.mcpProxy, o.mcpBin, "--config"]);
-    assert.equal(server.args.length, 4);
-    const playwright = JSON.parse(readFileSync(server.args[3]!, "utf8")) as { outputDir: string; imageResponses: string };
+    assert.deepEqual(server.args.slice(0, 2), [o.mcpProxy, "--te-laat"]);
+    assert.equal(server.args[2], join(s.configDir, `${call.goal}-te-laat.txt`), "de lijst met te late screenshots staat buiten het artefact");
+    assert.deepEqual(server.args.slice(3, 6), [o.mcpBin, "--config", server.args[5]]);
+    assert.equal(server.args.length, 6);
+    const playwright = JSON.parse(readFileSync(server.args[5]!, "utf8")) as { outputDir: string; imageResponses: string };
     assert.equal(playwright.outputDir, call.cwd, `${call.goal}: de screenshots van het tussenstuk landen niet in de map die de runner doorzoekt`);
     assert.equal(call.cwd, join(s.outDir, call.goal));
     assert.equal(playwright.imageResponses, "omit", "een screenshot gaat nooit als plaatje naar de agent");
-    assert.ok(!JSON.stringify(mcp).includes(SECRET) && !readFileSync(server.args[3]!, "utf8").includes(SECRET));
+    assert.ok(!JSON.stringify(mcp).includes(SECRET) && !readFileSync(server.args[5]!, "utf8").includes(SECRET));
   }
 });
 

@@ -112,12 +112,13 @@ const TARGET_VARIABLES = ["E2E_BASE_URL", "VERCEL_AUTOMATION_BYPASS_SECRET"];
 /**
  * Start `playwright test --list` met precies `target` als doel van de E2E: wat er in de
  * omgeving van `npm test` over het doel staat, telt niet mee. Deze functie kijkt zelf niet
- * of starten veilig is; roep haar alleen aan via `listWith` of na `assertListIsSafe`.
+ * of starten veilig is; roep haar alleen aan via `listWith` of na `assertListIsSafe`. `start`
+ * is er voor de test die nagaat welke omgeving het kindproces krijgt.
  */
-function startList(target: Record<string, string>): RunResult {
+function startList(target: Record<string, string>, start: typeof run = run): RunResult {
   const env: NodeJS.ProcessEnv = { ...process.env, ...target, [NESTED]: "1" };
   for (const name of TARGET_VARIABLES) if (!(name in target)) delete env[name];
-  return run("node_modules/.bin/playwright", ["test", "--list", "--reporter=json"], { env });
+  return start("node_modules/.bin/playwright", ["test", "--list", "--reporter=json"], { env });
 }
 
 /** De uitvoer van `playwright test --list` voor de lokale E2E, één keer opgehaald: elke start kost een Node-proces. */
@@ -213,6 +214,24 @@ test("ALG: playwright test --list start niet opnieuw vanuit een test die Playwri
   };
   assert.throws(() => listWith(readConfig(), { [NESTED]: "1" }, start), new RegExp(NESTED));
   assert.equal(starts, 0);
+});
+
+test("ALG: list() start playwright test --list met DAILY_MURDOKU_PLAYWRIGHT_LIST in de omgeving, zodat een genest --list weigert", () => {
+  const started: { command: string; args: string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
+  const fake: typeof run = (command, args, options = {}) => {
+    started.push({ command, args, env: options.env });
+    return { status: 0, signal: null, stdout: "{}", stderr: "" };
+  };
+  startList({}, fake);
+  startList({ E2E_BASE_URL: "https://voorbeeld.invalid" }, fake);
+  assert.equal(started.length, 2);
+  for (const { command, args, env } of started) {
+    assert.equal(command, "node_modules/.bin/playwright");
+    assert.deepEqual(args.slice(0, 2), ["test", "--list"]);
+    assert.equal(env?.[NESTED], "1", `${NESTED} ontbreekt in de omgeving van playwright test --list`);
+    // Met die omgeving weigert een genest --list te starten.
+    assert.throws(() => assertListIsSafe(readConfig(), env ?? {}), new RegExp(NESTED));
+  }
 });
 
 test("ALG: een gestart proces dat blijft hangen wordt na de tijdgrens afgebroken", () => {

@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 
 /*
@@ -10,7 +9,8 @@ import { posix } from "node:path";
  * ingebouwde Node-module. De clue-predicaten horen erbij sinds story F4: de browser controleert
  * een plaatsing met de clue-predicaten (G-4, besluit V38), en die zijn gedeeld (S-2). Uit de
  * verifier, de solver en de generator komt niets. Dat geldt ook voor wat ze indirect
- * binnenhaalt: een bestand uit src/model/ dat "node:fs" importeert, werkt in de browser evenmin.
+ * binnenhaalt: een bestand uit src/model/ dat "node:fs" of een pakket importeert, werkt in de
+ * browser evenmin.
  *
  * Testbestanden (*.test.ts) tellen niet mee: die draaien alleen onder Node.
  *
@@ -89,12 +89,15 @@ function reachable(files: string[], sourceOf: (file: string) => string | undefin
   return [...seen].sort();
 }
 
-/** De imports van een Node-module in alles wat vanuit `files` bereikbaar is, als "bestand -> specifier". */
+/**
+ * De imports van een Node-module of een pakket in alles wat vanuit `files` bereikbaar is, als
+ * "bestand -> specifier". Elke import die niet relatief is, telt: een ingebouwde Node-module
+ * (met of zonder "node:") werkt niet in de browser, en een pakket laadt daar zonder bundler niet.
+ */
 function nodeImports(files: string[], sourceOf: (file: string) => string | undefined): string[] {
   return reachable(files, sourceOf).flatMap((file) =>
     importSpecifiers(sourceOf(file) ?? "")
-      // Een ingebouwde Node-module, met of zonder het voorvoegsel "node:".
-      .filter((specifier) => isBuiltin(specifier))
+      .filter((specifier) => !specifier.startsWith("."))
       .map((specifier) => `${file} -> ${specifier}`),
   );
 }
@@ -110,7 +113,7 @@ test("ALG: src/ui/ importeert alleen uit src/ui/, src/model/ en de clue-predicat
   );
 });
 
-test("ALG: ook wat src/ui/ indirect importeert, gebruikt geen node:-module: de zinnen zijn browservrij", () => {
+test("ALG: ook wat src/ui/ indirect importeert, gebruikt geen node:-module en geen pakket: de zinnen zijn browservrij", () => {
   assert.deepEqual(nodeImports(uiSources(), sourceOnDisk), []);
 });
 
@@ -162,12 +165,12 @@ test("ALG: de controle herkent een import uit node:, uit een andere map, uit src
   ]);
 });
 
-test("ALG: de controle volgt imports door src/model/ heen en vindt daar een node:-module, ook zonder voorvoegsel", () => {
+test("ALG: de controle volgt imports door src/model/ heen en vindt daar een node:-module, ook zonder voorvoegsel, en een pakket", () => {
   const sources: Record<string, string> = {
     "ui/clue-sentence.ts": 'import { clueWellFormedErrors } from "../model/validate-clues.js";',
     "model/validate-clues.ts": 'import type { Puzzle } from "./puzzle.js";\nimport { helper } from "./helper.js";',
     "model/puzzle.ts": 'import { isRecord } from "./format.js";',
-    "model/format.ts": "",
+    "model/format.ts": 'const fc = await import("fast-check");\nimport { x } from "@scope/pakket/sub";',
     "model/helper.ts": 'import { readFileSync } from "node:fs";\nimport { join } from "path";',
     "model/fixture-loader.ts": 'import { readFileSync } from "node:fs";',
   };
@@ -181,6 +184,8 @@ test("ALG: de controle volgt imports door src/model/ heen en vindt daar een node
   ]);
   // model/fixture-loader.ts gebruikt node:fs, maar is niet bereikbaar en telt dus niet mee.
   assert.deepEqual(nodeImports(["ui/clue-sentence.ts"], sourceOf), [
+    "model/format.ts -> @scope/pakket/sub",
+    "model/format.ts -> fast-check",
     "model/helper.ts -> node:fs",
     "model/helper.ts -> path",
   ]);

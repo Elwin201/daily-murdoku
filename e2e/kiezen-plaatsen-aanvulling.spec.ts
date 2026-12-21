@@ -150,7 +150,7 @@ for (const name of GOLDEN_NAMES) {
 
 // --- UI-KEYS ---------------------------------------------------------------------------------
 
-test("UI-KEYS: een verplaatsing wordt aangekondigd met de persoon en de nieuwe cel, in de live-regio voor plaatsingen en niet zichtbaar in de statusregio", async ({ page }) => {
+test("UI-ANNOUNCE: een verplaatsing wordt aangekondigd met de persoon en de nieuwe cel, in de live-regio voor plaatsingen en niet zichtbaar in de statusregio", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
   // De live-regio voor plaatsingen is de enige live-regio die geen statusregio is.
   const live = page.locator('[aria-live]:not([role="status"])');

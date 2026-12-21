@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { FONT_DIR, FONTS, fontFaceCss } from "./fonts.js";
 
@@ -64,6 +65,16 @@ for (const toRoot of ["", "../"]) {
     assert.doesNotMatch(css, /https?:|\/\/|@import|local\(/i);
   });
 }
+
+test("ALG: de README van assets/fonts noemt bij elk font de sha256 van het bestand in de repo", () => {
+  const readme = readFileSync(new URL("README.md", ASSETS), "utf8");
+  for (const { file } of FONTS) {
+    const hash = createHash("sha256").update(readFileSync(new URL(file, ASSETS))).digest("hex");
+    const row = readme.split("\n").find((line) => line.startsWith(`| \`${file}\``));
+    assert.ok(row, `geen rij voor ${file} in de README`);
+    assert.ok(row.includes(`\`${hash}\``), `de README noemt voor ${file} niet de sha256 ${hash}`);
+  }
+});
 
 test("ALG: fontFaceCss geeft twee keer dezelfde tekst", () => {
   assert.equal(fontFaceCss("../"), fontFaceCss("../"));

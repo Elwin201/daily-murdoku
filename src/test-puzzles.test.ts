@@ -89,6 +89,21 @@ test("UI-INDEX: de testpuzzels staan op naam, gesorteerd volgens de UTF-16-code-
   );
 });
 
+test("UI-INDEX: een teken boven U+FFFF (twee code-eenheden, de eerste D800–DBFF) komt vóór een teken in U+E000–U+FFFF: de volgorde is die van de code-eenheden, niet die van de codepunten", async (t) => {
+  const dir = tempDir(t);
+  // Op codepunt: U+E000 < U+FF01 < U+1F600. Op UTF-16-code-eenheden: 0xD83D (begin van U+1F600) < 0xE000 < 0xFF01.
+  const emoji = "\u{1F600}-lach";
+  const privateUse = "\uE000-prive";
+  const fullWidth = "\uFF01-breed";
+  for (const name of [fullWidth, privateUse, emoji]) {
+    copyGolden(dir, "tuinhuis-4x4", name);
+  }
+  assert.deepEqual(
+    (await loadTestPuzzles(dir)).map((testPuzzle) => testPuzzle.title),
+    [emoji, privateUse, fullWidth],
+  );
+});
+
 test("UI-PREVIEW: een fixturemap zonder puzzels geeft geen testpuzzels, een fixturemap die niet bestaat een fout", async (t) => {
   const dir = tempDir(t);
   assert.deepEqual(await loadTestPuzzles(dir), []);

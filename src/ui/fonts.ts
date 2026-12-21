@@ -12,7 +12,7 @@ export interface SiteFont {
   file: string;
   /** Het bestand met de licentie, naast het font. */
   license: string;
-  /** De gewichten die het bestand bevat, als waarde van `font-weight` in `@font-face`. */
+  /** Het bereik van gewichten dat de site van dit font gebruikt, als waarde van `font-weight` in `@font-face`; het bestand zelf heeft een `wght`-as van 100 tot en met 900 (zie assets/fonts/README.md). */
   weight: string;
 }
 

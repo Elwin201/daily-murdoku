@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
-import { e2eTarget } from "./e2e-target.js";
+import { FETCH_ATTEMPTS, e2eTarget, withRetries } from "./e2e-target.js";
 
 /*
  * Waar de E2E-tests tegen draaien (spec §7, rij "E2E"; UI-BUILD; besluiten V69 en V71):
@@ -178,4 +178,34 @@ test("UI-FONTS: elk ander verzoek naar een andere herkomst blijft een probleem, 
   ]) {
     assert.equal(target.isToolbarRequest(url), false, url);
   }
+});
+
+// --- Een verzoek naar de preview opnieuw proberen ----------------------------------------
+
+test("ALG: withRetries geeft het eerste gelukte antwoord, ook na mislukte pogingen, en probeert daarna niet meer", async () => {
+  let calls = 0;
+  const answer = await withRetries(async () => {
+    calls += 1;
+    if (calls < FETCH_ATTEMPTS) throw new Error("socket hang up");
+    return "antwoord";
+  });
+  assert.equal(answer, "antwoord");
+  assert.equal(calls, FETCH_ATTEMPTS);
+
+  let once = 0;
+  assert.equal(await withRetries(async () => ++once), 1);
+  assert.equal(once, 1, "een gelukte poging wordt niet herhaald");
+});
+
+test("ALG: withRetries probeert hoogstens FETCH_ATTEMPTS keer en gooit dan de fout van de laatste poging", async () => {
+  assert.ok(FETCH_ATTEMPTS >= 2 && FETCH_ATTEMPTS <= 5, "een paar pogingen, niet één en niet eindeloos");
+  let calls = 0;
+  await assert.rejects(
+    withRetries(async () => {
+      calls += 1;
+      throw new Error(`poging ${calls}`);
+    }),
+    new RegExp(`^Error: poging ${FETCH_ATTEMPTS}$`),
+  );
+  assert.equal(calls, FETCH_ATTEMPTS);
 });
