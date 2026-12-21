@@ -74,8 +74,9 @@ type TypeWith<Trait extends keyof ClueTraits, Value extends ClueTraits[Trait]> =
  * parameter `person`, `byGender: true` bij een type zonder `gender` of `counts: "clueRoom"`
  * bij een type zonder `room`, dan faalt de typecheck waar die parameter wordt gelezen. Daarom
  * `Clue & { type: … }` en niet `Extract`: `Extract` laat een type dat zijn vorm met een ander
- * deelt (C-ALONE met C-ROOM-CORNER) stil vallen, zodat de fout niet opvalt. De omgekeerde fout,
- * `false` bij een type dat de parameter wel heeft, vangt clue-step.test.ts.
+ * deelt (C-ALONE met C-ROOM-CORNER) stil vallen, zodat de fout niet opvalt. De omgekeerde fout
+ * (`false` bij een type met `person` of `gender`, of een andere `counts` dan `"clueRoom"` bij een
+ * globaal type met `room`) vangt clue-step.test.ts.
  */
 
 /** Noemt `clue` volgens `CLUE_TRAITS` een tweede persoon (L-3)? */

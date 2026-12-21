@@ -6,7 +6,7 @@ import { CLUE_TRAITS } from "./clue-step.js";
 /*
  * De tabel `CLUE_TRAITS` van de solver naast de spec en het puzzelformaat. De solver leidt uit
  * de tabel af welke persoon een clue noemt (L-3) en wie een tellende clue meetelt. Hier staat
- * de tabel naast `CLUE_PARAMETERS`: het formaat weet welke clue-typen een `person` of een
+ * de tabel naast `CLUE_PARAMETERS`: het formaat weet welke clue-typen een `person`, een `room` of een
  * `gender` hebben. Staat een eigenschap aan bij een type zonder die parameter, dan faalt de
  * typecheck al (clue-step.ts); deze tests vangen ook het omgekeerde. Wat de denkstappen met de
  * tabel doen, bewijzen de andere solver-tests.
@@ -30,4 +30,11 @@ test("C-WITH-GENDER: CLUE_TRAITS telt alleen bij C-WITH-GENDER op geslacht: het 
   const byGender = TYPES.filter((type) => CLUE_TRAITS[type].byGender);
   assert.deepEqual(byGender, ["C-WITH-GENDER"]);
   assert.deepEqual(byGender, typesWith("gender"));
+});
+
+test('G-COUNT-ROOM: CLUE_TRAITS telt in de kamer van de clue (counts: "clueRoom") bij precies G-COUNT-ROOM en G-EMPTY-ROOM: de globale clue-typen met de parameter room', () => {
+  const inClueRoom = TYPES.filter((type) => CLUE_TRAITS[type].counts === "clueRoom");
+  assert.deepEqual([...inClueRoom].sort(), ["G-COUNT-ROOM", "G-EMPTY-ROOM"]);
+  // C-ROOM heeft ook een room, maar gaat over de cel van de eigenaar en telt niet.
+  assert.deepEqual(inClueRoom, typesWith("room").filter((type) => type.startsWith("G-")));
 });
