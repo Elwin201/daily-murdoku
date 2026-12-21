@@ -15,6 +15,7 @@ import {
 } from "./site.js";
 import { TestPuzzleError, loadTestPuzzles, type TestPuzzle } from "./test-puzzles.js";
 import { ClueSentenceError } from "./ui/clue-sentence.js";
+import { FONT_DIR, FONTS } from "./ui/fonts.js";
 
 /*
  * De build van de site (spec UI-BUILD, UI-PREVIEW, UI-INDEX). `src/build-site.ts` roept
@@ -82,6 +83,9 @@ const TEST_PUZZLE_DIR = dirname(testPuzzlePath("x"));
 
 /** De map met de gebouwde modules: dit bestand draait zelf uit `dist/`. */
 const DIST_DIR = fileURLToPath(new URL("./", import.meta.url));
+
+/** UI-FONTS: de fonts en hun licenties in de repo. `tsc` kopieert ze niet, dus het pad loopt vanuit `dist/` terug. */
+const FONT_ASSETS_DIR = fileURLToPath(new URL("../assets/fonts/", import.meta.url));
 
 /**
  * De mappen onder `src/` waar de browsercode niets uit mag halen: de browser controleert een
@@ -184,6 +188,9 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  * - twee testpuzzels dezelfde pagina zouden krijgen, bijvoorbeeld een golden fixture
  *   "preview-1" naast de testseed "preview:1": een `TestPuzzleError`.
  *
+ * Elke build zet de fonts van de site met hun licenties in `FONT_DIR` (UI-FONTS): de pagina's
+ * verwijzen ernaar met `@font-face`.
+ *
  * Elke build haalt eerst de map met testpuzzelpagina's en de map met browsercode van een
  * eerdere build uit `outDir` weg, zodat een productiebuild in een map waar een preview-build
  * stond geen testpuzzel bevat. Andere bestanden in `outDir` blijven staan.
@@ -192,7 +199,7 @@ export async function buildSite({ vercelEnv, outDir, fixtureDir, testSeeds = TES
   const kind = buildKind(vercelEnv);
 
   // Eerst alle bestanden maken, dan pas schrijven: faalt er één, dan staat er niets.
-  const pages = new Map<string, string>();
+  const pages = new Map<string, string | Buffer>();
   const reports: TestSeedReport[] = [];
   if (kind === "preview") {
     // Eerst de golden fixtures: die kosten geen tijd, dus een fout daarin blijkt meteen.
@@ -230,13 +237,17 @@ export async function buildSite({ vercelEnv, outDir, fixtureDir, testSeeds = TES
   }
   // UI-RULES: de spelregels staan in elke build.
   pages.set(RULES_PAGE_PATH, renderRulesPage());
+  // UI-FONTS: de fonts komen van de eigen site, in elke build, met hun licentie ernaast.
+  for (const file of FONTS.flatMap(({ file, license }) => [file, license])) {
+    pages.set(`${FONT_DIR}/${file}`, await readFile(join(FONT_ASSETS_DIR, file)));
+  }
 
   await rm(join(outDir, TEST_PUZZLE_DIR), { recursive: true, force: true });
   await rm(join(outDir, BROWSER_MODULE_DIR), { recursive: true, force: true });
-  for (const [path, html] of pages) {
+  for (const [path, content] of pages) {
     const file = join(outDir, path);
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, html);
+    await writeFile(file, content);
   }
   return { kind, files: [...pages.keys()], testSeeds: reports };
 }

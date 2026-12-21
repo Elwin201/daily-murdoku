@@ -5,8 +5,8 @@
  * nummers langs de rand (UI-AXIS), de plaats van een fiche op een cel (UI-CHIP) en de legenda.
  * De pagina zet `BOARD_CSS` in een `<style>`-element.
  *
- * Fonts en de verdere huisstijl horen hier niet: het bord neemt het lettertype van de pagina
- * over. Deze code draait ook in de browser: ze importeert niets.
+ * Het bord ligt als een vel papier op de pagina (mock-up v0.1) en neemt het lettertype van de
+ * pagina over. Deze code draait ook in de browser: ze importeert niets.
  */
 
 /** UI-WALL: de dikte van een muur en van de rand rond het bord, in CSS-pixels. */
@@ -54,6 +54,10 @@ export const BOARD_CSS: string = [
   `.board-section{display:flex;flex-direction:column;gap:16px;color:${INK}}`,
   // Het bord met de nummers erboven en links ervan.
   ".board-frame{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px}",
+  // Vanaf een breedte van 600 pixels ligt het bord op een vel papier: lichter dan de pagina, met
+  // een dunne rand en een zachte schaduw. Op een telefoon niet: daar is elke pixel nodig voor
+  // de cellen (UI-MOBILE) en voor de ruimte tussen kamernaam en fiche (UI-ROOM).
+  "@media (min-width:600px){.board-frame{padding:18px;border:1px solid #D8CDB8;background-color:#FBF7EE;box-shadow:0 1px 0 #D8CDB8,0 12px 24px -16px rgba(43,38,34,.35)}}",
   ".axis{display:grid;font-size:12px;line-height:1;color:#5C534B}",
   ".axis span{display:flex;align-items:center;justify-content:center}",
   `.axis-cols{grid-column:2;grid-row:1;grid-template-columns:repeat(var(--board-size),minmax(0,1fr));padding:0 ${WALL_WIDTH_PX}px}`,

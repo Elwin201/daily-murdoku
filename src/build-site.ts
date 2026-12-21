@@ -31,7 +31,7 @@ try {
   for (const report of result.testSeeds) console.log(testSeedLogLine(report));
   const kind = result.kind === "preview" ? "preview-build" : "productiebuild";
   const pages = result.files.filter((file) => file.endsWith(".html")).length;
-  const modules = result.files.length - pages;
+  const modules = result.files.filter((file) => file.endsWith(".js")).length;
   console.log(
     `Site gebouwd in ${outDir}: ${kind}, ${pages} ${pages === 1 ? "pagina" : "pagina's"}${modules === 0 ? "" : ` en ${modules} modules met browsercode`}`,
   );

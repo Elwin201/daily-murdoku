@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { renderPage } from "./site.js";
 import { buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
+import { FONT_DIR, FONTS } from "./ui/fonts.js";
 
 /*
  * Aanvulling op src/site-builder.test.ts voor story F2c (UI-BUILD, UI-PREVIEW, UI-INDEX,
@@ -16,6 +17,11 @@ import { buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResul
  * Alle bouwsels staan in tijdelijke mappen: src/fixtures/golden/ en public/ blijven ongemoeid.
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
+
+/** UI-FONTS: de fonts en hun licenties die elke build in de map fonts/ zet, gesorteerd. */
+const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
+  .map((file) => `${FONT_DIR}/${file}`)
+  .sort();
 
 /**
  * De build zonder gegenereerde testpuzzels (`testSeeds: []`). De tests in dit bestand gaan over
@@ -40,9 +46,9 @@ function filesIn(dir: string): string[] {
     .sort();
 }
 
-/** De pagina's van een build: alle bestanden behalve de browsercode onder js/ (story F3a). */
+/** De pagina's van een build: alle bestanden behalve de browsercode onder js/ (story F3a) en de fonts (UI-FONTS). */
 function pagesIn(dir: string): string[] {
-  return filesIn(dir).filter((file) => !file.startsWith("js/"));
+  return filesIn(dir).filter((file) => !file.startsWith("js/") && !file.startsWith(`${FONT_DIR}/`));
 }
 
 const read = (dir: string, file: string): string => readFileSync(join(dir, file), "utf8");
@@ -90,7 +96,7 @@ for (const vercelEnv of NOT_PREVIEW) {
     const outDir = tempDir(t);
     const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
     assert.equal(result.kind, "production");
-    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
     assert.doesNotMatch(read(outDir, "index.html"), /<a\b|href=|<ul|<li/i);
     // UI-RULES: de spelregels zijn een vaste pagina, in elke build dezelfde.
@@ -154,7 +160,7 @@ test("G-4: een sentinel-fixture met unieke namen en een unieke oplossing staat i
   await buildSite({ vercelEnv: "production", outDir: emptyDir, fixtureDir });
   await buildSite({ vercelEnv: "production", outDir: previewDir, fixtureDir });
   for (const outDir of [emptyDir, previewDir]) {
-    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
     const text = filesIn(outDir).map((file) => `${file}\n${read(outDir, file)}`).join("\n");
     for (const marker of markers) assert.ok(!text.includes(marker), `de productiebuild bevat ${marker}`);
     assert.doesNotMatch(text, /placements|formatVersion/);
@@ -252,7 +258,7 @@ for (const [what, edit] of BAD_DIFFICULTY) {
     assert.deepEqual(filesIn(outDir), []);
     // Een productiebuild uit dezelfde map slaagt: hij leest geen testpuzzel.
     await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
   });
 }
 
