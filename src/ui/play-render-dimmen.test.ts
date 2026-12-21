@@ -43,7 +43,7 @@ interface BoardCell {
 
 /** Alle cellen van een bord, in leesvolgorde. */
 function boardCells(html: string, size: number): BoardCell[][] {
-  const found = [...html.matchAll(/<button type="button" class="(cell[^"]*)" data-row="(\d+)" data-col="(\d+)" aria-label="([^"]*)">/g)];
+  const found = [...html.matchAll(/<button type="button" class="(cell[^"]*)" data-row="(\d+)" data-col="(\d+)" aria-label="([^"]*)"[^>]*>/g)];
   assert.equal(found.length, size * size);
   const grid: BoardCell[][] = Array.from({ length: size }, () => []);
   for (const match of found) {

@@ -1,7 +1,8 @@
 import type { ParseResult } from "../model/format.js";
-import { parsePuzzle } from "../model/puzzle.js";
+import { parsePuzzle, type Cell } from "../model/puzzle.js";
 import { parseSolution } from "../model/solution.js";
 import { renderBoard } from "./board.js";
+import { arrowTarget } from "./board-keys.js";
 import { renderDossier } from "./dossier.js";
 import {
   MESSAGE_DURATION_MS,
@@ -43,7 +44,8 @@ import { progressKey, restoreProgress, serializeProgress } from "./saved-progres
  *
  * Dit is het enige bestand met DOM-code. Het draait alleen in de browser; de tests ervan zijn
  * de E2E-tests (e2e/kiezen-plaatsen.spec.ts, e2e/dimmen-doorstrepen.spec.ts,
- * e2e/controleren-vergrendelen.spec.ts en e2e/voortgang-bewaren.spec.ts).
+ * e2e/controleren-vergrendelen.spec.ts, e2e/voortgang-bewaren.spec.ts en
+ * e2e/toetsenbord.spec.ts).
  * tsconfig.browser.json controleert het met de typen van de DOM en zonder die van Node.
  */
 
@@ -152,6 +154,13 @@ function forget(): void {
 // UI-SAVE: gegevens die niet bij deze puzzel horen of ongeldig zijn, geven een leeg bord.
 let state: PlayState = restoreProgress(puzzle, readSaved());
 
+/**
+ * UI-KEYS: de cel van het bord die met Tab te bereiken is (roving tabindex). Het bord is één
+ * tabstop: de laatste cel die de focus had, of [0, 0] zolang dat er geen is. Een klik of een
+ * pijltje maakt een andere cel de tabstop.
+ */
+let tabStop: Cell = [0, 0];
+
 /** De timer die de zichtbare melding weghaalt; `undefined` als er geen loopt. */
 let messageTimer: number | undefined;
 
@@ -182,7 +191,7 @@ function showMessage(): void {
 /** Tekent bord en dossier opnieuw uit de toestand, en zet de focus terug waar hij stond. */
 function draw(): void {
   const restoreFocus = rememberFocus();
-  element(".board-section").outerHTML = renderBoard(puzzle, state).trim();
+  element(".board-section").outerHTML = renderBoard(puzzle, state, tabStop).trim();
   element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
   restoreFocus();
 }
@@ -252,6 +261,36 @@ document.addEventListener("click", (event) => {
     update(restartPuzzle());
     forget();
   }
+});
+
+/** De cel van het bord waar dit element op staat, of `undefined` als het niet op het bord staat. */
+function cellOf(target: EventTarget | null): HTMLElement | undefined {
+  return target instanceof Element ? (target.closest<HTMLElement>(".cell") ?? undefined) : undefined;
+}
+
+// UI-KEYS: krijgt een cel de focus, met een klik, met Tab of met een pijltje, dan wordt zij de
+// tabstop van het bord: alleen zij heeft tabindex 0. Zo komt Tab later weer op deze cel uit.
+document.addEventListener("focusin", (event) => {
+  const cell = cellOf(event.target);
+  if (cell === undefined) return;
+  tabStop = [Number(cell.dataset.row), Number(cell.dataset.col)];
+  // Alleen de oude en de nieuwe tabstop veranderen; was deze cel het al, dan verandert er niets.
+  for (const other of document.querySelectorAll<HTMLElement>('.cell[tabindex="0"]')) {
+    if (other !== cell) other.tabIndex = -1;
+  }
+  if (cell.tabIndex !== 0) cell.tabIndex = 0;
+});
+
+// UI-KEYS: de pijltjestoetsen verplaatsen de focus tussen de cellen en stoppen aan de rand. Met
+// Alt, Ctrl, Meta of Shift erbij doet de pagina niets: die combinaties zijn van de browser.
+document.addEventListener("keydown", (event) => {
+  const cell = cellOf(event.target);
+  if (cell === undefined || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const next = arrowTarget([Number(cell.dataset.row), Number(cell.dataset.col)], event.key, puzzle.size);
+  if (next === undefined) return;
+  // Een pijltje scrolt de pagina niet, ook niet aan de rand van het bord.
+  event.preventDefault();
+  document.querySelector<HTMLElement>(`.cell[data-row="${next[0]}"][data-col="${next[1]}"]`)?.focus();
 });
 
 // UI-TICK: een afvinkvakje is aan- of uitgezet, met de muis, door een klik op de zin of met de

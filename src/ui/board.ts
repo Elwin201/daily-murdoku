@@ -25,6 +25,11 @@ export function cellKey([row, col]: Cell): string {
   return `${row},${col}`;
 }
 
+/** Ligt de cel op een bord van `size × size`? */
+function isOnBoard([row, col]: Cell, size: number): boolean {
+  return Number.isInteger(row) && Number.isInteger(col) && row >= 0 && row < size && col >= 0 && col < size;
+}
+
 /** Het objecttype op elke cel die een object heeft, met `cellKey` als sleutel (R-OBJ-0, R-OBJ-3). */
 function objectTypesByCell(puzzle: Puzzle): Map<string, ObjectType> {
   const types = new Map<string, ObjectType>();
@@ -86,13 +91,18 @@ function axis(className: string, size: number): string {
  *   legenda verklaart het dimmen ("Rij of kolom al bezet").
  * - UI-CROSS: een doorgestreepte cel heeft de class `crossed`, en haar naam eindigt op
  *   "doorgestreept".
+ * - UI-KEYS: het bord is één tabstop (roving tabindex): cel `tabStop` heeft `tabindex="0"`,
+ *   elke andere cel `tabindex="-1"`. Zonder `tabStop`, of met een cel buiten het bord, is dat
+ *   [0, 0]. De pijltjestoetsen verplaatsen de tabstop in de browser (board-keys.ts, play.ts).
  *
  * De puzzel moet structureel geldig zijn (V-STRUCT). Verwijst een cel naar een kamer die niet
  * in `rooms` staat, of heeft een object een type buiten de catalogus, dan gooit de functie een
  * fout: er komt geen half bord terug. De puzzel en de toestand veranderen niet.
  */
-export function renderBoard(puzzle: Puzzle, state?: PlayState): string {
+export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): string {
   const size = puzzle.size;
+  // UI-KEYS: de ene cel die met Tab te bereiken is. Ligt `tabStop` niet op het bord, dan [0, 0].
+  const [stopRow, stopCol] = tabStop !== undefined && isOnBoard(tabStop, size) ? tabStop : [0, 0];
   const roomIndexById = new Map(puzzle.rooms.map((room, index) => [room.id, index]));
   const objectTypes = objectTypesByCell(puzzle);
   const chips = chipsByCell(puzzle, state);
@@ -156,7 +166,7 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState): string {
         occupant === undefined ? "" : occupant.chip,
       ].join("");
       cells.push(
-        `<button type="button" class="${classes.join(" ")}" data-row="${row}" data-col="${col}" aria-label="${escapeHtml(name.join(", "))}">${content}</button>`,
+        `<button type="button" class="${classes.join(" ")}" data-row="${row}" data-col="${col}" aria-label="${escapeHtml(name.join(", "))}" tabindex="${row === stopRow && col === stopCol ? 0 : -1}">${content}</button>`,
       );
     }
   }

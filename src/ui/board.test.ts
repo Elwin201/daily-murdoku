@@ -657,7 +657,7 @@ test("ALG: een kamernaam met aanhalingstekens breekt niet uit het attribuut", ()
   const first = cellAt(html, 2, [0, 0]);
   assert.equal(nameOf(first), `Rij 1, kolom 1, ${evil}`);
   // De knop heeft alleen zijn eigen attributen: de naam heeft er geen toegevoegd.
-  assert.deepEqual(Object.keys(first.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "type"]);
+  assert.deepEqual(Object.keys(first.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "tabindex", "type"]);
   assert.ok(!html.includes('onclick="'), html);
   assert.ok(!html.includes("x='"), html);
   assert.deepEqual(cellsShowing(html, 2, evil), ["0,0"]);
@@ -1006,7 +1006,7 @@ test("ALG: kamernamen met & ' \" < > komen ongeschonden terug na het lezen van d
     assert.equal(cellsShowing(html, 4, room.name).length, 1, room.name);
   }
   for (const cell of cells(html)) {
-    assert.deepEqual(Object.keys(cell.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "type"], nameOf(cell));
+    assert.deepEqual(Object.keys(cell.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "tabindex", "type"], nameOf(cell));
   }
   assert.equal(nameOf(cellAt(html, 4, [0, 0])), "Rij 1, kolom 1, A&B");
   assert.equal(nameOf(cellAt(html, 4, [0, 2])), "Rij 1, kolom 3, Tom's");
