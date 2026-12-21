@@ -13,6 +13,7 @@
     "test:property:local": "tsc && node dist/property/run-local.js",
     "gate:daily": "tsc && node dist/run-daily-gate.js",
     "test:e2e": "playwright test",
+    "explore": "tsc && node dist/explore/run.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json && tsc -p tsconfig.browser.json",
     "lint": "biome lint --error-on-warnings src e2e playwright.config.ts",
     "audit": "npm audit --audit-level=high"

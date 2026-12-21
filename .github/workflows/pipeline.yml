@@ -184,6 +184,83 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  explore:
+    name: Exploratieve E2E (adviserend, alleen op main)
+    # Spec §7 en besluit V75: bij elke push naar main probeert een AI-agent (Claude Code
+    # headless met Sonnet en Playwright-MCP) twee doelen te halen op de preview-deploy van deze
+    # commit, dezelfde URL als de job e2e. Adviserend: niets wacht op deze job, en met
+    # continue-on-error maakt hij de run niet rood. Haalt hij een doel niet, dan is de job zelf
+    # rood en maakt explore-issue een issue. Het rapport met elke stap staat in de samenvatting
+    # van de run en, met de screenshots en de ruwe stroom, in het artefact.
+    # De agent draait via het abonnement (CLAUDE_CODE_OAUTH_TOKEN), niet via API-facturering;
+    # er staat geen ANTHROPIC_API_KEY in deze job. Het bypass-geheim gaat alleen als header naar
+    # de herkomst van de preview (src/explore/init-page.ts) en staat in geen bestand. Geen trace
+    # of video; de runner lakt geheimen weg in alles wat hij schrijft.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [deploy-preview]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    env:
+      CLAUDE_CODE_VERSION: "2.1.349"
+      PLAYWRIGHT_MCP_VERSION: "0.0.88"
+    outputs:
+      failed: ${{ steps.verdict.outputs.failed }}
+      goals: ${{ steps.explore.outputs.goals_not_reached }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Claude Code en Playwright-MCP alleen voor deze job, met een vaste versie; Chromium in
+      # de versie van Playwright-MCP.
+      - run: npm install --prefix "$RUNNER_TEMP/explore-tools" --no-save --no-audit --no-fund "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@playwright/mcp@$PLAYWRIGHT_MCP_VERSION"
+      - run: $RUNNER_TEMP/explore-tools/node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - id: explore
+        run: npm run explore
+        env:
+          EXPLORE_BASE_URL: ${{ needs.deploy-preview.outputs.url }}
+          EXPLORE_CLAUDE_BIN: ${{ runner.temp }}/explore-tools/node_modules/.bin/claude
+          EXPLORE_MCP_BIN: ${{ runner.temp }}/explore-tools/node_modules/.bin/playwright-mcp
+          EXPLORE_OUT_DIR: ${{ runner.temp }}/explore-report
+          EXPLORE_CONFIG_DIR: ${{ runner.temp }}/explore-config
+          EXPLORE_GOAL_TIMEOUT_MINUTES: "15"
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      # Alleen de uitvoermap: rapport, screenshots (na elke stap en van de agent), snapshots en de
+      # ruwe stroom, zonder geheim. De configuratie staat in een andere map en gaat niet mee. De
+      # naam bevat de poging, zodat "Re-run failed jobs" niet botst met het artefact van de eerste.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: verkenning-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/explore-report
+          retention-days: 30
+          if-no-files-found: ignore
+      - id: verdict
+        if: ${{ !cancelled() }}
+        run: echo "failed=${{ steps.explore.outcome != 'success' }}" >> "$GITHUB_OUTPUT"
+
+  explore-issue:
+    name: Issue bij een rode verkenning op main
+    # Besluit V75: haalt de verkenning een doel niet, of draaide ze niet goed, dan één issue per
+    # commit, net als e2e-issue. Alleen deze job mag issues schrijven. Niet als explore is
+    # overgeslagen, bijvoorbeeld omdat de preview-deploy rood was.
+    if: ${{ !cancelled() && needs.explore.outputs.failed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [explore]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/explore-issue.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPLORE_GOALS: ${{ needs.explore.outputs.goals }}
+
   deploy-production:
     name: Deploy production (Vercel)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
