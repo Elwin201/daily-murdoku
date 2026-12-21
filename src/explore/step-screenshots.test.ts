@@ -183,3 +183,49 @@ test("V75: als los programma zet het tussenstuk de berichten per regel door naar
     ],
   );
 });
+
+test("V75: komt de screenshot niet binnen de tijdgrens, dan meldt het tussenstuk hem als mogelijk te laat; een screenshot op tijd niet", async () => {
+  const late: string[] = [];
+  const sent: Message[] = [];
+  const h = stepScreenshots(
+    { toServer: (line) => sent.push(JSON.parse(line)), toClient: () => undefined },
+    { timeoutMs: 50, onLate: (file) => late.push(file) },
+  );
+  h.fromClient(JSON.stringify({ jsonrpc: "2.0", ...call(1, "browser_click", "toolu_optijd") }));
+  h.fromClient(JSON.stringify({ jsonrpc: "2.0", ...call(2, "browser_click", "toolu_traag") }));
+  h.fromServer(JSON.stringify({ jsonrpc: "2.0", ...answer(1) }));
+  h.fromServer(JSON.stringify({ jsonrpc: "2.0", ...answer(2) }));
+  const shots = sent.filter((message) => (message.params as { name?: string }).name === "browser_take_screenshot");
+  h.fromServer(JSON.stringify({ jsonrpc: "2.0", ...answer(shots[0]!.id) }));
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.deepEqual(late, ["stappen/toolu_traag.png"]);
+  // Komt het antwoord op de screenshot daarna alsnog, dan verandert er niets.
+  h.fromServer(JSON.stringify({ jsonrpc: "2.0", ...answer(shots[1]!.id) }));
+  assert.deepEqual(late, ["stappen/toolu_traag.png"]);
+});
+
+test("V75: als los programma schrijft het tussenstuk met --te-laat de naam van elke te late screenshot in dat bestand, één per regel", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "explore-proxy-laat-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const server = join(dir, "server.mjs");
+  // Deze server antwoordt op alles behalve op een screenshot.
+  writeFileSync(
+    server,
+    [
+      'import { createInterface } from "node:readline";',
+      "createInterface({ input: process.stdin }).on('line', (line) => {",
+      "  const message = JSON.parse(line);",
+      '  if (message.id !== undefined && message.params.name !== "browser_take_screenshot") process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "ok" }] } }) + "\\n");',
+      "});",
+    ].join("\n"),
+  );
+  const lateLog = join(dir, "te-laat.txt");
+  const proxy = fileURLToPath(new URL("./mcp-proxy.js", import.meta.url));
+  const child = spawn(process.execPath, [proxy, "--te-laat", lateLog, "--tijdgrens-ms", "50", process.execPath, server], { stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...call(1, "browser_click", "toolu_traag") })}\n`);
+  assert.equal(JSON.parse(String((await lines.next()).value)).id, 1);
+  child.stdin.end();
+  await new Promise((resolve) => child.on("close", resolve));
+  assert.equal(readFileSync(lateLog, "utf8"), "stappen/toolu_traag.png\n");
+});

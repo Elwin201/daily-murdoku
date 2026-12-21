@@ -444,3 +444,33 @@ test("V75: maakte de agent geen eind-screenshot eind.png, dan zegt het rapport d
   const present = renderReport(META, [withShots({ 1: "stappen/stap-001.png" })]);
   assert.doesNotMatch(present, /Eind-screenshot/);
 });
+
+const ALL_SHOTS_MISSING = /\*\*Let op:\*\* bij geen enkele stap staat een screenshot/;
+
+test("V75: ontbreken alle screenshots na de stappen terwijl er stappen waren die er een hoorden te krijgen, dan zegt het rapport dat duidelijk, zonder het oordeel te veranderen", () => {
+  const missing = withShots({});
+  const report = renderReport(META, [missing]);
+  assert.match(report, ALL_SHOTS_MISSING);
+  // Drie stappen in de sessie veranderen de pagina (twee klikken en een navigatie); het rapport noemt dat aantal.
+  assert.match(report, /terwijl 3 stappen er een hoorden te krijgen/);
+  assert.match(report, /id van de tool-aanroep/);
+  assert.equal(missing.verdict.reached, true);
+  assert.match(report, /\| 1 \| [^|]+ \| doel gehaald \|/);
+});
+
+test("V75: is er minstens één screenshot na een stap, of geen stap die de pagina kan veranderen, dan staat de opmerking over ontbrekende screenshots er niet", () => {
+  assert.doesNotMatch(renderReport(META, [withShots({ 1: "stappen/stap-001.png" })]), ALL_SHOTS_MISSING);
+  const onlyLooking = run(GOAL_1, [init(), toolUse("t1", "browser_snapshot", {}), toolResult("t1", SOLVED_LANDHUIS), result("Klaar.\nOORDEEL: GEHAALD")]);
+  assert.doesNotMatch(renderReport(META, [{ ...onlyLooking, stepScreenshots: {} }]), ALL_SHOTS_MISSING);
+  assert.doesNotMatch(renderReport(META, [run(GOAL_1, [])]), ALL_SHOTS_MISSING);
+});
+
+test("V75: een screenshot die pas na de tijdgrens van het tussenstuk kwam, staat in het rapport als 'mogelijk te laat'; de andere niet", () => {
+  const report = renderReport(META, [{ ...withShots({ 1: "stappen/stap-001.png", 2: "stappen/stap-002.png" }), lateStepScreenshots: [2] }]);
+  const section = report.slice(report.indexOf("<details"));
+  const step1 = section.slice(section.indexOf("\n1. "), section.indexOf("\n2. "));
+  const step2 = section.slice(section.indexOf("\n2. "), section.indexOf("\n3. "));
+  assert.doesNotMatch(step1, /mogelijk te laat/);
+  assert.match(step2, /screenshot na de stap: \[stap-002\.png\]\(doel-1\/stappen\/stap-002\.png\) \(mogelijk te laat: /);
+  assert.match(step2, /na de tijdgrens van 15 s/);
+});

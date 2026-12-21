@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { ALLOWED_TOOLS } from "./command.js";
 import { type Goal, SHOW_SOLUTION, SHOW_SOLUTION_ANNOUNCEMENT, SOLVED, VERDICT_GOAL_NOT_REACHED, VERDICT_GOAL_REACHED } from "./goals.js";
-import { SCREENSHOT_AFTER } from "./step-screenshots.js";
+import { SCREENSHOT_AFTER, SCREENSHOT_TIMEOUT_MS } from "./step-screenshots.js";
 import { MCP_PREFIX, type Session, type ToolStep } from "./stream.js";
 
 /*
@@ -46,6 +46,11 @@ export interface GoalRun {
   readonly screenshots: readonly string[];
   /** De screenshot na elke stap die de pagina kan veranderen (step-screenshots.ts): stapnummer → pad in die map. */
   readonly stepScreenshots?: Readonly<Record<number, string>>;
+  /**
+   * De stappen waarvan de screenshot pas na de tijdgrens van het tussenstuk kwam: de agent had
+   * zijn antwoord toen al, dus de screenshot kan een latere stand van de pagina tonen.
+   */
+  readonly lateStepScreenshots?: readonly number[];
   readonly durationMs: number;
 }
 
@@ -261,6 +266,8 @@ const quote = (text: string): string =>
     .map((line) => `> ${line}`.trimEnd())
     .join("\n");
 
+const LATE_NOTE = `(mogelijk te laat: de screenshot kwam na de tijdgrens van ${SCREENSHOT_TIMEOUT_MS / 1000} s, toen de agent al verder kon; hij kan een latere stand van de pagina tonen)`;
+
 function goalSection(run: GoalRun): string[] {
   const { goal, session, verdict, dir } = run;
   const out: string[] = [];
@@ -277,6 +284,15 @@ function goalSection(run: GoalRun): string[] {
   const stepShots = Object.entries(run.stepScreenshots ?? {}).map(([number, file]) => ({ number: Number(number), file }));
   out.push(`**Screenshots van de agent:** ${agentShots.length === 0 ? "geen" : agentShots.join(", ")}`, "");
   out.push(`**Screenshots na de stappen:** ${stepShots.length}, bij de stappen hieronder (in ${dir}/stappen/)`, "");
+  const expected = session.entries.filter((entry) => entry.kind === "step" && SCREENSHOT_AFTER.has(entry.step.tool)).length;
+  if (stepShots.length === 0 && expected > 0) {
+    out.push(
+      `**Let op:** bij geen enkele stap staat een screenshot, terwijl ${expected} ${expected === 1 ? "stap er een hoorde" : "stappen er een hoorden"} te krijgen. ` +
+        "Mogelijk stuurde Claude Code het id van de tool-aanroep niet mee (dan heten de screenshots stappen/zonder-id-….png en staan ze hierboven bij de screenshots van de agent), " +
+        "of maakte het tussenstuk geen screenshots. Het oordeel verandert hier niet door.",
+      "",
+    );
+  }
   if (!run.screenshots.includes("eind.png")) {
     const last = stepShots.sort((a, b) => a.number - b.number).at(-1);
     out.push(
@@ -306,7 +322,8 @@ function goalSection(run: GoalRun): string[] {
     const marker = verdict.violationSteps.includes(step.number) ? " **overtreding**" : "";
     out.push(`${step.number}. ${code(step.tool)} ${code(truncate(JSON.stringify(step.input), 300))}${marker}  `);
     const shot = run.stepScreenshots?.[step.number];
-    const shotText = shot !== undefined ? ` · screenshot na de stap: ${link(shot)}` : SCREENSHOT_AFTER.has(step.tool) ? " · screenshot na de stap: ontbreekt" : "";
+    const late = run.lateStepScreenshots?.includes(step.number) ? ` ${LATE_NOTE}` : "";
+    const shotText = shot !== undefined ? ` · screenshot na de stap: ${link(shot)}${late}` : SCREENSHOT_AFTER.has(step.tool) ? " · screenshot na de stap: ontbreekt" : "";
     out.push(`   Resultaat: ${summarizeResult(step, dir)}${shotText}`, "");
   }
   if (!verdict.reached && steps.length > 0) out.push(`Laatste stap: ${steps.length}`, "");

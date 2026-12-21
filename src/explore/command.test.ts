@@ -120,11 +120,19 @@ test("V75: de MCP-configuratie start alleen Playwright-MCP, via het tussenstuk d
     proxy: "/repo/dist/explore/mcp-proxy.js",
     mcpBin: "/opt/tools/node_modules/.bin/playwright-mcp",
     playwrightConfig: "/tmp/x/playwright.json",
+    lateLog: "/tmp/x/doel-1-te-laat.txt",
   });
   assert.deepEqual(Object.keys(config.mcpServers), ["playwright"]);
   assert.deepEqual(config.mcpServers.playwright, {
     command: "/usr/bin/node",
-    args: ["/repo/dist/explore/mcp-proxy.js", "/opt/tools/node_modules/.bin/playwright-mcp", "--config", "/tmp/x/playwright.json"],
+    args: [
+      "/repo/dist/explore/mcp-proxy.js",
+      "--te-laat",
+      "/tmp/x/doel-1-te-laat.txt",
+      "/opt/tools/node_modules/.bin/playwright-mcp",
+      "--config",
+      "/tmp/x/playwright.json",
+    ],
   });
 });
 

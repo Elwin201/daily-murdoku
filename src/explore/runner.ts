@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { claudeArgs, MODEL, mcpServerConfig, playwrightMcpConfig, previewTarget } from "./command.js";
 import { GOALS } from "./goals.js";
@@ -152,6 +152,12 @@ function numberStepScreenshots(dir: string, session: Session): Record<number, st
   return numbered;
 }
 
+/** De screenshots die het tussenstuk als te laat meldde (mcp-proxy.ts, `--te-laat`); geen bestand is geen. */
+function lateScreenshots(path: string): Set<string> {
+  if (!existsSync(path)) return new Set();
+  return new Set(readFileSync(path, "utf8").split("\n").filter((line) => line !== ""));
+}
+
 /**
  * De omgeving van een sessie: die van de runner, met de URL van de preview en zonder
  * `ANTHROPIC_API_KEY`. Die sleutel zou voorgaan op het abonnement (CLAUDE_CODE_OAUTH_TOKEN of de
@@ -175,10 +181,12 @@ export async function runExplore(options: ExploreOptions): Promise<{ exitCode: n
     mkdirSync(dir, { recursive: true });
     const playwrightConfig = join(options.configDir, `${goal.id}-playwright-mcp.json`);
     const mcpConfig = join(options.configDir, `${goal.id}-mcp.json`);
+    const lateLog = join(options.configDir, `${goal.id}-te-laat.txt`);
+    rmSync(lateLog, { force: true });
     writeFileSync(playwrightConfig, JSON.stringify(playwrightMcpConfig({ origin: target.origin, outputDir: dir, initPage: options.initPage }), null, 2));
     writeFileSync(
       mcpConfig,
-      JSON.stringify(mcpServerConfig({ node: process.execPath, proxy: options.mcpProxy, mcpBin: options.mcpBin, playwrightConfig }), null, 2),
+      JSON.stringify(mcpServerConfig({ node: process.execPath, proxy: options.mcpProxy, mcpBin: options.mcpBin, playwrightConfig, lateLog }), null, 2),
     );
 
     const started = Date.now();
@@ -204,6 +212,8 @@ export async function runExplore(options: ExploreOptions): Promise<{ exitCode: n
     writeFileSync(join(options.outDir, `${goal.id}.stderr.txt`), redact(output.stderr, secrets));
 
     const session = parseStream(stream);
+    const late = lateScreenshots(lateLog);
+    const lateStepScreenshots = session.entries.flatMap((entry) => (entry.kind === "step" && late.has(stepScreenshotFile(entry.step.id) ?? "") ? [entry.step.number] : []));
     const stepScreenshots = numberStepScreenshots(dir, session);
     const fromSteps = new Set(Object.values(stepScreenshots));
     runs.push({
@@ -213,6 +223,7 @@ export async function runExplore(options: ExploreOptions): Promise<{ exitCode: n
       dir: goal.id,
       screenshots: filesIn(dir, /\.(png|jpe?g)$/i).filter((file) => !fromSteps.has(file)),
       stepScreenshots,
+      lateStepScreenshots: lateStepScreenshots.filter((number) => stepScreenshots[number] !== undefined),
       durationMs,
     });
   }

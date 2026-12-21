@@ -121,11 +121,16 @@ export function claudeArgs(goal: Goal, baseUrl: string, mcpConfigPath: string): 
 
 /**
  * De MCP-configuratie voor `--mcp-config`: alleen Playwright-MCP, gestart via het tussenstuk dat
- * na elke stap die de pagina kan veranderen een screenshot maakt (mcp-proxy.ts). Het geheim erft
- * de server uit de omgeving.
+ * na elke stap die de pagina kan veranderen een screenshot maakt (mcp-proxy.ts). Het tussenstuk
+ * schrijft de screenshots die na zijn tijdgrens kwamen in `lateLog`. Het geheim erft de server uit
+ * de omgeving.
  */
-export function mcpServerConfig(options: { node: string; proxy: string; mcpBin: string; playwrightConfig: string }) {
-  return { mcpServers: { playwright: { command: options.node, args: [options.proxy, options.mcpBin, "--config", options.playwrightConfig] } } };
+export function mcpServerConfig(options: { node: string; proxy: string; mcpBin: string; playwrightConfig: string; lateLog: string }) {
+  return {
+    mcpServers: {
+      playwright: { command: options.node, args: [options.proxy, "--te-laat", options.lateLog, options.mcpBin, "--config", options.playwrightConfig] },
+    },
+  };
 }
 
 /** De configuratie van Playwright-MCP voor één doel. */
