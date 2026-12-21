@@ -116,7 +116,7 @@ test('UI-SELECT: een geplaatste persoon die opnieuw gekozen is, heeft aria-press
   assert.equal(dossier.match(/aria-pressed="true"/g)?.length, 1);
 });
 
-test("UI-BLOCK: een geweigerde klik verandert niets aan bord en dossier, behalve de keuze: de cellen en statussen zijn gelijk aan die van vóór de klik", () => {
+test("UI-BLOCKED-CLICK: een geweigerde klik verandert niets aan bord en dossier, behalve de keuze: de cellen en statussen zijn gelijk aan die van vóór de klik", () => {
   const puzzle = golden("feest-6x6");
   const before = clickCell(puzzle, togglePerson(puzzle, initialPlayState(), "Femke"), [1, 1]);
   const chosen = togglePerson(puzzle, before, "Koen");

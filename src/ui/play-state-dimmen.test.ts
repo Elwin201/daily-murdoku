@@ -317,7 +317,7 @@ test('UI-PREVIEW: "Toon oplossing" haalt een zichtbare melding weg, net als plaa
 
 // --- Melding: wat haalt haar weg, wat laat haar staan (besluiten bij PR #88 en #90) ------------
 
-test("UI-BLOCKED-CLICK: kiezen, opheffen, plaatsen, oppakken, doorstrepen, wissen en de oplossing tonen halen de melding weg; afvinken laat haar staan", () => {
+test("UI-MESSAGE: kiezen, opheffen, plaatsen, oppakken, doorstrepen, wissen en de oplossing tonen halen de melding weg; afvinken laat haar staan", () => {
   const puzzle = golden("landhuis-6x6");
   const solution = goldenSolution("landhuis-6x6");
   const refused = clickCell(puzzle, place(puzzle, initialPlayState(), "Sophie", [1, 2]), [0, 4]);

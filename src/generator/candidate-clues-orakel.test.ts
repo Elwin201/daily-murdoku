@@ -568,7 +568,7 @@ test("V-CLUE-INFORMATIVE: een bord zonder het object geeft geen C-ON en geen C-B
   );
 });
 
-test("V33: wie op een object van twee cellen staat, stond ook naast dat objecttype: Anna op het tapijt [0,0] van halves-4x4, en Sophie op de bank [1,2] van landhuis-6x6", () => {
+test("C-BESIDE: wie op een object van twee cellen staat, stond ook naast dat objecttype: Anna op het tapijt [0,0] van halves-4x4, en Sophie op de bank [1,2] van landhuis-6x6 (V33)", () => {
   const halves = boardNamed("halves-4x4").candidates;
   assert.equal(has(cluesOf(halves, "Anna"), { type: "C-BESIDE", object: "rug" }), true);
   assert.equal(has(cluesOf(halves, "Anna"), { type: "C-BESIDE", object: "rug", negated: true }), false);
@@ -580,7 +580,7 @@ test("V33: wie op een object van twee cellen staat, stond ook naast dat objectty
   assert.equal(has(sophie, { type: "C-BESIDE", object: "sofa", negated: true }), false);
 });
 
-test("§4.1: 'naast' geldt alleen binnen één kamer: Bas op [1,0] van trap-3x3 staat tegen een tafel, over de kamermuur, en Noor op [2,0] van tuinhuis-4x4 tegen een plant", () => {
+test("C-BESIDE: 'naast' geldt alleen binnen één kamer: Bas op [1,0] van trap-3x3 staat tegen een tafel, over de kamermuur, en Noor op [2,0] van tuinhuis-4x4 tegen een plant (§4.1)", () => {
   const trap = boardNamed("trap-3x3").candidates;
   assert.equal(has(cluesOf(trap, "Bas"), { type: "C-BESIDE", object: "table", negated: true }), true);
   assert.equal(has(cluesOf(trap, "Bas"), { type: "C-BESIDE", object: "table" }), false);
@@ -592,7 +592,7 @@ test("§4.1: 'naast' geldt alleen binnen één kamer: Bas op [1,0] van trap-3x3 
   assert.equal(has(noor, { type: "C-BESIDE", object: "plant" }), false);
 });
 
-test("§4.1: twee aparte objecten van hetzelfde type tellen allebei als 'naast': Femke op een kruk van feest-6x6 stond naast de andere kruk", () => {
+test("C-BESIDE: twee aparte objecten van hetzelfde type tellen allebei als 'naast': Femke op een kruk van feest-6x6 stond naast de andere kruk (§4.1)", () => {
   const feest = golden("feest-6x6");
   const femke = cluesOf(candidateClues(feest.puzzle, feest.solution), "Femke");
   assert.equal(has(femke, { type: "C-ON", object: "stool" }), true);

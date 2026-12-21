@@ -549,7 +549,7 @@ test("R-ROOM-5: elke kamer heeft minstens één cel", () => {
   assertNoFindings(["R-ROOM-5"]);
 });
 
-test("R-ROOM-1: het aantal kamers volgt de knoppen, op het minimum en op het maximum per N", () => {
+test("D-4: het aantal kamers volgt de knoppen, op het minimum en op het maximum per N", () => {
   for (const { label, params, board } of SWEEP_CASES) {
     assert.equal(board.puzzle.rooms.length, params.minRooms, label);
   }
@@ -743,7 +743,7 @@ function fingerprint(board: GeneratedBoard): string {
   return `${serializePuzzle(board.puzzle)}\n${serializeSolution(board.solution)}`;
 }
 
-test("G-1: de seed wordt volledig gebruikt: anagrammen, spaties, hoofdletters, normalisatie en lange seeds geven verschillende borden", () => {
+test("ALG: de seed wordt volledig gebruikt: anagrammen, spaties, hoofdletters, normalisatie en lange seeds geven verschillende borden", () => {
   const permutations = (items: string[]): string[][] =>
     items.length <= 1 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
   const long = "x".repeat(5000);

@@ -277,7 +277,7 @@ test("UI-BLOCKED-CLICK: na de weigering kan de gekozen persoon alsnog op een bez
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-BLOCKED-CLICK: de melding verdwijnt na een vaste duur vanzelf: vlak ervoor staat ze er nog, daarna is de statusregio leeg, en de keuze blijft staan", async ({ page }) => {
+test("UI-MESSAGE: de melding verdwijnt na een vaste duur vanzelf: vlak ervoor staat ze er nog, daarna is de statusregio leeg, en de keuze blijft staan", async ({ page }) => {
   await openWithPausedClock(page);
   await person(page, "Femke").click();
   await cell(page, [2, 4]).click();
@@ -294,7 +294,7 @@ test("UI-BLOCKED-CLICK: de melding verdwijnt na een vaste duur vanzelf: vlak erv
   await expectPlaced(page, { Femke: [1, 1] });
 });
 
-test("UI-BLOCKED-CLICK: een nieuwe melding vervangt de vorige en blijft zelf de volle duur staan", async ({ page }) => {
+test("UI-MESSAGE: een nieuwe melding vervangt de vorige en blijft zelf de volle duur staan", async ({ page }) => {
   await openWithPausedClock(page);
   await cell(page, [2, 4]).click();
   await expect(page.getByRole("status")).toHaveText(BLOCKED);
@@ -309,7 +309,7 @@ test("UI-BLOCKED-CLICK: een nieuwe melding vervangt de vorige en blijft zelf de 
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-BLOCKED-CLICK: een actie haalt de melding eerder weg, en een latere melding staat dan weer de volle duur: de oude timer wist haar niet", async ({ page }) => {
+test("UI-MESSAGE: een actie haalt de melding eerder weg, en een latere melding staat dan weer de volle duur: de oude timer wist haar niet", async ({ page }) => {
   await openWithPausedClock(page);
   await cell(page, [2, 4]).click();
   await expect(page.getByRole("status")).toHaveText(BLOCKED);
@@ -328,7 +328,7 @@ test("UI-BLOCKED-CLICK: een actie haalt de melding eerder weg, en een latere mel
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-BLOCKED-CLICK: een klik naast het bord en het dossier doet niets en verlengt de melding niet", async ({ page }) => {
+test("UI-MESSAGE: een klik naast het bord en het dossier doet niets en verlengt de melding niet", async ({ page }) => {
   await openWithPausedClock(page);
   await cell(page, [2, 4]).click();
   await page.clock.runFor(MESSAGE_DURATION_MS - 1000);
@@ -339,7 +339,7 @@ test("UI-BLOCKED-CLICK: een klik naast het bord en het dossier doet niets en ver
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-BLOCKED-CLICK: alleen de focus verplaatsen, met Tab of naar een andere knop, laat de melding staan en verlengt haar niet (UI-KEYS)", async ({ page }) => {
+test("UI-MESSAGE: alleen de focus verplaatsen, met Tab of naar een andere knop, laat de melding staan en verlengt haar niet (UI-KEYS)", async ({ page }) => {
   // Besluit van de product owner bij PR #90.
   await openWithPausedClock(page);
   await person(page, "Femke").click();
@@ -361,7 +361,7 @@ test("UI-BLOCKED-CLICK: alleen de focus verplaatsen, met Tab of naar een andere 
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-BLOCKED-CLICK: doorstrepen is een stap als elke andere: de melding is meteen weg (UI-CROSS)", async ({ page }) => {
+test("UI-MESSAGE: doorstrepen is een stap als elke andere: de melding is meteen weg (UI-CROSS)", async ({ page }) => {
   await openWithPausedClock(page);
   await cell(page, [2, 4]).click();
   await expect(page.getByRole("status")).toHaveText(BLOCKED);
@@ -428,7 +428,7 @@ test('UI-PREVIEW: een puzzelpagina zonder oplossing heeft geen knop "Toon oploss
 
 // --- UI-KEYS: de live-regio en het toetsenbord -----------------------------------------------
 
-test('UI-KEYS: een plaatsing wordt alleen voor een schermlezer aangekondigd: de visueel verborgen live-regio bevat "Femke" en "Rij 2, kolom 2" (UI-COORD), en de zichtbare statusregio blijft leeg', async ({ page }) => {
+test('UI-ANNOUNCE: een plaatsing wordt alleen voor een schermlezer aangekondigd: de visueel verborgen live-regio bevat "Femke" en "Rij 2, kolom 2" (UI-COORD), en de zichtbare statusregio blijft leeg', async ({ page }) => {
   await openTestPuzzle(page, FEEST);
   // De regio bestaat al vóór de plaatsing: alleen dan kondigt een schermlezer de wijziging aan.
   await expect(announcer(page)).toHaveCount(1);
@@ -443,7 +443,7 @@ test('UI-KEYS: een plaatsing wordt alleen voor een schermlezer aangekondigd: de 
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-KEYS: de live-regio voor plaatsingen is voor het oog verborgen maar niet voor een schermlezer: hooguit 1 × 1 pixel en afgeknipt, wel in de toegankelijkheidsboom", async ({ page }) => {
+test("UI-ANNOUNCE: de live-regio voor plaatsingen is voor het oog verborgen maar niet voor een schermlezer: hooguit 1 × 1 pixel en afgeknipt, wel in de toegankelijkheidsboom", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
   await place(page, "Femke", [1, 1]);
   await expect(announcer(page)).toContainText("Femke");
@@ -475,7 +475,7 @@ test("UI-KEYS: de live-regio voor plaatsingen is voor het oog verborgen maar nie
   expect(overflowX).toBeLessThanOrEqual(0);
 });
 
-test("UI-KEYS: de melding bij een blokkerende cel staat zichtbaar in de statusregio; oppakken en verdringen worden in de verborgen live-regio aangekondigd, zonder zichtbare tekst", async ({ page }) => {
+test("UI-ANNOUNCE: de melding bij een blokkerende cel staat zichtbaar in de statusregio; oppakken en verdringen worden in de verborgen live-regio aangekondigd, zonder zichtbare tekst", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
 
   await cell(page, [3, 2]).click();
@@ -500,7 +500,7 @@ test("UI-KEYS: de melding bij een blokkerende cel staat zichtbaar in de statusre
   await expect(announcer(page)).toHaveText("");
 });
 
-test('UI-PREVIEW: "Toon oplossing (alleen preview)" wordt aangekondigd zoals een plaatsing (UI-KEYS): in de verborgen live-regio, zonder zichtbare melding', async ({ page }) => {
+test('UI-PREVIEW: "Toon oplossing (alleen preview)" wordt aangekondigd zoals een plaatsing (UI-ANNOUNCE): in de verborgen live-regio, zonder zichtbare melding', async ({ page }) => {
   await openTestPuzzle(page, FEEST);
   await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
   await expect(announcer(page)).toHaveText("De oplossing staat op het bord.");

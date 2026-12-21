@@ -134,7 +134,7 @@ test('UI-PREVIEW: "Toon oplossing (alleen preview)" haalt een zichtbare melding 
   await expect(page.getByRole("status")).toHaveText("");
 });
 
-test("UI-BLOCKED-CLICK: een melding verdwijnt binnen 10 seconden vanzelf, en staat er na 3 seconden nog (UI-KEYS: de focus verplaatsen en afvinken laten haar staan)", async ({ page }) => {
+test("UI-MESSAGE: een melding verdwijnt binnen 10 seconden vanzelf, en staat er na 3 seconden nog; de focus verplaatsen en afvinken laten haar staan (UI-BLOCKED-CLICK, UI-TICK)", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-17T12:00:00Z") });
   await openTestPuzzle(page, LANDHUIS);
   await page.clock.pauseAt(new Date("2026-12-17T13:00:00Z"));

@@ -444,7 +444,7 @@ test("T-4: de kamerlijst van het orakel is de kamerlijst van de spec, met het li
   assert.equal(ALL_ROOMS.length, 20);
 });
 
-test("T-3: de namenlijst van het orakel is de namenlijst van de spec", () => {
+test("R-NAME-2: de namenlijst van het orakel is de namenlijst van de spec", () => {
   const fromSpec = (gender: string): string[] =>
     [...spec.matchAll(new RegExp(`^\\| \`${gender}\` \\| (.+) \\|$`, "gm"))].flatMap((match) => (match[1] as string).split(", "));
   assert.deepEqual(fromSpec("m"), NAMES_M);
@@ -550,7 +550,7 @@ test("T-9: alle 40 namen uit de namenlijst komen aan bod in C-WITH, C-ALONE-WITH
   }
 });
 
-test("T-9: een kamerlijst met alle 20 namen: C-ROOM, G-EMPTY-ROOM en G-COUNT-ROOM geven 17 keer 'de' en 3 keer 'het'", () => {
+test("T-4: een kamerlijst met alle 20 namen: C-ROOM, G-EMPTY-ROOM en G-COUNT-ROOM geven 17 keer 'de' en 3 keer 'het'", () => {
   const puzzle = standardPuzzle();
   let het = 0;
   for (const room of puzzle.rooms) {
@@ -936,7 +936,7 @@ test("ALG: elke zin heeft geen dubbele spatie, geen witruimte aan begin of eind,
   }
 });
 
-test("ALG: roomPhrase is consistent met de zinnen: Was in {roomPhrase}. en Niemand was in {roomPhrase}.", () => {
+test("T-4: roomPhrase is consistent met de zinnen: Was in {roomPhrase}. en Niemand was in {roomPhrase}.", () => {
   const puzzle = standardPuzzle();
   for (const room of puzzle.rooms) {
     const phrase = roomPhrase(puzzle, room.id);
@@ -946,7 +946,7 @@ test("ALG: roomPhrase is consistent met de zinnen: Was in {roomPhrase}. en Niema
   }
 });
 
-test("ALG: de golden fixtures geven voor elke clue een zin gelijk aan het orakel", () => {
+test("T-1: de golden fixtures geven voor elke clue een zin gelijk aan het orakel", () => {
   for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
     const json = JSON.parse(readFileSync(new URL(`../../src/fixtures/golden/${name}.puzzle.json`, import.meta.url), "utf8")) as Puzzle;
     let count = 0;
