@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { parsePuzzle, type Puzzle } from "./model/puzzle.js";
 import { parseSolution, type Solution } from "./model/solution.js";
+import { RULES_LINK_TEXT, RULES_PAGE_PATH } from "./rules-page.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
 import { BOARD_CSS } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
@@ -457,6 +459,23 @@ test("ALG: een puzzelpagina laadt het entrypunt van de browsercode als module, �
   for (const start of [renderPage(), renderPreviewStartPage(["feest-6x6"])]) assert.doesNotMatch(start, /<script\b/i);
 });
 
+test('UI-RULES: elke puzzelpagina heeft precies één link, "Spelregels", in de kop, en die wijst vanaf de pagina naar de pagina met de spelregels, met of zonder oplossing', () => {
+  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+    for (const html of [renderPuzzlePage(name, golden(name)), renderPuzzlePage(name, golden(name), goldenSolution(name))]) {
+      const found = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
+      assert.equal(html.split("<a ").length - 1, 1, `${name}: verwacht precies één link`);
+      assert.deepEqual(found, [["../spelregels/", RULES_LINK_TEXT]], name);
+      assert.equal(RULES_LINK_TEXT, "Spelregels");
+      // Het adres is relatief: vanaf de pagina van de puzzel komt het uit bij de map van de spelregels.
+      const [[href = ""] = []] = found;
+      assert.equal(`${posix.normalize(posix.join(posix.dirname(testPuzzlePath(name)), href))}index.html`, RULES_PAGE_PATH);
+      // De link staat in de kop, vóór het bord.
+      const head = html.slice(html.indexOf('<header class="page-head">'), html.indexOf("</header>"));
+      assert.ok(head.includes(`>${RULES_LINK_TEXT}</a>`), `${name}: de link staat niet in de kop`);
+    }
+  }
+});
+
 test("UI-CLUE-ERROR: voor een puzzel met een C-ROOM over een kamer buiten de kamerlijst komt er geen pagina, maar een fout met regel-ID T-4", () => {
   const puzzle = golden("landhuis-6x6");
   const room = puzzle.rooms[0];
@@ -490,9 +509,10 @@ test("UI-FONTS: een pagina verwijst nergens naar een andere herkomst: geen style
     assert.doesNotMatch(html, /<(script|link|img|iframe|object|embed|video|audio|source|form)\b/i);
     assert.doesNotMatch(html, /\bsrc\s*=|@import|@font-face|url\s*\(/i);
     assert.doesNotMatch(page, /https?:|\/\//i);
-    // De enige adressen zijn de links van het overzicht, en die blijven binnen de site.
+    // De enige adressen zijn de links van het overzicht en de link naar de spelregels op een
+    // puzzelpagina (UI-RULES), en die blijven binnen de site.
     for (const [, href] of html.matchAll(/\bhref\s*=\s*"([^"]*)"/g)) {
-      assert.match(href ?? "", /^testpuzzels\/[^/:]+\.html$/);
+      assert.match(href ?? "", /^(testpuzzels\/[^/:]+\.html|\.\.\/spelregels\/)$/);
     }
     assert.doesNotMatch(html, /\bhref\s*=\s*[^"]/);
   }

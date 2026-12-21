@@ -3,6 +3,7 @@ import { isBuiltin } from "node:module";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TEST_SEEDS, generateTestPuzzle, testSeedName, type Generate } from "./generated-test-puzzles.js";
+import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import {
   BROWSER_ENTRY,
   BROWSER_MODULE_DIR,
@@ -155,10 +156,12 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
 /**
  * Bouwt de site in `outDir`.
  *
- * - Een productiebuild (UI-BUILD) schrijft alleen de startpagina, `index.html`. Hij leest
- *   `fixtureDir` niet en roept `generate` niet aan: een productiebuild bevat geen testpuzzel
- *   en geen oplossing (UI-PREVIEW, G-4). Hij heeft nog geen puzzelpagina en dus ook geen
- *   browsercode.
+ * - Elke build schrijft de pagina met de spelregels (`RULES_PAGE_PATH`, UI-RULES). Ze is in
+ *   een productiebuild en in een preview-build dezelfde, en bevat geen puzzel en geen oplossing.
+ * - Een productiebuild (UI-BUILD) schrijft verder alleen de startpagina, `index.html`. Hij
+ *   leest `fixtureDir` niet en roept `generate` niet aan: een productiebuild bevat geen
+ *   testpuzzel en geen oplossing (UI-PREVIEW, G-4). Hij heeft nog geen puzzelpagina en dus ook
+ *   geen browsercode.
  * - Een preview-build schrijft de startpagina met de lijst van de testpuzzels (UI-INDEX) en
  *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
  *   (alleen preview)". De testpuzzels zijn de golden fixtures uit `fixtureDir`
@@ -225,6 +228,8 @@ export async function buildSite({ vercelEnv, outDir, fixtureDir, testSeeds = TES
   } else {
     pages.set("index.html", renderPage());
   }
+  // UI-RULES: de spelregels staan in elke build.
+  pages.set(RULES_PAGE_PATH, renderRulesPage());
 
   await rm(join(outDir, TEST_PUZZLE_DIR), { recursive: true, force: true });
   await rm(join(outDir, BROWSER_MODULE_DIR), { recursive: true, force: true });

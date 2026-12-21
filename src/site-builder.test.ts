@@ -9,6 +9,7 @@ import { TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
 import { serializePuzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
 import { generate } from "./publish/generate.js";
+import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
 import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
@@ -120,11 +121,11 @@ for (const [vercelEnv, kind] of KINDS) {
 
 // --- Productiebuild: geen testpuzzel en geen oplossing ----------------------------------
 
-test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina: geen pagina van een testpuzzel en geen overzicht", async (t) => {
+test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina en de spelregels: geen pagina van een testpuzzel en geen overzicht (UI-RULES)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["index.html"]);
-  assert.deepEqual(result.files, ["index.html"]);
+  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(result.files, ["index.html", RULES_PAGE_PATH]);
   assert.equal(read(outDir, "index.html"), renderPage());
 });
 
@@ -156,8 +157,8 @@ test("G-4: een productiebuild leest geen testpuzzel: de naam, de personen en de 
   });
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-  assert.deepEqual(filesIn(outDir), ["index.html"]);
-  assert.doesNotMatch(read(outDir, "index.html"), /zzqx|placements/i);
+  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
+  for (const file of filesIn(outDir)) assert.doesNotMatch(read(outDir, file), /zzqx|placements/i, file);
 
   // De sentinel is echt een testpuzzel: een preview-build uit dezelfde map toont hem wel.
   const previewDir = tempDir(t);
@@ -172,7 +173,7 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
   for (const dir of [fixtureDir, join(fixtureDir, "bestaat-niet")]) {
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "production", outDir, fixtureDir: dir });
-    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
   }
   // Dezelfde mappen laten een preview-build wel falen.
@@ -183,10 +184,10 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
 
 // --- Preview-build: een pagina per testpuzzel en een overzicht --------------------------
 
-test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6 en tuinhuis-4x4, en verder alleen de startpagina en de browsercode onder js/", async (t) => {
+test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6 en tuinhuis-4x4, en verder alleen de startpagina, de spelregels en de browsercode onder js/ (UI-RULES)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
-  const expected = ["index.html", ...GOLDEN_NAMES.map(page)];
+  const expected = ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(page)];
   assert.deepEqual(pagesIn(outDir), expected);
   // `files` noemt elk bestand dat de build schreef, en niets anders.
   assert.deepEqual([...result.files].sort(), filesIn(outDir));
@@ -230,7 +231,7 @@ test("UI-PREVIEW: een nieuwe *.puzzle.json in de fixturemap krijgt zonder codewi
   copyGolden(fixtureDir, "landhuis-6x6", "nieuw-6x6");
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...[...GOLDEN_NAMES, "nieuw-6x6"].sort().map(page)]);
+  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, "nieuw-6x6"].sort().map(page)]);
   assert.match(read(outDir, "index.html"), /<a href="testpuzzels\/nieuw-6x6\.html">nieuw-6x6<\/a>/);
   assert.match(read(outDir, page("nieuw-6x6")), /<h1 class="puzzle-title">nieuw-6x6<\/h1>/);
 });
@@ -275,6 +276,46 @@ test('UI-HEAD: in een preview-build toont de kop van elke pagina de titel, de gr
     assert.match(header, new RegExp(`<span class="puzzle-difficulty">${text}</span>`), name);
     assert.match(header, new RegExp(`<span class="puzzle-size">${size}</span>`), name);
   }
+});
+
+// --- UI-RULES: de pagina met de spelregels ----------------------------------------------
+
+/** Waar de link "Spelregels" van de pagina `file` in de build uitkomt, als bestand vanaf de map van de site. */
+function rulesLinkTarget(outDir: string, file: string): string {
+  const hrefs = [...read(outDir, file).matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>Spelregels<\/a>/g)].map((match) => match[1] ?? "");
+  assert.equal(hrefs.length, 1, `${file}: verwacht precies één link Spelregels`);
+  const target = posix.normalize(posix.join(posix.dirname(file), hrefs[0] ?? ""));
+  // Een adres dat op "/" eindigt, wijst naar de index.html van die map.
+  return target.endsWith("/") ? `${target}index.html` : target;
+}
+
+for (const vercelEnv of ["production", "preview", undefined]) {
+  const shown = vercelEnv === undefined ? "zonder VERCEL_ENV" : `met VERCEL_ENV ${JSON.stringify(vercelEnv)}`;
+  test(`UI-RULES: een build ${shown} bevat de pagina met de spelregels, spelregels/index.html`, async (t) => {
+    const outDir = tempDir(t);
+    const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
+    assert.equal(RULES_PAGE_PATH, "spelregels/index.html");
+    assert.ok(result.files.includes(RULES_PAGE_PATH));
+    // In een productiebuild en in een preview-build dezelfde pagina: ze hangt niet van de build af.
+    assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
+  });
+}
+
+test("UI-RULES: in een preview-build wijst de link Spelregels van de pagina van elke golden fixture naar de pagina met de spelregels in de build", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  for (const name of GOLDEN_NAMES) {
+    assert.equal(rulesLinkTarget(outDir, page(name)), RULES_PAGE_PATH, name);
+  }
+  assert.ok(existsSync(join(outDir, RULES_PAGE_PATH)));
+});
+
+test("G-4: de pagina met de spelregels in een preview-build bevat geen testpuzzel en geen oplossing: geen naam van een golden fixture, geen persoon uit een oplossing en geen script", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
+  const rules = read(outDir, RULES_PAGE_PATH);
+  assert.doesNotMatch(rules, /<script\b|placements|puzzle-data|solution-data|testpuzzel/i);
+  for (const name of GOLDEN_NAMES) assert.ok(!rules.includes(name), name);
 });
 
 // --- Een ongeldige testpuzzel laat de preview-build falen -------------------------------
@@ -329,7 +370,7 @@ for (const { what, id, puzzle, solution } of INVALID) {
       timeout: 60_000,
     });
     assert.equal(production.status, 0, production.stderr);
-    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
   });
 }
 
@@ -371,14 +412,14 @@ function previewBuildByScript(): { outDir: string; stdout: string } {
 
 test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview-build en zonder VERCEL_ENV een productiebuild, in de map van --out", async (t) => {
   const { outDir: previewDir } = previewBuildByScript();
-  assert.deepEqual(pagesIn(previewDir), ["index.html", ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
+  assert.deepEqual(pagesIn(previewDir), ["index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
   assert.ok(modulesIn(previewDir).includes("ui/play.js"), "de preview-build van het script heeft geen browsercode");
 
   for (const vercelEnv of [undefined, "production", "Preview"]) {
     const outDir = tempDir(t);
     const production = runBuildScript(vercelEnv, outDir);
     assert.equal(production.status, 0, production.stderr);
-    assert.deepEqual(filesIn(outDir), ["index.html"]);
+    assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
     assert.equal(read(outDir, "index.html"), renderPage());
     // G-4: een productiebuild genereert niets, dus logt hij ook geen testseed.
     assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
@@ -418,6 +459,14 @@ test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testse
     assert.equal(match[1], seed);
     assert.equal(Number(match[2]), attempt, seed);
   }
+});
+
+test("UI-RULES: in de preview-build van het script wijst de link Spelregels van elke testpuzzelpagina, golden fixture of gegenereerd, naar de pagina met de spelregels in de build", () => {
+  const { outDir } = previewBuildByScript();
+  const puzzlePages = pagesIn(outDir).filter((file) => file.startsWith("testpuzzels/"));
+  assert.equal(puzzlePages.length, GOLDEN_NAMES.length + TEST_SEEDS.length);
+  for (const file of puzzlePages) assert.equal(rulesLinkTarget(outDir, file), RULES_PAGE_PATH, file);
+  assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
 });
 
 const SNAPSHOT_DIR = fileURLToPath(new URL("../src/fixtures/snapshots/", import.meta.url));
@@ -475,7 +524,7 @@ test("UI-PREVIEW: een productiebuild in een map waar een preview-build stond, la
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(filesIn(outDir).length > 1);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["index.html"]);
+  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
   assert.equal(read(outDir, "index.html"), renderPage());
 });
 
@@ -487,7 +536,7 @@ test("UI-PREVIEW: een preview-build na het verwijderen van een fixture laat de p
   assert.ok(existsSync(join(outDir, page("tijdelijk"))));
   rmSync(join(fixtureDir, "tijdelijk.puzzle.json"));
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  assert.deepEqual(pagesIn(outDir), ["index.html", ...GOLDEN_NAMES.map(page)]);
+  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(page)]);
 });
 
 test("ALG: de build laat andere bestanden in de uitvoermap staan en maakt de map aan als ze er niet is", async (t) => {
@@ -498,7 +547,7 @@ test("ALG: de build laat andere bestanden in de uitvoermap staan en maakt de map
   mkdirSync(join(outDir, "fonts"));
   writeFileSync(join(outDir, "fonts", "eigen.woff2"), "font");
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["fonts/eigen.woff2", "index.html"]);
+  assert.deepEqual(filesIn(outDir), ["fonts/eigen.woff2", "index.html", RULES_PAGE_PATH]);
 });
 
 test("ALG: de build wijzigt de fixturemap niet", async (t) => {
@@ -603,14 +652,14 @@ test("ALG: de pagina van een testpuzzel verwijst naar het entrypunt met een adre
 test("G-4: een productiebuild bevat geen browsercode, ook niet in een map waar een preview-build stond", async (t) => {
   const outDir = tempDir(t);
   const fresh = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(fresh.files, ["index.html"]);
+  assert.deepEqual(fresh.files, ["index.html", RULES_PAGE_PATH]);
   assert.ok(!existsSync(join(outDir, "js")));
 
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(existsSync(join(outDir, "js", ENTRY)));
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(!existsSync(join(outDir, "js")));
-  assert.deepEqual(filesIn(outDir), ["index.html"]);
+  assert.deepEqual(filesIn(outDir), ["index.html", RULES_PAGE_PATH]);
 });
 
 test("ALG: een preview-build laat geen module van een eerdere build achter", async (t) => {
