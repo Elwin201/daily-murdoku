@@ -119,9 +119,13 @@ export function claudeArgs(goal: Goal, baseUrl: string, mcpConfigPath: string): 
   ];
 }
 
-/** De MCP-configuratie voor `--mcp-config`: alleen Playwright-MCP. Het geheim erft de server uit de omgeving. */
-export function mcpServerConfig(mcpBin: string, playwrightConfigPath: string) {
-  return { mcpServers: { playwright: { command: mcpBin, args: ["--config", playwrightConfigPath] } } };
+/**
+ * De MCP-configuratie voor `--mcp-config`: alleen Playwright-MCP, gestart via het tussenstuk dat
+ * na elke stap die de pagina kan veranderen een screenshot maakt (mcp-proxy.ts). Het geheim erft
+ * de server uit de omgeving.
+ */
+export function mcpServerConfig(options: { node: string; proxy: string; mcpBin: string; playwrightConfig: string }) {
+  return { mcpServers: { playwright: { command: options.node, args: [options.proxy, options.mcpBin, "--config", options.playwrightConfig] } } };
 }
 
 /** De configuratie van Playwright-MCP voor één doel. */
@@ -136,7 +140,7 @@ export function playwrightMcpConfig(options: { origin: string; outputDir: string
     },
     network: { allowedOrigins: [options.origin] },
     outputDir: options.outputDir,
-    // De agent werkt met snapshots; screenshots gaan alleen naar het artefact.
+    // De agent werkt met snapshots; screenshots (van de agent en na elke stap) gaan alleen naar het artefact.
     imageResponses: "omit",
     webmcp: false,
   };

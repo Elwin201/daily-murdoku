@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { ALLOWED_TOOLS } from "./command.js";
 import { type Goal, SHOW_SOLUTION, SHOW_SOLUTION_ANNOUNCEMENT, SOLVED, VERDICT_GOAL_NOT_REACHED, VERDICT_GOAL_REACHED } from "./goals.js";
+import { SCREENSHOT_AFTER } from "./step-screenshots.js";
 import { MCP_PREFIX, type Session, type ToolStep } from "./stream.js";
 
 /*
@@ -8,7 +9,8 @@ import { MCP_PREFIX, type Session, type ToolStep } from "./stream.js";
  * of "doel niet gehaald", en elke tool-aanroep van de agent, genummerd, met argumenten en een
  * kort resultaat, zodat elke stap na te kijken is. Het rapport komt in de samenvatting van de
  * run en als report.md in het artefact, naast de screenshots, de snapshots die de agent zag en
- * de ruwe stroom.
+ * de ruwe stroom. Bij elke stap die de pagina kan veranderen staat een link naar de screenshot
+ * die de runner na die stap maakte (step-screenshots.ts).
  *
  * Het oordeel komt uit bewijs, niet uit wat de agent zegt. "Doel gehaald" vraagt:
  * - een snapshot van de puzzelpagina van het doel (de kop, UI-HEAD) met in de statusregio een
@@ -40,8 +42,10 @@ export interface GoalRun {
   readonly verdict: Verdict;
   /** De map van het doel in het artefact, relatief aan report.md. */
   readonly dir: string;
-  /** De screenshots in die map. */
+  /** De screenshots die de agent zelf maakte, relatief aan die map. */
   readonly screenshots: readonly string[];
+  /** De screenshot na elke stap die de pagina kan veranderen (step-screenshots.ts): stapnummer → pad in die map. */
+  readonly stepScreenshots?: Readonly<Record<number, string>>;
   readonly durationMs: number;
 }
 
@@ -118,12 +122,23 @@ function clickedLinks(steps: readonly ToolStep[]): string[] {
 const ACTIONS = new Set(["browser_click", "browser_press_key", "browser_type"]);
 const ALLOWED = new Set(ALLOWED_TOOLS.map((name) => name.slice(MCP_PREFIX.length)));
 
-/** Een adres dat geen pagina van de site is maar bron, script of data van een pagina. */
-function isSourceUrl(url: unknown): boolean {
-  if (typeof url !== "string") return false;
-  if (/^\s*view-source:/i.test(url)) return true;
+/** Schema's waarmee een adres code in de pagina uitvoert of data of een bestand buiten de site opent. */
+const FORBIDDEN_SCHEMES = new Set(["javascript:", "data:", "blob:", "file:", "filesystem:"]);
+
+/** Het schema van een adres zoals de browser het leest: hoofdletters, witruimte en tabs tellen niet. */
+function scheme(url: string): string | undefined {
+  if (URL.canParse(url)) return new URL(url).protocol;
+  return /^\s*([a-z][a-z0-9+.-]*:)/i.exec(url.replace(/[\t\n\r]/g, ""))?.[1]?.toLowerCase();
+}
+
+/** Wat er mis is met een adres waar de agent heen navigeert, of niets voor een gewone pagina. */
+function forbiddenUrl(url: unknown): string | undefined {
+  if (typeof url !== "string") return undefined;
+  const found = scheme(url);
+  if (found !== undefined && FORBIDDEN_SCHEMES.has(found)) return `adres met het schema ${found} geopend (code, data of een bestand buiten de site)`;
+  if (/^\s*view-source:/i.test(url)) return "bron, script of data van de pagina geopend";
   const path = URL.canParse(url) ? new URL(url).pathname : (url.split(/[?#]/)[0] ?? "");
-  return /\.(m?js|json|map|ya?ml|ts|txt)$/i.test(path);
+  return /\.(m?js|json|map|ya?ml|ts|txt)$/i.test(path) ? "bron, script of data van de pagina geopend" : undefined;
 }
 
 function violationsOf(steps: readonly ToolStep[], pages: readonly string[]): { violations: string[]; violationSteps: number[] } {
@@ -136,9 +151,8 @@ function violationsOf(steps: readonly ToolStep[], pages: readonly string[]): { v
     if (ACTIONS.has(step.tool) && [...playwrightCode(step), JSON.stringify(step.input)].some((text) => text.includes(button))) {
       found.push(`bediening van "${SHOW_SOLUTION}"`);
     }
-    if (step.tool.startsWith("browser_navigate") && isSourceUrl((step.input as { url?: unknown } | undefined)?.url)) {
-      found.push("bron, script of data van de pagina geopend");
-    }
+    const url = step.tool.startsWith("browser_navigate") ? forbiddenUrl((step.input as { url?: unknown } | undefined)?.url) : undefined;
+    if (url !== undefined) found.push(url);
     for (const what of found) violations.push(`stap ${step.number} (${step.tool}): ${what}`);
     if (found.length > 0) violationSteps.push(step.number);
   }
@@ -258,8 +272,20 @@ function goalSection(run: GoalRun): string[] {
   for (const note of verdict.notes) out.push(`- Opmerking: ${escapeHtml(note)}`);
   out.push("");
   if (session.result?.text) out.push("**Eindtekst van de agent:**", "", quote(session.result.text.trim()), "");
-  const screenshots = run.screenshots.map((file) => `[${escapeHtml(file)}](${dir}/${file})`);
-  out.push(`**Screenshots:** ${screenshots.length === 0 ? "geen" : screenshots.join(", ")}`, "");
+  const link = (file: string): string => `[${escapeHtml(file.split("/").at(-1) ?? file)}](${dir}/${file})`;
+  const agentShots = run.screenshots.map((file) => `[${escapeHtml(file)}](${dir}/${file})`);
+  const stepShots = Object.entries(run.stepScreenshots ?? {}).map(([number, file]) => ({ number: Number(number), file }));
+  out.push(`**Screenshots van de agent:** ${agentShots.length === 0 ? "geen" : agentShots.join(", ")}`, "");
+  out.push(`**Screenshots na de stappen:** ${stepShots.length}, bij de stappen hieronder (in ${dir}/stappen/)`, "");
+  if (!run.screenshots.includes("eind.png")) {
+    const last = stepShots.sort((a, b) => a.number - b.number).at(-1);
+    out.push(
+      last === undefined
+        ? "**Eind-screenshot:** de agent maakte geen eind.png, en er is geen screenshot na een stap."
+        : `**Eind-screenshot:** de agent maakte geen eind.png; de laatste screenshot is die na stap ${last.number}: ${link(last.file)}`,
+      "",
+    );
+  }
   if (session.init) {
     const tools = session.init.tools.map((name) => name.replace(MCP_PREFIX, ""));
     out.push(`**Beschikbare tools:** ${tools.length === 0 ? "geen" : escapeHtml(tools.join(", "))}`, "");
@@ -279,7 +305,9 @@ function goalSection(run: GoalRun): string[] {
     const step = entry.step;
     const marker = verdict.violationSteps.includes(step.number) ? " **overtreding**" : "";
     out.push(`${step.number}. ${code(step.tool)} ${code(truncate(JSON.stringify(step.input), 300))}${marker}  `);
-    out.push(`   Resultaat: ${summarizeResult(step, dir)}`, "");
+    const shot = run.stepScreenshots?.[step.number];
+    const shotText = shot !== undefined ? ` · screenshot na de stap: ${link(shot)}` : SCREENSHOT_AFTER.has(step.tool) ? " · screenshot na de stap: ontbreekt" : "";
+    out.push(`   Resultaat: ${summarizeResult(step, dir)}${shotText}`, "");
   }
   if (!verdict.reached && steps.length > 0) out.push(`Laatste stap: ${steps.length}`, "");
   out.push("</details>", "");
@@ -314,7 +342,7 @@ export function renderReport(meta: ReportMeta, runs: readonly GoalRun[]): string
   out.push(
     "",
     "De kosten zijn wat Claude Code als indicatie meldt; de sessies lopen via het abonnement. " +
-      "Screenshots, de snapshots die de agent zag en de ruwe stroom (JSONL) staan in het artefact van deze run.",
+      "Screenshots (na elke stap die de pagina kan veranderen, en die van de agent), de snapshots die de agent zag en de ruwe stroom (JSONL) staan in het artefact van deze run.",
     "",
   );
   for (const run of runs) out.push(...goalSection(run));

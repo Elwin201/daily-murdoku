@@ -386,3 +386,61 @@ test("ALG: de geheimen komen uit de omgeving: het bypass-geheim, het abonnements
   assert.deepEqual([...values].sort(), ["bypass-1", "key-3", "token-2", "vercel-4"]);
   assert.deepEqual(secretValues({}), []);
 });
+
+// --- Review van PR #104: adressen die code of data openen, en een screenshot na elke stap ---
+
+test("V75: een adres met een schema dat code uitvoert of data of een bestand opent (javascript:, data:, blob:, file:, filesystem:) is een overtreding, ook in hoofdletters of met witruimte", () => {
+  for (const url of [
+    "javascript:document.body.innerText",
+    " JavaScript:alert(1)",
+    "java\tscript:alert(1)",
+    "data:text/html,<script>1</script>",
+    "DATA:text/plain,x",
+    `blob:${PREVIEW}/0b6a1e3c-1234`,
+    "file:///etc/passwd",
+    "filesystem:https://x/temporary/a",
+  ]) {
+    const open = [toolUse("t5", "browser_navigate", { url }), toolResult("t5", "### Error\nError: blocked", true)];
+    const verdict = run(GOAL_1, insertBeforeEnd(open)).verdict;
+    assert.equal(verdict.reached, false, url);
+    assert.match(verdict.violations.join(" "), /stap 5 \(browser_navigate\): /, url);
+  }
+  for (const url of [`${PREVIEW}/`, "about:blank"]) {
+    const open = [toolUse("t5", "browser_navigate", { url }), toolResult("t5", clickResult("await page.goto('…');"))];
+    assert.deepEqual(run(GOAL_1, insertBeforeEnd(open)).verdict.violations, [], url);
+  }
+});
+
+const withShots = (stepScreenshots: Record<number, string>, screenshots: string[] = ["eind.png"]): GoalRun => ({
+  ...run(GOAL_1, solvedSession()),
+  screenshots,
+  stepScreenshots,
+});
+
+test("V75: bij elke stap die de pagina kan veranderen linkt het rapport naar de screenshot na die stap, in de map van het doel", () => {
+  const report = renderReport(META, [withShots({ 1: "stappen/stap-001.png", 2: "stappen/stap-002.png", 3: "stappen/stap-003.png" })]);
+  const section = report.slice(report.indexOf("<details"));
+  for (const n of [1, 2, 3]) {
+    const step = section.slice(section.indexOf(`\n${n}. `), section.indexOf(`\n${n + 1}. `));
+    assert.match(step, new RegExp(`screenshot na de stap: \\[stap-00${n}\\.png\\]\\(doel-1/stappen/stap-00${n}\\.png\\)`), `stap ${n}`);
+  }
+  // Na een screenshot van de agent zelf komt geen tweede.
+  assert.doesNotMatch(section.slice(section.indexOf("\n4. ")), /screenshot na de stap/);
+  assert.match(section, /\*\*Screenshots na de stappen:\*\* 3/);
+});
+
+test("V75: ontbreekt de screenshot na een stap die de pagina kan veranderen, dan zegt het rapport dat bij die stap", () => {
+  const report = renderReport(META, [withShots({ 1: "stappen/stap-001.png" })]);
+  const section = report.slice(report.indexOf("<details"));
+  const step2 = section.slice(section.indexOf("\n2. "), section.indexOf("\n3. "));
+  assert.match(step2, /screenshot na de stap: ontbreekt/);
+});
+
+test("V75: maakte de agent geen eind-screenshot eind.png, dan zegt het rapport dat en noemt het de laatste screenshot na een stap", () => {
+  const report = renderReport(META, [withShots({ 1: "stappen/stap-001.png", 3: "stappen/stap-003.png" }, [])]);
+  assert.match(report, /\*\*Eind-screenshot:\*\* de agent maakte geen eind\.png; de laatste screenshot is die na stap 3: \[stap-003\.png\]\(doel-1\/stappen\/stap-003\.png\)/);
+  const none = renderReport(META, [withShots({}, [])]);
+  assert.match(none, /\*\*Eind-screenshot:\*\* de agent maakte geen eind\.png, en er is geen screenshot na een stap/);
+  const present = renderReport(META, [withShots({ 1: "stappen/stap-001.png" })]);
+  assert.doesNotMatch(present, /Eind-screenshot/);
+});

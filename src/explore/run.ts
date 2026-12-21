@@ -8,7 +8,8 @@ import { runExplore } from "./runner.js";
  * Omgeving:
  * - EXPLORE_BASE_URL: de preview-deploy (of lokaal http://127.0.0.1:<poort>/);
  * - VERCEL_AUTOMATION_BYPASS_SECRET: het geheim voor de Vercel-login (lokaal niet nodig);
- * - CLAUDE_CODE_OAUTH_TOKEN: het abonnementstoken van Claude Code (lokaal: je eigen login);
+ * - CLAUDE_CODE_OAUTH_TOKEN: het abonnementstoken van Claude Code (lokaal: je eigen login); een
+ *   ANTHROPIC_API_KEY geeft de runner niet door, ook lokaal niet (geen API-facturering);
  * - EXPLORE_CLAUDE_BIN en EXPLORE_MCP_BIN: de programma's `claude` en `playwright-mcp`;
  * - EXPLORE_OUT_DIR: de uitvoermap (het artefact); EXPLORE_CONFIG_DIR: de configuratie, erbuiten;
  * - EXPLORE_GOAL_TIMEOUT_MINUTES: tijdgrens per doel, standaard 15.
@@ -29,6 +30,7 @@ try {
     claudeBin: env.EXPLORE_CLAUDE_BIN ?? "claude",
     mcpBin: required("EXPLORE_MCP_BIN"),
     initPage: fileURLToPath(new URL("./init-page.js", import.meta.url)),
+    mcpProxy: fileURLToPath(new URL("./mcp-proxy.js", import.meta.url)),
     outDir: required("EXPLORE_OUT_DIR"),
     configDir: required("EXPLORE_CONFIG_DIR"),
     goalTimeoutMs: minutes * 60_000,

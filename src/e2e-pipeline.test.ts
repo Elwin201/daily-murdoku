@@ -605,6 +605,11 @@ test("ALG: het artefact van de verkenning is de uitvoermap, niet de configuratie
   assert.ok(explore.steps.indexOf(upload) > explore.steps.indexOf(run));
 });
 
+test("V75: het artefact van de verkenning heeft een naam per commit en per poging, zodat 'Re-run failed jobs' niet botst met de eerste poging", () => {
+  const upload = job("explore").steps.find((step) => step.fields.uses?.startsWith("actions/upload-artifact@"));
+  assert.equal(upload?.maps.with?.name, `verkenning-\${{ github.sha }}-\${{ github.run_attempt }}`);
+});
+
 test("ALG: een rode verkenning bij een push naar main maakt één issue via explore-issue.sh, met de doelen die niet gehaald zijn (V75)", () => {
   const explore = job("explore");
   const verdict = explore.steps.find((step) => step.fields.id === "verdict");

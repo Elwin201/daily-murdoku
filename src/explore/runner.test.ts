@@ -63,15 +63,26 @@ function setup(fakes: Record<string, Fake | "hang">): Setup {
     claude,
     [
       "#!/usr/bin/env node",
-      'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
+      'import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";',
       `const fakes = JSON.parse(readFileSync(${JSON.stringify(join(dir, "fakes.json"))}, "utf8"));`,
       "const args = process.argv.slice(2);",
       'const goal = /landhuis-6x6/.test(args[1]) ? "doel-1" : "doel-2";',
-      `appendFileSync(${JSON.stringify(log)}, JSON.stringify({ goal, args, cwd: process.cwd(), secrets: ["VERCEL_AUTOMATION_BYPASS_SECRET", "CLAUDE_CODE_OAUTH_TOKEN"].filter((n) => process.env[n]) }) + "\\n");`,
+      `appendFileSync(${JSON.stringify(log)}, JSON.stringify({ goal, args, cwd: process.cwd(), secrets: ["VERCEL_AUTOMATION_BYPASS_SECRET", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"].filter((n) => process.env[n] !== undefined) }) + "\\n");`,
       "const found = fakes[goal];",
+      // Een kleinkind dat de pipes van claude openhoudt, zoals een MCP-server of browser die blijft hangen.
+      "if (process.env.FAKE_GRANDCHILD) {",
+      '  const { spawn } = await import("node:child_process");',
+      '  const child = spawn("sleep", ["60"], { stdio: "inherit" });',
+      '  appendFileSync(process.env.FAKE_GRANDCHILD, child.pid + "\\n");',
+      "  child.unref();",
+      "}",
       'if (found === "hang") { setInterval(() => {}, 1000); } else {',
       '  writeFileSync("page-1.yml", found.page);',
       '  writeFileSync("eind.png", "png");',
+      // Wat het tussenstuk na elke stap die de pagina kan veranderen in de map zet (step-screenshots.ts).
+      '  mkdirSync("stappen", { recursive: true });',
+      '  writeFileSync("stappen/t1.png", "png");',
+      '  writeFileSync("stappen/t2.png", "png");',
       '  process.stderr.write("klaar\\n");',
       '  process.stdout.write(found.lines.join("\\n") + "\\n");',
       "}",
@@ -99,6 +110,7 @@ function options(s: Setup, extra: Record<string, string> = {}) {
     },
     claudeBin: s.claude,
     mcpBin: "/opt/tools/playwright-mcp",
+    mcpProxy: "/repo/dist/explore/mcp-proxy.js",
     initPage: "/repo/dist/explore/init-page.js",
     outDir: s.outDir,
     configDir: s.configDir,
@@ -320,4 +332,120 @@ test("V75: de runner geeft de preview-URL zonder wijziging door aan het doel en 
   await runExplore(options(s));
   for (const call of calls(s)) assert.equal(call.args[1]?.split(PREVIEW).length, 2, call.goal);
   assert.ok(readFileSync(join(s.outDir, "report.md"), "utf8").includes(`${PREVIEW}/`));
+});
+
+// --- Review van PR #104 -------------------------------------------------------------------------
+
+/** Leeft het proces nog? Een zombie (al gestopt, nog niet opgeruimd) telt als gestopt. */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  try {
+    return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+const grandchildren = (file: string): number[] =>
+  existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(Number) : [];
+
+async function eventually(check: () => boolean, ms = 3_000): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return check();
+}
+
+test("V75: de screenshot na elke stap krijgt het nummer van die stap in het rapport, met een link bij de stap", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "GEHAALD"), "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  await runExplore(options(s));
+  for (const goal of ["doel-1", "doel-2"]) {
+    assert.deepEqual(readdirSync(join(s.outDir, goal, "stappen")).sort(), ["stap-001.png", "stap-002.png"], goal);
+  }
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /^1\. `browser_navigate`[^\n]*\n {3}Resultaat: [^\n]*screenshot na de stap: \[stap-001\.png\]\(doel-1\/stappen\/stap-001\.png\)/m);
+  assert.match(report, /^2\. `browser_click`[^\n]*\n {3}Resultaat: [^\n]*screenshot na de stap: \[stap-002\.png\]\(doel-2\/stappen\/stap-002\.png\)/m);
+  // De screenshots na de stappen staan niet nog eens tussen die van de agent.
+  assert.match(report, /\*\*Screenshots van de agent:\*\* \[eind\.png\]\(doel-1\/eind\.png\)\n/);
+});
+
+test("V75: bestanden in een submap van het doel staan in het rapport en gaan door de geheimcontrole", async (t) => {
+  const solved = fake("doel-1", "GEHAALD");
+  const s = setup({ "doel-1": solved, "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const body = readFileSync(s.claude, "utf8").replace(
+    '  writeFileSync("eind.png", "png");',
+    `  writeFileSync("eind.png", "png");\n  mkdirSync("sub/diep", { recursive: true });\n  writeFileSync("sub/diep/x.png", "png");\n  writeFileSync("sub/page-2.yml", "- generic: ${SECRET}");`,
+  );
+  replaceClaude(s, body.replace(/^#!.*\n/, ""));
+  await runExplore(options(s));
+  const report = readFileSync(join(s.outDir, "report.md"), "utf8");
+  assert.match(report, /\[sub\/diep\/x\.png\]\(doel-1\/sub\/diep\/x\.png\)/);
+  assert.ok(!readFileSync(join(s.outDir, "doel-1", "sub", "page-2.yml"), "utf8").includes(SECRET), "het geheim in de submap is niet weggelakt");
+  assert.match(report, /er stond een geheim in de uitvoer van de sessie/);
+});
+
+test("V75: de runner geeft geen ANTHROPIC_API_KEY door aan claude, zodat de sessie via het abonnement loopt en niet via de API", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "GEHAALD"), "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  await runExplore(options(s, { ANTHROPIC_API_KEY: "verzonnen-api-sleutel-123456" }));
+  const made = calls(s);
+  assert.equal(made.length, 2);
+  for (const call of made) assert.deepEqual(call.secrets, ["VERCEL_AUTOMATION_BYPASS_SECRET", "CLAUDE_CODE_OAUTH_TOKEN"], call.goal);
+});
+
+test("V75: de tijdgrens geldt voor claude zelf: een kleinkind dat de pipes openhoudt, houdt de runner niet op en wordt mee gestopt", async (t) => {
+  const s = setup({ "doel-1": "hang", "doel-2": "hang" });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const pids = join(s.dir, "kleinkinderen.txt");
+  const started = Date.now();
+  const outcome = await runExplore({ ...options(s, { FAKE_GRANDCHILD: pids }), goalTimeoutMs: 500 });
+  const elapsed = Date.now() - started;
+  assert.equal(outcome.exitCode, 1);
+  assert.ok(elapsed < 10_000, `de runner deed er ${elapsed} ms over; het kleinkind slaapt 60 s`);
+  assert.equal(grandchildren(pids).length, 2);
+  for (const pid of grandchildren(pids)) assert.ok(await eventually(() => !alive(pid)), `kleinkind ${pid} leeft nog`);
+  assert.equal((readFileSync(join(s.outDir, "report.md"), "utf8").match(/time-out/g) ?? []).length >= 2, true);
+});
+
+test("V75: stopt claude gewoon maar houdt een kleinkind de pipes open, dan gaat de runner na korte tijd door met wat claude schreef, en stopt hij het kleinkind", async (t) => {
+  const s = setup({ "doel-1": fake("doel-1", "GEHAALD"), "doel-2": fake("doel-2", "GEHAALD") });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const pids = join(s.dir, "kleinkinderen.txt");
+  const started = Date.now();
+  const outcome = await runExplore({ ...options(s, { FAKE_GRANDCHILD: pids }), goalTimeoutMs: 60_000 });
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 15_000, `de runner deed er ${elapsed} ms over; het kleinkind slaapt 60 s`);
+  assert.equal(outcome.exitCode, 0, readFileSync(join(s.outDir, "report.md"), "utf8"));
+  for (const pid of grandchildren(pids)) assert.ok(await eventually(() => !alive(pid)), `kleinkind ${pid} leeft nog`);
+});
+
+test("V75: wordt de runner zelf gestopt (Ctrl-C, SIGTERM), dan stopt hij ook de sessie en haar kleinkinderen", async (t) => {
+  const s = setup({ "doel-1": "hang", "doel-2": "hang" });
+  t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+  const pids = join(s.dir, "kleinkinderen.txt");
+  const script = join(s.dir, "run.mjs");
+  writeFileSync(
+    script,
+    [
+      `const { runExplore } = await import(${JSON.stringify(new URL("./runner.js", import.meta.url).href)});`,
+      `await runExplore(${JSON.stringify({ ...options(s, { FAKE_GRANDCHILD: pids }), goalTimeoutMs: 60_000 })});`,
+    ].join("\n"),
+  );
+  const { spawn } = await import("node:child_process");
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    rmSync(pids, { force: true });
+    const runner = spawn(process.execPath, [script], { stdio: "ignore" });
+    assert.ok(await eventually(() => grandchildren(pids).length === 1, 10_000), "de sessie startte niet");
+    runner.kill(signal);
+    await new Promise((resolve) => runner.on("close", resolve));
+    for (const pid of grandchildren(pids)) assert.ok(await eventually(() => !alive(pid)), `${signal}: kleinkind ${pid} leeft nog`);
+  }
 });

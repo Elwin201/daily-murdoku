@@ -229,12 +229,13 @@ jobs:
           EXPLORE_GOAL_TIMEOUT_MINUTES: "15"
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      # Alleen de uitvoermap: rapport, screenshots, snapshots en de ruwe stroom, zonder geheim.
-      # De configuratie staat in een andere map en gaat niet mee.
+      # Alleen de uitvoermap: rapport, screenshots (na elke stap en van de agent), snapshots en de
+      # ruwe stroom, zonder geheim. De configuratie staat in een andere map en gaat niet mee. De
+      # naam bevat de poging, zodat "Re-run failed jobs" niet botst met het artefact van de eerste.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: verkenning-${{ github.sha }}
+          name: verkenning-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/explore-report
           retention-days: 30
           if-no-files-found: ignore

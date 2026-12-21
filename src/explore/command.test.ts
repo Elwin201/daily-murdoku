@@ -114,12 +114,17 @@ test("ALG: alleen een vaste lijst Playwright-tools is toegestaan; code uitvoeren
   for (const tool of ["Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch"]) assert.ok(!allowed.includes(tool), tool);
 });
 
-test("ALG: de MCP-configuratie start alleen Playwright-MCP en bevat geen geheim", () => {
-  const config = mcpServerConfig("/opt/tools/node_modules/.bin/playwright-mcp", "/tmp/x/playwright.json");
+test("V75: de MCP-configuratie start alleen Playwright-MCP, via het tussenstuk dat na elke stap een screenshot maakt, en bevat geen geheim", () => {
+  const config = mcpServerConfig({
+    node: "/usr/bin/node",
+    proxy: "/repo/dist/explore/mcp-proxy.js",
+    mcpBin: "/opt/tools/node_modules/.bin/playwright-mcp",
+    playwrightConfig: "/tmp/x/playwright.json",
+  });
   assert.deepEqual(Object.keys(config.mcpServers), ["playwright"]);
   assert.deepEqual(config.mcpServers.playwright, {
-    command: "/opt/tools/node_modules/.bin/playwright-mcp",
-    args: ["--config", "/tmp/x/playwright.json"],
+    command: "/usr/bin/node",
+    args: ["/repo/dist/explore/mcp-proxy.js", "/opt/tools/node_modules/.bin/playwright-mcp", "--config", "/tmp/x/playwright.json"],
   });
 });
 
