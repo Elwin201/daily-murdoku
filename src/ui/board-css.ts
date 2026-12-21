@@ -31,6 +31,15 @@ export const ROOM_PALETTE: readonly string[] = [
 ];
 
 const INK = "#2B2622";
+
+/**
+ * UI-A11Y: de kleur van de focusrand, op het bord en op de rest van de pagina. Hij verschilt
+ * van de inkt van de muren, zodat de rand ook langs een muur en op een gedimde cel opvalt.
+ */
+export const FOCUS_COLOR = "#1A56B8";
+
+/** UI-A11Y: de dikte van de focusrand, in CSS-pixels. */
+export const FOCUS_WIDTH_PX = 3;
 const WALL = `${WALL_WIDTH_PX}px solid ${INK}`;
 const LINE = `${LINE_WIDTH_PX}px solid rgba(43,38,34,.16)`;
 // UI-BLOCK: de arcering van een cel met een blokkerend object, over de kamerkleur heen.
@@ -58,6 +67,9 @@ export const BOARD_CSS: string = [
   `.cell.wall-left{border-left:${WALL}}`,
   ...ROOM_PALETTE.map((color, index) => `.room-color-${index}{background-color:${color}}`),
   `.cell.blocked{background-image:${HATCH}}`,
+  // UI-A11Y: de focusrand van een cel ligt binnen de cel en boven haar buren, zodat geen
+  // buurcel of kamernaam hem bedekt (UI-KEYS).
+  `.cell:focus-visible{z-index:3;outline:${FOCUS_WIDTH_PX}px solid ${FOCUS_COLOR};outline-offset:-${FOCUS_WIDTH_PX}px}`,
   // UI-DIM: een eigen laag over de cel, zodat de kamerkleur en de arcering van een blokkerende
   // cel eronder blijven staan (UI-BLOCK). De kamernaam en het fiche liggen erboven.
   `.cell.dimmed::before{content:"";position:absolute;inset:0;background-color:${DIM};pointer-events:none}`,

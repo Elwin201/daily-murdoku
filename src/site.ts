@@ -3,7 +3,7 @@ import { serializePuzzle, type Difficulty, type Puzzle } from "./model/puzzle.js
 import { serializeSolution, type Solution } from "./model/solution.js";
 import type { RejectedAttempt } from "./publish/generate.js";
 import { RULES_HREF_FROM_PUZZLE, RULES_LINK_TEXT } from "./rules-page.js";
-import { BOARD_CSS } from "./ui/board-css.js";
+import { BOARD_CSS, FOCUS_COLOR, FOCUS_WIDTH_PX } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
@@ -180,6 +180,8 @@ export const PAGE_CSS: string = [
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
   // UI-CHECK, UI-CLEAR: de knoppen onder het bord.
   ".board-tools{display:flex;flex-wrap:wrap;gap:8px}",
+  // UI-A11Y: de focus is altijd zichtbaar. Een cel van het bord heeft haar eigen rand (BOARD_CSS).
+  `:focus-visible{outline:${FOCUS_WIDTH_PX}px solid ${FOCUS_COLOR};outline-offset:2px}`,
   ".board-tools button{min-height:44px;padding:8px 14px;border:1px solid #5C534B;border-radius:6px;color:inherit;background-color:#FBF7EE;font:inherit;font-size:14px;cursor:pointer}",
   // Voor het oog verborgen, niet voor een schermlezer: 1 × 1 pixel, afgeknipt en buiten de
   // opmaak. Geen display:none of visibility:hidden: dan leest een schermlezer niets voor.
