@@ -58,6 +58,13 @@ export const GOALS: readonly Goal[] = [
 export const VERDICT_GOAL_REACHED = "OORDEEL: GEHAALD";
 export const VERDICT_GOAL_NOT_REACHED = "OORDEEL: NIET GEHAALD";
 
+/**
+ * Bij een doel met `viaStartPage` telt alleen een puzzel die met een klik op zijn link in de lijst
+ * is geopend (report.ts). Zonder deze regel typte de agent soms zelf de URL (issue #113).
+ */
+const VIA_START_PAGE_RULE =
+  "- Open de puzzel met een klik op zijn link in de lijst op de startpagina. Typ of navigeer nooit zelf naar de URL van een puzzel: gebruik browser_navigate alleen voor de startpagina. Kom je op een verkeerde puzzel, ga dan terug naar de startpagina en klik de goede link. Anders is het doel niet gehaald.";
+
 /** De opdracht voor de agent bij een doel. */
 export function goalPrompt(goal: Goal, baseUrl: string): string {
   return [
@@ -69,6 +76,7 @@ export function goalPrompt(goal: Goal, baseUrl: string): string {
     "- Draai geen script of code in de pagina en probeer het ook niet, ook niet iets onschuldigs: geen browser_evaluate, geen browser_run_code_unsafe. Bekijk ook niet de broncode, scripts, opslag, console of netwerkverkeer van de pagina.",
     "- Elke poging met een andere tool, ook een poging die wordt geweigerd, is een overtreding: dan is het doel niet gehaald.",
     "- Blijf op deze site; open geen andere sites.",
+    ...(goal.viaStartPage ? [VIA_START_PAGE_RULE] : []),
     `- Gebruik nooit de knop "${SHOW_SOLUTION}", ook niet met het toetsenbord. Speel zoals een speler: lees de pagina en de clues en redeneer.`,
     '- Loop je vast, dan mag je "Begin opnieuw (alleen preview)" gebruiken.',
     '- Maak aan het eind met browser_take_screenshot een screenshot van de hele pagina (fullPage) met het eindresultaat (de melding "Opgelost. …" in beeld), met als bestandsnaam eind.png. Lukt het doel niet, maak dan een screenshot van waar je bleef steken.',

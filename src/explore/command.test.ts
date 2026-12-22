@@ -168,3 +168,22 @@ test("ALG: Playwright-MCP draait Chromium headless en geïsoleerd, alleen naar d
   const text = JSON.stringify(config);
   assert.doesNotMatch(text, /extraHTTPHeaders|x-vercel-protection-bypass|saveTrace|saveSession|recordVideo|saveVideo/);
 });
+
+test("V75: bij een doel via de startpagina zegt de opdracht dat de puzzel met een klik op zijn link in de lijst open moet, nooit via een zelf getypte URL; andere doelen krijgen die regel niet", () => {
+  const clickLink = /- Open de puzzel met een klik op zijn link in de lijst op de startpagina\./;
+  const noOwnUrl = /Typ of navigeer nooit zelf naar de URL van een puzzel: gebruik browser_navigate alleen voor de startpagina\./;
+  const wrongPuzzle = /Kom je op een verkeerde puzzel, ga dan terug naar de startpagina en klik de goede link\./;
+  const notReached = /Anders is het doel niet gehaald\./;
+  const rules = [clickLink, noOwnUrl, wrongPuzzle, notReached];
+  // De regel volgt uit het veld viaStartPage, niet uit het nummer of de id van het doel: draai het veld om.
+  const variants = GOALS.flatMap((goal) => [goal, { ...goal, viaStartPage: !goal.viaStartPage }]);
+  for (const goal of variants) {
+    const prompt = goalPrompt(goal, PREVIEW);
+    const label = `${goal.id} viaStartPage=${goal.viaStartPage}`;
+    for (const rule of rules) {
+      if (goal.viaStartPage) assert.match(prompt, rule, label);
+      else assert.doesNotMatch(prompt, rule, label);
+    }
+    if (goal.viaStartPage) assert.equal(prompt.split("\n").filter((line) => clickLink.test(line)).length, 1, label);
+  }
+});
