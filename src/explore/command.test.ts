@@ -45,6 +45,25 @@ test("ALG: de opdracht noemt de preview-URL, het doel, het verbod op 'Toon oplos
   }
 });
 
+test("V75: de opdracht noemt precies de toegestane tools en zegt dat elke andere tool, ook een geweigerde poging, het doel laat mislukken", () => {
+  const prefix = "- Je hebt alleen deze tools: ";
+  for (const goal of GOALS) {
+    const lines = goalPrompt(goal, PREVIEW).split("\n");
+    const toolLines = lines.filter((line) => line.startsWith(prefix));
+    assert.equal(toolLines.length, 1, goal.id);
+    const listed = toolLines[0]!.slice(prefix.length).split(". ")[0]!.split(", ");
+    assert.deepEqual(listed, [...ALLOWED_TOOLS], goal.id);
+    const prompt = lines.join("\n");
+    // Geen verboden tool staat als beschikbaar in de opdracht, alleen als verbod.
+    for (const tool of DISALLOWED_TOOLS) assert.ok(!listed.includes(tool), `${goal.id}: ${tool}`);
+    assert.match(prompt, /Draai geen script of code in de pagina en probeer het ook niet/, goal.id);
+    assert.match(prompt, /browser_evaluate/, goal.id);
+    assert.match(prompt, /browser_run_code_unsafe/, goal.id);
+    assert.match(prompt, /broncode, scripts, opslag, console of netwerkverkeer/, goal.id);
+    assert.match(prompt, /Elke poging met een andere tool, ook een poging die wordt geweigerd, is een overtreding: dan is het doel niet gehaald\./, goal.id);
+  }
+});
+
 test("ALG: alleen een preview-URL is een doel: nooit productie, nooit een andere site, geen query of inloggegevens", () => {
   assert.deepEqual(previewTarget(PREVIEW, "geheim"), { baseUrl: PREVIEW, origin: "https://daily-murdoku-abc123-team.vercel.app" });
   for (const bad of [
