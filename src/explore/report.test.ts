@@ -172,6 +172,72 @@ test("ALG: doel 2 is gehaald als een gegenereerde testpuzzel, geopend met een kl
   }
 });
 
+/** Doel 2: de startpagina, een klik op de link van `name`, dan `rest`, en het oordeel. */
+const viaStartPage = (name: string, rest: string[] = []): string[] => [
+  init(),
+  toolUse("t1", "browser_navigate", { url: `${PREVIEW}/` }),
+  toolResult("t1", clickResult(`await page.goto('${PREVIEW}/');`, `${PREVIEW}/`)),
+  toolUse("t2", "browser_click", { target: "e30" }),
+  toolResult("t2", clickResult(`await page.getByRole('link', { name: '${name}' }).click();`, `${PREVIEW}/testpuzzels/${name.replace(":", "-")}.html`)),
+  ...rest,
+  result("OORDEEL: GEHAALD"),
+];
+
+const navigate = (id: string, url: string): string[] => [toolUse(id, "browser_navigate", { url }), toolResult(id, clickResult(`await page.goto('${url}');`, url))];
+
+test("V77: navigeert de agent bij doel 2 na de klik op de link zelf naar de URL van de puzzel, dan is het doel niet gehaald, met een reden en zonder overtreding", () => {
+  const solved = [page("preview:3", SOLVED_STATUS)];
+  for (const url of [
+    `${PREVIEW}/testpuzzels/preview-3.html`,
+    "/testpuzzels/preview-3.html",
+    `${PREVIEW}/testpuzzels/preview-3.html?x=1#bord`,
+    `${PREVIEW}/TestPuzzels/preview-3.html`,
+    `${PREVIEW}/testpuzzels/landhuis-6x6.html`,
+  ]) {
+    const verdict = run(GOAL_2, viaStartPage("preview:3", navigate("t3", url)), solved).verdict;
+    assert.equal(verdict.reached, false, url);
+    assert.match(verdict.reasons.join(" "), /stap 3 \(browser_navigate\): zelf naar de URL van een puzzel genavigeerd/, url);
+    // Geen spieken, wel niet volgens het doel: een reden, geen overtreding.
+    assert.deepEqual(verdict.violations, [], url);
+    assert.deepEqual(verdict.violationSteps, [], url);
+  }
+});
+
+test("V77: zelf naar de URL van een puzzel navigeren vóór de klik op de link telt bij doel 2 ook niet, en de reden staat in het rapport", () => {
+  const lines = viaStartPage("preview:3", []);
+  lines.splice(1, 0, ...navigate("t0", `${PREVIEW}/testpuzzels/preview-3.html`));
+  const goalRun = run(GOAL_2, lines, [page("preview:3", SOLVED_STATUS)]);
+  assert.equal(goalRun.verdict.reached, false);
+  assert.match(goalRun.verdict.reasons.join(" "), /stap 1 \(browser_navigate\): zelf naar de URL van een puzzel genavigeerd/);
+  assert.match(renderReport(META, [goalRun]), /- stap 1 \(browser_navigate\): zelf naar de URL van een puzzel genavigeerd/);
+});
+
+test("V77: terug naar de startpagina (browser_navigate naar / of browser_navigate_back) en dan de goede link klikken, haalt doel 2 wel", () => {
+  const solved = [page("preview:3", SOLVED_STATUS)];
+  const clickPreview3 = [
+    toolUse("t5", "browser_click", { target: "e31" }),
+    toolResult("t5", clickResult("await page.getByRole('link', { name: 'preview:3' }).click();", `${PREVIEW}/testpuzzels/preview-3.html`)),
+  ];
+  const back = [toolUse("t4", "browser_navigate_back", {}), toolResult("t4", clickResult("await page.goBack();", `${PREVIEW}/`))];
+  for (const [label, rest] of [
+    ["navigate /", [...navigate("t4", `${PREVIEW}/`), ...clickPreview3]],
+    ["navigate zonder slash", [...navigate("t4", PREVIEW), ...clickPreview3]],
+    ["navigate /index.html", [...navigate("t4", `${PREVIEW}/index.html`), ...clickPreview3]],
+    ["navigate_back", [...back, ...clickPreview3]],
+  ] as const) {
+    const verdict = run(GOAL_2, viaStartPage("preview:4", [...rest]), solved).verdict;
+    assert.deepEqual(verdict.reasons, [], label);
+    assert.equal(verdict.reached, true, label);
+  }
+});
+
+test("V77: doel 1 verandert niet: zelf naar de URL van landhuis-6x6 navigeren mag daar", () => {
+  const lines = [...navigate("t1", `${PREVIEW}/testpuzzels/landhuis-6x6.html`), result("OORDEEL: GEHAALD")];
+  const verdict = run(GOAL_1, [init(), ...lines]).verdict;
+  assert.deepEqual(verdict.reasons, []);
+  assert.equal(verdict.reached, true);
+});
+
 test("ALG: doel niet gehaald zonder eindresultaat (lege of afgebroken stroom), ook als de pagina 'Opgelost.' meldde", () => {
   for (const lines of [[], solvedSession().slice(0, 5)]) {
     const verdict = run(GOAL_1, lines).verdict;

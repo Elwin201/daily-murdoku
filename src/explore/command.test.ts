@@ -45,7 +45,7 @@ test("ALG: de opdracht noemt de preview-URL, het doel, het verbod op 'Toon oplos
   }
 });
 
-test("V75: de opdracht noemt precies de toegestane tools en zegt dat elke andere tool, ook een geweigerde poging, het doel laat mislukken", () => {
+test("V77: de opdracht noemt precies de toegestane tools en zegt dat elke andere tool, ook een geweigerde poging, het doel laat mislukken", () => {
   const prefix = "- Je hebt alleen deze tools: ";
   for (const goal of GOALS) {
     const lines = goalPrompt(goal, PREVIEW).split("\n");
@@ -169,7 +169,7 @@ test("ALG: Playwright-MCP draait Chromium headless en geïsoleerd, alleen naar d
   assert.doesNotMatch(text, /extraHTTPHeaders|x-vercel-protection-bypass|saveTrace|saveSession|recordVideo|saveVideo/);
 });
 
-test("V75: bij een doel via de startpagina zegt de opdracht dat de puzzel met een klik op zijn link in de lijst open moet, nooit via een zelf getypte URL; andere doelen krijgen die regel niet", () => {
+test("V77: bij een doel via de startpagina zegt de opdracht dat de puzzel met een klik op zijn link in de lijst open moet, nooit via een zelf getypte URL; andere doelen krijgen die regel niet", () => {
   const clickLink = /- Open de puzzel met een klik op zijn link in de lijst op de startpagina\./;
   const noOwnUrl = /Typ of navigeer nooit zelf naar de URL van een puzzel: gebruik browser_navigate alleen voor de startpagina\./;
   const wrongPuzzle = /Kom je op een verkeerde puzzel, ga dan terug naar de startpagina en klik de goede link\./;
