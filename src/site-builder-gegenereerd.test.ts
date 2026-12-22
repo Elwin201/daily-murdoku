@@ -9,8 +9,8 @@ import { serializePuzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
 import { PublicationError, type Published, type RejectedAttempt } from "./publish/generate.js";
 import { RULES_PAGE_PATH } from "./rules-page.js";
-import { renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
-import { buildSite as buildSiteAt, testSeedLogLine, type BuildOptions, type BuildResult } from "./site-builder.js";
+import { DAILY_ENTRY, renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
+import { browserModules, buildSite as buildSiteAt, testSeedLogLine, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
 import { FONT_DIR, FONTS } from "./ui/fonts.js";
 
@@ -54,6 +54,13 @@ const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"
 const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
   .map((file) => `${FONT_DIR}/${file}`)
   .sort();
+
+/**
+ * UI-DAILY: de browsercode van de startpagina in elke build: het entrypunt `DAILY_ENTRY` en alles
+ * wat het importeert, als pad vanaf de map van de site, gesorteerd. Een productiebuild heeft
+ * sinds story F6b alleen deze browsercode.
+ */
+const DAILY_MODULE_FILES = [...(await browserModules(fileURLToPath(new URL("./", import.meta.url)), DAILY_ENTRY)).keys()].map((file) => `js/${file}`).sort();
 const SEED_PAGES: Record<string, string> = {
   "snapshot:1": "testpuzzels/snapshot-1.html",
   "snapshot:2": "testpuzzels/snapshot-2.html",
@@ -93,9 +100,14 @@ const read = (dir: string, file: string): string => readFileSync(join(dir, file)
 const goldenPage = (name: string): string => `testpuzzels/${name}.html`;
 const seedPage = (seed: string): string => SEED_PAGES[seed] ?? assert.fail(`geen pagina bekend voor ${seed}`);
 
-/** De links van een pagina, als [href, tekst]. */
+/**
+ * De links van de lijst met testpuzzels op de startpagina, als [href, tekst]. Daarvóór staat in
+ * de kop altijd de link naar de spelregels (UI-RULES); die hoort niet bij de lijst.
+ */
 function links(html: string): Array<[href: string, text: string]> {
-  return [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
+  const [rules, ...list] = [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match): [string, string] => [match[1] ?? "", match[2] ?? ""]);
+  assert.deepEqual(rules, ["spelregels/", "Spelregels"], "de startpagina linkt niet eerst naar de spelregels");
+  return list;
 }
 
 /** De tekst in het ene `<script type="application/json">` met dit id. */
@@ -253,7 +265,7 @@ for (const vercelEnv of [undefined, "", "production", "development", "Preview", 
     assert.equal(dailyCalls.length, 30);
     for (const [, difficulty] of dailyCalls) assert.equal(difficulty, "makkelijk");
     assert.deepEqual(result.testSeeds, []);
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
     assert.doesNotMatch(read(outDir, "index.html"), /preview:|snapshot:|placements|Geen puzzel/);
   });
@@ -268,7 +280,7 @@ test("G-4: een productiebuild in een map waar een preview-build met testseeds st
 
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
   assert.deepEqual(calls, []);
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
 });
 
 test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de dag of een generate die voor elke testseed een fout gooit: hij gebruikt geen van beide, alleen generate voor de puzzels van de dag", async (t) => {
@@ -285,7 +297,7 @@ test("G-4: een productiebuild faalt niet op een testseed van de puzzel van de da
       return daily(seed, difficulty);
     },
   });
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
 });
 
 // --- De generator heeft geen puzzel (G-3, besluit V60) -----------------------------------

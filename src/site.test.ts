@@ -5,11 +5,12 @@ import { posix } from "node:path";
 import { parsePuzzle, type Puzzle } from "./model/puzzle.js";
 import { parseSolution, type Solution } from "./model/solution.js";
 import { RULES_LINK_TEXT, RULES_PAGE_PATH } from "./rules-page.js";
-import { renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
+import { PAGE_CSS, PREVIEW_CSS, renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
 import { BOARD_CSS } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
 import { ClueSentenceError } from "./ui/clue-sentence.js";
+import { renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { renderDossier } from "./ui/dossier.js";
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
@@ -45,57 +46,58 @@ function textOf(html: string, className: string): string {
   return matches[0]?.[2] ?? "";
 }
 
+/** UI-RULES: de link naar de spelregels in de kop van de startpagina, als [href, tekst]. */
+const RULES_LINK: [href: string, text: string] = ["spelregels/", "Spelregels"];
+
 /** De links van een pagina, als [href, tekst]. */
 function links(html: string): Array<[href: string, text: string]> {
   return [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
 }
 
-// De startpagina zoals ze vóór story F2c was, byte voor byte. Sinds story F8 (UI-FONTS, mock-up
-// v0.1) heeft ze daarnaast een `<style>`-element in de kop; `withoutStyle` haalt dat weg.
-const START_PAGE_BEFORE = `<!DOCTYPE html>
-<html lang="nl">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Daily Murdoku</title>
-  </head>
-  <body>
-    <main>
-      <h1 data-testid="greeting">Hallo, wereld!</h1>
-    </main>
-  </body>
-</html>
-`;
+const DAILY_ENTRY_SCRIPT = '<script type="module" src="js/ui/daily.js"></script>';
 
-test("ALG: renderPage toont de begroeting", () => {
-  const html = renderPage();
-  assert.match(html, /<h1 data-testid="greeting">Hallo, wereld!<\/h1>/);
-  assert.match(html, /<title>Daily Murdoku<\/title>/);
-});
-
-test("ALG: renderPage escapet HTML in het bericht", () => {
-  const html = renderPage("<script>alert('x')</script>");
-  assert.ok(!html.includes("<script>"));
-  assert.ok(html.includes("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"));
-});
-
-/** Een startpagina zonder haar `<style>`-element (story F8). Faalt als ze er niet precies één heeft, met de eigen fonts erin. */
-function withoutStyle(html: string): string {
-  const styles = [...html.matchAll(/ {4}<style>\n([\s\S]*?)\n {4}<\/style>\n/g)];
-  assert.equal(styles.length, 1, "verwacht precies één <style>-element");
-  assert.ok(styles[0]?.[1]?.startsWith(`${fontFaceCss("")}\n`), "de stijl begint niet met de @font-face-regels van fonts.ts");
-  return html.replace(styles[0]?.[0] ?? "", "");
+/** De tekst van de elementen met deze tag, in volgorde. */
+function texts(html: string, tag: string): string[] {
+  return [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map((match) => match[1] ?? "");
 }
 
-test("UI-INDEX: de startpagina van een productiebuild is byte voor byte de pagina van vóór story F2c, op haar stijl na, zonder lijst en zonder link", () => {
-  assert.equal(withoutStyle(renderPage()), START_PAGE_BEFORE);
-  assert.deepEqual(links(renderPage()), []);
+test('UI-DAILY: zonder JavaScript toont de startpagina "Zet JavaScript aan om de puzzel te spelen." en geen bord of dossier; kop (h1) en documenttitel zijn "Daily Murdoku", zonder aparte regel met de sitenaam', () => {
+  for (const html of [renderPage(), renderPreviewStartPage(["feest-6x6"])]) {
+    assert.deepEqual(texts(html, "title"), ["Daily Murdoku"]);
+    assert.deepEqual(texts(html, "h1"), ["Daily Murdoku"]);
+    assert.deepEqual(texts(html, "noscript"), ['<p class="daily-note">Zet JavaScript aan om de puzzel te spelen.</p>']);
+    assert.ok(html.includes(`<div class="daily-screen">\n${renderNoScriptScreen()}\n    </div>`), "het scherm zonder JavaScript staat niet in div.daily-screen");
+    assert.doesNotMatch(html, /class="site-name"|class="board|class="dossier|<button|Er is nog geen puzzel/);
+  }
+});
+
+test("UI-DAILY: de startpagina laadt de browsercode van de startpagina als module, één keer, na de puzzels van de dag, en niet die van een testpuzzel (G-4)", () => {
+  const daily = [{ date: "2026-12-21", puzzle: golden("landhuis-6x6") }];
+  for (const html of [renderPage(daily), renderPreviewStartPage(["feest-6x6"], [], daily), renderPage()]) {
+    assert.equal(html.split(DAILY_ENTRY_SCRIPT).length - 1, 1);
+    assert.equal(html.match(/<script\b(?![^>]*type="application\/json")/g)?.length, 1, "precies één script dat geen gegevens is");
+    assert.ok(!html.includes("play.js"));
+    const data = html.indexOf('id="daily-puzzles"');
+    if (html !== renderPage()) assert.ok(data > 0 && data < html.indexOf(DAILY_ENTRY_SCRIPT), "de gegevens staan niet vóór het entrypunt");
+  }
+});
+
+test("UI-DAILY: de startpagina heeft de stijl van het speelscherm, zodat de browser er bord en dossier van de puzzel van vandaag op kan tekenen", () => {
+  for (const html of [renderPage(), renderPreviewStartPage(["feest-6x6"])]) {
+    for (const css of [PAGE_CSS, BOARD_CSS, CHIP_CSS, DOSSIER_CSS]) assert.ok(html.includes(css), "een deel van de stijl ontbreekt");
+    assert.ok(!html.includes(PREVIEW_CSS), "de stijl van de knoppen van de preview hoort niet op de startpagina");
+  }
+});
+
+test("UI-INDEX: de startpagina van een productiebuild heeft geen lijst met testpuzzels en geen link naar testpuzzels/, alleen de link naar de spelregels (UI-RULES)", () => {
+  assert.deepEqual(links(renderPage()), [RULES_LINK]);
   assert.doesNotMatch(renderPage(), /<ul|<li|testpuzzel/i);
 });
 
 test("UI-INDEX: de startpagina van een preview-build toont een link per testpuzzel, in de gegeven volgorde, met de titel als linktekst", () => {
   const html = renderPreviewStartPage(["atelier-6x6", "feest-6x6", "tuinhuis-4x4"]);
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/atelier-6x6.html", "atelier-6x6"],
     ["testpuzzels/feest-6x6.html", "feest-6x6"],
     ["testpuzzels/tuinhuis-4x4.html", "tuinhuis-4x4"],
@@ -106,24 +108,27 @@ test("UI-INDEX: de startpagina van een preview-build toont een link per testpuzz
   assert.match(html, /<title>Daily Murdoku<\/title>/);
 });
 
-test("UI-INDEX: de startpagina van een preview-build is de startpagina van productie met de lijst erbij", () => {
-  const html = withoutStyle(renderPreviewStartPage(["feest-6x6"]));
-  const head = (page: string): string => page.slice(0, page.indexOf("  <body>"));
-  assert.equal(head(renderPreviewStartPage(["feest-6x6"])), head(renderPage()), "de kop van de pagina, met de stijl, wijkt af van de startpagina van productie");
-  const [before, after] = START_PAGE_BEFORE.split("    </main>\n");
-  assert.ok(before !== undefined && after !== undefined);
-  assert.ok(html.startsWith(before), "het begin van de pagina wijkt af van de startpagina van productie");
-  assert.ok(html.endsWith(`    </main>\n${after}`), "het eind van de pagina wijkt af van de startpagina van productie");
+test("UI-INDEX: de startpagina van een preview-build is de startpagina van productie met de lijst erbij, onder het speelscherm", () => {
+  const daily = [{ date: "2026-12-21", puzzle: golden("landhuis-6x6") }];
+  const preview = renderPreviewStartPage(["feest-6x6"], [], daily);
+  const production = renderPage(daily);
+  const list = /\n( {4}<section class="test-puzzles"[\s\S]*?<\/section>\n)/.exec(preview)?.[1] ?? assert.fail("geen lijst");
+  assert.equal(preview.replace(list, ""), production);
+  // De lijst staat na het speelscherm (div.daily-screen) en vóór de gegevens en de browsercode.
+  assert.ok(preview.indexOf(list) > preview.indexOf('<div class="daily-screen">'));
+  assert.ok(preview.indexOf(list) > preview.indexOf("    </div>\n"));
+  assert.ok(preview.indexOf(list) < preview.indexOf('id="daily-puzzles"'));
 });
 
 test("ALG: een titel met tekens die in HTML of in een URL iets betekenen, staat veilig in de linktekst en in het adres", () => {
   const title = `a&b <c> "d" #1?x=y z%`;
   const html = renderPreviewStartPage([title]);
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/a%26b%20%3Cc%3E%20%22d%22%20%231%3Fx%3Dy%20z%25.html", "a&amp;b &lt;c&gt; &quot;d&quot; #1?x=y z%"],
   ]);
   // Het adres wijst, gedecodeerd, naar het bestand van de pagina.
-  assert.equal(decodeURIComponent(links(html)[0]?.[0] ?? ""), testPuzzlePath(title));
+  assert.equal(decodeURIComponent(links(html)[1]?.[0] ?? ""), testPuzzlePath(title));
 });
 
 // --- UI-INDEX: gegenereerde testpuzzels in de lijst (besluiten V58, V59 en V60) ----------
@@ -147,6 +152,7 @@ test("UI-INDEX: de gegenereerde testpuzzels staan na de golden fixtures, in de g
     ],
   );
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/atelier-6x6.html", "atelier-6x6"],
     ["testpuzzels/tuinhuis-4x4.html", "tuinhuis-4x4"],
     ["testpuzzels/snapshot-2.html", "snapshot:2"],
@@ -190,6 +196,7 @@ test('UI-INDEX: een testseed zonder goedgekeurde puzzel staat in de lijst met de
   );
   // De andere testpuzzels staan er gewoon; de seed zonder puzzel heeft geen link.
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/feest-6x6.html", "feest-6x6"],
     ["testpuzzels/preview-2.html", "preview:2"],
     ["testpuzzels/preview-4.html", "preview:4"],
@@ -244,7 +251,7 @@ test("ALG: een seed, een pad en een reden met tekens die in HTML of in een URL i
       { seed: `"x" <y>`, path: undefined, rejected: [{ seed: `"x" <y>`, candidate: false, reasons: [{ rule: "G-3", message: `<script>alert("x")</script> & meer` }] }] },
     ],
   );
-  assert.deepEqual(links(html), [["testpuzzels/a%26b%20%3Cc%3E.html", "a&amp;b &lt;c&gt;"]]);
+  assert.deepEqual(links(html), [RULES_LINK, ["testpuzzels/a%26b%20%3Cc%3E.html", "a&amp;b &lt;c&gt;"]]);
   assert.ok(html.includes("&quot;x&quot; &lt;y&gt;: Geen puzzel"));
   assert.ok(html.includes("<li>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; meer</li>"));
   assert.ok(!html.includes("<script>"));
@@ -467,8 +474,8 @@ test("ALG: een puzzelpagina laadt het entrypunt van de browsercode als module, �
     const at = html.indexOf(before);
     assert.ok(at > 0 && at < entry, `${before} staat niet vóór het entrypunt`);
   }
-  // De startpagina's hebben geen browsercode.
-  for (const start of [renderPage(), renderPreviewStartPage(["feest-6x6"])]) assert.doesNotMatch(start, /<script\b/i);
+  // De startpagina's laden de browsercode van de startpagina, niet die van een testpuzzel (UI-DAILY).
+  for (const start of [renderPage(), renderPreviewStartPage(["feest-6x6"])]) assert.ok(!start.includes(ENTRY_SCRIPT));
 });
 
 test('UI-RULES: elke puzzelpagina heeft precies één link, "Spelregels", in de kop, en die wijst vanaf de pagina naar de pagina met de spelregels, met of zonder oplossing', () => {
@@ -512,8 +519,8 @@ test("UI-CLUE-ERROR: voor een puzzel met een C-ROOM over een kamer buiten de kam
 function allPages(): Array<[page: string, toRoot: string, title: string]> {
   const names = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
   return [
-    [renderPage(), "", "h1"],
-    [renderPreviewStartPage(["feest-6x6", "tuinhuis-4x4"]), "", "h1"],
+    [renderPage(), "", ".puzzle-title"],
+    [renderPreviewStartPage(["feest-6x6", "tuinhuis-4x4"]), "", ".puzzle-title"],
     ...names.map((name): [string, string, string] => [renderPuzzlePage(name, golden(name)), "../", ".puzzle-title"]),
     ...names.map((name): [string, string, string] => [renderPuzzlePage(name, golden(name), goldenSolution(name)), "../", ".puzzle-title"]),
   ];
@@ -524,17 +531,18 @@ test("UI-FONTS: een pagina verwijst nergens naar een andere herkomst: geen style
     // De gegevens voor de browser zijn geen verwijzing: een script met JSON, zonder adres.
     const withoutData = page.replace(/<script type="application\/json" id="[\w-]+">[\s\S]*?<\/script>/g, "");
     // De andere bestanden zijn de fonts van de eigen site (fonts.ts), met een relatief adres
-    // vanaf de pagina, en het entrypunt van de browsercode, met een relatief adres binnen de site.
+    // vanaf de pagina, en het entrypunt van de browsercode van de pagina (op de startpagina dat
+    // van de puzzel van de dag, UI-DAILY), met een relatief adres binnen de site.
     const fonts = fontFaceCss(toRoot);
     assert.equal(withoutData.split(fonts).length, 2, "de pagina heeft precies één keer de @font-face-regels van fonts.ts");
-    const html = withoutData.replace(fonts, "").replace(ENTRY_SCRIPT, "");
+    const html = withoutData.replace(fonts, "").replace(toRoot === "" ? DAILY_ENTRY_SCRIPT : ENTRY_SCRIPT, "");
     assert.doesNotMatch(html, /<(script|link|img|iframe|object|embed|video|audio|source|form)\b/i);
     assert.doesNotMatch(html, /\bsrc\s*=|@import|@font-face|url\s*\(/i);
     assert.doesNotMatch(page, /https?:|\/\//i);
-    // De enige adressen zijn de links van het overzicht en de link naar de spelregels op een
-    // puzzelpagina (UI-RULES), en die blijven binnen de site.
+    // De enige adressen zijn de links van het overzicht en de link naar de spelregels op elke
+    // pagina (UI-RULES), en die blijven binnen de site.
     for (const [, href] of html.matchAll(/\bhref\s*=\s*"([^"]*)"/g)) {
-      assert.match(href ?? "", /^(testpuzzels\/[^/:]+\.html|\.\.\/spelregels\/)$/);
+      assert.ok(/^testpuzzels\/[^/:]+\.html$/.test(href ?? "") || href === `${toRoot}spelregels/`, href);
     }
     assert.doesNotMatch(html, /\bhref\s*=\s*[^"]/);
   }
@@ -588,7 +596,7 @@ test("UI-DAILY: de startpagina zet de puzzels van de dag als één JSON-object o
     { date: "2026-12-21", puzzle: golden("landhuis-6x6") },
     { date: "2026-12-22", puzzle: golden("feest-6x6") },
   ];
-  for (const html of [renderPage(undefined, daily), renderPreviewStartPage(["feest-6x6"], [], daily)]) {
+  for (const html of [renderPage(daily), renderPreviewStartPage(["feest-6x6"], [], daily)]) {
     const data = dailyScript(html);
     assert.ok(data !== undefined, "geen #daily-puzzles");
     const parsed = JSON.parse(data) as Record<string, Puzzle>;
@@ -605,7 +613,7 @@ test("UI-DAILY: een < in een naam van een puzzel van de dag kan het script-eleme
   const puzzle = golden("landhuis-6x6");
   const room = puzzle.rooms[0] ?? assert.fail();
   room.name = "</script><b>Hal";
-  const data = dailyScript(renderPage(undefined, [{ date: "2026-12-21", puzzle }])) ?? assert.fail("geen #daily-puzzles");
+  const data = dailyScript(renderPage([{ date: "2026-12-21", puzzle }])) ?? assert.fail("geen #daily-puzzles");
   assert.ok(!data.includes("<"));
   assert.equal((JSON.parse(data) as Record<string, Puzzle>)["2026-12-21"]?.rooms[0]?.name, "</script><b>Hal");
 });

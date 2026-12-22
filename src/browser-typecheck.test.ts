@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BROWSER_ENTRY } from "./site.js";
+import { BROWSER_ENTRY, DAILY_ENTRY } from "./site.js";
 
 /*
  * De typecheck van de browsercode (story F3a): tsconfig.browser.json controleert het
@@ -17,6 +17,7 @@ const TSC = join(ROOT, "node_modules", ".bin", "tsc");
 const CONFIG = "tsconfig.browser.json";
 /** De bron van het entrypunt: `BROWSER_ENTRY` is het gebouwde bestand, als pad vanaf dist/. */
 const ENTRY_SOURCE = `src/${BROWSER_ENTRY.replace(/\.js$/, ".ts")}`;
+const DAILY_ENTRY_SOURCE = `src/${DAILY_ENTRY.replace(/\.js$/, ".ts")}`;
 
 function tsc(args: string[]): { status: number | null; output: string } {
   const result = spawnSync(TSC, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 120_000, killSignal: "SIGKILL" });
@@ -46,13 +47,15 @@ test("ALG: npm run typecheck controleert ook de browsercode, met een eigen confi
   assert.match(config, /"types":\s*\[\s*\]/);
 });
 
-test("ALG: de typecheck van de browsercode begint bij het entrypunt van de pagina en leest geen typen van Node", () => {
+test("ALG: de typecheck van de browsercode begint bij de entrypunten van de pagina's en leest geen typen van Node", () => {
   const result = tsc(["-p", CONFIG, "--listFiles"]);
   assert.equal(result.status, 0, result.output);
   assert.doesNotMatch(result.output, /@types\/node/);
   assert.match(result.output, /lib\.dom\.d\.ts/);
   const sources = checkedSources();
   assert.ok(sources.includes(ENTRY_SOURCE), `${ENTRY_SOURCE} ontbreekt in ${sources.join(", ")}`);
+  // UI-DAILY: ook het entrypunt van de startpagina.
+  assert.ok(sources.includes(DAILY_ENTRY_SOURCE), `${DAILY_ENTRY_SOURCE} ontbreekt in ${sources.join(", ")}`);
   assert.ok(sources.includes("src/ui/play-state.ts"));
 });
 

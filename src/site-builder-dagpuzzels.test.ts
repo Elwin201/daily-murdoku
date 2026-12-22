@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DailyPuzzleError, dailyPuzzleLogLine } from "./daily-puzzles.js";
 import { TEST_SEEDS, testSeedName, type Generate } from "./generated-test-puzzles.js";
-import { greet } from "./index.js";
 import { serializePuzzle, type Puzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
 import { PublicationError, generate as realGenerate, type Published, type RejectedAttempt } from "./publish/generate.js";
@@ -186,10 +185,14 @@ test('UI-PREVIEW: een productiebuild roept generate precies 30 keer aan, elke ke
   }
   assert.ok(!filesIn(outDir).some((file) => file.startsWith("testpuzzels/")));
   for (const file of filesIn(outDir)) {
-    for (const text of [...GOLDEN_NAMES, ...TEST_SEEDS, "Toon oplossing", "Begin opnieuw"]) {
+    // De browsercode van de startpagina (UI-DAILY, js/) is vaste code uit dist/; haar commentaar
+    // noemt de knoppen van de preview. Een knop of een testseed staat er niet in.
+    const texts = file.startsWith("js/") ? [...GOLDEN_NAMES, ...TEST_SEEDS] : [...GOLDEN_NAMES, ...TEST_SEEDS, "Toon oplossing", "Begin opnieuw"];
+    for (const text of texts) {
       assert.ok(!file.includes(text), `de bestandsnaam ${file} bevat ${text}`);
       assert.ok(!read(outDir, file).includes(text), `${file} bevat ${text}`);
     }
+    if (file.startsWith("js/")) assert.doesNotMatch(read(outDir, file), /class="(show-solution|restart-puzzle)"/, file);
   }
 });
 
@@ -206,7 +209,9 @@ test("UI-INDEX: in een preview-build staan de testpuzzels en de lijst er zoals v
   const generated = TEST_SEEDS.map((seed) => ({ seed, path: testPuzzlePath(testSeedName(seed)), rejected: [] }));
   assert.equal(withoutDailyData(index), renderPreviewStartPage(GOLDEN_NAMES, generated));
   for (const { title, puzzle, solution } of GOLDENS) assert.equal(read(outDir, testPuzzlePath(title)), renderPuzzlePage(title, puzzle, solution), title);
-  const hrefs = [...index.matchAll(/<a href="([^"]*)">/g)].map((match) => match[1] ?? "");
+  const [rules, ...hrefs] = [...index.matchAll(/<a href="([^"]*)">/g)].map((match) => match[1] ?? "");
+  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.equal(rules, "spelregels/");
   assert.equal(hrefs.length, GOLDEN_NAMES.length + TEST_SEEDS.length);
   for (const href of hrefs) {
     assert.ok(href.startsWith("testpuzzels/"), href);
@@ -214,7 +219,7 @@ test("UI-INDEX: in een preview-build staan de testpuzzels en de lijst er zoals v
   }
 });
 
-test("UI-DAILY: een productiebuild heeft op de startpagina, naast de puzzels van de dag, dezelfde pagina als voor story F6a", async (t) => {
+test("UI-DAILY: een productiebuild schrijft de startpagina van renderPage, met de puzzels van de dag als gegevens", async (t) => {
   const { generate } = stub();
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
@@ -222,10 +227,7 @@ test("UI-DAILY: een productiebuild heeft op de startpagina, naast de puzzels van
   assert.equal(withoutDailyData(index), renderPage());
   assert.equal(
     index,
-    renderPage(
-      greet(),
-      WINDOW.map((date) => ({ date, puzzle: LANDHUIS.puzzle })),
-    ),
+    renderPage(WINDOW.map((date) => ({ date, puzzle: LANDHUIS.puzzle }))),
   );
 });
 
@@ -407,12 +409,14 @@ for (const [vercelEnv, kind] of BUILDS) {
   });
 }
 
-test("G-4: in een productiebuild staat geen element #solution-data in welk bestand ook, en geen JSON-object met placements (UI-PREVIEW)", async () => {
+test("G-4: in een productiebuild staat geen element #solution-data in welk bestand ook, en buiten de browsercode geen JSON-object met placements (UI-PREVIEW)", async () => {
   const outDir = await sharedBuild("production");
   for (const file of filesIn(outDir).filter((entry) => !entry.endsWith(".woff2"))) {
     const content = read(outDir, file);
     assert.ok(!content.includes("solution-data"), file);
-    assert.ok(!content.includes("placements"), file);
+    // De browsercode van de startpagina (UI-DAILY, js/) is vaste code uit dist/: de controle van
+    // een plaatsing en de clue-predicaten gebruiken het veld placements, zonder oplossing.
+    if (!file.startsWith("js/")) assert.ok(!content.includes("placements"), file);
     if (file.endsWith(".json")) assert.doesNotMatch(content, /placements/, file);
   }
 });
@@ -432,7 +436,11 @@ for (const [vercelEnv, kind] of BUILDS) {
     assert.equal(serializePuzzle(data["2026-12-25"] as Puzzle), serializePuzzle(puzzle));
     assert.doesNotMatch(html, /<b id="x">/);
     assert.ok(!html.includes("<!--"), "een <!-- in een script kan de pagina breken");
-    for (const { type } of scriptsOf(html)) assert.equal(type, "application/json");
+    // De gegevens staan in een script van type application/json; het enige andere script is het
+    // entrypunt van de browsercode, zonder inhoud (UI-DAILY).
+    const scripts = scriptsOf(html);
+    assert.deepEqual(scripts.filter(({ type }) => type !== "application/json"), [{ type: "module", body: "" }]);
+    assert.ok(scripts.some(({ type, body }) => type === "application/json" && body.length > 0));
   });
 }
 
@@ -446,7 +454,9 @@ test("UI-PREVIEW: een preview-build roept generate eerst 30 keer aan voor de dag
   assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, "makkelijk"]));
   assert.equal(calls.filter(([seed]) => seed.startsWith("daily-murdoku:")).length, 30);
   for (const file of [...filesIn(outDir), ...result.files]) {
-    assert.doesNotMatch(file, /\d{4}-\d{2}-\d{2}|daily/i, file);
+    // De browsercode van de startpagina (js/ui/daily*.js) heet naar de puzzel van de dag, maar
+    // geen bestand heet naar een datum.
+    assert.doesNotMatch(file, file.startsWith("js/") ? /\d{4}-\d{2}-\d{2}/ : /\d{4}-\d{2}-\d{2}|daily/i, file);
   }
   // Wel een pagina per golden fixture en per testseed.
   assert.equal(filesIn(outDir).filter((file) => file.startsWith("testpuzzels/")).length, GOLDEN_NAMES.length + TEST_SEEDS.length);

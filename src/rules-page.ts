@@ -14,18 +14,15 @@
  */
 
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
+import { RULES_DIR, RULES_LINK_TEXT } from "./ui/play-page.js";
 
-/** De map van de spelregels in de site. */
-const RULES_DIR = "spelregels";
+export { RULES_LINK_TEXT };
 
 /** UI-RULES: waar de pagina met de spelregels in de build staat, als pad vanaf de map van de site, met "/" als scheidingsteken. */
 export const RULES_PAGE_PATH = `${RULES_DIR}/index.html`;
 
 /** UI-RULES: het adres van de spelregels vanaf een pagina die één map diep staat, zoals de pagina van een puzzel (`testPuzzlePath`). */
 export const RULES_HREF_FROM_PUZZLE = `../${RULES_DIR}/`;
-
-/** UI-RULES: de tekst van de link naar de spelregels, en de hoofdkop van de pagina. */
-export const RULES_LINK_TEXT = "Spelregels";
 
 /**
  * De stijl van de spelregels: één smalle kolom tekst. De kleuren en de lettertypen zijn die van

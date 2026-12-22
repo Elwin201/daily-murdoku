@@ -5,11 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
-import { renderPage } from "./site.js";
-import { buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
+import { DAILY_ENTRY, renderPage } from "./site.js";
+import { browserModules, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { FONT_DIR, FONTS } from "./ui/fonts.js";
 import type { Generate } from "./generated-test-puzzles.js";
-import { greet } from "./index.js";
 import { parsePuzzle } from "./model/puzzle.js";
 
 /*
@@ -25,6 +24,13 @@ const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.
 const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])
   .map((file) => `${FONT_DIR}/${file}`)
   .sort();
+
+/**
+ * UI-DAILY: de browsercode van de startpagina in elke build: het entrypunt `DAILY_ENTRY` en alles
+ * wat het importeert, als pad vanaf de map van de site, gesorteerd. Een productiebuild heeft
+ * sinds story F6b alleen deze browsercode.
+ */
+const DAILY_MODULE_FILES = [...(await browserModules(fileURLToPath(new URL("./", import.meta.url)), DAILY_ENTRY)).keys()].map((file) => `js/${file}`).sort();
 
 /** Het buildmoment van de tests: het venster van de puzzels van de dag hangt er niet van af (UI-DAILY). */
 const MOMENT = new Date("2026-12-21T10:00:00Z");
@@ -71,7 +77,7 @@ function readWithoutDaily(dir: string, file: string): string {
 /** De startpagina die een build met `dailyStub` op `MOMENT` schrijft. */
 function expectedStartPage(): string {
   const dates = Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(2026, 11, 21 + index)).toISOString().slice(0, 10));
-  return renderPage(greet(), dates.map((date) => ({ date, puzzle: DAILY_PUZZLE })));
+  return renderPage(dates.map((date) => ({ date, puzzle: DAILY_PUZZLE })));
 }
 
 function tempDir(t: TestContext): string {
@@ -134,15 +140,18 @@ const NOT_PREVIEW: Array<string | undefined> = [undefined, "", "production", "de
 
 for (const vercelEnv of NOT_PREVIEW) {
   const shown = vercelEnv === undefined ? "niet gezet" : JSON.stringify(vercelEnv);
-  test(`UI-BUILD: met VERCEL_ENV ${shown} bevat de build alleen de gewone startpagina en de spelregels: geen lijst, geen link, geen pagina van een testpuzzel (UI-RULES)`, async (t) => {
+  test(`UI-BUILD: met VERCEL_ENV ${shown} bevat de build alleen de gewone startpagina en de spelregels: geen lijst, geen link behalve die naar de spelregels, geen pagina van een testpuzzel (UI-RULES)`, async (t) => {
     const outDir = tempDir(t);
     const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
     assert.equal(result.kind, "production");
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     // Story F6a: de startpagina van ervoor, met de puzzels van de dag erbij (UI-DAILY).
     assert.equal(read(outDir, "index.html"), expectedStartPage());
     assert.equal(readWithoutDaily(outDir, "index.html"), renderPage());
-    assert.doesNotMatch(read(outDir, "index.html"), /<a\b|href=|<ul|<li/i);
+    const index = read(outDir, "index.html");
+    assert.deepEqual([...index.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map((match) => match[0]), ['<a href="spelregels/">Spelregels</a>']);
+    assert.equal(index.match(/href=/gi)?.length, 1);
+    assert.doesNotMatch(index, /<ul|<li/i);
     // UI-RULES: de spelregels zijn een vaste pagina, in elke build dezelfde.
     assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
   });
@@ -156,7 +165,11 @@ test("G-4: een productiebuild bevat geen enkele naam, oplossing of knop van een 
   // Anna en Bas, namen uit de namenlijst die ook in een golden fixture voorkomen. De puzzels
   // van de dag op de startpagina komen uit `generate` met een dagseed (UI-DAILY): hier de
   // vervangende, die landhuis-6x6 teruggeeft. Ze blijven buiten de vergelijking hieronder.
-  const baseline = renderPage() + renderRulesPage();
+  // De browsercode van de startpagina (UI-DAILY) is vaste code uit dist/, net zo zonder invoer: ze
+  // kent de namen- en kamerlijst (R-NAME-3) en het veld placements van een plaatsing. Ook die
+  // blijft buiten de vergelijking; dat ze uit dist/ komt, bewijst src/site-builder.test.ts.
+  const modules = DAILY_MODULE_FILES.map((file) => read(outDir, file)).join("\n");
+  const baseline = renderPage() + renderRulesPage() + modules;
   assert.equal(read(outDir, "index.html"), expectedStartPage());
   assert.equal(readWithoutDaily(outDir, "index.html"), renderPage());
   assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
@@ -207,12 +220,15 @@ test("G-4: een sentinel-fixture met unieke namen en een unieke oplossing staat i
   await buildSite({ vercelEnv: "production", outDir: emptyDir, fixtureDir });
   await buildSite({ vercelEnv: "production", outDir: previewDir, fixtureDir });
   for (const outDir of [emptyDir, previewDir]) {
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     const text = filesIn(outDir).map((file) => `${file}\n${read(outDir, file)}`).join("\n");
     for (const marker of markers) assert.ok(!text.includes(marker), `de productiebuild bevat ${marker}`);
-    assert.doesNotMatch(text, /placements/);
+    // De browsercode van de startpagina (UI-DAILY) is vaste code uit dist/ en gebruikt het veld
+    // placements van een plaatsing; in de andere bestanden staat het niet.
+    const pages = filesIn(outDir).filter((file) => !DAILY_MODULE_FILES.includes(file));
+    assert.doesNotMatch(pages.map((file) => read(outDir, file)).join("\n"), /placements/);
     // Alleen de puzzels van de dag zijn een puzzel in het formaat (UI-DAILY).
-    const withoutDaily = filesIn(outDir).map((file) => readWithoutDaily(outDir, file)).join("\n");
+    const withoutDaily = pages.map((file) => readWithoutDaily(outDir, file)).join("\n");
     assert.doesNotMatch(withoutDaily, /formatVersion/);
   }
 });
@@ -224,7 +240,9 @@ const DIFFICULTY_WORDS: Record<string, string> = { makkelijk: "Makkelijk", gemid
 test("UI-INDEX: de preview-build uit de echte map heeft een unieke link per *.puzzle.json, met de bestandsnaam als linktekst, en elke link wijst naar een bestaande pagina", async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
-  const links = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  const [rules, ...links] = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.deepEqual(rules, ["spelregels/", "Spelregels"]);
   assert.deepEqual(links.map(([, text]) => text), GOLDEN_NAMES);
   assert.equal(new Set(links.map(([href]) => href)).size, GOLDEN_NAMES.length);
   for (const [href] of links) {
@@ -266,7 +284,9 @@ test("UI-INDEX: titels met tekens die in een adres of in HTML iets betekenen, ge
   for (const title of titles) copyGolden(fixtureDir, "tuinhuis-4x4", title);
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  const links = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  const [rules, ...links] = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.deepEqual(rules, ["spelregels/", "Spelregels"]);
   assert.deepEqual(links.map(([, text]) => text).sort(), [...titles].sort());
   for (const [rawHref, text] of links) {
     // Het attribuut is HTML (een apostrof staat als &#39;); de browser decodeert het voor hij het adres leest.
@@ -308,7 +328,7 @@ for (const [what, edit] of BAD_DIFFICULTY) {
     assert.deepEqual(filesIn(outDir), []);
     // Een productiebuild uit dezelfde map slaagt: hij leest geen testpuzzel.
     await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   });
 }
 

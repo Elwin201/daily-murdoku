@@ -2,8 +2,9 @@ import { failingClues } from "../clues/failing-clues.js";
 import { roomAt } from "../clues/geometry.js";
 import { killer } from "../clues/holds.js";
 import { FORMAT_VERSION } from "../model/format.js";
+import { placementErrors } from "../model/placement.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
-import { validateSolution, type Solution } from "../model/solution.js";
+import type { Solution } from "../model/solution.js";
 import { numberWord, roomPhrase } from "./clue-sentence.js";
 
 /*
@@ -14,7 +15,9 @@ import { numberWord, roomPhrase } from "./clue-sentence.js";
  * niet op de pagina.
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/, src/model/ en de
- * clue-predicaten (src/clues/), en gebruikt geen DOM en geen Node-module.
+ * clue-predicaten (src/clues/), en gebruikt geen DOM en geen Node-module. Uit
+ * src/model/solution.ts gebruikt ze alleen het type: de browsercode van de startpagina laadt dat
+ * bestand niet (G-4, UI-DAILY).
  */
 
 /** UI-CHECK: de melding bij een volledige plaatsing die niet aan R-PLACE, R-KILL of een clue voldoet. */
@@ -31,7 +34,7 @@ export interface CheckResult {
  *
  * - Staat niet elke persoon van de puzzel op het bord, dan is de melding "Plaats eerst alle
  *   {telwoord(N)} personen." (T-7).
- * - Voldoet een volledige plaatsing aan R-PLACE (`validateSolution`, de gedeelde controle van
+ * - Voldoet een volledige plaatsing aan R-PLACE (`placementErrors`, de gedeelde controle van
  *   S-2), aan de moordregel R-KILL-1 en aan elke clue van een verdachte en elke globale clue
  *   (de clue-predicaten), dan is de puzzel opgelost. De melding noemt de moordenaar (R-KILL-2),
  *   het slachtoffer en de kamer van het slachtoffer volgens T-4, alle drie uit de plaatsing.
@@ -49,7 +52,7 @@ export function checkPlacement(puzzle: Puzzle, placements: ReadonlyMap<string, C
   // De plaatsing van de speler in de vorm die de gedeelde controles lezen. Het is geen
   // oplossing van de pagina: die heeft de controle niet.
   const placed: Solution = { formatVersion: FORMAT_VERSION, placements: Object.fromEntries(placements) };
-  if (validateSolution(puzzle, placed).length > 0) {
+  if (placementErrors(puzzle, placed.placements).length > 0) {
     return { solved: false, message: MESSAGE_NOT_SOLVED };
   }
   // R-KILL-1 en R-KILL-2: de moordenaar is de ene verdachte in de kamer van het slachtoffer.

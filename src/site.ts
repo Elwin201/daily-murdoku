@@ -1,16 +1,15 @@
 import type { DailyPuzzle } from "./daily-puzzles.js";
-import { greet } from "./index.js";
-import { serializePuzzle, type Difficulty, type Puzzle } from "./model/puzzle.js";
+import { serializePuzzle, type Puzzle } from "./model/puzzle.js";
 import { serializeSolution, type Solution } from "./model/solution.js";
 import type { RejectedAttempt } from "./publish/generate.js";
-import { RULES_HREF_FROM_PUZZLE, RULES_LINK_TEXT } from "./rules-page.js";
+import { RULES_HREF_FROM_PUZZLE } from "./rules-page.js";
 import { BOARD_CSS, FOCUS_COLOR, FOCUS_WIDTH_PX } from "./ui/board-css.js";
-import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
+import { SITE_NAME, renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
-import { renderDossier } from "./ui/dossier.js";
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 import { escapeHtml } from "./ui/html.js";
+import { renderPlay, renderPlayHeader } from "./ui/play-page.js";
 
 /*
  * De pagina's van de site, als HTML-tekst (spec §9.1). Welke pagina's een build schrijft,
@@ -33,11 +32,16 @@ const PAPER = "#F3ECDD";
 /** De kleur van een link (mock-up v0.1). */
 const LINK = "#7A2622";
 
-/** De stijl van de startpagina: de titel en, op een preview-build, de lijst met testpuzzels (UI-INDEX). */
+/**
+ * De stijl die alleen de startpagina heeft, naast die van het speelscherm (`PAGE_CSS`): de
+ * sitenaam boven de kop van de puzzel van de dag en de tekst zonder puzzel (UI-DAILY), en op een
+ * preview-build de lijst met testpuzzels onder het speelscherm (UI-INDEX).
+ */
 const START_CSS: string = [
-  `body{margin:0;padding:32px 16px 48px;font-family:${SANS_FONT};font-feature-settings:"calt" 0;color:${INK};background-color:${PAPER}}`,
-  "main{max-width:1180px;margin:0 auto}",
-  `h1{margin:0 0 24px;padding-bottom:18px;border-bottom:2px solid ${INK};font-family:${SERIF_FONT};font-size:clamp(32px,8vw,44px);font-weight:700;line-height:1.05;overflow-wrap:anywhere}`,
+  // UI-DAILY: de sitenaam is een gewone tekstregel boven de titel, over de hele breedte van de kop.
+  ".site-name{flex:1 0 100%;margin:0;font-size:15px;font-weight:600;letter-spacing:.04em;line-height:1.3}",
+  ".daily-note{max-width:1180px;margin:0 auto;font-size:16px;line-height:1.5}",
+  `.test-puzzles{max-width:1180px;margin:48px auto 0;padding-top:18px;border-top:2px solid ${INK}}`,
   `.test-puzzles h2{margin:0 0 8px;font-family:${SERIF_FONT};font-size:26px;font-weight:500;line-height:1.2}`,
   ".test-puzzles ul{margin:0;padding-left:1.2em;font-size:16px;line-height:1.5}",
   ".test-puzzles ol{margin:0 0 6px;font-size:14px}",
@@ -60,37 +64,47 @@ function dailyPuzzlesLine(daily: readonly DailyPuzzle[]): string {
 }
 
 /**
- * De startpagina. `extra` komt aan het eind van `<main>`; een productiebuild heeft er geen.
- * De puzzels van de dag (`daily`, UI-DAILY) staan als gegevens na `<main>`.
+ * De startpagina (UI-DAILY, besluit V76). Ze heeft de stijl van het speelscherm, zodat de
+ * browser er het speelscherm van de puzzel van vandaag kan tekenen. De build zet er de kop "Daily
+ * Murdoku" op en, alleen zonder JavaScript zichtbaar, "Zet JavaScript aan om de puzzel te
+ * spelen." (`renderNoScriptScreen`), in `div.daily-screen`. Daarna komt `extra`: op een
+ * preview-build de lijst met testpuzzels, onder het speelscherm (UI-INDEX). Dan de puzzels van
+ * de dag als gegevens (`daily`) en het entrypunt van de browsercode van de startpagina
+ * (`DAILY_ENTRY`), met een relatief adres vanaf de root van de site.
  */
-function startPage(message: string, extra: string, daily: readonly DailyPuzzle[]): string {
-  const safe = escapeHtml(message);
+function startPage(extra: string, daily: readonly DailyPuzzle[]): string {
   return `<!DOCTYPE html>
 <html lang="nl">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Daily Murdoku</title>
+    <title>${escapeHtml(SITE_NAME)}</title>
     <style>
 ${fontFaceCss("")}
+${PAGE_CSS}
+${BOARD_CSS}
+${CHIP_CSS}
+${DOSSIER_CSS}
 ${START_CSS}
     </style>
   </head>
   <body>
-    <main>
-      <h1 data-testid="greeting">${safe}</h1>
-${extra}    </main>
-${dailyPuzzlesLine(daily)}  </body>
+    <div class="daily-screen">
+${renderNoScriptScreen()}
+    </div>
+${extra}${dailyPuzzlesLine(daily)}    <script type="module" src="${BROWSER_MODULE_DIR}/${DAILY_ENTRY}"></script>
+  </body>
 </html>
 `;
 }
 
 /**
- * De startpagina van een productiebuild. Ze toont geen lijst met testpuzzels (UI-INDEX). De
- * puzzels van de dag (`daily`, UI-DAILY) staan er als gegevens op, zonder oplossing (G-4).
+ * De startpagina van een productiebuild: het speelscherm van de puzzel van vandaag, zonder lijst
+ * met testpuzzels (UI-DAILY, UI-INDEX). De puzzels van de dag (`daily`) staan er als gegevens
+ * op, zonder oplossing (G-4).
  */
-export function renderPage(message: string = greet(), daily: readonly DailyPuzzle[] = []): string {
-  return startPage(message, "", daily);
+export function renderPage(daily: readonly DailyPuzzle[] = []): string {
+  return startPage("", daily);
 }
 
 /**
@@ -139,8 +153,8 @@ function noPuzzleItem({ seed, rejected }: GeneratedListItem): string {
 }
 
 /**
- * UI-INDEX: de startpagina van een preview-build: de startpagina van productie, met daaronder
- * een lijst met een link naar elke testpuzzel. De linktekst is de titel (UI-HEAD).
+ * UI-INDEX: de startpagina van een preview-build: de startpagina van productie, met onder het
+ * speelscherm een lijst met een link naar elke testpuzzel. De linktekst is de titel (UI-HEAD).
  *
  * Eerst staan de golden fixtures, in de volgorde van `titles`; de build geeft ze gesorteerd aan
  * (test-puzzles.ts). Daarna de gegenereerde testpuzzels, in de volgorde van `generated`: de
@@ -157,25 +171,32 @@ export function renderPreviewStartPage(
   const link = (path: string, title: string): string =>
     `          <li><a href="${escapeHtml(hrefOf(path))}">${escapeHtml(title)}</a></li>\n`;
   const list = [
-    '      <section class="test-puzzles" aria-labelledby="test-puzzles-title">\n',
-    '        <h2 id="test-puzzles-title">Testpuzzels (alleen preview)</h2>\n',
-    "        <ul>\n",
+    '    <section class="test-puzzles" aria-labelledby="test-puzzles-title">\n',
+    '      <h2 id="test-puzzles-title">Testpuzzels (alleen preview)</h2>\n',
+    "      <ul>\n",
     ...titles.map((title) => link(testPuzzlePath(title), title)),
     ...generated.map((item) => (item.path === undefined ? noPuzzleItem(item) : link(item.path, item.seed))),
-    "        </ul>\n",
-    "      </section>\n",
+    "      </ul>\n",
+    "    </section>\n",
   ].join("");
-  return startPage(greet(), list, daily);
+  return startPage(list, daily);
 }
 
 /** De map in de site met de ES-modules van de browsercode. De build vult haar (site-builder.ts). */
 export const BROWSER_MODULE_DIR = "js";
 
 /**
- * Het entrypunt van de browsercode (src/ui/play.ts), als pad vanaf `dist/` en vanaf
- * `BROWSER_MODULE_DIR`, met "/" als scheidingsteken.
+ * Het entrypunt van de browsercode van de pagina van een testpuzzel (src/ui/play.ts), als pad
+ * vanaf `dist/` en vanaf `BROWSER_MODULE_DIR`, met "/" als scheidingsteken.
  */
 export const BROWSER_ENTRY = "ui/play.js";
+
+/**
+ * UI-DAILY: het entrypunt van de browsercode van de startpagina (src/ui/daily.ts), net als
+ * `BROWSER_ENTRY`. Het laadt geen oplossing en importeert, direct of indirect, `model/solution.js`
+ * niet (G-4).
+ */
+export const DAILY_ENTRY = "ui/daily.js";
 
 /** UI-PREVIEW: de tekst van de knop die op een testpuzzel de oplossing toont. */
 export const SHOW_SOLUTION_TEXT = "Toon oplossing (alleen preview)";
@@ -183,11 +204,13 @@ export const SHOW_SOLUTION_TEXT = "Toon oplossing (alleen preview)";
 /** UI-RESTART: de tekst van de knop waarmee je een testpuzzel opnieuw begint. */
 export const RESTART_TEXT = "Begin opnieuw (alleen preview)";
 
-/** UI-CHECK: de tekst van de knop die de plaatsing controleert. */
-export const CHECK_SOLUTION_TEXT = "Controleer oplossing";
-
-/** UI-CLEAR: de tekst van de knop die het bord wist. */
-export const CLEAR_BOARD_TEXT = "Wis het bord";
+/** UI-PREVIEW, UI-RESTART: de knoppen die alleen op de pagina van een testpuzzel staan, onder de knoppen van §9. */
+const PREVIEW_TOOLS: readonly string[] = [
+  '<div class="preview-tools">',
+  `<button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button>`,
+  `<button type="button" class="restart-puzzle">${RESTART_TEXT}</button>`,
+  "</div>",
+];
 
 /**
  * JSON als inhoud van een `<script type="application/json">`. Een `<` staat er als `\u003c`,
@@ -197,13 +220,6 @@ export const CLEAR_BOARD_TEXT = "Wis het bord";
 function jsonScript(id: string, json: string): string {
   return `<script type="application/json" id="${id}">${json.replaceAll("<", "\\u003c")}</script>`;
 }
-
-/** UI-HEAD: de graad in woorden (D-1). */
-const DIFFICULTY_TEXT: Record<Difficulty, string> = {
-  makkelijk: "Makkelijk",
-  gemiddeld: "Gemiddeld",
-  moeilijk: "Moeilijk",
-};
 
 /** UI-MOBILE: vanaf deze breedte, in CSS-pixels, staan bord en dossier naast elkaar; daaronder staat het bord boven het dossier. */
 export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
@@ -299,19 +315,15 @@ export const PREVIEW_CSS: string = [
  * of verzonnen graad. De puzzel en de oplossing veranderen niet.
  */
 export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solution): string {
-  // `Object.hasOwn`: de waarde komt uit JSON, dus ook "toString" mag geen tekst opleveren.
-  if (typeof puzzle.difficulty !== "string" || !Object.hasOwn(DIFFICULTY_TEXT, puzzle.difficulty)) {
-    const found = puzzle.difficulty === undefined ? "ontbreekt" : `is ${JSON.stringify(puzzle.difficulty)}`;
-    throw new Error(`V-DIFFICULTY: difficulty ${found}; de kop kent alleen ${Object.keys(DIFFICULTY_TEXT).join(", ")} (D-1)`);
-  }
-  const safeTitle = escapeHtml(title);
+  // Eerst de kop: die gooit de fout met V-DIFFICULTY.
+  const header = renderPlayHeader(title, puzzle, { rulesHref: RULES_HREF_FROM_PUZZLE });
   return [
     "<!DOCTYPE html>",
     '<html lang="nl">',
     "<head>",
     '<meta charset="utf-8" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1" />',
-    `<title>${safeTitle} · Daily Murdoku</title>`,
+    `<title>${escapeHtml(title)} · ${SITE_NAME}</title>`,
     "<style>",
     fontFaceCss("../"),
     PAGE_CSS,
@@ -322,34 +334,8 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     "</style>",
     "</head>",
     "<body>",
-    '<header class="page-head">',
-    `<h1 class="puzzle-title">${safeTitle}</h1>`,
-    '<p class="puzzle-meta">',
-    `<span class="puzzle-difficulty">${DIFFICULTY_TEXT[puzzle.difficulty]}</span>`,
-    `<span class="puzzle-size">${puzzle.size} × ${puzzle.size}</span>`,
-    "</p>",
-    `<p class="page-links"><a href="${RULES_HREF_FROM_PUZZLE}">${RULES_LINK_TEXT}</a></p>`,
-    "</header>",
-    '<main class="play">',
-    '<div class="play-board">',
-    renderBoard(puzzle).trimEnd(),
-    '<p class="message" role="status" aria-live="polite"></p>',
-    '<p class="announcement visually-hidden" aria-live="polite"></p>',
-    '<div class="board-tools">',
-    `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
-    `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
-    "</div>",
-    ...(solution === undefined
-      ? []
-      : [
-          '<div class="preview-tools">',
-          `<button type="button" class="show-solution">${SHOW_SOLUTION_TEXT}</button>`,
-          `<button type="button" class="restart-puzzle">${RESTART_TEXT}</button>`,
-          "</div>",
-        ]),
-    "</div>",
-    renderDossier(puzzle).trimEnd(),
-    "</main>",
+    header,
+    renderPlay(puzzle, solution === undefined ? [] : PREVIEW_TOOLS),
     jsonScript("puzzle-data", serializePuzzle(puzzle)),
     ...(solution === undefined ? [] : [jsonScript("solution-data", serializeSolution(solution))]),
     `<script type="module" src="../${BROWSER_MODULE_DIR}/${BROWSER_ENTRY}"></script>`,

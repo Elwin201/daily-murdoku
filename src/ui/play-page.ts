@@ -1,0 +1,109 @@
+import type { Difficulty, Puzzle } from "../model/puzzle.js";
+import { renderBoard } from "./board.js";
+import { renderDossier } from "./dossier.js";
+import { escapeHtml } from "./html.js";
+
+/*
+ * Het speelscherm van een puzzel als HTML (spec §9): de kop (UI-HEAD) en daaronder bord,
+ * meldingen, knoppen en dossier. De pagina van een testpuzzel krijgt het van de build
+ * (`renderPuzzlePage` in src/site.ts); op de startpagina tekent de browser het voor de puzzel
+ * van vandaag (src/ui/daily-screen.ts, UI-DAILY). Zo zijn beide schermen hetzelfde.
+ *
+ * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, en
+ * gebruikt geen DOM en geen Node-module.
+ */
+
+/** UI-RULES: de map van de spelregels in de site. */
+export const RULES_DIR = "spelregels";
+
+/** UI-RULES: de tekst van de link naar de spelregels, en de hoofdkop van die pagina. */
+export const RULES_LINK_TEXT = "Spelregels";
+
+/** UI-CHECK: de tekst van de knop die de plaatsing controleert. */
+export const CHECK_SOLUTION_TEXT = "Controleer oplossing";
+
+/** UI-CLEAR: de tekst van de knop die het bord wist. */
+export const CLEAR_BOARD_TEXT = "Wis het bord";
+
+/** UI-HEAD: de graad in woorden (D-1). */
+const DIFFICULTY_TEXT: Record<Difficulty, string> = {
+  makkelijk: "Makkelijk",
+  gemiddeld: "Gemiddeld",
+  moeilijk: "Moeilijk",
+};
+
+/**
+ * UI-RULES: de link "Spelregels" naar `rulesHref`, in `p.page-links`. Zo staat hij in de kop van
+ * het speelscherm en van de startpagina zonder puzzel of zonder JavaScript, met dezelfde opmaak.
+ */
+export function renderRulesLink(rulesHref: string): string {
+  return `<p class="page-links"><a href="${escapeHtml(rulesHref)}">${RULES_LINK_TEXT}</a></p>`;
+}
+
+/** Wat er boven de kop en naast de titel staat. */
+export interface PlayHeaderOptions {
+  /** UI-RULES: het adres van de spelregels vanaf de pagina. */
+  rulesHref: string;
+  /** UI-DAILY: de sitenaam als gewone tekstregel boven de kop; `undefined` zonder die regel. */
+  siteName?: string;
+}
+
+/**
+ * UI-HEAD: de kop van het speelscherm (`header.page-head`): de titel (`h1.puzzle-title`), de
+ * graad in woorden (`.puzzle-difficulty`: "Makkelijk", "Gemiddeld" of "Moeilijk", uit
+ * `difficulty`, D-1), de rastergrootte (`.puzzle-size`: "6 × 6") en de link naar de spelregels
+ * (UI-RULES). Met `siteName` staat die naam erboven als gewone tekstregel (`p.site-name`, geen
+ * kop; UI-DAILY).
+ *
+ * De puzzel moet door `validatePuzzle` zijn gekomen. Is `difficulty` toch geen waarde uit D-1,
+ * dan gooit de functie een fout met `V-DIFFICULTY` (besluit V34): de kop toont nooit een lege of
+ * verzonnen graad.
+ */
+export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, siteName }: PlayHeaderOptions): string {
+  // `Object.hasOwn`: de waarde komt uit JSON, dus ook "toString" mag geen tekst opleveren.
+  if (typeof puzzle.difficulty !== "string" || !Object.hasOwn(DIFFICULTY_TEXT, puzzle.difficulty)) {
+    const found = puzzle.difficulty === undefined ? "ontbreekt" : `is ${JSON.stringify(puzzle.difficulty)}`;
+    throw new Error(`V-DIFFICULTY: difficulty ${found}; de kop kent alleen ${Object.keys(DIFFICULTY_TEXT).join(", ")} (D-1)`);
+  }
+  return [
+    '<header class="page-head">',
+    ...(siteName === undefined ? [] : [`<p class="site-name">${escapeHtml(siteName)}</p>`]),
+    `<h1 class="puzzle-title">${escapeHtml(title)}</h1>`,
+    '<p class="puzzle-meta">',
+    `<span class="puzzle-difficulty">${DIFFICULTY_TEXT[puzzle.difficulty]}</span>`,
+    `<span class="puzzle-size">${puzzle.size} × ${puzzle.size}</span>`,
+    "</p>",
+    renderRulesLink(rulesHref),
+    "</header>",
+  ].join("\n");
+}
+
+/**
+ * Het spel onder de kop (`main.play`): het bord (§9.2) met eronder de statusregio voor de
+ * meldingen (UI-MESSAGE), de visueel verborgen live-regio voor de aankondigingen (UI-ANNOUNCE)
+ * en de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR), en daarnaast
+ * het dossier (§9.3). `previewTools` komt onder die knoppen: op de pagina van een testpuzzel de
+ * knoppen "Toon oplossing (alleen preview)" (UI-PREVIEW) en "Begin opnieuw (alleen preview)"
+ * (UI-RESTART). Die maakt src/site.ts, zodat hun tekst niet in de browsercode van de
+ * startpagina staat.
+ *
+ * Kan voor een clue geen zin worden gemaakt (T-4, T-8), dan gooit de functie de
+ * `ClueSentenceError` met het regel-ID (UI-CLUE-ERROR).
+ */
+export function renderPlay(puzzle: Puzzle, previewTools: readonly string[] = []): string {
+  return [
+    '<main class="play">',
+    '<div class="play-board">',
+    renderBoard(puzzle).trimEnd(),
+    '<p class="message" role="status" aria-live="polite"></p>',
+    '<p class="announcement visually-hidden" aria-live="polite"></p>',
+    '<div class="board-tools">',
+    `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
+    `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
+    "</div>",
+    ...previewTools,
+    "</div>",
+    renderDossier(puzzle).trimEnd(),
+    "</main>",
+  ].join("\n");
+}
