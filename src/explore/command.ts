@@ -1,4 +1,7 @@
 import { type Goal, goalPrompt } from "./goals.js";
+import { ALLOWED_TOOLS, DISALLOWED_TOOLS } from "./tools.js";
+
+export { ALLOWED_TOOLS, DISALLOWED_TOOLS };
 
 /*
  * Hoe de exploratieve E2E (story F9, spec §7, besluit V75) Claude Code en Playwright-MCP start.
@@ -7,51 +10,13 @@ import { type Goal, goalPrompt } from "./goals.js";
  *   `CLAUDE_CODE_OAUTH_TOKEN`. Geen `--bare`, want dat leest het token niet, en geen
  *   `ANTHROPIC_API_KEY`, want die zou voorgaan.
  * - Geen eigen tools van Claude Code (`--tools ""`), alleen de MCP-server van Playwright
- *   (`--strict-mcp-config`), en daarvan alleen de tools in `ALLOWED_TOOLS`. Code uitvoeren in de
+ *   (`--strict-mcp-config`), en daarvan alleen de tools in `ALLOWED_TOOLS` (tools.ts). Code uitvoeren in de
  *   pagina, netwerkverkeer, console en opslag zijn verboden: daarmee zou de agent de oplossing
  *   uit de pagina kunnen halen.
  * - Playwright-MCP draait Chromium headless en geïsoleerd, alleen naar de herkomst van de
  *   preview. Het geheim voor de Vercel-login gaat als header mee, alleen naar die herkomst
  *   (init-page.ts); het staat in geen configuratiebestand.
  */
-
-const tool = (name: string): string => `mcp__playwright__browser_${name}`;
-
-/** De Playwright-tools die de agent mag gebruiken: kijken, navigeren en bedienen zoals een speler. */
-export const ALLOWED_TOOLS: readonly string[] = [
-  "navigate",
-  "navigate_back",
-  "snapshot",
-  "click",
-  "hover",
-  "press_key",
-  "type",
-  "wait_for",
-  "take_screenshot",
-  "handle_dialog",
-].map(tool);
-
-/**
- * Tools die Playwright-MCP 0.0.88 standaard aanbiedt maar die de agent niet mag zien. Ook zonder
- * deze lijst weigert `--permission-mode dontAsk` alles buiten `ALLOWED_TOOLS`.
- */
-export const DISALLOWED_TOOLS: readonly string[] = [
-  "evaluate",
-  "run_code_unsafe",
-  "network_request",
-  "network_requests",
-  "console_messages",
-  "file_upload",
-  "fill_form",
-  "select_option",
-  "drag",
-  "drop",
-  "emulate_media",
-  "find",
-  "resize",
-  "tabs",
-  "close",
-].map(tool);
 
 /** Het model van de agent (besluit V75). */
 export const MODEL = "sonnet";

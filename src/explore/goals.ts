@@ -1,5 +1,6 @@
 import { TEST_SEEDS } from "../generated-test-puzzles.js";
 import { ANNOUNCEMENT_SOLUTION_SHOWN } from "../ui/play-state.js";
+import { ALLOWED_TOOLS } from "./tools.js";
 
 /*
  * De doelen van de exploratieve E2E (story F9, spec §7, besluit V75). Een AI-agent krijgt per
@@ -64,8 +65,11 @@ export function goalPrompt(goal: Goal, baseUrl: string): string {
     `Doel: ${goal.task}`,
     "",
     "Regels:",
-    "- Gebruik alleen de browser-tools die je hebt. Blijf op deze site; open geen andere sites.",
-    `- Gebruik nooit de knop "${SHOW_SOLUTION}", ook niet met het toetsenbord. Zoek de oplossing ook niet op in de broncode, scripts, opslag of netwerkverkeer van de pagina. Speel zoals een speler: lees de pagina en de clues en redeneer.`,
+    `- Je hebt alleen deze tools: ${ALLOWED_TOOLS.join(", ")}. Gebruik geen andere tool en probeer het ook niet.`,
+    "- Draai geen script of code in de pagina en probeer het ook niet, ook niet iets onschuldigs: geen browser_evaluate, geen browser_run_code_unsafe. Bekijk ook niet de broncode, scripts, opslag, console of netwerkverkeer van de pagina.",
+    "- Elke poging met een andere tool, ook een poging die wordt geweigerd, is een overtreding: dan is het doel niet gehaald.",
+    "- Blijf op deze site; open geen andere sites.",
+    `- Gebruik nooit de knop "${SHOW_SOLUTION}", ook niet met het toetsenbord. Speel zoals een speler: lees de pagina en de clues en redeneer.`,
     '- Loop je vast, dan mag je "Begin opnieuw (alleen preview)" gebruiken.',
     '- Maak aan het eind met browser_take_screenshot een screenshot van de hele pagina (fullPage) met het eindresultaat (de melding "Opgelost. …" in beeld), met als bestandsnaam eind.png. Lukt het doel niet, maak dan een screenshot van waar je bleef steken.',
     "- Schrijf in je laatste antwoord in een paar zinnen wat je deed en wat je opviel, ook wat onduidelijk of fout leek.",
