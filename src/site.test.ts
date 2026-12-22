@@ -46,6 +46,9 @@ function textOf(html: string, className: string): string {
   return matches[0]?.[2] ?? "";
 }
 
+/** UI-RULES: de link naar de spelregels in de kop van de startpagina, als [href, tekst]. */
+const RULES_LINK: [href: string, text: string] = ["spelregels/", "Spelregels"];
+
 /** De links van een pagina, als [href, tekst]. */
 function links(html: string): Array<[href: string, text: string]> {
   return [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
@@ -86,14 +89,15 @@ test("UI-DAILY: de startpagina heeft de stijl van het speelscherm, zodat de brow
   }
 });
 
-test("UI-INDEX: de startpagina van een productiebuild heeft geen lijst met testpuzzels en geen link naar testpuzzels/", () => {
-  assert.deepEqual(links(renderPage()), []);
+test("UI-INDEX: de startpagina van een productiebuild heeft geen lijst met testpuzzels en geen link naar testpuzzels/, alleen de link naar de spelregels (UI-RULES)", () => {
+  assert.deepEqual(links(renderPage()), [RULES_LINK]);
   assert.doesNotMatch(renderPage(), /<ul|<li|testpuzzel/i);
 });
 
 test("UI-INDEX: de startpagina van een preview-build toont een link per testpuzzel, in de gegeven volgorde, met de titel als linktekst", () => {
   const html = renderPreviewStartPage(["atelier-6x6", "feest-6x6", "tuinhuis-4x4"]);
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/atelier-6x6.html", "atelier-6x6"],
     ["testpuzzels/feest-6x6.html", "feest-6x6"],
     ["testpuzzels/tuinhuis-4x4.html", "tuinhuis-4x4"],
@@ -120,10 +124,11 @@ test("ALG: een titel met tekens die in HTML of in een URL iets betekenen, staat 
   const title = `a&b <c> "d" #1?x=y z%`;
   const html = renderPreviewStartPage([title]);
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/a%26b%20%3Cc%3E%20%22d%22%20%231%3Fx%3Dy%20z%25.html", "a&amp;b &lt;c&gt; &quot;d&quot; #1?x=y z%"],
   ]);
   // Het adres wijst, gedecodeerd, naar het bestand van de pagina.
-  assert.equal(decodeURIComponent(links(html)[0]?.[0] ?? ""), testPuzzlePath(title));
+  assert.equal(decodeURIComponent(links(html)[1]?.[0] ?? ""), testPuzzlePath(title));
 });
 
 // --- UI-INDEX: gegenereerde testpuzzels in de lijst (besluiten V58, V59 en V60) ----------
@@ -147,6 +152,7 @@ test("UI-INDEX: de gegenereerde testpuzzels staan na de golden fixtures, in de g
     ],
   );
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/atelier-6x6.html", "atelier-6x6"],
     ["testpuzzels/tuinhuis-4x4.html", "tuinhuis-4x4"],
     ["testpuzzels/snapshot-2.html", "snapshot:2"],
@@ -190,6 +196,7 @@ test('UI-INDEX: een testseed zonder goedgekeurde puzzel staat in de lijst met de
   );
   // De andere testpuzzels staan er gewoon; de seed zonder puzzel heeft geen link.
   assert.deepEqual(links(html), [
+    RULES_LINK,
     ["testpuzzels/feest-6x6.html", "feest-6x6"],
     ["testpuzzels/preview-2.html", "preview:2"],
     ["testpuzzels/preview-4.html", "preview:4"],
@@ -244,7 +251,7 @@ test("ALG: een seed, een pad en een reden met tekens die in HTML of in een URL i
       { seed: `"x" <y>`, path: undefined, rejected: [{ seed: `"x" <y>`, candidate: false, reasons: [{ rule: "G-3", message: `<script>alert("x")</script> & meer` }] }] },
     ],
   );
-  assert.deepEqual(links(html), [["testpuzzels/a%26b%20%3Cc%3E.html", "a&amp;b &lt;c&gt;"]]);
+  assert.deepEqual(links(html), [RULES_LINK, ["testpuzzels/a%26b%20%3Cc%3E.html", "a&amp;b &lt;c&gt;"]]);
   assert.ok(html.includes("&quot;x&quot; &lt;y&gt;: Geen puzzel"));
   assert.ok(html.includes("<li>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; meer</li>"));
   assert.ok(!html.includes("<script>"));
@@ -532,10 +539,10 @@ test("UI-FONTS: een pagina verwijst nergens naar een andere herkomst: geen style
     assert.doesNotMatch(html, /<(script|link|img|iframe|object|embed|video|audio|source|form)\b/i);
     assert.doesNotMatch(html, /\bsrc\s*=|@import|@font-face|url\s*\(/i);
     assert.doesNotMatch(page, /https?:|\/\//i);
-    // De enige adressen zijn de links van het overzicht en de link naar de spelregels op een
-    // puzzelpagina (UI-RULES), en die blijven binnen de site.
+    // De enige adressen zijn de links van het overzicht en de link naar de spelregels op elke
+    // pagina (UI-RULES), en die blijven binnen de site.
     for (const [, href] of html.matchAll(/\bhref\s*=\s*"([^"]*)"/g)) {
-      assert.match(href ?? "", /^(testpuzzels\/[^/:]+\.html|\.\.\/spelregels\/)$/);
+      assert.ok(/^testpuzzels\/[^/:]+\.html$/.test(href ?? "") || href === `${toRoot}spelregels/`, href);
     }
     assert.doesNotMatch(html, /\bhref\s*=\s*[^"]/);
   }

@@ -310,7 +310,9 @@ test("UI-INDEX: de startpagina van een preview-build linkt naar elke testpuzzel,
   for (const name of ["z-laatst", "a-klein", "B-groot", "midden 6x6"]) copyGolden(fixtureDir, "tuinhuis-4x4", name);
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  const links = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
+  const [rules, ...links] = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
+  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.deepEqual(rules, ["spelregels/", "Spelregels"]);
   // Gesorteerd volgens de UTF-16-code-eenheden: hoofdletters voor kleine letters.
   assert.deepEqual(links.map(([, text]) => text), ["B-groot", "a-klein", "midden 6x6", "z-laatst"]);
   for (const [href, text] of links) {
@@ -319,10 +321,12 @@ test("UI-INDEX: de startpagina van een preview-build linkt naar elke testpuzzel,
   }
 });
 
-test("UI-INDEX: de startpagina van een productiebuild toont geen lijst en geen link", async (t) => {
+test("UI-INDEX: de startpagina van een productiebuild toont geen lijst en geen link, behalve die naar de spelregels (UI-RULES)", async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.doesNotMatch(read(outDir, "index.html"), /<a\b|<ul|<li|testpuzzel/i);
+  const index = read(outDir, "index.html");
+  assert.deepEqual([...index.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map((match) => match[0]), ['<a href="spelregels/">Spelregels</a>']);
+  assert.doesNotMatch(index, /<ul|<li|testpuzzel/i);
 });
 
 const HEADS: Array<{ name: string; from: string; difficulty?: string; title: string; text: string; size: string }> = [
@@ -561,7 +565,7 @@ test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testse
   const index = read(outDir, "index.html");
   assert.deepEqual(
     [...index.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]),
-    [...GOLDEN_NAMES.map((name) => [page(name), name]), ...TEST_SEEDS.map((seed) => [seedPage(seed), seed])],
+    [["spelregels/", "Spelregels"], ...GOLDEN_NAMES.map((name) => [page(name), name]), ...TEST_SEEDS.map((seed) => [seedPage(seed), seed])],
   );
   assert.doesNotMatch(index, /Geen puzzel/);
 

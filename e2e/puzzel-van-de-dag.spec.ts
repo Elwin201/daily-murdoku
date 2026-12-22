@@ -209,6 +209,23 @@ for (const moment of ["2000-01-01T12:00:00Z", "2100-01-01T12:00:00Z"]) {
   });
 }
 
+/** UI-RULES: de link "Spelregels" staat in de kop van de startpagina en opent de spelregels. */
+async function expectRulesLink(page: Page): Promise<void> {
+  const rules = page.getByRole("banner").getByRole("link", { name: "Spelregels", exact: true });
+  await expect(rules).toBeVisible();
+  expect(new URL((await rules.getAttribute("href")) ?? "", page.url()).pathname).toBe("/spelregels/");
+  await rules.click();
+  await expect(page).toHaveURL(/\/spelregels\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spelregels");
+}
+
+test("UI-RULES: staat de Amsterdamse datum niet in het venster, dan linkt de startpagina in de kop naar de spelregels (besluit van de mens bij F6b)", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2100-01-01T12:00:00Z"));
+  await page.goto("/");
+  await expect(page.getByText("Er is nog geen puzzel voor vandaag.", { exact: true })).toBeVisible();
+  await expectRulesLink(page);
+});
+
 test.describe("zonder JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -221,6 +238,11 @@ test.describe("zonder JavaScript", () => {
     await expect(page.locator(".board-section, .board, .dossier, .cell")).toHaveCount(0);
     await expect(page.locator(".daily-screen").getByRole("button")).toHaveCount(0);
     await expect(page.getByText("Er is nog geen puzzel voor vandaag.")).toHaveCount(0);
+  });
+  test("UI-RULES: zonder JavaScript linkt de startpagina in de kop naar de spelregels (besluit van de mens bij F6b)", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByText("Zet JavaScript aan om de puzzel te spelen.", { exact: true })).toBeVisible();
+    await expectRulesLink(page);
   });
 });
 

@@ -30,6 +30,9 @@ function golden(name: string): Puzzle {
 
 const TITLE = "Puzzel van 21 december 2026";
 
+/** De link naar de spelregels zoals het speelscherm van de dag hem in de kop zet (UI-RULES). */
+const RULES_LINK_HTML = '<a href="spelregels/">Spelregels</a>';
+
 /** De tekst van de elementen met deze tag, in volgorde. */
 function texts(html: string, tag: string): string[] {
   return [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map((match) => match[1] ?? "");
@@ -114,7 +117,7 @@ test('UI-DAILY: zonder puzzel voor vandaag is de kop (h1) "Daily Murdoku", zonde
   assert.deepEqual(texts(html, "h1"), [SITE_NAME]);
   assert.equal(html.split(SITE_NAME).length - 1, 1);
   assert.doesNotMatch(html, /site-name|<button|<main|board|dossier|<noscript/);
-  assert.deepEqual(texts(html, "p"), [NO_DAILY_PUZZLE_TEXT]);
+  assert.deepEqual(texts(html, "p"), [RULES_LINK_HTML, NO_DAILY_PUZZLE_TEXT]);
 });
 
 test('UI-DAILY: het scherm zonder JavaScript heeft de kop (h1) "Daily Murdoku", zonder aparte regel met de sitenaam, en alleen binnen <noscript> de tekst "Zet JavaScript aan om de puzzel te spelen."', () => {
@@ -125,6 +128,26 @@ test('UI-DAILY: het scherm zonder JavaScript heeft de kop (h1) "Daily Murdoku", 
   assert.deepEqual(texts(html, "noscript"), [`<p class="daily-note">${NO_SCRIPT_TEXT}</p>`]);
   assert.ok(!html.includes(NO_DAILY_PUZZLE_TEXT));
 });
+
+/** De alinea met de link naar de spelregels in de kop van `html`. */
+function rulesLinkParagraph(html: string): string {
+  const header = /<header class="page-head">[\s\S]*?<\/header>/.exec(html)?.[0] ?? assert.fail("geen header");
+  return /<p class="page-links">[\s\S]*?<\/p>/.exec(header)?.[0] ?? assert.fail("geen link naar de spelregels in de kop");
+}
+
+for (const [name, render] of [
+  ["zonder puzzel voor vandaag", renderNoDailyPuzzle],
+  ["zonder JavaScript", renderNoScriptScreen],
+] as const) {
+  test(`UI-RULES: ${name} linkt de startpagina in de kop naar de spelregels, met hetzelfde adres en dezelfde opmaak als op het speelscherm van de dag`, () => {
+    const html = render();
+    const found = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]);
+    assert.deepEqual(found, [[RULES_HREF_FROM_START, "Spelregels"]]);
+    assert.equal(rulesLinkParagraph(html), rulesLinkParagraph(renderDailyScreen(TITLE, golden("landhuis-6x6"))));
+    // De link staat buiten <noscript>: hij is er ook met JavaScript aan, tot de browser het scherm vervangt.
+    assert.ok(!texts(html, "noscript").some((text) => text.includes("<a")), "de link staat in een noscript");
+  });
+}
 
 test("ALG: renderDailyScreen wijzigt de puzzel niet en geeft twee keer hetzelfde", () => {
   const puzzle = golden("landhuis-6x6");

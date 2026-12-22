@@ -100,9 +100,14 @@ const read = (dir: string, file: string): string => readFileSync(join(dir, file)
 const goldenPage = (name: string): string => `testpuzzels/${name}.html`;
 const seedPage = (seed: string): string => SEED_PAGES[seed] ?? assert.fail(`geen pagina bekend voor ${seed}`);
 
-/** De links van een pagina, als [href, tekst]. */
+/**
+ * De links van de lijst met testpuzzels op de startpagina, als [href, tekst]. Daarvóór staat in
+ * de kop altijd de link naar de spelregels (UI-RULES); die hoort niet bij de lijst.
+ */
 function links(html: string): Array<[href: string, text: string]> {
-  return [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
+  const [rules, ...list] = [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match): [string, string] => [match[1] ?? "", match[2] ?? ""]);
+  assert.deepEqual(rules, ["spelregels/", "Spelregels"], "de startpagina linkt niet eerst naar de spelregels");
+  return list;
 }
 
 /** De tekst in het ene `<script type="application/json">` met dit id. */

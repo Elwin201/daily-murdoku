@@ -140,7 +140,7 @@ const NOT_PREVIEW: Array<string | undefined> = [undefined, "", "production", "de
 
 for (const vercelEnv of NOT_PREVIEW) {
   const shown = vercelEnv === undefined ? "niet gezet" : JSON.stringify(vercelEnv);
-  test(`UI-BUILD: met VERCEL_ENV ${shown} bevat de build alleen de gewone startpagina en de spelregels: geen lijst, geen link, geen pagina van een testpuzzel (UI-RULES)`, async (t) => {
+  test(`UI-BUILD: met VERCEL_ENV ${shown} bevat de build alleen de gewone startpagina en de spelregels: geen lijst, geen link behalve die naar de spelregels, geen pagina van een testpuzzel (UI-RULES)`, async (t) => {
     const outDir = tempDir(t);
     const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
     assert.equal(result.kind, "production");
@@ -148,7 +148,10 @@ for (const vercelEnv of NOT_PREVIEW) {
     // Story F6a: de startpagina van ervoor, met de puzzels van de dag erbij (UI-DAILY).
     assert.equal(read(outDir, "index.html"), expectedStartPage());
     assert.equal(readWithoutDaily(outDir, "index.html"), renderPage());
-    assert.doesNotMatch(read(outDir, "index.html"), /<a\b|href=|<ul|<li/i);
+    const index = read(outDir, "index.html");
+    assert.deepEqual([...index.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map((match) => match[0]), ['<a href="spelregels/">Spelregels</a>']);
+    assert.equal(index.match(/href=/gi)?.length, 1);
+    assert.doesNotMatch(index, /<ul|<li/i);
     // UI-RULES: de spelregels zijn een vaste pagina, in elke build dezelfde.
     assert.equal(read(outDir, RULES_PAGE_PATH), renderRulesPage());
   });
@@ -237,7 +240,9 @@ const DIFFICULTY_WORDS: Record<string, string> = { makkelijk: "Makkelijk", gemid
 test("UI-INDEX: de preview-build uit de echte map heeft een unieke link per *.puzzle.json, met de bestandsnaam als linktekst, en elke link wijst naar een bestaande pagina", async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
-  const links = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  const [rules, ...links] = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.deepEqual(rules, ["spelregels/", "Spelregels"]);
   assert.deepEqual(links.map(([, text]) => text), GOLDEN_NAMES);
   assert.equal(new Set(links.map(([href]) => href)).size, GOLDEN_NAMES.length);
   for (const [href] of links) {
@@ -279,7 +284,9 @@ test("UI-INDEX: titels met tekens die in een adres of in HTML iets betekenen, ge
   for (const title of titles) copyGolden(fixtureDir, "tuinhuis-4x4", title);
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  const links = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  const [rules, ...links] = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", unescapeHtml(match[2] ?? "")] as const);
+  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.deepEqual(rules, ["spelregels/", "Spelregels"]);
   assert.deepEqual(links.map(([, text]) => text).sort(), [...titles].sort());
   for (const [rawHref, text] of links) {
     // Het attribuut is HTML (een apostrof staat als &#39;); de browser decodeert het voor hij het adres leest.

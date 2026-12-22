@@ -209,7 +209,9 @@ test("UI-INDEX: in een preview-build staan de testpuzzels en de lijst er zoals v
   const generated = TEST_SEEDS.map((seed) => ({ seed, path: testPuzzlePath(testSeedName(seed)), rejected: [] }));
   assert.equal(withoutDailyData(index), renderPreviewStartPage(GOLDEN_NAMES, generated));
   for (const { title, puzzle, solution } of GOLDENS) assert.equal(read(outDir, testPuzzlePath(title)), renderPuzzlePage(title, puzzle, solution), title);
-  const hrefs = [...index.matchAll(/<a href="([^"]*)">/g)].map((match) => match[1] ?? "");
+  const [rules, ...hrefs] = [...index.matchAll(/<a href="([^"]*)">/g)].map((match) => match[1] ?? "");
+  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.equal(rules, "spelregels/");
   assert.equal(hrefs.length, GOLDEN_NAMES.length + TEST_SEEDS.length);
   for (const href of hrefs) {
     assert.ok(href.startsWith("testpuzzels/"), href);
