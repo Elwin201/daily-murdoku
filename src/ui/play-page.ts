@@ -32,6 +32,14 @@ const DIFFICULTY_TEXT: Record<Difficulty, string> = {
   moeilijk: "Moeilijk",
 };
 
+/**
+ * UI-RULES: de link "Spelregels" naar `rulesHref`, in `p.page-links`. Zo staat hij in de kop van
+ * het speelscherm en van de startpagina zonder puzzel of zonder JavaScript, met dezelfde opmaak.
+ */
+export function renderRulesLink(rulesHref: string): string {
+  return `<p class="page-links"><a href="${escapeHtml(rulesHref)}">${RULES_LINK_TEXT}</a></p>`;
+}
+
 /** Wat er boven de kop en naast de titel staat. */
 export interface PlayHeaderOptions {
   /** UI-RULES: het adres van de spelregels vanaf de pagina. */
@@ -65,7 +73,7 @@ export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, sit
     `<span class="puzzle-difficulty">${DIFFICULTY_TEXT[puzzle.difficulty]}</span>`,
     `<span class="puzzle-size">${puzzle.size} × ${puzzle.size}</span>`,
     "</p>",
-    `<p class="page-links"><a href="${escapeHtml(rulesHref)}">${RULES_LINK_TEXT}</a></p>`,
+    renderRulesLink(rulesHref),
     "</header>",
   ].join("\n");
 }

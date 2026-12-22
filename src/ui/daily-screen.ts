@@ -1,6 +1,6 @@
 import type { Puzzle } from "../model/puzzle.js";
 import { escapeHtml } from "./html.js";
-import { RULES_DIR, renderPlay, renderPlayHeader } from "./play-page.js";
+import { RULES_DIR, renderPlay, renderPlayHeader, renderRulesLink } from "./play-page.js";
 
 /*
  * Wat de startpagina toont (spec UI-DAILY, UI-HEAD; besluit V76), als HTML. De build zet
@@ -39,18 +39,26 @@ export function renderDailyScreen(title: string, puzzle: Puzzle): string {
   return [renderPlayHeader(title, puzzle, { rulesHref: RULES_HREF_FROM_START, siteName: SITE_NAME }), renderPlay(puzzle)].join("\n");
 }
 
-/** De kop van de startpagina zonder puzzel: alleen de sitenaam als `h1`, zonder aparte regel met de sitenaam. */
-const SITE_HEADER = ['<header class="page-head">', `<h1 class="puzzle-title">${escapeHtml(SITE_NAME)}</h1>`, "</header>"].join("\n");
+/**
+ * De kop van de startpagina zonder puzzel: de sitenaam als `h1`, zonder aparte regel met de
+ * sitenaam, en de link naar de spelregels zoals op het speelscherm (UI-RULES, besluit van de mens
+ * bij F6b).
+ */
+const SITE_HEADER = ['<header class="page-head">', `<h1 class="puzzle-title">${escapeHtml(SITE_NAME)}</h1>`, renderRulesLink(RULES_HREF_FROM_START), "</header>"].join("\n");
 
-/** UI-DAILY: de startpagina als de Amsterdamse datum niet in het venster staat: de kop "Daily Murdoku" en "Er is nog geen puzzel voor vandaag.". */
+/**
+ * UI-DAILY: de startpagina als de Amsterdamse datum niet in het venster staat: de kop "Daily
+ * Murdoku" met de link naar de spelregels (UI-RULES) en "Er is nog geen puzzel voor vandaag.".
+ */
 export function renderNoDailyPuzzle(): string {
   return [SITE_HEADER, `<p class="daily-note">${escapeHtml(NO_DAILY_PUZZLE_TEXT)}</p>`].join("\n");
 }
 
 /**
- * UI-DAILY: de startpagina zoals de build haar schrijft: de kop "Daily Murdoku" en, alleen zonder
- * JavaScript zichtbaar, "Zet JavaScript aan om de puzzel te spelen.". Met JavaScript zet de
- * browser er het speelscherm of `renderNoDailyPuzzle` voor in de plaats.
+ * UI-DAILY: de startpagina zoals de build haar schrijft: de kop "Daily Murdoku" met de link naar
+ * de spelregels (UI-RULES) en, alleen zonder JavaScript zichtbaar, "Zet JavaScript aan om de
+ * puzzel te spelen.". Met JavaScript zet de browser er het speelscherm of `renderNoDailyPuzzle`
+ * voor in de plaats.
  */
 export function renderNoScriptScreen(): string {
   return [SITE_HEADER, `<noscript><p class="daily-note">${escapeHtml(NO_SCRIPT_TEXT)}</p></noscript>`].join("\n");
