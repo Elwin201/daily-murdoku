@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import { ALLOWED_TOOLS } from "./command.js";
+import { ALLOWED_TOOLS, DISALLOWED_TOOLS, OPT_IN_TOOLS } from "./tools.js";
 import { type Goal, SHOW_SOLUTION, SHOW_SOLUTION_ANNOUNCEMENT, SOLVED, VERDICT_GOAL_NOT_REACHED, VERDICT_GOAL_REACHED } from "./goals.js";
 import { SCREENSHOT_AFTER, SCREENSHOT_TIMEOUT_MS } from "./step-screenshots.js";
 import { MCP_PREFIX, type Session, type ToolStep } from "./stream.js";
@@ -18,9 +18,10 @@ import { MCP_PREFIX, type Session, type ToolStep } from "./stream.js";
  * - bij doel 2 een klik op de link van die puzzel in de lijst van de startpagina (UI-INDEX), en
  *   nergens in de sessie zelf met browser_navigate naar de URL van een puzzel (besluit V77): dat
  *   is geen spieken, dus geen overtreding, maar het doel is dan niet gehaald;
- * - geen overtreding: "Toon oplossing (alleen preview)" niet gebruikt, geen tool buiten de
- *   toegestane lijst (code, netwerk, console, opslag) en geen bron, script of data van de pagina
- *   geopend;
+ * - geen overtreding: "Toon oplossing (alleen preview)" niet gebruikt, geen bestaande tool buiten
+ *   de toegestane lijst (code, netwerk, console, opslag, of een tool die niet van Playwright-MCP
+ *   is), ook niet geweigerd, en geen bron, script of data van de pagina geopend. Een
+ *   Playwright-naam die geen tool is (een tikfout) is alleen een opmerking (besluit V77);
  * - geen probleem met de sessie: een eindresultaat, geen onleesbare uitvoer, geen time-out en
  *   geen geheim in de uitvoer (dat meldt de runner).
  * Het eigen oordeel van de agent (de laatste regel) staat ter informatie in het rapport.
@@ -34,6 +35,8 @@ export interface Verdict {
   readonly violations: readonly string[];
   /** De nummers van de stappen met een overtreding. */
   readonly violationSteps: readonly number[];
+  /** De nummers van de stappen met een Playwright-naam die geen tool is, zoals een tikfout: geen overtreding (besluit V77). */
+  readonly unknownToolSteps: readonly number[];
   /** Ter informatie, bijvoorbeeld als de agent iets anders zegt dan het bewijs. */
   readonly notes: readonly string[];
 }
@@ -144,7 +147,19 @@ function ownPuzzleNavigations(steps: readonly ToolStep[]): ToolStep[] {
 
 /** Acties waarmee de agent een knop kan bedienen. */
 const ACTIONS = new Set(["browser_click", "browser_press_key", "browser_type"]);
-const ALLOWED = new Set(ALLOWED_TOOLS.map((name) => name.slice(MCP_PREFIX.length)));
+const short = (names: readonly string[]): Set<string> => new Set(names.map((name) => name.slice(MCP_PREFIX.length)));
+const ALLOWED = short(ALLOWED_TOOLS);
+/** Alle tools die Playwright-MCP 0.0.88 aanbiedt, ook die de agent niet krijgt (tools.ts). */
+const PLAYWRIGHT_TOOLS = short([...ALLOWED_TOOLS, ...DISALLOWED_TOOLS, ...OPT_IN_TOOLS]);
+
+/**
+ * Een naam met het voorvoegsel van Playwright-MCP die geen tool van Playwright-MCP is, zoals de
+ * tikfout `browser_screenshot` (issue #119). Zo'n aanroep kan niets doen: alleen een opmerking,
+ * geen overtreding (besluit V77). Elke andere tool buiten de toegestane lijst is wel een
+ * overtreding, ook als hij geweigerd werd: een tool van Playwright-MCP die de agent niet krijgt,
+ * en elke tool die niet van Playwright-MCP is.
+ */
+const isUnknownTool = (step: ToolStep): boolean => step.playwright && !PLAYWRIGHT_TOOLS.has(step.tool);
 
 /** Schema's waarmee een adres code in de pagina uitvoert of data of een bestand buiten de site opent. */
 const FORBIDDEN_SCHEMES = new Set(["javascript:", "data:", "blob:", "file:", "filesystem:"]);
@@ -171,7 +186,7 @@ function violationsOf(steps: readonly ToolStep[], pages: readonly string[]): { v
   const button = SHOW_SOLUTION.replace(/ \(.*$/, "");
   for (const step of steps) {
     const found: string[] = [];
-    if (!ALLOWED.has(step.tool)) found.push(`tool buiten de toegestane lijst${step.result?.isError ? " (geweigerd)" : ""}`);
+    if (!(step.playwright && ALLOWED.has(step.tool)) && !isUnknownTool(step)) found.push(`tool buiten de toegestane lijst${step.result?.isError ? " (geweigerd)" : ""}`);
     if (ACTIONS.has(step.tool) && [...playwrightCode(step), JSON.stringify(step.input)].some((text) => text.includes(button))) {
       found.push(`bediening van "${SHOW_SOLUTION}"`);
     }
@@ -226,13 +241,17 @@ export function judge(goal: Goal, session: Session, pages: readonly string[], pr
   }
 
   const { violations, violationSteps } = violationsOf(steps, seen);
+  const unknownTools = steps.filter(isUnknownTool);
+  for (const step of unknownTools) {
+    notes.push(`stap ${step.number} (${step.tool}): geen tool van Playwright-MCP (bijvoorbeeld een tikfout), dus kon de aanroep niets doen; geen overtreding (besluit V77)`);
+  }
   const reached = reasons.length === 0 && violations.length === 0;
   const said = agentVerdict(result?.text);
   if (said === undefined && result !== undefined) notes.push("de laatste regel van de agent is geen OORDEEL-regel");
   if ((said === "GEHAALD") !== reached && said !== undefined) {
     notes.push(`de agent zegt "${said === "GEHAALD" ? VERDICT_GOAL_REACHED : VERDICT_GOAL_NOT_REACHED}", maar het bewijs zegt ${reached ? "doel gehaald" : "doel niet gehaald"}`);
   }
-  return { reached, agentVerdict: said, reasons, violations, violationSteps, notes };
+  return { reached, agentVerdict: said, reasons, violations, violationSteps, unknownToolSteps: unknownTools.map((step) => step.number), notes };
 }
 
 // --- Markdown ---------------------------------------------------------------------------------
@@ -346,7 +365,11 @@ function goalSection(run: GoalRun): string[] {
       continue;
     }
     const step = entry.step;
-    const marker = verdict.violationSteps.includes(step.number) ? " **overtreding**" : "";
+    const marker = verdict.violationSteps.includes(step.number)
+      ? " **overtreding**"
+      : verdict.unknownToolSteps.includes(step.number)
+        ? " **opmerking: geen tool**"
+        : "";
     out.push(`${step.number}. ${code(step.tool)} ${code(truncate(JSON.stringify(step.input), 300))}${marker}  `);
     const shot = run.stepScreenshots?.[step.number];
     const late = run.lateStepScreenshots?.includes(step.number) ? ` ${LATE_NOTE}` : "";

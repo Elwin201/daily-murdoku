@@ -4,7 +4,7 @@ import { ALLOWED_TOOLS, claudeArgs, DISALLOWED_TOOLS, playwrightMcpConfig, previ
 import { GOALS, goalPrompt, type Goal } from "./goals.js";
 import { judge, redact, renderReport, type GoalRun } from "./report.js";
 import { parseStream } from "./stream.js";
-import { assistantText, clickResult, init, page, PREVIEW, result, SOLVED_STATUS, solvedSession, toolResult, toolUse } from "./stream-samples.js";
+import { assistantText, clickResult, init, page, PREVIEW, rawToolUse, result, SOLVED_STATUS, solvedSession, toolResult, toolUse } from "./stream-samples.js";
 
 /*
  * Aanvulling op de tests van de exploratieve E2E (story F9, spec §7, besluit V75): de gevallen
@@ -159,7 +159,7 @@ test("V75: redact is idempotent en herhaalt elk voorkomen, ook naast elkaar", ()
 for (const goal of GOALS) {
   test(`V75: elke tool buiten de lijst met Playwright-tools (Bash, Read, WebFetch, Task, Edit) is bij doel ${goal.number} een overtreding, ook als hij niet geweigerd werd`, () => {
     for (const tool of ["Bash", "Read", "WebFetch", "WebSearch", "Task", "Edit"]) {
-      const lines = insertBeforeEnd([toolUse("t9", tool, { x: 1 }), toolResult("t9", "ok")]);
+      const lines = insertBeforeEnd([rawToolUse("t9", tool, { x: 1 }), toolResult("t9", "ok")]);
       const verdict = run(goal, lines, [page(goal.number === 1 ? "landhuis-6x6" : "preview:3", SOLVED_STATUS)]).verdict;
       assert.equal(verdict.reached, false, tool);
       assert.deepEqual(verdict.violationSteps, [5], tool);

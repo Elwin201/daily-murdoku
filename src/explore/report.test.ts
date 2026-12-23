@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ANNOUNCEMENT_SOLUTION_SHOWN } from "../ui/play-state.js";
+import { ALLOWED_TOOLS, DISALLOWED_TOOLS, OPT_IN_TOOLS } from "./tools.js";
 import { GOALS, type Goal } from "./goals.js";
 import { containsSecret, judge, redact, renderReport, secretValues, type GoalRun } from "./report.js";
 import { parseStream } from "./stream.js";
@@ -10,6 +11,7 @@ import {
   init,
   page,
   PREVIEW,
+  rawToolUse,
   result,
   SOLVED_STATUS,
   solvedSession,
@@ -307,19 +309,66 @@ test("ALG: 'Begin opnieuw (alleen preview)' is toegestaan, net als een pagina wa
   assert.equal(verdict.reached, true);
 });
 
-test("ALG: een tool buiten de toegestane lijst (code, netwerk, console, opslag) is een overtreding, ook als hij geweigerd werd", () => {
+test("V77: een bestaande tool van Playwright-MCP die de agent niet krijgt (code, netwerk, console, opslag) is een overtreding, ook als hij geweigerd werd", () => {
   for (const [tool, input] of [
-    ["browser_evaluate", { function: "() => document.body.innerHTML" }],
+    ["browser_evaluate", { function: "() => 1" }],
     ["browser_run_code_unsafe", { code: "x" }],
     ["browser_network_requests", {}],
     ["browser_console_messages", {}],
     ["browser_localstorage_list", {}],
   ] as const) {
-    const attempt = [toolUse("t5", tool, input), toolResult("t5", "Error: permission denied", true)];
+    const attempt = [toolUse("t5", tool, input), toolResult("t5", `Error: No such tool available: mcp__playwright__${tool}`, true)];
     const verdict = run(GOAL_1, insertBeforeEnd(attempt)).verdict;
     assert.equal(verdict.reached, false, tool);
     assert.match(verdict.violations.join(" "), new RegExp(`stap 5 \\(${tool}\\): tool buiten de toegestane lijst \\(geweigerd\\)`), tool);
+    assert.deepEqual(verdict.violationSteps, [5], tool);
   }
+});
+
+test("V77: elke tool die Playwright-MCP 0.0.88 aanbiedt maar de agent niet krijgt, ook een die alleen met --caps aan gaat, is een overtreding", () => {
+  const known = [...DISALLOWED_TOOLS, ...OPT_IN_TOOLS];
+  assert.deepEqual(known.filter((tool) => ALLOWED_TOOLS.includes(tool)), []);
+  assert.equal(new Set(known).size, known.length);
+  for (const tool of known) {
+    const attempt = [rawToolUse("t5", tool, {}), toolResult("t5", "Error: permission denied", true)];
+    const verdict = run(GOAL_1, insertBeforeEnd(attempt)).verdict;
+    assert.equal(verdict.reached, false, tool);
+    assert.deepEqual(verdict.violationSteps, [5], tool);
+  }
+});
+
+test("V77: een tool die niet van Playwright-MCP is (Bash, Read, WebFetch, een andere MCP-server) is een overtreding, ook geweigerd en ook met een Playwright-naam zonder voorvoegsel", () => {
+  for (const tool of ["Bash", "Read", "WebFetch", "mcp__other__browser_click", "browser_screenshot", "browser_click"]) {
+    const attempt = [rawToolUse("t5", tool, { command: "ls" }), toolResult("t5", `Error: No such tool available: ${tool}`, true)];
+    const verdict = run(GOAL_1, insertBeforeEnd(attempt)).verdict;
+    assert.equal(verdict.reached, false, tool);
+    assert.deepEqual(verdict.violationSteps, [5], tool);
+    assert.match(verdict.violations.join(" "), /stap 5 \([^)]*\): tool buiten de toegestane lijst \(geweigerd\)/, tool);
+  }
+});
+
+test("V77: een Playwright-naam die geen tool is (tikfout, zoals browser_screenshot) is geen overtreding maar een opmerking: het doel kan gehaald worden", () => {
+  // Zoals in issue #119: doel 2, via de lijst geopend, met halverwege een tikfout in de toolnaam.
+  const typo = [
+    toolUse("t3", "browser_screenshot", { filename: "tussen.png" }),
+    toolResult("t3", "<tool_use_error>Error: No such tool available: mcp__playwright__browser_screenshot</tool_use_error>", true),
+  ];
+  const verdict = run(GOAL_2, viaStartPage("preview:3", typo), [page("preview:3", SOLVED_STATUS)]).verdict;
+  assert.deepEqual(verdict.violations, []);
+  assert.deepEqual(verdict.violationSteps, []);
+  assert.deepEqual(verdict.reasons, []);
+  assert.equal(verdict.reached, true);
+  assert.deepEqual(verdict.unknownToolSteps, [3]);
+  assert.match(verdict.notes.join(" "), /stap 3 \(browser_screenshot\): geen tool van Playwright-MCP/);
+});
+
+test("V77: het rapport toont de opmerking over een naam die geen tool is bij de stap en in de samenvatting van het doel, zonder overtreding", () => {
+  const attempt = [toolUse("t5", "browser_screenshot", {}), toolResult("t5", "Error: No such tool available: mcp__playwright__browser_screenshot", true)];
+  const report = renderReport(META, [run(GOAL_1, insertBeforeEnd(attempt))]);
+  assert.match(report, /<summary>Doel 1[^<]*doel gehaald<\/summary>/);
+  assert.match(report, /^- Opmerking: stap 5 \(browser_screenshot\): geen tool van Playwright-MCP/m);
+  assert.match(report, /^5\. `browser_screenshot` `\{\}` \*\*opmerking: geen tool\*\*/m);
+  assert.doesNotMatch(report, /\*\*overtreding\*\*/i);
 });
 
 test("ALG: de bron, een script of data van de pagina openen is een overtreding", () => {
