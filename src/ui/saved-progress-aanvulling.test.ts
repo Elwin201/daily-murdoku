@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import * as fc from "fast-check";
 import { parsePuzzle, serializePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, type Solution } from "../model/solution.js";
@@ -18,6 +18,14 @@ import {
   type PlayState,
 } from "./play-state.js";
 import { progressKey, puzzleFingerprint, restoreProgress, serializeProgress } from "./saved-progress.js";
+
+/** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
+const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../../src/fixtures/golden/", import.meta.url))
+  .filter((file) => file.endsWith(".puzzle.json"))
+  .map((file) => file.slice(0, -".puzzle.json".length))
+  .sort();
+// Vindt de test de map niet goed, dan zou elke lus hieronder leeg en dus groen zijn.
+assert.ok(GOLDEN_NAMES.includes("landhuis-6x6"), `geen golden fixtures gevonden: ${JSON.stringify(GOLDEN_NAMES)}`);
 
 /*
  * Aanvulling op saved-progress.test.ts: randgevallen en eigenschappen van het bewaren en
@@ -418,7 +426,7 @@ test("G-4: de bewaarde tekst noemt alleen de personen die de speler plaatste of 
 });
 
 test("G-4: de vingerafdruk van een puzzel is acht hexadecimale tekens, bevat geen persoon en geen cel, en hangt alleen van de puzzel af", () => {
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
     const print = puzzleFingerprint(puzzle);
     assert.match(print, /^[0-9a-f]{8}$/);
@@ -577,7 +585,7 @@ test("UI-SAVE: de vingerafdruk is stabiel: een puzzel die uit JSON met de velden
       : value !== null && typeof value === "object"
         ? Object.fromEntries(Object.entries(value).reverse().map(([key, inner]) => [key, reversed(inner)]))
         : value;
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     const parsed = parsePuzzle(JSON.stringify(reversed(JSON.parse(goldenFile(`${name}.puzzle.json`)))));
     assert.ok(parsed.ok, name);
     assert.equal(puzzleFingerprint(parsed.value), puzzleFingerprint(golden(name)), name);
@@ -716,7 +724,7 @@ test("UI-SAVE: teruglezen gooit nooit een fout voor willekeurige JSON, willekeur
 });
 
 test("UI-SAVE: teruglezen van een willekeurige geldige voortgang op elk golden-bord geeft precies die voortgang terug (vaste seed)", () => {
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
     const personNames = puzzle.persons.map((person) => person.name);
     const clueRefs: Array<[string | null, number]> = [

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
 import { parsePuzzle, type Puzzle } from "./model/puzzle.js";
 import { parseSolution, type Solution } from "./model/solution.js";
@@ -14,6 +14,14 @@ import { renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { renderDossier } from "./ui/dossier.js";
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
+
+/** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
+const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../src/fixtures/golden/", import.meta.url))
+  .filter((file) => file.endsWith(".puzzle.json"))
+  .map((file) => file.slice(0, -".puzzle.json".length))
+  .sort();
+// Vindt de test de map niet goed, dan zou elke lus hieronder leeg en dus groen zijn.
+assert.ok(GOLDEN_NAMES.includes("landhuis-6x6"), `geen golden fixtures gevonden: ${JSON.stringify(GOLDEN_NAMES)}`);
 
 /** Een golden fixture. `tsc` kopieert geen JSON naar dist/, dus het pad loopt vanuit dist/ terug naar src/. */
 function golden(name: string): Puzzle {
@@ -295,7 +303,7 @@ test("UI-HEAD: de titel van de pagina in de browser noemt de titel van de puzzel
   assert.ok(!html.includes("<b>"));
 });
 
-for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+for (const name of GOLDEN_NAMES) {
   test(`UI-BOARD: de pagina van ${name} bevat de plattegrond en het dossier van de puzzel, het bord vóór het dossier, met hun stijl (UI-DOSSIER)`, () => {
     const puzzle = golden(name);
     const html = renderPuzzlePage(name, puzzle);
@@ -324,7 +332,7 @@ test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnum
 });
 
 test('UI-PREVIEW: een puzzelpagina zonder oplossing heeft geen knop "Toon oplossing (alleen preview)" en bevat geen "placements" (G-4)', () => {
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     const html = renderPuzzlePage(name, golden(name));
     // Het woord "oplossing" staat er precies één keer: in de tekst van de knop "Controleer
     // oplossing" (UI-CHECK). Die controleert met de clue-predicaten en heeft geen oplossing nodig.
@@ -336,7 +344,7 @@ test('UI-PREVIEW: een puzzelpagina zonder oplossing heeft geen knop "Toon oploss
 });
 
 test('UI-PREVIEW: met de oplossing erbij heeft de pagina precies één knop "Toon oplossing (alleen preview)" en de oplossing als JSON', () => {
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     const solution = goldenSolution(name);
     const html = renderPuzzlePage(name, golden(name), solution);
     assert.equal(html.split(SOLUTION_BUTTON).length - 1, 1, `${name}: de knop staat er niet precies één keer`);
@@ -351,7 +359,7 @@ test('UI-PREVIEW: met de oplossing erbij heeft de pagina precies één knop "Too
 
 test('UI-RESTART: met de oplossing erbij (een testpuzzel) heeft de pagina precies één knop "Begin opnieuw (alleen preview)", onder het bord; zonder oplossing heeft ze die knop niet (besluit V61)', () => {
   const button = '<button type="button" class="restart-puzzle">Begin opnieuw (alleen preview)</button>';
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     const html = renderPuzzlePage(name, golden(name), goldenSolution(name));
     assert.equal(html.split(button).length - 1, 1, `${name}: de knop staat er niet precies één keer`);
     assert.equal(html.match(/Begin opnieuw/g)?.length, 1);
@@ -371,7 +379,7 @@ test("UI-PREVIEW: de oplossing verandert verder niets aan de pagina: bord, dossi
   assert.equal(jsonData(withSolution, "puzzle-data"), jsonData(without, "puzzle-data"));
 });
 
-for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+for (const name of GOLDEN_NAMES) {
   test(`G-4: de pagina van ${name} geeft de browser de puzzel als JSON in het puzzelformaat, diepgelijk aan de puzzel`, () => {
     const puzzle = golden(name);
     const data = jsonData(renderPuzzlePage(name, puzzle), "puzzle-data");
@@ -479,7 +487,7 @@ test("ALG: een puzzelpagina laadt het entrypunt van de browsercode als module, �
 });
 
 test('UI-RULES: elke puzzelpagina heeft precies één link, "Spelregels", in de kop, en die wijst vanaf de pagina naar de pagina met de spelregels, met of zonder oplossing', () => {
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     for (const html of [renderPuzzlePage(name, golden(name)), renderPuzzlePage(name, golden(name), goldenSolution(name))]) {
       const found = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
       assert.equal(html.split("<a ").length - 1, 1, `${name}: verwacht precies één link`);
@@ -517,7 +525,7 @@ test("UI-CLUE-ERROR: voor een puzzel met een C-ROOM over een kamer buiten de kam
  * "../") en de CSS-selector van haar titel.
  */
 function allPages(): Array<[page: string, toRoot: string, title: string]> {
-  const names = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+  const names = GOLDEN_NAMES;
   return [
     [renderPage(), "", ".puzzle-title"],
     [renderPreviewStartPage(["feest-6x6", "tuinhuis-4x4"]), "", ".puzzle-title"],

@@ -1,10 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { OBJECT_CATALOG, isObjectType, isOccupiable } from "../model/catalog.js";
 import type { UncheckedClue } from "../model/clue.js";
 import { parsePuzzle, type Puzzle } from "../model/puzzle.js";
 import { ClueSentenceError, clueSentence, numberWord, ordinalWord, roomPhrase } from "./clue-sentence.js";
+
+/** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
+const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../../src/fixtures/golden/", import.meta.url))
+  .filter((file) => file.endsWith(".puzzle.json"))
+  .map((file) => file.slice(0, -".puzzle.json".length))
+  .sort();
+// Vindt de test de map niet goed, dan zou elke lus hieronder leeg en dus groen zijn.
+assert.ok(GOLDEN_NAMES.includes("landhuis-6x6"), `geen golden fixtures gevonden: ${JSON.stringify(GOLDEN_NAMES)}`);
 
 /*
  * Clue-zinnen uit de vertaaltabel (spec §4.3, T-1 tot en met T-9). Elke verwachte zin in dit
@@ -212,7 +220,7 @@ for (const { rule, fixture, owner, index, clue, sentence } of goldenCases) {
 }
 
 test("T-1: elke clue van elke golden fixture krijgt een zin met een hoofdletter vooraan en een punt aan het eind (T-2)", () => {
-  for (const fixture of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const fixture of GOLDEN_NAMES) {
     const puzzle = goldenPuzzle(fixture);
     const sentences = [
       ...puzzle.persons.flatMap((person) => person.clues.map((clue) => clueSentence(clue, person.name, puzzle))),

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ROOM_NAMES } from "../model/names.js";
 import { validateSolution } from "../model/solution.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
+import { generateCandidate, type CandidateParams } from "./generate-candidate.js";
 import { generateBoard, NoBoardError } from "./generate-board.js";
 import { DEFAULT_PARAMS, GeneratorError, type GeneratorParams } from "./params.js";
 
@@ -239,4 +240,16 @@ test("ALG: een knop die geen geheel getal is geeft een RangeError", () => {
       assertRangeError({ [knob]: value as number }, new RegExp(`^${knob} moet een geheel getal zijn`));
     }
   }
+});
+
+test("ALG: een onbekende knop geeft een RangeError die de knop noemt, ook naast geldige knoppen", () => {
+  for (const params of [{ maxRoom: 3 }, { size: 5, rooms: 4 }, { minRooms: 2, clueTypes: ["C-ALONE"] }]) {
+    const key = Object.keys(params).find((name) => !(name in DEFAULT_PARAMS))!;
+    assertRangeError(params as Partial<GeneratorParams>, new RegExp(`onbekende knop ${JSON.stringify(key)}`));
+  }
+});
+
+test("ALG: generateCandidate geeft bij een onbekende knop een RangeError, en clueTypes is geen onbekende knop", () => {
+  assert.throws(() => generateCandidate("6a:1", "makkelijk", { clueType: ["C-ALONE"] } as CandidateParams), RangeError);
+  assert.doesNotThrow(() => generateCandidate("6a:1", "makkelijk", { size: 4, clueTypes: ["C-ALONE"] }));
 });

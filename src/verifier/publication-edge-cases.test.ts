@@ -574,20 +574,27 @@ test("G-3: de poort draait ook op een puzzel zonder unieke oplossing, en een goe
 });
 
 test("G-3: publicationErrors verandert het oordeel van verifyPuzzle niet", () => {
-  const variants: Puzzle[] = [];
+  // Het oordeel van verifyPuzzle hangt alleen van de puzzel af. Dat publicationErrors de
+  // puzzel niet wijzigt, controleren we daarom goedkoop op elke variant. De dure vergelijking
+  // van verifyPuzzle vóór en na (vangt ook gedeelde toestand tussen de twee) alleen op de
+  // kleinste fixture.
+  const variants: Array<{ name: string; puzzle: Puzzle }> = [];
   for (const name of ["landhuis-6x6", "feest-6x6", "atelier-6x6", "tuinhuis-4x4"]) {
-    const plain = golden(name);
-    variants.push(plain);
+    variants.push({ name, puzzle: golden(name) });
     const changed = golden(name);
     changed.difficulty = "moeilijk";
     changed.rooms[0]!.name = "keuken";
     changed.persons[0]!.name = "Zoë";
-    variants.push(changed);
+    variants.push({ name, puzzle: changed });
   }
-  for (const puzzle of variants) {
-    const before = verifyPuzzle(structuredClone(puzzle));
+  for (const { name, puzzle } of variants) {
+    const copy = structuredClone(puzzle);
+    const before = name === "tuinhuis-4x4" ? verifyPuzzle(copy) : undefined;
     publicationErrors(puzzle);
-    assert.deepEqual(verifyPuzzle(puzzle), before);
+    assert.deepEqual(puzzle, copy, name);
+    if (before !== undefined) {
+      assert.deepEqual(verifyPuzzle(puzzle), before, name);
+    }
   }
 });
 

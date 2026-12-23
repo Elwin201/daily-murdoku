@@ -1,9 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import type { UncheckedClue } from "../model/clue.js";
 import type { Puzzle } from "../model/puzzle.js";
 import { ClueSentenceError, clueSentence, numberWord, ordinalWord, roomPhrase } from "./clue-sentence.js";
+
+/** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
+const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../../src/fixtures/golden/", import.meta.url))
+  .filter((file) => file.endsWith(".puzzle.json"))
+  .map((file) => file.slice(0, -".puzzle.json".length))
+  .sort();
+// Vindt de test de map niet goed, dan zou elke lus hieronder leeg en dus groen zijn.
+assert.ok(GOLDEN_NAMES.includes("landhuis-6x6"), `geen golden fixtures gevonden: ${JSON.stringify(GOLDEN_NAMES)}`);
 
 /*
  * Een onafhankelijk orakel voor de clue-zinnen (spec §4.3, T-1 tot en met T-9).
@@ -947,7 +955,7 @@ test("T-4: roomPhrase is consistent met de zinnen: Was in {roomPhrase}. en Niema
 });
 
 test("T-1: de golden fixtures geven voor elke clue een zin gelijk aan het orakel", () => {
-  for (const name of ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+  for (const name of GOLDEN_NAMES) {
     const json = JSON.parse(readFileSync(new URL(`../../src/fixtures/golden/${name}.puzzle.json`, import.meta.url), "utf8")) as Puzzle;
     let count = 0;
     for (const person of json.persons) {

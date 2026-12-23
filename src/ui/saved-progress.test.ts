@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, type Solution } from "../model/solution.js";
 import {
@@ -13,6 +13,14 @@ import {
   type PlayState,
 } from "./play-state.js";
 import { progressKey, puzzleFingerprint, restoreProgress, serializeProgress } from "./saved-progress.js";
+
+/** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
+const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../../src/fixtures/golden/", import.meta.url))
+  .filter((file) => file.endsWith(".puzzle.json"))
+  .map((file) => file.slice(0, -".puzzle.json".length))
+  .sort();
+// Vindt de test de map niet goed, dan zou elke lus hieronder leeg en dus groen zijn.
+assert.ok(GOLDEN_NAMES.includes("landhuis-6x6"), `geen golden fixtures gevonden: ${JSON.stringify(GOLDEN_NAMES)}`);
 
 /*
  * Voortgang bewaren en teruglezen (spec UI-SAVE, UI-LOCK, UI-RESTART; besluiten V63 en V64).
@@ -194,8 +202,8 @@ test("UI-SAVE: elke puzzel heeft een eigen sleutel in de opslag: de titel met ee
   assert.ok(progressKey("preview:3").endsWith("preview:3"));
 });
 
-test("UI-SAVE: de vingerafdruk is voor dezelfde puzzel steeds gelijk en verschilt tussen de vier golden fixtures", () => {
-  const names = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+test("UI-SAVE: de vingerafdruk is voor dezelfde puzzel steeds gelijk en verschilt tussen de golden fixtures", () => {
+  const names = GOLDEN_NAMES;
   const prints = names.map((name) => puzzleFingerprint(golden(name)));
 
   assert.equal(new Set(prints).size, names.length);

@@ -780,27 +780,32 @@ test("G-1: de uitkomst hangt niet af van eerdere aanroepen: omgekeerde volgorde,
   });
 });
 
-test("G-1: dezelfde seed met andere knoppen geeft een ander bord, dezelfde knoppen geven bytegelijk hetzelfde bord", () => {
-  const variants: Array<Partial<GeneratorParams>> = [
-    {},
-    { size: 4 },
-    { size: 5 },
-    { minRooms: 2, maxRooms: 2 },
-    { minObjects: 0, maxObjects: 0 },
-    { maxObjectCells: 1 },
-    { maxObjectCells: 3 },
-  ];
+const KNOB_VARIANTS: Array<Partial<GeneratorParams>> = [
+  {},
+  { size: 4 },
+  { size: 5 },
+  { minRooms: 2, maxRooms: 2 },
+  { minObjects: 0, maxObjects: 0 },
+  { maxObjectCells: 1 },
+  { maxObjectCells: 3 },
+];
+
+test("D-4: dezelfde seed met andere knoppen geeft een ander bord", () => {
   // Elke knop verandert het bord voor minstens één van vijf seeds (bij één seed kan een knop toevallig niets uitmaken).
   const seeds = ["onafh:1", "onafh:2", "onafh:3", "onafh:4", "onafh:5"];
-  for (const params of variants.slice(1)) {
+  for (const params of KNOB_VARIANTS.slice(1)) {
     const differs = seeds.some((seed) => fingerprint(generateBoard(seed, params)) !== fingerprint(generateBoard(seed)));
     assert.ok(differs, JSON.stringify(params));
   }
-  const prints = variants.map((params) => fingerprint(generateBoard("onafh:2", params)));
-  assert.equal(new Set(prints).size, variants.length);
-  variants.forEach((params, index) => {
-    assert.equal(fingerprint(generateBoard("onafh:2", { ...params })), prints[index], JSON.stringify(params));
-  });
+  const prints = KNOB_VARIANTS.map((params) => fingerprint(generateBoard("onafh:2", params)));
+  assert.equal(new Set(prints).size, KNOB_VARIANTS.length);
+});
+
+test("G-1: dezelfde seed met dezelfde knoppen geeft bytegelijk hetzelfde bord", () => {
+  for (const params of KNOB_VARIANTS) {
+    const print = fingerprint(generateBoard("onafh:2", params));
+    assert.equal(fingerprint(generateBoard("onafh:2", { ...params })), print, JSON.stringify(params));
+  }
 });
 
 test("D-4: een gedeeltelijke params wordt met DEFAULT_PARAMS samengevoegd en wijzigt niets: ook niet na een fout", () => {
