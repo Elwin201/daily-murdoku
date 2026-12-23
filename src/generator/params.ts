@@ -56,11 +56,17 @@ export class GeneratorError extends Error {
  * Controleert het geheel:
  * - `size` buiten `MIN_SIZE` tot en met `MAX_SIZE`, of geen geheel getal: een
  *   `GeneratorError` met regel-ID `R-GRID-2`;
- * - elke andere knop die niet klopt: een `RangeError`. Dat is een knop die geen geheel getal
- *   is, minder dan 2 kamers (R-ROOM-4), een minimum boven het maximum, meer kamers of
+ * - elke andere knop die niet klopt: een `RangeError`. Dat is een onbekende knop (een sleutel
+ *   die niet in `DEFAULT_PARAMS` staat, bijvoorbeeld een tikfout), een knop die geen geheel
+ *   getal is, minder dan 2 kamers (R-ROOM-4), een minimum boven het maximum, meer kamers of
  *   objectcellen dan er op het raster passen, en een object van minder dan één cel.
  */
 export function resolveParams(params: Partial<GeneratorParams>): GeneratorParams {
+  for (const key of Object.keys(params)) {
+    if (!Object.hasOwn(DEFAULT_PARAMS, key)) {
+      throw new RangeError(`onbekende knop ${JSON.stringify(key)}; de knoppen zijn ${Object.keys(DEFAULT_PARAMS).join(", ")}`);
+    }
+  }
   const resolved = { ...DEFAULT_PARAMS, ...params };
   const { size, minRooms, maxRooms, minObjects, maxObjects, maxObjectCells } = resolved;
 
