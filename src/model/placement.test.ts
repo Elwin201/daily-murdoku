@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { placementErrors } from "./placement.js";
 import { parsePuzzle, type Cell, type Puzzle } from "./puzzle.js";
 import { parseSolution, validateSolution, type Solution } from "./solution.js";
@@ -21,10 +21,16 @@ function golden(name: string): { puzzle: Puzzle; solution: Solution } {
   return { puzzle: puzzle.value, solution: solution.value };
 }
 
-const NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+/** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
+const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../../src/fixtures/golden/", import.meta.url))
+  .filter((file) => file.endsWith(".puzzle.json"))
+  .map((file) => file.slice(0, -".puzzle.json".length))
+  .sort();
+// Vindt de test de map niet goed, dan zou elke lus hieronder leeg en dus groen zijn.
+assert.ok(GOLDEN_NAMES.includes("landhuis-6x6"), `geen golden fixtures gevonden: ${JSON.stringify(GOLDEN_NAMES)}`);
 
 test("R-PLACE-1: placementErrors keurt de oplossing van elke golden fixture goed, net als validateSolution", () => {
-  for (const name of NAMES) {
+  for (const name of GOLDEN_NAMES) {
     const { puzzle, solution } = golden(name);
     assert.deepEqual(placementErrors(puzzle, solution.placements), [], name);
     assert.deepEqual(validateSolution(puzzle, solution), [], name);
