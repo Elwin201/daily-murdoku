@@ -12,7 +12,7 @@ import { golden, openTestPuzzle, testPuzzleUrl } from "./testpuzzels.js";
  *
  * De puzzel is de golden fixture feest-6x6: [1, 1] is een kruk (bezetbaar), [2, 4] een plant
  * en [3, 2] een standbeeld (blokkerend), [0, 0] heeft geen object. De tests draaien in de twee
- * viewports van UI-MOBILE, in CI tegen de preview-deploy op Vercel (besluit V69).
+ * viewports van UI-MOBILE, in CI tegen een lokaal geserveerde preview-build (besluit V82).
  *
  * De pagina heeft twee live-regio's (besluit van de product owner bij PR #88): de zichtbare
  * statusregio (`role="status"`) voor meldingen als "Op dit object kan niemand staan.", die na

@@ -12,7 +12,7 @@ import { golden, openTestPuzzle } from "./testpuzzels.js";
  * en wat de speler na herladen ziet.
  *
  * Elke test heeft een eigen browsercontext en dus een lege opslag. De tests draaien in de twee
- * viewports van UI-MOBILE, in CI tegen de preview-deploy op Vercel (besluit V69).
+ * viewports van UI-MOBILE, in CI tegen een lokaal geserveerde preview-build (besluit V82).
  */
 const FEEST = "feest-6x6";
 const LANDHUIS = "landhuis-6x6";

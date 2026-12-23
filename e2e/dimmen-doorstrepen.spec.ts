@@ -12,8 +12,8 @@ import { openTestPuzzle } from "./testpuzzels.js";
  *
  * De puzzel is de golden fixture landhuis-6x6, met de voorbeelden uit de spec: [1, 1] en
  * [1, 2] zijn één bank (bezetbaar), [0, 4] en [5, 3] zijn tafels (blokkerend), [0, 0] heeft
- * geen object. De tests draaien in de twee viewports van UI-MOBILE, in CI tegen de
- * preview-deploy op Vercel (besluit V69).
+ * geen object. De tests draaien in de twee viewports van UI-MOBILE, in CI tegen een
+ * lokaal geserveerde preview-build (besluit V82).
  */
 const LANDHUIS = "landhuis-6x6";
 const SIZE = 6;

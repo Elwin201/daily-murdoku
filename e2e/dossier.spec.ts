@@ -13,8 +13,8 @@ import { golden, openTestPuzzle } from "./testpuzzels.js";
  * UI-MOBILE.
  *
  * De tests over een golden fixture openen de pagina van die testpuzzel op de geteste site
- * (`openTestPuzzle`): in CI de preview-deploy op Vercel, lokaal de preview-build uit public/
- * (besluit V69). Eén test meet een dossier dat geen testpuzzel is (de fiches van Marieke,
+ * (`openTestPuzzle`): in CI en lokaal de preview-build uit public/, lokaal geserveerd
+ * (besluit V82). Eén test meet een dossier dat geen testpuzzel is (de fiches van Marieke,
  * Maud en Milan). Die zet de HTML van `renderDossier` zelf in een lege pagina (`show`) en
  * doet geen verzoek naar de site.
  */

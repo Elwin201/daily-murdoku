@@ -9,8 +9,8 @@ import { GOLDEN_NAMES, golden, openTestPuzzle, testSeedUrl } from "./testpuzzels
 /*
  * Aanvulling op voortgang-bewaren.spec.ts: wat de speler na herladen ziet, in een echte browser
  * (spec §9.4: UI-SAVE, UI-RESTART, UI-LOCK, UI-MESSAGE, UI-CLEAR en UI-TICK; besluiten V61, V63,
- * V64, V73 en V74). De tests draaien in de twee viewports van UI-MOBILE, in CI tegen de
- * preview-deploy op Vercel (besluit V69). Elke test heeft een eigen browsercontext en dus een
+ * V64, V73 en V74). De tests draaien in de twee viewports van UI-MOBILE, in CI tegen een
+ * lokaal geserveerde preview-build (besluit V82). Elke test heeft een eigen browsercontext en dus een
  * lege opslag.
  */
 const FEEST = "feest-6x6";
