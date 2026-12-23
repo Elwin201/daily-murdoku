@@ -5,6 +5,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Generate } from "./generated-test-puzzles.js";
+import { buildSite } from "./site-builder.js";
+import { loadTestPuzzles } from "./test-puzzles.js";
 
 /*
  * De scripts van de pipeline onder .github/scripts/ (spec §7, rijen "E2E", "Exploratief" en
@@ -15,6 +18,10 @@ import { fileURLToPath } from "node:url";
  *   rooktest faalt (besluit V82).
  * - explore-issue.sh: maakt één issue voor een commit op main waarvan de verkenning faalt (V75).
  * - schedule-issue.sh: maakt het issue van een rode geplande run, of een reactie daarop (V80).
+ * - production-site-check.sh: houdt een site met testpuzzels of een oplossing tegen vóór de
+ *   deploy naar GitHub Pages (G-4, UI-PREVIEW, V83).
+ * - production-check-issue.sh: maakt één issue voor een commit op main waarvan de
+ *   productiecontrole na de deploy faalt (V83).
  *
  * De tests draaien de scripts echt, met bash. `main-head.sh` praat met een git-repository
  * in een tijdelijke map; `e2e-issue.sh` krijgt een nagemaakte `gh` op het PATH die alleen
@@ -589,8 +596,8 @@ function runDeployStep(command: string, vercel: { stdout: string; status: number
   };
 }
 
-test("V70: er zijn precies twee deploy-stappen met vercel deploy: één voor de preview en één voor productie", () => {
-  assert.deepEqual(deploySteps().map((step) => step.prod), [false, true]);
+test("V70: er is precies één deploy-stap met vercel deploy: die van de preview; productie gaat naar GitHub Pages (V83)", () => {
+  assert.deepEqual(deploySteps().map((step) => step.prod), [false]);
 });
 
 test("V70: een deploy-stap zet de URL die vercel deploy teruggeeft als output url, en geeft vercel de juiste opties", () => {
@@ -624,5 +631,138 @@ test("V70: een deploy-stap is rood en schrijft geen url als vercel deploy slaagt
       assert.equal(result.output, "", command);
       assert.match(result.stderr, /geen deploy-URL/, command);
     }
+  }
+});
+
+// --- production-site-check.sh (G-4, UI-PREVIEW; besluit V83) -----------------------------------
+
+/** Draait production-site-check.sh op de map `site`. */
+function siteCheck(site: string): Result {
+  return run("bash", [script("production-site-check.sh"), site], TMP);
+}
+
+/** Een kleine site zoals een productiebuild: een startpagina, spelregels en browsercode. */
+function cleanSite(): string {
+  const site = dir("site");
+  mkdirSync(join(site, "spelregels"));
+  mkdirSync(join(site, "js", "ui"), { recursive: true });
+  writeFileSync(join(site, "index.html"), '<h1>Daily Murdoku</h1><script type="application/json" id="daily-puzzles">{}</script>');
+  writeFileSync(join(site, "spelregels", "index.html"), "<h1>Spelregels</h1>");
+  // De browsercode noemt de knop van de preview in commentaar; dat is geen knop op de pagina.
+  writeFileSync(join(site, "js", "ui", "play-page.js"), '// de knoppen "Toon oplossing (alleen preview)" en "Begin opnieuw (alleen preview)"\nexport const x = 1;');
+  return site;
+}
+
+test("G-4: production-site-check.sh laat een productiebuild zonder testpuzzels en zonder oplossing door (V83)", () => {
+  const result = siteCheck(cleanSite());
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("G-4: production-site-check.sh houdt een site met een map testpuzzels/ tegen en noemt die (UI-PREVIEW, V83)", () => {
+  const site = cleanSite();
+  mkdirSync(join(site, "testpuzzels"));
+  const empty = siteCheck(site);
+  assert.notEqual(empty.status, 0);
+  assert.match(empty.stderr, /testpuzzels/);
+  writeFileSync(join(site, "testpuzzels", "tuinhuis-4x4.html"), "<h1>tuinhuis-4x4</h1>");
+  assert.notEqual(siteCheck(site).status, 0);
+});
+
+test("G-4: production-site-check.sh houdt een site met solution-data in welk bestand ook tegen, en noemt het bestand (UI-PREVIEW, V83)", () => {
+  for (const [file, content] of [
+    ["index.html", '<script type="application/json" id="solution-data">{}</script>'],
+    ["spelregels/index.html", "solution-data"],
+    ["js/ui/play-page.js", 'document.getElementById("solution-data");'],
+    ["data.json", '{"solution-data": 1}'],
+  ] as const) {
+    const site = cleanSite();
+    writeFileSync(join(site, file), content);
+    const result = siteCheck(site);
+    assert.notEqual(result.status, 0, file);
+    assert.ok(result.stderr.includes(file), `${file}: ${result.stderr}`);
+  }
+});
+
+test("G-4: production-site-check.sh houdt een pagina met de knop \"Toon oplossing (alleen preview)\" tegen en noemt de pagina (UI-PREVIEW, V83)", () => {
+  const site = cleanSite();
+  writeFileSync(join(site, "spelregels", "index.html"), '<button type="button" class="show-solution">Toon oplossing (alleen preview)</button>');
+  const result = siteCheck(site);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /spelregels\/index\.html/);
+});
+
+test("ALG: production-site-check.sh faalt als de map er niet is, geen startpagina heeft of niet is opgegeven (V83)", () => {
+  assert.notEqual(siteCheck(join(TMP, "bestaat-niet")).status, 0);
+  const noIndex = cleanSite();
+  rmSync(join(noIndex, "index.html"));
+  assert.notEqual(siteCheck(noIndex).status, 0);
+  assert.notEqual(run("bash", [script("production-site-check.sh")], TMP).status, 0);
+});
+
+test("G-4: production-site-check.sh laat een echte productiebuild door en houdt een echte preview-build tegen (UI-BUILD, UI-PREVIEW, V83)", async () => {
+  const golden = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
+  const landhuis = (await loadTestPuzzles(golden)).find(({ title }) => title === "landhuis-6x6") ?? assert.fail("landhuis-6x6 ontbreekt");
+  const generate: Generate = () => ({ puzzle: landhuis.puzzle, solution: landhuis.solution, attempt: 1, rejected: [] });
+  const now = new Date("2026-12-21T10:00:00Z");
+  const production = dir("productiebuild");
+  await buildSite({ vercelEnv: undefined, outDir: production, fixtureDir: golden, testSeeds: [], generate, now });
+  const passed = siteCheck(production);
+  assert.equal(passed.status, 0, passed.stderr);
+  const preview = dir("preview-build");
+  await buildSite({ vercelEnv: "preview", outDir: preview, fixtureDir: golden, testSeeds: [], generate, now });
+  const stopped = siteCheck(preview);
+  assert.notEqual(stopped.status, 0);
+  assert.match(stopped.stderr, /testpuzzels/);
+});
+
+// --- production-check-issue.sh (besluit V83) ------------------------------------------------------
+
+const PRODUCTION_TITLE = "Productiecontrole faalt op main: 0123456";
+const productionIssue = (list: { stdout: string; status?: number }, env: Record<string, string> = {}) =>
+  e2eIssue(list, env, "production-check-issue.sh");
+
+test("V83: production-check-issue.sh maakt een issue met label bug, de korte sha in de titel, de volledige sha, de link naar de run en de melding dat productie deze commit al draait", () => {
+  const result = productionIssue({ stdout: "0\n" });
+  assert.equal(result.status, 0, result.stderr);
+  const created = creates(result.calls);
+  assert.equal(created.length, 1);
+  const call = created[0] ?? [];
+  assert.equal(flag(call, "--title"), PRODUCTION_TITLE);
+  assert.equal(flag(call, "--label"), "bug");
+  assert.equal(flag(call, "--repo"), "eigenaar/repo");
+  const body = flag(call, "--body") ?? "";
+  assert.ok(body.includes(SHA), body);
+  assert.ok(body.includes(RUN_URL), body);
+  assert.match(body, /[Pp]roductie draait deze commit al/);
+  assert.match(body, /niet vanzelf teruggezet/);
+});
+
+test("V83: production-check-issue.sh zoekt eerst een open issue met precies dezelfde titel, met een ruime limiet, en maakt dan geen tweede", () => {
+  const result = productionIssue({ stdout: "0\n" });
+  assert.deepEqual(result.calls.map((call) => call.slice(0, 2).join(" ")), ["issue list", "issue create"]);
+  const list = result.calls[0] ?? [];
+  assert.equal(flag(list, "--state"), "open");
+  assert.equal(flag(list, "--repo"), "eigenaar/repo");
+  assert.ok(flag(list, "--search")?.includes(`"${PRODUCTION_TITLE}"`), flag(list, "--search"));
+  assert.ok(flag(list, "--jq")?.includes(`.title == "${PRODUCTION_TITLE}"`), flag(list, "--jq"));
+  assertGenerousLimit(list);
+  for (const count of ["1\n", "2\n"]) {
+    const again = productionIssue({ stdout: count });
+    assert.equal(again.status, 0, again.stderr);
+    assert.deepEqual(creates(again.calls), []);
+    assert.match(again.stdout, /al een open issue/);
+  }
+});
+
+test("V83: production-check-issue.sh faalt zonder issue te maken als het zoeken mislukt of de gegevens van de run ontbreken", () => {
+  for (const list of [{ stdout: "", status: 1 }, { stdout: "0\n", status: 1 }, { stdout: "" }, { stdout: "geen getal\n" }]) {
+    const result = productionIssue(list);
+    assert.notEqual(result.status, 0, JSON.stringify(list));
+    assert.deepEqual(creates(result.calls), [], JSON.stringify(list));
+  }
+  for (const name of ["GITHUB_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_RUN_ID"]) {
+    const result = productionIssue({ stdout: "0\n" }, { [name]: "" });
+    assert.notEqual(result.status, 0, name);
+    assert.deepEqual(result.calls, [], name);
   }
 });
