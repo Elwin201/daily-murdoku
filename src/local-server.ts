@@ -3,9 +3,11 @@ import { createServer, type Server } from "node:http";
 import { extname, resolve, sep } from "node:path";
 
 /*
- * Lokale server voor de E2E-tests (spec §7, rij "E2E"): hij serveert de gebouwde site uit
- * één map, zoals Vercel dat met public/ doet. Alleen voor tests en lokaal kijken; hij komt
- * niet in de site.
+ * Lokale server voor de E2E-tests (spec §7, rijen "E2E" en "Productiecontrole"): hij serveert
+ * de gebouwde site uit één map, zoals Vercel en GitHub Pages dat met public/ doen. Standaard op
+ * de root; de productiecontrole serveert hem onder de submap /daily-murdoku/, zoals productie op
+ * GitHub Pages (UI-BUILD, besluit V83). Alleen voor tests en lokaal kijken; hij komt niet in de
+ * site.
  */
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -17,13 +19,15 @@ const CONTENT_TYPES: Record<string, string> = {
 
 /**
  * Het bestand in `root` dat bij het pad van een verzoek hoort, of `undefined` als het pad
- * niet te lezen is of buiten `root` uitkomt. Een pad dat op "/" eindigt, wijst naar de
- * index.html van die map.
+ * niet te lezen is, niet onder `basePath` valt of buiten `root` uitkomt. Een pad dat op "/"
+ * eindigt, wijst naar de index.html van die map.
  */
-function fileFor(root: string, requestUrl: string): string | undefined {
+function fileFor(root: string, basePath: string, requestUrl: string): string | undefined {
   let path: string;
   try {
-    path = decodeURIComponent(new URL(requestUrl, "http://localhost").pathname);
+    const pathname = new URL(requestUrl, "http://localhost").pathname;
+    if (!pathname.startsWith(basePath)) return undefined;
+    path = decodeURIComponent(pathname.slice(basePath.length - 1));
   } catch {
     return undefined;
   }
@@ -31,15 +35,21 @@ function fileFor(root: string, requestUrl: string): string | undefined {
   return file.startsWith(root + sep) ? file : undefined;
 }
 
-/** Een HTTP-server die alleen de bestanden uit de map `root` geeft, en verder 404. */
-export function createLocalServer(root: string): Server {
+/**
+ * Een HTTP-server die alleen de bestanden uit de map `root` geeft, onder het pad `basePath`
+ * (standaard "/"), en verder 404. `basePath` begint en eindigt met "/", zoals "/daily-murdoku/".
+ */
+export function createLocalServer(root: string, basePath = "/"): Server {
+  if (!/^\/([^/]+\/)*$/.test(basePath)) {
+    throw new Error(`De submap van de lokale server begint en eindigt met "/", zoals "/daily-murdoku/".`);
+  }
   const base = resolve(root);
   return createServer(async (req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405, { allow: "GET, HEAD" }).end();
       return;
     }
-    const file = fileFor(base, req.url ?? "/");
+    const file = fileFor(base, basePath, req.url ?? "/");
     const body = file === undefined ? undefined : await readFile(file).catch(() => undefined);
     if (file === undefined || body === undefined) {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Niet gevonden");
