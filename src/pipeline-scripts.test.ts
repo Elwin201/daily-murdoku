@@ -406,3 +406,91 @@ test("ALG: explore-issue.sh faalt zonder issue te maken als het zoeken mislukt o
     assert.deepEqual(result.calls, [], name);
   }
 });
+
+// --- De deploy-stappen van de pipeline: een mislukte deploy is een rode stap (V70, V82) --------
+
+/**
+ * De stappen `deploy` van deploy-preview en deploy-production zetten de URL van `vercel deploy`
+ * als output. Een mislukte of lege deploy moet de stap rood maken: anders staat de preview-deploy
+ * groen met een lege URL en faalt pas de rooktest, en lijkt een mislukte productie-deploy gelukt.
+ * GitHub Actions draait een run-stap met `bash -e`; deze tests doen dat ook, met een nagemaakte
+ * `vercel` op het PATH.
+ */
+function deploySteps(): { prod: boolean; command: string }[] {
+  const workflow = readFileSync(fileURLToPath(new URL("../.github/workflows/pipeline.yml", import.meta.url)), "utf8");
+  return workflow
+    .split("\n")
+    .map((line) => /^\s+(?:- )?run: (.*\bvercel deploy\b.*)$/.exec(line)?.[1])
+    .filter((command): command is string => command !== undefined)
+    .map((command) => ({ prod: /--prod\b/.test(command), command }));
+}
+
+function runDeployStep(command: string, vercel: { stdout: string; status: number }): Result & { output: string; args: string[] } {
+  const root = dir("vercel");
+  const bin = join(root, "bin");
+  const log = join(root, "vercel.log");
+  const outputFile = join(root, "github-output");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "vercel"),
+    [
+      `#!${process.execPath}`,
+      `require("node:fs").writeFileSync(process.env.FAKE_VERCEL_LOG, JSON.stringify(process.argv.slice(2)));`,
+      `process.stdout.write(process.env.FAKE_VERCEL_STDOUT);`,
+      `process.exit(Number(process.env.FAKE_VERCEL_STATUS));`,
+    ].join("\n"),
+  );
+  chmodSync(join(bin, "vercel"), 0o755);
+  const script = command.replaceAll("${{ secrets.VERCEL_TOKEN }}", "nep-token");
+  assert.doesNotMatch(script, /\$\{\{/, `de stap gebruikt nog een uitdrukking van GitHub: ${command}`);
+  const result = run("bash", ["-e", "-c", script], root, {
+    PATH: [bin, dirname(process.execPath), process.env.PATH ?? ""].join(delimiter),
+    GITHUB_OUTPUT: outputFile,
+    FAKE_VERCEL_LOG: log,
+    FAKE_VERCEL_STDOUT: vercel.stdout,
+    FAKE_VERCEL_STATUS: String(vercel.status),
+  });
+  return {
+    ...result,
+    output: existsSync(outputFile) ? readFileSync(outputFile, "utf8") : "",
+    args: existsSync(log) ? (JSON.parse(readFileSync(log, "utf8")) as string[]) : [],
+  };
+}
+
+test("V70: er zijn precies twee deploy-stappen met vercel deploy: één voor de preview en één voor productie", () => {
+  assert.deepEqual(deploySteps().map((step) => step.prod), [false, true]);
+});
+
+test("V70: een deploy-stap zet de URL die vercel deploy teruggeeft als output url, en geeft vercel de juiste opties", () => {
+  for (const { prod, command } of deploySteps()) {
+    const url = prod ? "https://daily-murdoku.vercel.app" : "https://daily-murdoku-abc123.vercel.app";
+    const result = runDeployStep(command, { stdout: `${url}\n`, status: 0 });
+    assert.equal(result.status, 0, `${command}: ${result.stderr}`);
+    assert.equal(result.output, `url=${url}\n`, command);
+    assert.deepEqual(result.args, ["deploy", "--prebuilt", ...(prod ? ["--prod"] : []), "--token=nep-token"], command);
+  }
+});
+
+test("V70: een deploy-stap is rood en schrijft geen url als vercel deploy faalt (V82: geen groene preview-deploy met een lege URL)", () => {
+  for (const { command } of deploySteps()) {
+    for (const vercel of [
+      { stdout: "", status: 1 },
+      { stdout: "https://half.vercel.app\n", status: 1 },
+    ]) {
+      const result = runDeployStep(command, vercel);
+      assert.notEqual(result.status, 0, `${command} slaagt terwijl vercel deploy faalt (${JSON.stringify(vercel)})`);
+      assert.equal(result.output, "", command);
+    }
+  }
+});
+
+test("V70: een deploy-stap is rood en schrijft geen url als vercel deploy slaagt zonder deploy-URL", () => {
+  for (const { command } of deploySteps()) {
+    for (const stdout of ["", "\n", "Error: exceeded our fair use limits\n"]) {
+      const result = runDeployStep(command, { stdout, status: 0 });
+      assert.notEqual(result.status, 0, `${command} slaagt zonder URL (${JSON.stringify(stdout)})`);
+      assert.equal(result.output, "", command);
+      assert.match(result.stderr, /geen deploy-URL/, command);
+    }
+  }
+});

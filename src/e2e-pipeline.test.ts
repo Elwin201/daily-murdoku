@@ -381,7 +381,7 @@ test("V82: de rooktest wacht op deploy-preview en test de deploy-URL die deploy-
   assert.equal(deploy.length, 1);
   assert.equal(
     deploy[0]?.fields.run,
-    `echo "url=$(vercel deploy --prebuilt --token=\${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"`,
+    `url="$(vercel deploy --prebuilt --token=\${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"`,
   );
 });
 
@@ -503,7 +503,7 @@ test("UI-PREVIEW: deploy-production maakt een eigen productiebuild van de commit
   const pull = commands.indexOf(`vercel pull --yes --environment=production --token=\${{ secrets.VERCEL_TOKEN }}`);
   const build = commands.indexOf(`vercel build --prod --token=\${{ secrets.VERCEL_TOKEN }}`);
   const deploy = commands.indexOf(
-    `echo "url=$(vercel deploy --prebuilt --prod --token=\${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"`,
+    `url="$(vercel deploy --prebuilt --prod --token=\${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"`,
   );
   assert.ok(pull !== -1 && build !== -1 && deploy !== -1, commands.join(" | "));
   assertInOrder([pull, build, deploy]);

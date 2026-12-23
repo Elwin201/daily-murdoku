@@ -147,8 +147,10 @@ jobs:
       - run: npm install --global vercel@${{ env.VERCEL_CLI_VERSION }}
       - run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
       - run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+      # Eerst toewijzen: een fout in $(...) binnen echo zou bash -e niet stoppen, en dan stond de
+      # stap groen met een lege URL. Geeft vercel deploy geen https-URL, dan is de stap rood.
       - id: deploy
-        run: echo "url=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
+        run: url="$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"
 
   e2e:
     name: E2E volledige suite (lokale preview-build)
@@ -333,6 +335,8 @@ jobs:
         if: steps.head.outputs.latest == 'true'
       - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
         if: steps.head.outputs.latest == 'true'
+      # Eerst toewijzen: een fout in $(...) binnen echo zou bash -e niet stoppen, en dan stond de
+      # stap groen met een lege URL. Geeft vercel deploy geen https-URL, dan is de stap rood.
       - id: deploy
-        run: echo "url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
+        run: url="$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"
         if: steps.head.outputs.latest == 'true'
