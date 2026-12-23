@@ -133,11 +133,13 @@ jobs:
 
   deploy-preview:
     name: Deploy preview (Vercel)
-    # Bij een PR en bij een push naar main: de E2E-tests draaien tegen deze deploy (spec 1.16,
-    # besluiten V69 en V70). De deploy wacht daarom niet op de E2E-tests. Hij wacht wel op de
+    # Bij een PR en bij een push naar main: de rooktest draait tegen deze deploy (besluiten V69,
+    # V70 en V82). De deploy wacht daarom niet op de E2E-tests. Hij wacht wel op de
     # poort voor de puzzels van de dag (spec §7, story 6f).
     needs: [quality, static, daily-gate]
     runs-on: ubuntu-latest
+    # De Vercel-ID's alleen in de deploy-jobs, niet voor de hele workflow: de volledige
+    # E2E-suite en de andere jobs krijgen geen enkel geheim van Vercel (V82).
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -155,14 +157,39 @@ jobs:
       - run: npm install --global vercel@${{ env.VERCEL_CLI_VERSION }}
       - run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
       - run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+      # Eerst toewijzen: een fout in $(...) binnen echo zou bash -e niet stoppen, en dan stond de
+      # stap groen met een lege URL. Geeft vercel deploy geen https-URL, dan is de stap rood.
       - id: deploy
-        run: echo "url=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
+        run: url="$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"
 
   e2e:
-    name: E2E (Playwright tegen de preview-deploy)
-    # Tegen de preview-deploy van deze run, niet tegen een lokaal geserveerde build (V69).
+    name: E2E volledige suite (lokale preview-build)
+    # Besluit V82: de volledige suite, in beide viewports van UI-MOBILE, tegen een preview-build
+    # van deze commit in public/, die Playwright binnen deze job lokaal serveert (webServer in
+    # playwright.config.ts). Dat kost geen verzoeken bij Vercel. De job gebruikt geen Vercel en geen
+    # geheim, en wacht dus op geen andere job: hij draait ook als de preview-deploy rood is of
+    # Vercel onbereikbaar. Productie wacht op hem (V70).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run build:preview
+      - run: npm run test:e2e
+
+  e2e-rooktest:
+    name: E2E rooktest (tegen de preview-deploy)
+    # Besluit V82: tegen de preview-deploy van deze run alleen de rooktest, hoogstens tien tests
+    # in één viewport (de selectie staat in package.json, test:e2e:rooktest). Zo is wat naar
+    # productie gaat ook in een echte Vercel-omgeving getest (V70), zonder veel verzoeken.
     needs: [deploy-preview]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -174,17 +201,18 @@ jobs:
       # Het geheim voor de Vercel-login staat alleen in deze stap. Playwright stuurt het als
       # header mee, alleen naar de herkomst van de preview (e2e/fixtures.ts). Er komt geen
       # trace of rapport, en deze job uploadt niets: daar zou het geheim in kunnen staan.
-      - run: npm run test:e2e
+      - run: npm run test:e2e:rooktest
         env:
           E2E_BASE_URL: ${{ needs.deploy-preview.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
   e2e-issue:
     name: Issue bij een rode E2E op main
-    # Alleen als de job e2e zelf faalt bij een push naar main (V70). Niet bij een PR, en niet
-    # als e2e is overgeslagen omdat de preview-deploy rood was.
-    if: failure() && needs.e2e.result == 'failure' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [e2e]
+    # Als de volledige suite of de rooktest zelf faalt bij een push naar main (V70, V82): één
+    # issue, ook als beide falen. Niet bij een PR, en niet als alleen de rooktest is
+    # overgeslagen omdat de preview-deploy rood was. Het issue noemt welk deel faalde.
+    if: failure() && (needs.e2e.result == 'failure' || needs.e2e-rooktest.result == 'failure') && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [e2e, e2e-rooktest]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -194,12 +222,14 @@ jobs:
       - run: bash .github/scripts/e2e-issue.sh
         env:
           GH_TOKEN: ${{ github.token }}
+          E2E_SUITE_RESULT: ${{ needs.e2e.result }}
+          E2E_ROOKTEST_RESULT: ${{ needs.e2e-rooktest.result }}
 
   explore:
     name: Exploratieve E2E (adviserend, alleen op main)
     # Spec §7 en besluit V75: bij elke push naar main probeert een AI-agent (Claude Code
     # headless met Sonnet en Playwright-MCP) twee doelen te halen op de preview-deploy van deze
-    # commit, dezelfde URL als de job e2e. Adviserend: niets wacht op deze job, en met
+    # commit, dezelfde URL als de rooktest (V82). Adviserend: niets wacht op deze job, en met
     # continue-on-error maakt hij de run niet rood. Haalt hij een doel niet, dan is de job zelf
     # rood en maakt explore-issue een issue. Het rapport met elke stap staat in de samenvatting
     # van de run en, met de screenshots en de ruwe stroom, in het artefact.
@@ -279,7 +309,7 @@ jobs:
     # annuleren, ook niet als er al een job rood was, en niet bij een push of PR: daar gelden de
     # issues van V70 en V75. De job wacht op elke job van die run en draait bij failure().
     if: failure() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    needs: [quality, static, daily-gate, property, property-report, deploy-preview, e2e, deploy-production]
+    needs: [quality, static, daily-gate, property, property-report, deploy-preview, e2e, e2e-rooktest, deploy-production]
     runs-on: ubuntu-latest
     # actions: read voor de starttijd van de run (run_started_at), die het issue als
     # Amsterdamse datum noemt.
@@ -298,18 +328,21 @@ jobs:
     # Bij een push naar main, en bij de geplande run of een handmatige start op main (V80); nooit
     # bij een PR of een handmatige start op een andere branch.
     if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    # Productie wacht op de E2E-tests tegen de preview-deploy van dezelfde commit (V70). Het
+    # Productie wacht op de volledige E2E-suite tegen een lokaal geserveerde preview-build en op
+    # de rooktest tegen de preview-deploy van dezelfde commit (V70, V82). Het
     # is een eigen productiebuild van die commit, zonder testpuzzels: de geteste preview
     # gaat nooit zelf naar productie. Productie wacht ook op de volle set van de
     # property-test en het rapport daarover (story 6e), en op de poort voor de puzzels van de
     # dag (spec §7, story 6f).
-    needs: [e2e, property, property-report, daily-gate]
+    needs: [e2e, e2e-rooktest, property, property-report, daily-gate]
     runs-on: ubuntu-latest
     # De productie-deploys lopen na elkaar. Met queue: max blijft elke wachtende deploy
     # staan; geen ervan wordt geannuleerd (V70).
     concurrency:
       group: deploy-production
       queue: max
+    # De Vercel-ID's alleen in de deploy-jobs, niet voor de hele workflow: de volledige
+    # E2E-suite en de andere jobs krijgen geen enkel geheim van Vercel (V82).
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -335,6 +368,8 @@ jobs:
         if: steps.head.outputs.latest == 'true'
       - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
         if: steps.head.outputs.latest == 'true'
+      # Eerst toewijzen: een fout in $(...) binnen echo zou bash -e niet stoppen, en dan stond de
+      # stap groen met een lege URL. Geeft vercel deploy geen https-URL, dan is de stap rood.
       - id: deploy
-        run: echo "url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
+        run: url="$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"
         if: steps.head.outputs.latest == 'true'

@@ -28,7 +28,9 @@ title="Verkenning faalt op main: ${GITHUB_SHA:0:7}"
 run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
 # De zoekopdracht van GitHub vindt ook titels die erop lijken; alleen een gelijke titel telt.
-open="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"${title}\"" \
+# Zonder --limit geeft gh hoogstens 30 resultaten, en dan kan het issue met precies deze titel
+# ontbreken tussen titels die erop lijken. 1000 is het maximum van de zoekopdracht van GitHub.
+open="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --search "in:title \"${title}\"" \
   --json title --jq "[.[] | select(.title == \"${title}\")] | length")"
 
 case "$open" in

@@ -1,8 +1,9 @@
 /*
- * Waar de E2E-tests tegen draaien (spec §7, rij "E2E"; UI-BUILD; besluit V69).
+ * Waar de E2E-tests tegen draaien (spec §7, rij "E2E"; UI-BUILD; besluiten V69 en V82).
  *
- * - Zonder `E2E_BASE_URL`: tegen de preview-build in public/, lokaal geserveerd.
- * - Met `E2E_BASE_URL`: tegen die URL, in CI de preview-deploy op Vercel. Die staat achter
+ * - Zonder `E2E_BASE_URL`: tegen de preview-build in public/, lokaal geserveerd. Zo draait de
+ *   volledige suite, lokaal en in CI.
+ * - Met `E2E_BASE_URL`: tegen die URL, in CI de preview-deploy op Vercel (alleen de rooktest). Die staat achter
  *   de Vercel-login; de tests komen erlangs met "Protection Bypass for Automation". Het
  *   geheim daarvoor staat in `VERCEL_AUTOMATION_BYPASS_SECRET` en gaat alleen als header
  *   mee, alleen naar de herkomst van de preview, en nooit in een URL.

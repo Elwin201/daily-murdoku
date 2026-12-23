@@ -12,7 +12,7 @@ import { testSeedUrl } from "./testpuzzels.js";
  * ("preview:1" op /testpuzzels/preview-1.html).
  *
  * De tests maken de puzzel van "preview:1" zelf nog een keer met de generator en vergelijken
- * die met wat de geteste site toont. In CI is dat de preview-deploy op Vercel (besluit V69):
+ * die met wat de geteste site toont. In CI is dat een preview-build van dezelfde commit (besluit V82):
  * de build daar en de test hier komen dus uit dezelfde seed op dezelfde puzzel uit (G-1).
  *
  * "Controleer oplossing" (UI-CHECK) bestaat nog niet (story F4): dat een met de hand

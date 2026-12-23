@@ -6,8 +6,8 @@ import { GOLDEN_NAMES, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
  * die pagina heeft een kop per onderwerp. Ze doet geen verzoek naar een andere herkomst
  * (UI-FONTS, besluit V71).
  *
- * In CI draaien deze tests tegen de preview-deploy op Vercel, lokaal tegen de preview-build
- * uit public/ (besluit V69). De tekst van de pagina zelf bewijzen de unit-tests in
+ * In CI en lokaal draaien deze tests tegen de preview-build uit public/, lokaal geserveerd
+ * (besluit V82). De tekst van de pagina zelf bewijzen de unit-tests in
  * src/rules-page.test.ts.
  */
 const RULES_URL = "/spelregels/";

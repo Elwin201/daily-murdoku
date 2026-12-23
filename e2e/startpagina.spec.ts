@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures.js";
 
 /*
- * Rooktest van de E2E-opzet (spec §7, rij "E2E"; besluit V69): Playwright opent de
- * preview, in elk van de twee viewports van UI-MOBILE. In CI is dat de preview-deploy op
- * Vercel, lokaal de preview-build uit public/ via de lokale server. De namen van de
+ * Rooktest van de E2E-opzet (spec §7, rij "E2E"; besluit V82): Playwright opent de
+ * preview, in elk van de twee viewports van UI-MOBILE: de preview-build uit public/ via de
+ * lokale server, in CI en lokaal. De rooktest tegen de preview-deploy staat in rooktest.spec.ts. De namen van de
  * projecten staan in playwright.config.ts.
  */
 const VIEWPORTS: Record<string, { width: number; height: number }> = {

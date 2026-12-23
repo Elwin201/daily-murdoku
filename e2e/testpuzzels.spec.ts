@@ -10,9 +10,10 @@ import { GOLDEN_NAMES, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./test
  * bord en dossier, de plaats van bord en dossier op een smal en een breed scherm (UI-MOBILE),
  * en geen verzoek naar een andere herkomst (UI-FONTS).
  *
- * In CI draaien deze tests tegen de preview-deploy op Vercel (besluit V69). Dat de
- * startpagina daar het overzicht toont, bewijst ook dat `vercel build` de build
- * `VERCEL_ENV=preview` meegeeft (UI-BUILD).
+ * In CI en lokaal draaien deze tests tegen de preview-build uit public/, lokaal geserveerd
+ * (besluit V82). Dat `vercel build` op een preview-deploy `VERCEL_ENV=preview` meegeeft
+ * (UI-BUILD), bewijst de rooktest (rooktest.spec.ts): die opent daar een testpuzzel, en die
+ * staat alleen in een preview-build.
  */
 const NARROW = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 800 };
