@@ -145,6 +145,49 @@ function parseTopLevelMap(text: string, key: string): Record<string, string> {
   return map;
 }
 
+/** Een trigger onder `on:`: een veld met sleutels en waarden, een lijst daarvan, of leeg (`null`). */
+type Trigger = Record<string, string | string[]> | Array<Record<string, string>> | null;
+
+/**
+ * Leest de triggers onder `on:` (spec §7, rij "Geplande run"; besluit V80): per gebeurtenis
+ * niets (`workflow_dispatch:`), velden (`branches: [main]`) of een lijst (`- cron: "..."`). Een
+ * andere vorm is een fout.
+ */
+function parseOn(text: string): Record<string, Trigger> {
+  const lines = text.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  const start = lines.indexOf("on:");
+  assert.notEqual(start, -1, "geen sectie on:");
+  const triggers: Record<string, Trigger> = {};
+  let current: string | undefined;
+  for (const line of lines.slice(start + 1)) {
+    const indent = line.length - line.trimStart().length;
+    if (indent === 0) break;
+    const body = line.trim();
+    if (indent === 2) {
+      const event = /^([a-z_]+):$/.exec(body)?.[1];
+      assert.ok(event, `onbekende regel in on: ${line}`);
+      current = event;
+      triggers[event] = null;
+      continue;
+    }
+    assert.ok(current !== undefined, `regel buiten een trigger: ${line}`);
+    const value = triggers[current];
+    const item = /^- ([A-Za-z0-9_-]+):\s+(.+)$/.exec(body);
+    const field = /^([A-Za-z0-9_-]+):\s+(.+)$/.exec(body);
+    if (indent === 4 && item) {
+      assert.ok(value === null || Array.isArray(value), `lijst en velden door elkaar onder ${current}`);
+      triggers[current] = [...(value ?? []), { [item[1]!]: unquote(item[2]!) }];
+    } else if (indent === 6 && field && Array.isArray(value) && value.length > 0) {
+      value[value.length - 1]![field[1]!] = unquote(field[2]!);
+    } else if (indent === 4 && field) {
+      assert.ok(!Array.isArray(value), `lijst en velden door elkaar onder ${current}`);
+      const raw = field[2]!;
+      triggers[current] = { ...(value ?? {}), [field[1]!]: raw.startsWith("[") ? inlineList(raw) : unquote(raw) };
+    } else assert.fail(`onbekende regel in on: ${line}`);
+  }
+  return triggers;
+}
+
 const WORKFLOW_TEXT = readFileSync(new URL("../.github/workflows/pipeline.yml", import.meta.url), "utf8");
 /** De workflow zonder volledige commentaarregels. */
 const WORKFLOW_CODE = WORKFLOW_TEXT.split("\n")
@@ -153,6 +196,10 @@ const WORKFLOW_CODE = WORKFLOW_TEXT.split("\n")
 const JOBS = parseJobs(WORKFLOW_TEXT);
 const DEPLOYS = ["deploy-preview", "deploy-production"];
 const MAIN_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+/** De geplande run en de handmatige start, alleen op main (V80). */
+const MAIN_SCHEDULED = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'";
+/** Een push, de geplande run of de handmatige start, alleen op main: wanneer productie deployt (V70, V80). */
+const MAIN_ANY = "(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'";
 
 function job(name: string): Job {
   const found = JOBS[name];
@@ -276,6 +323,31 @@ test("ALG: de pipeline-extractie leest een veld met sleutels en waarden op het h
   assert.deepEqual(parseTopLevelMap(text, "concurrency"), { group: "g", "cancel-in-progress": "true" });
   assert.throws(() => parseTopLevelMap(text, "permissions"));
   assert.throws(() => parseTopLevelMap(["concurrency:", "  group:", "    x: y"].join("\n"), "concurrency"));
+});
+
+test("ALG: de pipeline-extractie leest de triggers onder on: met velden, een lijst en een lege trigger", () => {
+  const text = [
+    "name: P",
+    "on:",
+    "  pull_request:",
+    "    branches: [main]",
+    "  schedule:",
+    "    - cron: '17 3 * * *'",
+    "      extra: x",
+    "    - cron: \"0 1 * * *\"",
+    "  workflow_dispatch:",
+    "concurrency:",
+    "  group: g",
+  ].join("\n");
+  assert.deepEqual(parseOn(text), {
+    pull_request: { branches: ["main"] },
+    schedule: [{ cron: "17 3 * * *", extra: "x" }, { cron: "0 1 * * *" }],
+    workflow_dispatch: null,
+  });
+  assert.throws(() => parseOn("name: zonder on"));
+  assert.throws(() => parseOn(["on:", "  workflow_dispatch:", "    inputs:", "      x:", "        type: string"].join("\n")));
+  assert.throws(() => parseOn(["on:", "  schedule:", "    - cron: x", "    branches: [main]"].join("\n")));
+  assert.throws(() => parseOn(["on: [push]"].join("\n")));
 });
 
 test("ALG: de pipeline-extractie weigert een vorm die ze niet leest in plaats van hem over te slaan", () => {
@@ -490,9 +562,9 @@ test("UI-BUILD: deploy-preview maakt een preview-deploy, nooit een productie-dep
   assert.doesNotMatch(JSON.stringify(job("deploy-preview")), /--prod\b|production/i);
 });
 
-test("UI-BUILD: deploy-production draait alleen bij een push naar main en wacht op de volledige suite en op de rooktest (V70, V82)", () => {
+test("UI-BUILD: deploy-production draait alleen bij een push, een geplande run of een handmatige start op main, en wacht op de volledige suite en op de rooktest (V70, V80, V82)", () => {
   const production = job("deploy-production");
-  assert.equal(production.fields.if, MAIN_PUSH);
+  assert.equal(production.fields.if, MAIN_ANY);
   for (const name of E2E_JOBS) assert.ok(production.needs.includes(name), `deploy-production wacht niet op ${name}`);
   assert.deepEqual(production.needs, ["e2e", "e2e-rooktest", "property", "property-report", "daily-gate"]);
   assert.ok(!production.needs.includes("e2e-issue"), "deploy-production wacht op de issue-job");
@@ -598,19 +670,23 @@ test("V82: alleen een falende volledige suite of rooktest bij een push naar main
   }
 });
 
-test("ALG: alleen de issue-jobs mogen issues schrijven; de rest van de workflow blijft bij contents: read (V70, V75)", () => {
+test("ALG: alleen de issue-jobs mogen issues schrijven; de rest van de workflow blijft bij contents: read (V70, V75, V80)", () => {
   assert.deepEqual(parseTopLevelMap(WORKFLOW_TEXT, "permissions"), { contents: "read" });
   assert.deepEqual(job("e2e-issue").maps.permissions, { contents: "read", issues: "write" });
   assert.deepEqual(job("explore-issue").maps.permissions, { contents: "read", issues: "write" });
+  // De issue-job van de geplande run leest ook de starttijd van de run (V80): daarvoor actions: read.
+  assert.deepEqual(job("schedule-issue").maps.permissions, { contents: "read", issues: "write", actions: "read" });
   for (const [name, other] of Object.entries(JOBS)) {
-    if (name === "e2e-issue" || name === "explore-issue") continue;
+    if (name === "e2e-issue" || name === "explore-issue" || name === "schedule-issue") continue;
     assert.equal(other.maps.permissions, undefined, `de job ${name} heeft eigen rechten`);
     assert.equal(other.fields.permissions, undefined, `de job ${name} heeft eigen rechten`);
   }
 });
 
 test("ALG: geen job wacht op de issue-job, dus een issue houdt niets tegen en maakt niets groen (V70)", () => {
-  for (const [name, other] of Object.entries(JOBS)) assert.ok(!other.needs.includes("e2e-issue") && !other.needs.includes("explore-issue"), name);
+  for (const [name, other] of Object.entries(JOBS)) {
+    for (const issue of ["e2e-issue", "explore-issue", "schedule-issue"]) assert.ok(!other.needs.includes(issue), `${name} wacht op ${issue}`);
+  }
 });
 
 // --- De exploratieve E2E (spec §7, besluit V75) ----------------------------------------
@@ -634,7 +710,7 @@ test("ALG: de verkenning draait alleen bij een push naar main, na deploy-preview
   assert.doesNotMatch(run.fields.run ?? "", /\|\||;\s*true|set \+e/);
 });
 
-test("ALG: de verkenning gebruikt dezelfde preview-URL als de rooktest, nooit een vaste URL of productie, en er is geen handmatige start (V75, V82)", () => {
+test("ALG: de verkenning gebruikt dezelfde preview-URL als de rooktest, nooit een vaste URL of productie, en draait niet bij een geplande run of een handmatige start (V75, V80, V82)", () => {
   const run = job("explore").steps[stepIndex("explore", isExplore, "npm run explore")]!;
   assert.equal(run.maps.env?.EXPLORE_BASE_URL, `\${{ needs.deploy-preview.outputs.url }}`);
   const rooktest = job("e2e-rooktest").steps[stepIndex("e2e-rooktest", isRooktest, "npm run test:e2e:rooktest")]!;
@@ -642,7 +718,8 @@ test("ALG: de verkenning gebruikt dezelfde preview-URL als de rooktest, nooit ee
   // De verkenning wacht niet op de E2E-tests (V75).
   assert.deepEqual(job("explore").needs, ["deploy-preview"]);
   assert.doesNotMatch(JSON.stringify(job("explore")), /vercel\.app|--prod|production/i);
-  assert.doesNotMatch(WORKFLOW_CODE, /workflow_dispatch/);
+  assert.equal(job("explore").fields.if, MAIN_PUSH);
+  assert.doesNotMatch(jobText("explore"), /schedule|workflow_dispatch/);
 });
 
 test("ALG: de verkenning draait via het abonnementstoken, zonder API-sleutel; het token staat alleen in de stap van de runner (V75)", () => {
@@ -833,7 +910,8 @@ test("ALG: de productie-deploy wacht op de property-test en zijn rapport; de pre
   for (const name of PROPERTY_JOBS) assert.ok(production.needs.includes(name), `deploy-production wacht niet op ${name}`);
   // De property-test zelf wacht nergens op: hij begint tegelijk met quality en static.
   assert.deepEqual(job("property").needs, []);
-  for (const name of Object.keys(JOBS).filter((other) => other !== "deploy-production" && other !== "property-report")) {
+  // Behalve schedule-issue: die wacht op elke job van de geplande run om een rode te melden (V80).
+  for (const name of Object.keys(JOBS).filter((other) => !["deploy-production", "property-report", "schedule-issue"].includes(other))) {
     for (const waitsFor of PROPERTY_JOBS) assert.ok(!job(name).needs.includes(waitsFor), `${name} wacht op ${waitsFor}`);
   }
 });
@@ -879,8 +957,8 @@ test("ALG: geen deploy zonder groene poort: deploy-preview en deploy-production 
   for (const name of DEPLOYS) assert.ok(job(name).needs.includes("daily-gate"), `${name} wacht niet op daily-gate`);
   // De poort begint tegelijk met quality en static: de preview-deploy wacht er niet langer door.
   assert.deepEqual(job("daily-gate").needs, []);
-  // Verder wacht geen job op de poort.
-  for (const name of Object.keys(JOBS).filter((other) => !DEPLOYS.includes(other))) {
+  // Verder wacht geen job op de poort, behalve schedule-issue, die een rode job van de geplande run meldt (V80).
+  for (const name of Object.keys(JOBS).filter((other) => !DEPLOYS.includes(other) && other !== "schedule-issue")) {
     assert.ok(!job(name).needs.includes("daily-gate"), `${name} wacht op daily-gate`);
   }
 });
@@ -915,4 +993,93 @@ test("ALG: het blok van de job daily-gate noemt zelf geen geheim, in het bijzond
   assert.equal(gate.maps.permissions, undefined);
   // Alleen de vier stappen: checkout, Node, npm ci en de poort.
   assert.equal(gate.steps.length, 4);
+});
+
+// --- De geplande run en de handmatige start (spec §7, rij "Geplande run"; besluit V80) ----------
+
+test("UI-DAILY: de pipeline draait elke dag om 03:17 UTC en is handmatig te starten, zonder invoer; push en pull_request blijven op main (V80)", () => {
+  assert.deepEqual(parseOn(WORKFLOW_TEXT), {
+    pull_request: { branches: ["main"] },
+    push: { branches: ["main"] },
+    schedule: [{ cron: "17 3 * * *" }],
+    workflow_dispatch: null,
+  });
+});
+
+/**
+ * De jobs waarvan een rode uitkomst bij de geplande run een issue geeft (V80): elke job van de
+ * workflow, behalve de verkenning (die draait niet bij de geplande run) en de issue-jobs zelf.
+ * Afgeleid van de workflow, zodat een nieuwe job vanzelf meedoet.
+ */
+const SCHEDULED_JOBS = Object.keys(JOBS).filter((name) => name !== "explore" && !name.endsWith("-issue"));
+
+test("V80: de jobs van de geplande run zijn alle jobs behalve de verkenning en de issue-jobs, ook beide E2E-delen (V82)", () => {
+  for (const name of [...E2E_JOBS, ...DEPLOYS, "quality", "static", "daily-gate", "property", "property-report"]) {
+    assert.ok(SCHEDULED_JOBS.includes(name), name);
+  }
+  for (const name of ["explore", "explore-issue", "e2e-issue", "schedule-issue"]) assert.ok(!SCHEDULED_JOBS.includes(name), name);
+});
+
+test("V80: schedule-issue wacht op elke job van de geplande run en draait alleen als er een rood is, niet na annuleren, en alleen bij een geplande run of handmatige start op main", () => {
+  const issue = job("schedule-issue");
+  assert.deepEqual([...issue.needs].sort(), [...SCHEDULED_JOBS].sort());
+  assert.equal(issue.fields.if, `failure() && !cancelled() && ${MAIN_SCHEDULED}`);
+  assert.equal(issue.fields["continue-on-error"], undefined);
+  // De verkenning en de andere issue-jobs horen er niet bij (V75): die draaien alleen bij een push.
+  for (const name of ["explore", "explore-issue", "e2e-issue"]) assert.ok(!issue.needs.includes(name), name);
+});
+
+test("V80: schedule-issue haalt het script op en draait schedule-issue.sh met alleen GH_TOKEN, zonder ander geheim", () => {
+  const issue = job("schedule-issue");
+  assert.ok(issue.steps[0]?.fields.uses?.startsWith("actions/checkout@"), "de issue-job haalt het script niet op");
+  const create = issue.steps.filter((step) => step.fields.run !== undefined);
+  assert.equal(create.length, 1);
+  assert.equal(create[0]?.fields.run, "bash .github/scripts/schedule-issue.sh");
+  assert.deepEqual(create[0]?.maps.env, { GH_TOKEN: `\${{ github.token }}` });
+  assert.equal(create[0]?.fields.if, undefined);
+  assert.doesNotMatch(jobText("schedule-issue"), /secrets\.|VERCEL|CLAUDE|BYPASS/i);
+  assert.equal(issue.maps.env, undefined);
+  assert.equal(issue.maps.environment, undefined);
+});
+
+test("V80: geen job krijgt een geheim via het env van de workflow; de Vercel-ID's staan alleen bij de twee deploys", () => {
+  const top = parseTopLevelMap(WORKFLOW_TEXT, "env");
+  for (const [name, value] of Object.entries(top)) assert.doesNotMatch(value, /secrets\./, name);
+  for (const name of DEPLOYS) {
+    assert.deepEqual(job(name).maps.env, {
+      VERCEL_ORG_ID: `\${{ secrets.VERCEL_ORG_ID }}`,
+      VERCEL_PROJECT_ID: `\${{ secrets.VERCEL_PROJECT_ID }}`,
+    }, name);
+  }
+  for (const name of Object.keys(JOBS).filter((other) => !DEPLOYS.includes(other))) {
+    assert.doesNotMatch(JSON.stringify(job(name).maps.env ?? {}), /VERCEL_ORG_ID|VERCEL_PROJECT_ID/, name);
+  }
+});
+
+test("UI-DAILY: de cron valt elke dag van het jaar op de Amsterdamse datum van dezelfde kalenderdag, zomer en winter, zodat het venster van de run begint bij vandaag (G-2, V80)", () => {
+  const cron = parseOn(WORKFLOW_TEXT).schedule;
+  assert.ok(Array.isArray(cron) && cron.length === 1);
+  const fields = (cron[0]?.cron ?? "").split(" ");
+  assert.equal(fields.length, 5);
+  const [minute, hour] = fields.map(Number) as [number, number];
+  assert.deepEqual(fields.slice(2), ["*", "*", "*"]);
+  assert.ok(Number.isInteger(minute) && Number.isInteger(hour));
+  const amsterdam = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit" });
+  let days = 0;
+  for (let day = Date.UTC(2027, 0, 1); day < Date.UTC(2029, 0, 1); day += 86_400_000) {
+    const run = new Date(day + (hour * 60 + minute) * 60_000);
+    assert.equal(amsterdam.format(run), run.toISOString().slice(0, 10), run.toISOString());
+    days += 1;
+  }
+  assert.equal(days, 731);
+  // De run begint ook niet vlak na Amsterdamse middernacht en niet midden op de dag: een geplande run krijgt vaak vertraging.
+  assert.ok(hour >= 2 && hour <= 4, `de cron staat op ${hour}:${minute} UTC`);
+});
+
+test("V70, V75, V80: de issue-jobs en de verkenning van een push noemen geen geplande run en geen handmatige start en eisen een push naar main", () => {
+  for (const name of ["e2e-issue", "explore", "explore-issue"]) {
+    const condition = job(name).fields.if ?? "";
+    assert.match(condition, /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/, name);
+    assert.doesNotMatch(condition, /schedule|workflow_dispatch/, name);
+  }
 });
