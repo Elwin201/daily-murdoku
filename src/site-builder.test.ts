@@ -441,11 +441,9 @@ for (const { what, id, puzzle, solution } of INVALID) {
 test("G-4: een fixturemap met elke kapotte golden fixture hierboven breekt een productiebuild van het script niet: die leest geen testpuzzel", async (t) => {
   // Sinds story F6a maakt een productiebuild de 30 puzzels van de dag met de echte generator
   // (UI-DAILY). Daarom één productiebuild voor alle kapotte fixtures samen, in plaats van één
-  // per fixture: ook dan leest hij er geen enkele.
-  const fixtureDir = goldenCopy(t);
-  for (const [index, { puzzle, solution }] of INVALID.entries()) copyGolden(fixtureDir, "feest-6x6", `kapot-${index}`, { puzzle, solution });
-  const outDir = tempDir(t);
-  const production = await runBuildScriptAsync("production", outDir, ["--fixtures", fixtureDir]);
+  // per fixture: ook dan leest hij er geen enkele. Het is de productiebuild van het script die
+  // ook de test van UI-BUILD hieronder controleert (`productionBuildByScript`).
+  const { outDir, fixtureDir, run: production } = await productionBuildByScript();
   assert.equal(production.status, 0, production.stderr);
   assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.doesNotMatch(read(outDir, "index.html"), /kapot/);
@@ -508,27 +506,44 @@ function previewBuildByScript(): { outDir: string; stdout: string } {
   return { outDir: scriptPreview.outDir, stdout: scriptPreview.run.stdout };
 }
 
-test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview-build en zonder VERCEL_ENV een productiebuild, in de map van --out", async (t) => {
+/**
+ * Eén productiebuild van het script, zonder `VERCEL_ENV`, gedeeld door de test van UI-BUILD en die
+ * met de kapotte fixtures: elke productiebuild maakt de 30 puzzels van de dag met de echte
+ * generator (UI-DAILY). De build krijgt met `--fixtures` een map met alle golden fixtures en elke
+ * kapotte fixture uit `INVALID`; een productiebuild leest geen testpuzzel, dus de uitvoer is
+ * dezelfde als met de gewone fixturemap. Hoe elke waarde van `VERCEL_ENV` op het soort build
+ * uitkomt, testen `KINDS` en `NOT_PREVIEW` (site-builder-aanvulling.test.ts) zonder script; het
+ * script geeft `process.env.VERCEL_ENV` alleen door. De tests lezen de build alleen.
+ */
+let scriptProduction: Promise<{ outDir: string; fixtureDir: string; run: Awaited<ReturnType<typeof runBuildScriptAsync>> }> | undefined;
+function productionBuildByScript(): NonNullable<typeof scriptProduction> {
+  if (scriptProduction === undefined) {
+    const fixtureDir = mkdtempSync(join(tmpdir(), "daily-murdoku-fixtures-"));
+    const outDir = mkdtempSync(join(tmpdir(), "daily-murdoku-build-"));
+    process.on("exit", () => {
+      rmSync(fixtureDir, { recursive: true, force: true });
+      rmSync(outDir, { recursive: true, force: true });
+    });
+    for (const name of GOLDEN_NAMES) copyGolden(fixtureDir, name);
+    for (const [index, { puzzle, solution }] of INVALID.entries()) copyGolden(fixtureDir, "feest-6x6", `kapot-${index}`, { puzzle, solution });
+    scriptProduction = runBuildScriptAsync(undefined, outDir, ["--fixtures", fixtureDir]).then((run) => ({ outDir, fixtureDir, run }));
+  }
+  return scriptProduction;
+}
+
+test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview-build en zonder VERCEL_ENV een productiebuild, in de map van --out", async () => {
   const { outDir: previewDir } = previewBuildByScript();
   assert.deepEqual(pagesIn(previewDir), ["index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
   assert.ok(modulesIn(previewDir).includes("ui/play.js"), "de preview-build van het script heeft geen browsercode");
 
-  // De drie productiebuilds lopen tegelijk: elk maakt de 30 puzzels van de dag (UI-DAILY).
-  const runs = await Promise.all(
-    [undefined, "production", "Preview"].map(async (vercelEnv) => {
-      const outDir = tempDir(t);
-      return { outDir, production: await runBuildScriptAsync(vercelEnv, outDir) };
-    }),
-  );
-  for (const { outDir, production } of runs) {
-    assert.equal(production.status, 0, production.stderr);
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
-    assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
-    // G-4: een productiebuild genereert geen testpuzzel, dus logt hij ook geen testseed.
-    assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
-    // UI-DAILY: hij maakt wel de puzzels van de dag, en logt per datum de poging en de duur.
-    assertDailyLog(production.stdout, dailyDatesOn(read(outDir, "index.html")));
-  }
+  const { outDir, run: production } = await productionBuildByScript();
+  assert.equal(production.status, 0, production.stderr);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
+  // G-4: een productiebuild genereert geen testpuzzel, dus logt hij ook geen testseed.
+  assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
+  // UI-DAILY: hij maakt wel de puzzels van de dag, en logt per datum de poging en de duur.
+  assertDailyLog(production.stdout, dailyDatesOn(read(outDir, "index.html")));
 });
 
 /**
