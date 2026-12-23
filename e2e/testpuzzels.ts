@@ -6,8 +6,8 @@ import { expect, type Page } from "./fixtures.js";
 /*
  * De testpuzzels op de preview (spec UI-PREVIEW): elke golden fixture uit
  * src/fixtures/golden/ heeft er een eigen pagina. De specs lezen de fixture zelf in om te
- * weten wat de pagina moet tonen, en openen de pagina van de geteste site: in CI de
- * preview-deploy op Vercel, lokaal de preview-build uit public/ (besluit V69).
+ * weten wat de pagina moet tonen, en openen de pagina van de geteste site: in CI en
+ * lokaal de preview-build uit public/, lokaal geserveerd (besluit V82).
  *
  * Daarnaast heeft elke testseed er een pagina met de puzzel die de generator uit die seed
  * maakt (besluit V58); zie gegenereerde-testpuzzels.spec.ts.

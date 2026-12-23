@@ -13,6 +13,7 @@
     "test:property:local": "tsc && node dist/property/run-local.js",
     "gate:daily": "tsc && node dist/run-daily-gate.js",
     "test:e2e": "playwright test",
+    "test:e2e:rooktest": "playwright test --project=chromium-1280x800 e2e/rooktest.spec.ts",
     "explore": "tsc && node dist/explore/run.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json && tsc -p tsconfig.browser.json",
     "lint": "biome lint --error-on-warnings src e2e playwright.config.ts",

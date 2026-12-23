@@ -13,7 +13,7 @@ import { golden, openTestPuzzle, testPuzzleUrl } from "./testpuzzels.js";
  *
  * De speler zet de personen hier met de hand: kiezen en op een cel klikken. "Toon oplossing
  * (alleen preview)" gebruikt alleen de test die over die knop gaat. De tests draaien in de twee
- * viewports van UI-MOBILE, in CI tegen de preview-deploy op Vercel (besluit V69).
+ * viewports van UI-MOBILE, in CI tegen een lokaal geserveerde preview-build (besluit V82).
  */
 const FEEST = "feest-6x6";
 const TUINHUIS = "tuinhuis-4x4";

@@ -12,8 +12,8 @@ import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
  * lijnen, de arcering en de kleuren. Ze draaien in de twee viewports van UI-MOBILE.
  *
  * De tests over een golden fixture openen de pagina van die testpuzzel op de geteste site
- * (`openTestPuzzle`): in CI de preview-deploy op Vercel, lokaal de preview-build uit public/
- * (besluit V69). Twee tests meten een bord dat geen testpuzzel is (achttien kamers van één
+ * (`openTestPuzzle`): in CI en lokaal de preview-build uit public/, lokaal geserveerd
+ * (besluit V82). Twee tests meten een bord dat geen testpuzzel is (achttien kamers van één
  * cel, en alle 18 objecttypen op één bord). Die zetten de HTML van `renderBoard` zelf in een
  * lege pagina (`show`) en doen geen verzoek naar de site.
  */

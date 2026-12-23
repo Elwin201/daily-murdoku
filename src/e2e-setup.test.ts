@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
 /*
- * De opzet van de E2E-tests (spec §7, rij "E2E"; UI-BUILD; besluiten V69 en V70): een eigen
- * job in de pipeline die Playwright loslaat op de preview-deploy van de run, los van
- * `npm test`. Lokaal draaien dezelfde tests tegen een preview-build in public/. De tests
- * lezen de bestanden uit de repo; het pad loopt vanuit dist/ terug naar de root.
+ * De opzet van de E2E-tests (spec §7, rij "E2E"; UI-BUILD; besluiten V69, V70 en V82): los
+ * van `npm test` twee jobs in de pipeline. De job e2e draait de volledige suite tegen een
+ * preview-build die hij zelf bouwt en lokaal serveert; de job e2e-rooktest draait de rooktest
+ * tegen de preview-deploy van de run. Lokaal draaien dezelfde tests tegen een preview-build in
+ * public/. De tests lezen de bestanden uit de repo; het pad loopt vanuit dist/ terug naar de root.
  */
 const ROOT = new URL("../", import.meta.url);
 const DIST = new URL("./", import.meta.url);
@@ -43,14 +44,33 @@ function needs(job: string): string[] {
   return (list ?? "").split(",").map((name) => name.trim());
 }
 
-test("UI-BUILD: de job e2e draait de E2E-tests tegen de preview-deploy en maakt zelf geen preview-build (V69)", () => {
+test("V82: de job e2e bouwt zelf een preview-build en draait de volledige suite daarop, zonder E2E_BASE_URL", () => {
   const steps = runSteps("e2e");
   assert.ok(steps.includes("npm run test:e2e"), `de job e2e draait "npm run test:e2e" niet: ${steps.join(" | ")}`);
-  assert.ok(!steps.includes("npm run build:preview"), "de job e2e bouwt nog een preview-build in public/");
+  assert.ok(steps.includes("npm run build:preview"), "de job e2e bouwt geen preview-build in public/");
+  assert.ok(steps.indexOf("npm run build:preview") < steps.indexOf("npm run test:e2e"), "de job e2e test vóór de build");
+  assert.ok(!jobLines("e2e").some((line) => /E2E_BASE_URL|VERCEL_|secrets\./.test(line)), "de job e2e test tegen Vercel of krijgt een geheim");
+});
+
+test("V82: de job e2e-rooktest draait de rooktest tegen de preview-deploy en maakt zelf geen preview-build (V69)", () => {
+  const steps = runSteps("e2e-rooktest");
+  assert.ok(steps.includes("npm run test:e2e:rooktest"), `de job e2e-rooktest draait "npm run test:e2e:rooktest" niet: ${steps.join(" | ")}`);
+  assert.ok(!steps.includes("npm run build:preview"), "de job e2e-rooktest bouwt een preview-build in public/");
   assert.ok(
-    jobLines("e2e").some((line) => line.trim() === `E2E_BASE_URL: \${{ needs.deploy-preview.outputs.url }}`),
-    "de job e2e krijgt de URL van de preview-deploy niet mee",
+    jobLines("e2e-rooktest").some((line) => line.trim() === `E2E_BASE_URL: \${{ needs.deploy-preview.outputs.url }}`),
+    "de job e2e-rooktest krijgt de URL van de preview-deploy niet mee",
   );
+});
+
+test("V82: de rooktest is één vast bestand in één viewport, op één plek gekozen in package.json", () => {
+  assert.equal(scripts["test:e2e:rooktest"], "playwright test --project=chromium-1280x800 e2e/rooktest.spec.ts");
+});
+
+test("UI-CHECK: de rooktest lost zijn testpuzzel met de hand op: hij gebruikt de knop \"Toon oplossing (alleen preview)\" niet (V82, G-4)", () => {
+  const rooktest = readFileSync(new URL("e2e/rooktest.spec.ts", ROOT), "utf8");
+  assert.doesNotMatch(rooktest, /Toon oplossing/);
+  assert.match(rooktest, /Controleer oplossing/);
+  assert.match(rooktest, /Opgelost/);
 });
 
 test("UI-BUILD: build:preview is de gewone build met VERCEL_ENV=preview, voor de E2E-tests op de eigen machine", () => {
@@ -58,10 +78,11 @@ test("UI-BUILD: build:preview is de gewone build met VERCEL_ENV=preview, voor de
   assert.equal(scripts["test:e2e"], "playwright test");
 });
 
-test("ALG: de preview-deploy wacht op quality, static en de poort voor de puzzels van de dag, de E2E op de preview-deploy en productie op de E2E, op de property-test met zijn rapport en op de poort (V70, story 6e, story 6f)", () => {
+test("V82: de preview-deploy wacht op quality, static en de poort, de rooktest op de preview-deploy, de volledige suite op niets, en productie op beide E2E-delen, de property-test met zijn rapport en de poort (V70, story 6e, story 6f)", () => {
   assert.deepEqual(needs("deploy-preview").sort(), ["daily-gate", "quality", "static"]);
-  assert.deepEqual(needs("e2e"), ["deploy-preview"]);
-  assert.deepEqual(needs("deploy-production"), ["e2e", "property", "property-report", "daily-gate"]);
+  assert.ok(!jobLines("e2e").some((line) => /^\s+needs:/.test(line)), "de volledige suite wacht op een andere job");
+  assert.deepEqual(needs("e2e-rooktest"), ["deploy-preview"]);
+  assert.deepEqual(needs("deploy-production"), ["e2e", "e2e-rooktest", "property", "property-report", "daily-gate"]);
 });
 
 test("ALG: npm test draait geen E2E-tests: niets in dist/ gebruikt Playwright", () => {
