@@ -99,3 +99,44 @@ test("UI-FONTS: de bewaking van de rooktest laat alleen de Vercel Toolbar door, 
     ]),
   );
 });
+
+test("UI-FONTS: de bewaking van de rooktest ziet een verzoek dat mislukt zonder antwoord, maar niet een verzoek dat wordt afgebroken omdat de pagina weggaat (V82)", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? "").origin;
+  // Een netwerkfout naar de eigen herkomst geeft geen antwoord, dus ook geen status van 400 of hoger.
+  await page.route(`${origin}/mislukt.gif`, (route) => route.abort("failed"));
+  await injectImages(page, origin, ["/mislukt.gif"]);
+  const watch = watchPage(page, origin, NO_TOOLBAR);
+  await page.goto(PUZZLE, { waitUntil: "networkidle" });
+  expect(watch.problems()).toEqual([`verzoek mislukt (net::ERR_FAILED): ${origin}/mislukt.gif`]);
+
+  // Een verzoek dat nog loopt als de speler naar een andere pagina gaat, breekt de browser af
+  // (net::ERR_ABORTED). Dat is geen fout van de deploy.
+  const leaving = await page.context().newPage();
+  let started: () => void = () => {};
+  const pending = new Promise<void>((resolve) => (started = resolve));
+  await leaving.route(`${origin}/traag.gif`, () => started());
+  await injectImages(leaving, origin, ["/traag.gif"]);
+  const aborted: string[] = [];
+  leaving.on("requestfailed", (request) => aborted.push(`${request.failure()?.errorText}: ${request.url()}`));
+  const quiet = watchPage(leaving, origin, NO_TOOLBAR);
+  await leaving.goto(PUZZLE, { waitUntil: "commit" });
+  await pending;
+  await leaving.goto("/", { waitUntil: "networkidle" });
+  // Ook andere verzoeken die nog liepen (de pagina zelf, een module) kunnen zo worden afgebroken.
+  expect(aborted).toContain(`net::ERR_ABORTED: ${origin}/traag.gif`);
+  for (const failed of aborted) expect(failed).toMatch(/^net::ERR_ABORTED: /);
+  expect(quiet.problems()).toEqual([]);
+});
+
+test("UI-FONTS: de bewaking van de rooktest negeert een mislukt verzoek van de Vercel Toolbar, alleen op een preview-deploy (V71, V82)", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? "").origin;
+  const preview = e2eTarget({ E2E_BASE_URL: `${origin}/`, VERCEL_AUTOMATION_BYPASS_SECRET: "verzonnen-geheim" });
+  await page.route("https://vercel.live/**", (route) => route.abort("failed"));
+  await injectImages(page, origin, ["https://vercel.live/x.gif"]);
+  const onPreview = watchPage(page, origin, preview.isToolbarRequest);
+  const local = watchPage(page, origin, NO_TOOLBAR);
+  await page.goto(PUZZLE, { waitUntil: "networkidle" });
+
+  expect(onPreview.problems()).toEqual([]);
+  expect(local.problems()).toEqual(["andere herkomst: https://vercel.live/x.gif", "verzoek mislukt (net::ERR_FAILED): https://vercel.live/x.gif"]);
+});
