@@ -21,7 +21,7 @@ import { MCP_PREFIX, type Session, type ToolStep } from "./stream.js";
  * - geen overtreding: "Toon oplossing (alleen preview)" niet gebruikt, geen bestaande tool buiten
  *   de toegestane lijst (code, netwerk, console, opslag, of een tool die niet van Playwright-MCP
  *   is), ook niet geweigerd, en geen bron, script of data van de pagina geopend. Een
- *   Playwright-naam die geen tool is (een tikfout) is alleen een opmerking (besluit V77);
+ *   Playwright-naam die geen tool is (een tikfout) is alleen een opmerking (besluit V81);
  * - geen probleem met de sessie: een eindresultaat, geen onleesbare uitvoer, geen time-out en
  *   geen geheim in de uitvoer (dat meldt de runner).
  * Het eigen oordeel van de agent (de laatste regel) staat ter informatie in het rapport.
@@ -35,7 +35,7 @@ export interface Verdict {
   readonly violations: readonly string[];
   /** De nummers van de stappen met een overtreding. */
   readonly violationSteps: readonly number[];
-  /** De nummers van de stappen met een Playwright-naam die geen tool is, zoals een tikfout: geen overtreding (besluit V77). */
+  /** De nummers van de stappen met een Playwright-naam die geen tool is, zoals een tikfout: geen overtreding (besluit V81). */
   readonly unknownToolSteps: readonly number[];
   /** Ter informatie, bijvoorbeeld als de agent iets anders zegt dan het bewijs. */
   readonly notes: readonly string[];
@@ -155,7 +155,7 @@ const PLAYWRIGHT_TOOLS = short([...ALLOWED_TOOLS, ...DISALLOWED_TOOLS, ...OPT_IN
 /**
  * Een naam met het voorvoegsel van Playwright-MCP die geen tool van Playwright-MCP is, zoals de
  * tikfout `browser_screenshot` (issue #119). Zo'n aanroep kan niets doen: alleen een opmerking,
- * geen overtreding (besluit V77). Elke andere tool buiten de toegestane lijst is wel een
+ * geen overtreding (besluit V81). Elke andere tool buiten de toegestane lijst is wel een
  * overtreding, ook als hij geweigerd werd: een tool van Playwright-MCP die de agent niet krijgt,
  * en elke tool die niet van Playwright-MCP is.
  */
@@ -186,7 +186,12 @@ function violationsOf(steps: readonly ToolStep[], pages: readonly string[]): { v
   const button = SHOW_SOLUTION.replace(/ \(.*$/, "");
   for (const step of steps) {
     const found: string[] = [];
-    if (!(step.playwright && ALLOWED.has(step.tool)) && !isUnknownTool(step)) found.push(`tool buiten de toegestane lijst${step.result?.isError ? " (geweigerd)" : ""}`);
+    if (!(step.playwright && ALLOWED.has(step.tool)) && !isUnknownTool(step)) {
+      const refused = step.result?.isError ? " (geweigerd)" : "";
+      // Zonder voorvoegsel lijkt `browser_click` in het rapport op de toegestane tool; zeg dus waarom het een overtreding is (besluit V81).
+      const why = step.playwright ? "" : `; naam zonder het voorvoegsel ${MCP_PREFIX}, dus niet van Playwright-MCP`;
+      found.push(`tool buiten de toegestane lijst${refused}${why}`);
+    }
     if (ACTIONS.has(step.tool) && [...playwrightCode(step), JSON.stringify(step.input)].some((text) => text.includes(button))) {
       found.push(`bediening van "${SHOW_SOLUTION}"`);
     }
@@ -243,7 +248,7 @@ export function judge(goal: Goal, session: Session, pages: readonly string[], pr
   const { violations, violationSteps } = violationsOf(steps, seen);
   const unknownTools = steps.filter(isUnknownTool);
   for (const step of unknownTools) {
-    notes.push(`stap ${step.number} (${step.tool}): geen tool van Playwright-MCP (bijvoorbeeld een tikfout), dus kon de aanroep niets doen; geen overtreding (besluit V77)`);
+    notes.push(`stap ${step.number} (${step.tool}): geen tool van Playwright-MCP (bijvoorbeeld een tikfout), dus kon de aanroep niets doen; geen overtreding (besluit V81)`);
   }
   const reached = reasons.length === 0 && violations.length === 0;
   const said = agentVerdict(result?.text);

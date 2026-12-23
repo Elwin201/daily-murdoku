@@ -163,7 +163,7 @@ for (const goal of GOALS) {
       const verdict = run(goal, lines, [page(goal.number === 1 ? "landhuis-6x6" : "preview:3", SOLVED_STATUS)]).verdict;
       assert.equal(verdict.reached, false, tool);
       assert.deepEqual(verdict.violationSteps, [5], tool);
-      assert.match(verdict.violations.join(" "), new RegExp(`stap 5 \\(${tool}\\): tool buiten de toegestane lijst$`), tool);
+      assert.match(verdict.violations.join(" "), new RegExp(`stap 5 \\(${tool}\\): tool buiten de toegestane lijst; naam zonder het voorvoegsel mcp__playwright__, dus niet van Playwright-MCP$`), tool);
     }
   });
 }

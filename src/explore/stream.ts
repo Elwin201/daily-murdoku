@@ -16,7 +16,7 @@ export interface ToolStep {
   readonly id: string;
   /** De naam zonder het voorvoegsel van de MCP-server, bijvoorbeeld `browser_click`. */
   readonly tool: string;
-  /** Of de naam het voorvoegsel van Playwright-MCP had; zonder is het een andere tool, zoals Bash (besluit V77). */
+  /** Of de naam het voorvoegsel van Playwright-MCP had; zonder is het een andere tool, zoals Bash (besluit V81). */
   readonly playwright: boolean;
   readonly input: unknown;
   result?: { text: string; isError: boolean };

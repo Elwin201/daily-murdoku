@@ -46,7 +46,13 @@ export const DISALLOWED_TOOLS: readonly string[] = [
  * Tools die Playwright-MCP 0.0.88 alleen aanbiedt als een capability aan staat (`--caps`, of in
  * zijn README "opt-in"). De runner zet geen capability aan, dus de agent ziet ze niet. Het zijn
  * wel bestaande tools: een poging ermee is een overtreding, net als met `DISALLOWED_TOOLS`
- * (besluit V77). De lijst komt uit de README van Playwright-MCP 0.0.88, sectie "Tools".
+ * (besluit V81). De lijst komt uit de README van Playwright-MCP 0.0.88, sectie "Tools".
+ *
+ * Bewust niet in deze lijst: de 11 tools die in `playwright-core` als `skillOnly` staan, zoals
+ * `browser_reload`, `browser_press_sequentially` en `browser_navigate_forward`. Playwright-MCP
+ * 0.0.88 biedt ze niet aan (`filteredTools` laat ze weg, ook met `--caps`), dus zijn het voor
+ * de verkenning geen tools: een poging ermee, met voorvoegsel, is alleen een opmerking (besluit
+ * V81). Vul ze hier dus niet aan.
  */
 export const OPT_IN_TOOLS: readonly string[] = [
   // config
