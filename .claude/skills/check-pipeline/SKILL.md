@@ -12,8 +12,8 @@ Input: $ARGUMENTS (een PR-nummer of branch; leeg = de huidige branch).
    - Voor een PR: `gh pr checks <nr> --watch`.
    - Voor een branch: `gh run list --branch <branch> --limit 1`, gevolgd door `gh run watch <run-id> --exit-status`.
 2. **Bij groen:** meld per job het resultaat. Bij een deploy-job noem je ook de URL:
-   - een preview staat bij de deployment-environment `preview`;
-   - productie is https://daily-murdoku.vercel.app.
+   - een preview staat bij de deployment-environment `preview` (alleen als de repo-variabele `VERCEL_ENABLED` op `true` staat);
+   - productie is https://elwin201.github.io/daily-murdoku/ (GitHub Pages, deployment-environment `github-pages`); direct na de deploy draait in dezelfde job de productiecontrole (`npm run test:e2e:productie`) tegen die URL.
 3. **Bij rood:**
    - Haal de fout-log op met `gh run view <run-id> --log-failed`. Zoek de **eerste** echte fout, niet de vervolgfouten.
    - Reproduceer die fout lokaal met hetzelfde commando (`npm ci`, `npm run typecheck`, `npm run lint`, `npm run audit`, `npm test`, `npm run build`).
