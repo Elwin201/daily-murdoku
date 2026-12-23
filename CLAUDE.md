@@ -31,6 +31,13 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 | CVE-check van de dependencies | `npm run audit` |
 | Property-test lokaal, alle seeds (zoals in CI) | `npm run test:property:local` |
 | Poort voor de puzzels van de dag | `npm run gate:daily` |
+| Preview-build bouwen (met testpuzzels) | `npm run build:preview` |
+| Gebouwde site in `public/` lokaal serveren | `npm run serve` |
+| E2E, volledige suite (serveert zelf `public/`, bouw eerst met `build:preview`; tegen een andere site met `E2E_BASE_URL`) | `npm run test:e2e` |
+| E2E-rooktest (één viewport) | `npm run test:e2e:rooktest` |
+| Property-test met `PROPERTY_SEEDS` seeds (standaard 1000) | `npm run test:property` |
+| Rapport van de property-test | `npm run property:report` |
+| Exploratieve E2E (tegen `EXPLORE_BASE_URL`, met de Claude CLI) | `npm run explore` |
 | Site bouwen | `npm run build` |
 | Pipeline van een PR volgen | `gh pr checks <nr> --watch` |
 | Fout-log van een run | `gh run view <run-id> --log-failed` |
