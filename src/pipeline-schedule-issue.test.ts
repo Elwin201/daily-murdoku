@@ -173,6 +173,15 @@ test("V80: een open en een gesloten issue met precies de titel: alleen het open 
   assert.deepEqual(allComments(outcome).map(({ number }) => number), [3]);
 });
 
+test("V80: zijn er meer dan 30 open issues met een titel die erop lijkt, dan vindt het script het open issue met precies de titel toch en maakt het geen tweede", () => {
+  // Het issue met de exacte titel is het oudste; de standaardlimiet van gh issue list (30, nieuwste eerst) laat het weg.
+  const lookalikes = Array.from({ length: 35 }, (_, index) => issue(index + 2, `${TITLE} (oud ${index + 1})`));
+  const outcome = runScript({ issues: [issue(1, TITLE), ...lookalikes] });
+  assert.equal(outcome.status, 0, outcome.stderr);
+  assert.equal(outcome.db.issues.length, 36, "er is een tweede issue gemaakt");
+  assert.deepEqual(allComments(outcome).map(({ number }) => number), [1]);
+});
+
 test("V80: zijn er twee open issues met precies de titel, dan komt er één reactie op een van die twee en geen nieuw issue", () => {
   const outcome = runScript({ issues: [issue(3, TITLE), issue(5, TITLE)] });
   assert.equal(outcome.status, 0, outcome.stderr);

@@ -30,8 +30,12 @@ date="$(TZ=Europe/Amsterdam date -d "$started" +%F)"
 
 # De zoekopdracht van GitHub vindt ook titels die erop lijken; alleen een gelijke titel telt.
 # Het antwoord is het nummer van het oudste open issue met die titel, of 0 als er geen is.
-number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"${title}\"" \
-  --json number,title --jq "[.[] | select(.title == \"${title}\") | .number] | min // 0")"
+# Zonder --limit geeft gh er hoogstens 30, nieuwste eerst: bij meer issues die erop lijken valt
+# het oudste weg en komt er een tweede issue (V80). 1000 is het maximum dat de zoek-API van GitHub
+# teruggeeft, dus de limiet laat zelf niets weg; gh haalt alleen zoveel pagina's op als er
+# resultaten zijn.
+number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 \
+  --search "in:title \"${title}\"" --json number,title --jq "[.[] | select(.title == \"${title}\") | .number] | min // 0")"
 
 details="Datum (Amsterdam, start van de run): ${date}
 Commit: ${GITHUB_SHA}
