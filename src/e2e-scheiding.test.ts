@@ -115,10 +115,10 @@ const TARGET_VARIABLES = ["E2E_BASE_URL", "VERCEL_AUTOMATION_BYPASS_SECRET"];
  * of starten veilig is; roep haar alleen aan via `listWith` of na `assertListIsSafe`. `start`
  * is er voor de test die nagaat welke omgeving het kindproces krijgt.
  */
-function startList(target: Record<string, string>, start: typeof run = run): RunResult {
+function startList(target: Record<string, string>, start: typeof run = run, selection: string[] = []): RunResult {
   const env: NodeJS.ProcessEnv = { ...process.env, ...target, [NESTED]: "1" };
   for (const name of TARGET_VARIABLES) if (!(name in target)) delete env[name];
-  return start("node_modules/.bin/playwright", ["test", "--list", "--reporter=json"], { env });
+  return start("node_modules/.bin/playwright", ["test", "--list", "--reporter=json", ...selection], { env });
 }
 
 /** De uitvoer van `playwright test --list` voor de lokale E2E, één keer opgehaald: elke start kost een Node-proces. */
@@ -263,6 +263,65 @@ test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee p
   for (const spec of specs) {
     assert.deepEqual(spec.tests.map((t) => t.projectName).sort(), ["chromium-1280x800", "chromium-390x844"], spec.title);
   }
+});
+
+// --- De rooktest tegen de preview-deploy (V82) ----------------------------------------------
+
+/** De opties en bestanden die `npm run test:e2e:rooktest` aan `playwright test` meegeeft. */
+function rooktestSelection(script = scripts["test:e2e:rooktest"] ?? ""): string[] {
+  const selection = /^playwright test (.+)$/.exec(script)?.[1];
+  assert.ok(selection, `test:e2e:rooktest is geen "playwright test ...": ${script}`);
+  // Alleen opties en paden: geen tweede commando, geen omleiding, en niets dat een rapport of trace aanzet.
+  assert.doesNotMatch(selection, /[;&|<>`$]|--reporter|--trace|--pass-with-no-tests|--grep-invert|--forbid-only=false/);
+  return selection.split(" ");
+}
+
+/** De tests in een uitvoer van `playwright test --list`, als bestand, titel en project. */
+function listedTests(report: Listing): { file: string; title: string; project: string }[] {
+  return report.suites.flatMap((suite) =>
+    suite.specs.flatMap((spec) => spec.tests.map((t) => ({ file: suite.file, title: spec.title, project: t.projectName }))),
+  );
+}
+
+test("V82: de rooktest draait in precies één project (één viewport) en heeft hoogstens tien tests, lokaal en tegen een preview-deploy dezelfde", () => {
+  const selection = rooktestSelection();
+  const local = listWith(readConfig(), process.env, () => startList({}, run, selection));
+  const preview = listWith(readConfig(), process.env, () =>
+    startList({ E2E_BASE_URL: PREVIEW_URL, VERCEL_AUTOMATION_BYPASS_SECRET: FAKE_SECRET }, run, selection),
+  );
+  for (const report of [local, preview]) {
+    assert.deepEqual(report.errors, []);
+    const tests = listedTests(report);
+    assert.ok(tests.length >= 1 && tests.length <= 10, `de rooktest heeft ${tests.length} tests`);
+    assert.deepEqual([...new Set(tests.map((t) => t.project))], ["chromium-1280x800"]);
+    assert.deepEqual([...new Set(tests.map((t) => t.file))], ["rooktest.spec.ts"]);
+  }
+  assert.deepEqual(listedTests(preview), listedTests(local));
+  // Het geheim staat nergens in wat Playwright over de selectie afdrukt.
+  assert.ok(!JSON.stringify(preview).includes(FAKE_SECRET));
+});
+
+test("V82: de rooktest hoort ook bij de volledige suite, in beide projecten", () => {
+  const full = listedTests(list()).filter((t) => t.file === "rooktest.spec.ts");
+  const smoke = listedTests(listWith(readConfig(), process.env, () => startList({}, run, rooktestSelection())));
+  assert.deepEqual(
+    [...new Set(full.map((t) => t.title))].sort(),
+    smoke.map((t) => t.title).sort(),
+  );
+  assert.deepEqual([...new Set(full.map((t) => t.project))].sort(), ["chromium-1280x800", "chromium-390x844"]);
+});
+
+test("V82: de controle op de selectie van de rooktest weigert een script dat meer doet dan Playwright een selectie geven", () => {
+  for (const script of [
+    "playwright test --project=chromium-1280x800 e2e/rooktest.spec.ts || true",
+    "playwright test --project=chromium-1280x800 e2e/rooktest.spec.ts --reporter=html",
+    "playwright test --project=chromium-1280x800 e2e/rooktest.spec.ts --trace=on",
+    "npx playwright test e2e/rooktest.spec.ts",
+    "playwright test",
+  ]) {
+    assert.throws(() => rooktestSelection(script), script);
+  }
+  assert.deepEqual(rooktestSelection("playwright test --project=p e2e/x.spec.ts"), ["--project=p", "e2e/x.spec.ts"]);
 });
 
 test("ALG: de controle op testnamen laat ALG en elk regel-ID toe, en niets anders", () => {

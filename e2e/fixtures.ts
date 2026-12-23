@@ -2,8 +2,8 @@ import { test as base } from "@playwright/test";
 import { e2eTarget, withRetries } from "../src/e2e-target.js";
 
 /*
- * De `test` van alle E2E-specs. Tegen de preview-deploy op Vercel (spec §7, rij "E2E";
- * besluit V69) krijgt elk verzoek naar de herkomst van de preview de bypass-header voor de
+ * De `test` van alle E2E-specs. Tegen de preview-deploy op Vercel, in CI alleen de rooktest
+ * (spec §7, rij "E2E"; besluiten V69 en V82), krijgt elk verzoek naar de herkomst van de preview de bypass-header voor de
  * Vercel-login en `x-vercel-skip-toolbar: 1` mee. Lokaal doet dit niets.
  */
 export const target = e2eTarget(process.env);

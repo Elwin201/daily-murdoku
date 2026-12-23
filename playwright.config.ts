@@ -2,11 +2,13 @@ import { defineConfig } from "@playwright/test";
 import { e2eTarget, LOCAL_PORT } from "./src/e2e-target.js";
 
 /*
- * E2E-tests (spec §7, rij "E2E"; UI-BUILD; besluit V69).
+ * E2E-tests (spec §7, rij "E2E"; UI-BUILD; besluiten V69 en V82).
  *
- * - Lokaal: Playwright tegen de preview-build in public/, lokaal geserveerd. Bouw eerst met
- *   `npm run build:preview`, draai dan `npm run test:e2e`.
- * - In CI: tegen de preview-deploy op Vercel. De pipeline geeft de URL van die deploy mee in
+ * - De volledige suite, lokaal en in CI (job e2e): Playwright tegen de preview-build in
+ *   public/, lokaal geserveerd. Bouw eerst met `npm run build:preview`, draai dan
+ *   `npm run test:e2e`.
+ * - De rooktest in CI (job e2e-rooktest, `npm run test:e2e:rooktest`): tegen de preview-deploy
+ *   op Vercel, in één viewport. De pipeline geeft de URL van die deploy mee in
  *   `E2E_BASE_URL` en het geheim voor de Vercel-login in `VERCEL_AUTOMATION_BYPASS_SECRET`.
  *   Dan start er geen lokale server. Ontbreekt het geheim, dan stopt Playwright hier, vóór
  *   de eerste test (src/e2e-target.ts).

@@ -10,7 +10,9 @@ import { fileURLToPath } from "node:url";
  * De twee scripts van de pipeline onder .github/scripts/ (spec §7, rij "E2E"; besluit V70):
  *
  * - main-head.sh: is de commit van deze run nog de laatste commit van main?
- * - e2e-issue.sh: maakt één issue voor een commit op main waarvan de E2E-tests falen.
+ * - e2e-issue.sh: maakt één issue voor een commit op main waarvan de volledige E2E-suite of de
+ *   rooktest faalt (besluit V82).
+ * - explore-issue.sh: maakt één issue voor een commit op main waarvan de verkenning faalt (V75).
  *
  * De tests draaien de scripts echt, met bash. `main-head.sh` praat met een git-repository
  * in een tijdelijke map; `e2e-issue.sh` krijgt een nagemaakte `gh` op het PATH die alleen
@@ -204,6 +206,8 @@ function e2eIssue(
     GITHUB_REPOSITORY: "eigenaar/repo",
     GITHUB_SERVER_URL: "https://github.example",
     GITHUB_RUN_ID: "4242",
+    E2E_SUITE_RESULT: "failure",
+    E2E_ROOKTEST_RESULT: "success",
     ...env,
   });
   const calls = existsSync(log)
@@ -274,6 +278,73 @@ test("ALG: e2e-issue.sh faalt zonder gh aan te roepen als de gegevens van de run
     assert.notEqual(result.status, 0, name);
     assert.deepEqual(result.calls, [], name);
   }
+});
+
+/** De body van het issue dat e2e-issue.sh maakt bij deze uitkomsten van de twee E2E-delen. */
+function e2eBody(suite: string, rooktest: string): string {
+  const result = e2eIssue({ stdout: "0\n" }, { E2E_SUITE_RESULT: suite, E2E_ROOKTEST_RESULT: rooktest });
+  assert.equal(result.status, 0, result.stderr);
+  const created = creates(result.calls);
+  assert.equal(created.length, 1);
+  assert.equal(flag(created[0] ?? [], "--title"), TITLE);
+  return flag(created[0] ?? [], "--body") ?? "";
+}
+
+const SUITE_PART = "de volledige suite tegen een lokaal geserveerde preview-build";
+const ROOKTEST_PART = "de rooktest tegen de preview-deploy";
+
+test("V82: e2e-issue.sh noemt in het issue welk deel van de E2E faalde: de volledige suite, de rooktest of beide (V70)", () => {
+  const suite = e2eBody("failure", "success");
+  assert.ok(suite.includes(SUITE_PART), suite);
+  assert.ok(!suite.includes(ROOKTEST_PART), suite);
+  assert.ok(suite.includes(SHA) && suite.includes(RUN_URL), suite);
+
+  const rooktest = e2eBody("success", "failure");
+  assert.ok(rooktest.includes(ROOKTEST_PART), rooktest);
+  assert.ok(!rooktest.includes(SUITE_PART), rooktest);
+
+  // De volledige suite faalt en de rooktest is overgeslagen, omdat de preview-deploy rood was.
+  const skipped = e2eBody("failure", "skipped");
+  assert.ok(skipped.includes(SUITE_PART) && !skipped.includes(ROOKTEST_PART), skipped);
+
+  const both = e2eBody("failure", "failure");
+  assert.ok(both.includes(`${SUITE_PART} en ${ROOKTEST_PART}`), both);
+});
+
+test("V82: e2e-issue.sh faalt zonder gh aan te roepen als geen van beide E2E-delen faalde of een uitkomst onbekend is", () => {
+  for (const env of [
+    { E2E_SUITE_RESULT: "success", E2E_ROOKTEST_RESULT: "success" },
+    { E2E_SUITE_RESULT: "success", E2E_ROOKTEST_RESULT: "skipped" },
+    { E2E_SUITE_RESULT: "", E2E_ROOKTEST_RESULT: "" },
+    { E2E_SUITE_RESULT: "failure", E2E_ROOKTEST_RESULT: "kapot" },
+    { E2E_SUITE_RESULT: "Failure; rm -rf", E2E_ROOKTEST_RESULT: "failure" },
+  ]) {
+    const result = e2eIssue({ stdout: "0\n" }, env);
+    assert.notEqual(result.status, 0, JSON.stringify(env));
+    assert.deepEqual(result.calls, [], JSON.stringify(env));
+  }
+});
+
+/**
+ * `gh issue list` geeft zonder `--limit` hoogstens 30 resultaten. De zoekopdracht vindt ook
+ * titels die erop lijken, dus zonder ruime limiet kan het open issue met precies deze titel
+ * buiten de eerste 30 vallen, en komt er een tweede.
+ */
+function assertGenerousLimit(list: string[]): void {
+  const limit = flag(list, "--limit");
+  assert.ok(limit !== undefined, `gh issue list zonder --limit: ${JSON.stringify(list)}`);
+  assert.match(limit, /^\d+$/);
+  assert.ok(Number(limit) >= 1000, `--limit ${limit} is te krap`);
+}
+
+test("V70: e2e-issue.sh vraagt gh issue list om een ruime limiet, zodat het open issue met precies deze titel niet buiten de standaard 30 resultaten valt", () => {
+  const result = e2eIssue({ stdout: "0\n" });
+  assertGenerousLimit(result.calls[0] ?? []);
+});
+
+test("V75: explore-issue.sh vraagt gh issue list om een ruime limiet, zodat het open issue met precies deze titel niet buiten de standaard 30 resultaten valt", () => {
+  const result = e2eIssue({ stdout: "0\n" }, { EXPLORE_GOALS: "1" }, "explore-issue.sh");
+  assertGenerousLimit(result.calls[0] ?? []);
 });
 
 // --- explore-issue.sh (spec §7; besluit V75) ---------------------------------------------
