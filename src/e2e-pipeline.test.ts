@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { GOALS } from "./explore/goals.js";
 
 /*
@@ -1196,5 +1196,26 @@ test("V83: een rode productiecontrole bij een push naar main maakt één issue v
   assert.doesNotMatch(jobText("production-check-issue"), /secrets\.|VERCEL/);
   for (const name of Object.keys(JOBS).filter((other) => other !== "production-check-issue")) {
     for (const command of runs(name)) assert.doesNotMatch(command, /production-check-issue\.sh/, name);
+  }
+});
+
+test("V83: de schakelaar wordt alleen in een job-voorwaarde vergeleken, als vars.VERCEL_ENABLED == 'true' of != 'true': niet in de shell, niet in een env en niet met fromJSON", () => {
+  // Een vergelijking in de shell is hoofdlettergevoelig, en fromJSON faalt bij TRUE of een lege
+  // variabele; de vergelijking van GitHub negeert hoofdletters en een ontbrekende variabele is uit.
+  const uses: string[] = [];
+  for (const [name, found] of Object.entries(JOBS)) {
+    for (const [key, value] of Object.entries(found.fields)) if (/VERCEL_ENABLED/.test(value)) uses.push(`${name}.${key}`);
+    for (const [key, value] of Object.entries(found.maps)) if (/VERCEL_ENABLED/.test(JSON.stringify(value))) uses.push(`${name}.${key}`);
+    for (const step of found.steps) if (/VERCEL_ENABLED/.test(JSON.stringify(step))) uses.push(`${name}: stap`);
+  }
+  assert.deepEqual(uses.sort(), ["deploy-preview.if", "deploy-production.if", "e2e-rooktest.if", "explore.if"]);
+  const comparisons = [...WORKFLOW_CODE.matchAll(/vars\.VERCEL_ENABLED\s*(\S+)\s*('[^']*'|\S+)/g)].map((match) => `${match[1]} ${match[2]}`);
+  assert.equal(comparisons.length, 4);
+  for (const found of comparisons) assert.match(found, /^(==|!=) 'true'$/, found);
+  // Geen functie om de variabele heen, zoals fromJSON(vars.VERCEL_ENABLED) of toLower(…).
+  assert.doesNotMatch(WORKFLOW_CODE, /\w\(\s*vars\./);
+  for (const command of allRuns()) assert.doesNotMatch(command, /VERCEL_ENABLED/, command);
+  for (const file of readdirSync(new URL("../.github/scripts/", import.meta.url))) {
+    assert.doesNotMatch(readFileSync(new URL(`../.github/scripts/${file}`, import.meta.url), "utf8"), /VERCEL_ENABLED/, file);
   }
 });
