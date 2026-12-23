@@ -624,3 +624,34 @@ test("V75: een screenshot die pas na de tijdgrens van het tussenstuk kwam, staat
   assert.match(step2, /screenshot na de stap: \[stap-002\.png\]\(doel-1\/stappen\/stap-002\.png\) \(mogelijk te laat: /);
   assert.match(step2, /na de tijdgrens van 15 s/);
 });
+
+test("V81: een stap met een naam zonder het voorvoegsel van Playwright-MCP is alleen een overtreding omdat de tool niet is toegestaan, niet om wat hij zou doen", () => {
+  const cases: Array<[tool: string, input: Record<string, unknown>]> = [
+    ["browser_click", { element: "Toon oplossing (alleen preview)", target: "e12" }],
+    ["browser_navigate", { url: "javascript:alert(1)" }],
+    ["browser_navigate", { url: `${PREVIEW}/js/play.js` }],
+  ];
+  for (const [tool, input] of cases) {
+    const attempt = [rawToolUse("t5", tool, input), toolResult("t5", `Error: No such tool available: ${tool}`, true)];
+    const verdict = run(GOAL_1, insertBeforeEnd(attempt)).verdict;
+    assert.equal(verdict.reached, false, JSON.stringify(input));
+    assert.equal(verdict.violations.length, 1, verdict.violations.join(" | "));
+    assert.match(verdict.violations[0]!, /^stap 5 \([^)]*\): tool buiten de toegestane lijst \(geweigerd\); naam zonder het voorvoegsel/);
+  }
+});
+
+test("V81: een browser_navigate zonder het voorvoegsel naar een puzzel is bij doel 2 geen eigen navigatie (V77), wel een overtreding", () => {
+  const navigate = [rawToolUse("t3", "browser_navigate", { url: `${PREVIEW}/testpuzzels/preview-3.html` }), toolResult("t3", "Error: No such tool available: browser_navigate", true)];
+  const verdict = run(GOAL_2, viaStartPage("preview:3", navigate), [page("preview:3", SOLVED_STATUS)]).verdict;
+  assert.equal(verdict.reached, false);
+  assert.deepEqual(verdict.reasons, []);
+  assert.match(verdict.violations.join(" "), /stap 3 \(browser_navigate\): tool buiten de toegestane lijst/);
+});
+
+test("V81: een Playwright-naam die geen tool is, met een adres dat code uitvoert, is geen overtreding: zo'n aanroep kan niets doen", () => {
+  const attempt = [toolUse("t5", "browser_navigate_to", { url: "javascript:alert(1)" }), toolResult("t5", "Error: No such tool available: mcp__playwright__browser_navigate_to", true)];
+  const verdict = run(GOAL_1, insertBeforeEnd(attempt)).verdict;
+  assert.deepEqual(verdict.violations, []);
+  assert.equal(verdict.reached, true);
+  assert.match(verdict.notes.join(" "), /stap 5 \(browser_navigate_to\): geen tool van Playwright-MCP/);
+});
