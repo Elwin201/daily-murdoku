@@ -78,11 +78,12 @@ test("UI-BUILD: build:preview is de gewone build met VERCEL_ENV=preview, voor de
   assert.equal(scripts["test:e2e"], "playwright test");
 });
 
-test("V82: de preview-deploy wacht op quality, static en de poort, de rooktest op de preview-deploy, de volledige suite op niets, en productie op beide E2E-delen, de property-test met zijn rapport en de poort (V70, story 6e, story 6f)", () => {
+test("V82: de preview-deploy wacht op quality, static en de poort, de rooktest op de preview-deploy, de volledige suite op niets, en productie op quality, static, de poort, de property-test met zijn rapport en beide E2E-delen (V70, V83, story 6e, story 6f)", () => {
   assert.deepEqual(needs("deploy-preview").sort(), ["daily-gate", "quality", "static"]);
   assert.ok(!jobLines("e2e").some((line) => /^\s+needs:/.test(line)), "de volledige suite wacht op een andere job");
   assert.deepEqual(needs("e2e-rooktest"), ["deploy-preview"]);
-  assert.deepEqual(needs("deploy-production"), ["e2e", "e2e-rooktest", "property", "property-report", "daily-gate"]);
+  // Of productie met Vercel uit op de rooktest wacht, regelt zijn voorwaarde (V83, zie pipeline-semantiek.test.ts).
+  assert.deepEqual(needs("deploy-production"), ["quality", "static", "daily-gate", "property", "property-report", "e2e", "e2e-rooktest"]);
 });
 
 test("ALG: npm test draait geen E2E-tests: niets in dist/ gebruikt Playwright", () => {

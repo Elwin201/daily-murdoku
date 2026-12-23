@@ -24,8 +24,13 @@ concurrency:
 permissions:
   contents: read
 
+# De schakelaar voor Vercel (besluit V83) is de repo-variabele VERCEL_ENABLED. Alleen met de
+# waarde true (hoofdletters maken niet uit, zoals bij elke vergelijking in GitHub Actions) draaien
+# de preview-deploy, de rooktest en de verkenning, en wacht productie ook op de rooktest. Zonder de
+# variabele (de standaard) draaien die drie niet. Productie gaat altijd naar GitHub Pages.
+#
 # Geen geheim op dit niveau: dan kreeg elke job het, ook de issue-jobs. De ID's van Vercel
-# staan bij de twee deploys.
+# staan bij de preview-deploy.
 env:
   VERCEL_CLI_VERSION: "68"
 
@@ -133,13 +138,14 @@ jobs:
 
   deploy-preview:
     name: Deploy preview (Vercel)
-    # Bij een PR en bij een push naar main: de rooktest draait tegen deze deploy (besluiten V69,
-    # V70 en V82). De deploy wacht daarom niet op de E2E-tests. Hij wacht wel op de
-    # poort voor de puzzels van de dag (spec §7, story 6f).
+    # Bij een PR en bij een push naar main, alleen als de schakelaar voor Vercel aan staat (V83):
+    # de rooktest draait tegen deze deploy (besluiten V69, V70 en V82). De deploy wacht daarom
+    # niet op de E2E-tests. Hij wacht wel op de poort voor de puzzels van de dag (spec §7, story 6f).
+    if: vars.VERCEL_ENABLED == 'true'
     needs: [quality, static, daily-gate]
     runs-on: ubuntu-latest
-    # De Vercel-ID's alleen in de deploy-jobs, niet voor de hele workflow: de volledige
-    # E2E-suite en de andere jobs krijgen geen enkel geheim van Vercel (V82).
+    # De Vercel-ID's alleen in deze job, niet voor de hele workflow: de volledige E2E-suite en de
+    # andere jobs krijgen geen enkel geheim van Vercel (V82).
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -168,7 +174,7 @@ jobs:
     # van deze commit in public/, die Playwright binnen deze job lokaal serveert (webServer in
     # playwright.config.ts). Dat kost geen verzoeken bij Vercel. De job gebruikt geen Vercel en geen
     # geheim, en wacht dus op geen andere job: hij draait ook als de preview-deploy rood is of
-    # Vercel onbereikbaar. Productie wacht op hem (V70).
+    # Vercel onbereikbaar of uitgeschakeld (V83). Productie wacht op hem (V70).
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -186,7 +192,9 @@ jobs:
     name: E2E rooktest (tegen de preview-deploy)
     # Besluit V82: tegen de preview-deploy van deze run alleen de rooktest, hoogstens tien tests
     # in één viewport (de selectie staat in package.json, test:e2e:rooktest). Zo is wat naar
-    # productie gaat ook in een echte Vercel-omgeving getest (V70), zonder veel verzoeken.
+    # productie gaat ook in een echte Vercel-omgeving getest (V70), zonder veel verzoeken. Alleen
+    # als de schakelaar voor Vercel aan staat (V83); anders is de job overgeslagen.
+    if: vars.VERCEL_ENABLED == 'true'
     needs: [deploy-preview]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -210,7 +218,8 @@ jobs:
     name: Issue bij een rode E2E op main
     # Als de volledige suite of de rooktest zelf faalt bij een push naar main (V70, V82): één
     # issue, ook als beide falen. Niet bij een PR, en niet als alleen de rooktest is
-    # overgeslagen omdat de preview-deploy rood was. Het issue noemt welk deel faalde.
+    # overgeslagen omdat de preview-deploy rood was of Vercel uit staat (V83). Het issue noemt
+    # welk deel faalde.
     if: failure() && (needs.e2e.result == 'failure' || needs.e2e-rooktest.result == 'failure') && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [e2e, e2e-rooktest]
     runs-on: ubuntu-latest
@@ -229,7 +238,8 @@ jobs:
     name: Exploratieve E2E (adviserend, alleen op main)
     # Spec §7 en besluit V75: bij elke push naar main probeert een AI-agent (Claude Code
     # headless met Sonnet en Playwright-MCP) twee doelen te halen op de preview-deploy van deze
-    # commit, dezelfde URL als de rooktest (V82). Adviserend: niets wacht op deze job, en met
+    # commit, dezelfde URL als de rooktest (V82), alleen als de schakelaar voor Vercel aan staat
+    # (V83); nooit tegen productie op GitHub Pages. Adviserend: niets wacht op deze job, en met
     # continue-on-error maakt hij de run niet rood. Haalt hij een doel niet, dan is de job zelf
     # rood en maakt explore-issue een issue. Het rapport met elke stap staat in de samenvatting
     # van de run en, met de screenshots en de ruwe stroom, in het artefact.
@@ -237,7 +247,7 @@ jobs:
     # er staat geen ANTHROPIC_API_KEY in deze job. Het bypass-geheim gaat alleen als header naar
     # de herkomst van de preview (src/explore/init-page.ts) en staat in geen bestand. Geen trace
     # of video; de runner lakt geheimen weg in alles wat hij schrijft.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: vars.VERCEL_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [deploy-preview]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -287,8 +297,8 @@ jobs:
   explore-issue:
     name: Issue bij een rode verkenning op main
     # Besluit V75: haalt de verkenning een doel niet, of draaide ze niet goed, dan één issue per
-    # commit, net als e2e-issue. Alleen deze job mag issues schrijven. Niet als explore is
-    # overgeslagen, bijvoorbeeld omdat de preview-deploy rood was.
+    # commit, net als e2e-issue. Niet als explore is overgeslagen, bijvoorbeeld omdat de
+    # preview-deploy rood was of Vercel uit staat (V83).
     if: ${{ !cancelled() && needs.explore.outputs.failed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [explore]
     runs-on: ubuntu-latest
@@ -307,7 +317,9 @@ jobs:
     # Besluit V80: is bij de geplande run of een handmatige start op main een job rood, dan één
     # open issue "Geplande run faalt op main", met een reactie per volgende rode run. Niet na
     # annuleren, ook niet als er al een job rood was, en niet bij een push of PR: daar gelden de
-    # issues van V70 en V75. De job wacht op elke job van die run en draait bij failure().
+    # issues van V70, V75 en V83. De job wacht op elke job van die run en draait bij failure(),
+    # dus ook bij een rode deploy naar GitHub Pages of een rode productiecontrole. Een Vercel-job
+    # die is overgeslagen omdat de schakelaar uit staat, is niet rood en geeft geen issue.
     if: failure() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: [quality, static, daily-gate, property, property-report, deploy-preview, e2e, e2e-rooktest, deploy-production]
     runs-on: ubuntu-latest
@@ -324,31 +336,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   deploy-production:
-    name: Deploy production (Vercel)
-    # Bij een push naar main, en bij de geplande run of een handmatige start op main (V80); nooit
-    # bij een PR of een handmatige start op een andere branch.
-    if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    # Productie wacht op de volledige E2E-suite tegen een lokaal geserveerde preview-build en op
-    # de rooktest tegen de preview-deploy van dezelfde commit (V70, V82). Het
-    # is een eigen productiebuild van die commit, zonder testpuzzels: de geteste preview
-    # gaat nooit zelf naar productie. Productie wacht ook op de volle set van de
-    # property-test en het rapport daarover (story 6e), en op de poort voor de puzzels van de
-    # dag (spec §7, story 6f).
-    needs: [e2e, e2e-rooktest, property, property-report, daily-gate]
+    name: Deploy production (GitHub Pages)
+    # Besluit V83: productie is een eigen productiebuild van deze commit op GitHub Pages
+    # (https://elwin201.github.io/daily-murdoku/), direct gevolgd door de productiecontrole tegen
+    # die deploy. Bij een push naar main, en bij de geplande run of een handmatige start op main
+    # (V80); nooit bij een PR of een handmatige start op een andere branch.
+    #
+    # Productie wacht op typecheck, tests, lint en CVE-check (quality, static), de poort voor de
+    # puzzels van de dag, de volle property-test met zijn rapport en de volledige E2E-suite (V70,
+    # V82), en, als de schakelaar voor Vercel aan staat, ook op de rooktest. Staat Vercel uit, dan
+    # is de rooktest overgeslagen; zonder !cancelled() zou GitHub deze job dan ook overslaan.
+    # Daarom staat elke uitkomst apart in de voorwaarde: de job draait alleen als elke job waar
+    # hij op wacht geslaagd is.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.quality.result == 'success' && needs.static.result == 'success' && needs.daily-gate.result == 'success' && needs.property.result == 'success' && needs.property-report.result == 'success' && needs.e2e.result == 'success' && (needs.e2e-rooktest.result == 'success' || (vars.VERCEL_ENABLED != 'true' && needs.e2e-rooktest.result == 'skipped')) }}
+    needs: [quality, static, daily-gate, property, property-report, e2e, e2e-rooktest]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # De productie-deploys lopen na elkaar. Met queue: max blijft elke wachtende deploy
-    # staan; geen ervan wordt geannuleerd (V70).
+    # staan; geen ervan wordt geannuleerd (V70). Deploy en productiecontrole staan in één job,
+    # dus begint er tussen een deploy en het einde van zijn controle geen andere deploy (V83).
     concurrency:
       group: deploy-production
       queue: max
-    # De Vercel-ID's alleen in de deploy-jobs, niet voor de hele workflow: de volledige
-    # E2E-suite en de andere jobs krijgen geen enkel geheim van Vercel (V82).
-    env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    # Alleen deze job mag naar GitHub Pages deployen: pages: write en id-token: write (voor
+    # actions/deploy-pages). Geen enkel geheim van Vercel.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
-      name: production
-      url: ${{ steps.deploy.outputs.url }}
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # Of de productiecontrole zelf faalde, zodat production-check-issue alleen dan een issue maakt.
+    outputs:
+      check_failed: ${{ steps.verdict.outputs.check_failed }}
     steps:
       - uses: actions/checkout@v7
       # Alleen de laatste commit van main gaat naar productie: zo zet een oudere commit
@@ -362,14 +383,53 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm install --global vercel@${{ env.VERCEL_CLI_VERSION }}
+      - run: npm ci
         if: steps.head.outputs.latest == 'true'
-      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      # Een eigen productiebuild: zonder VERCEL_ENV, dus zonder testpuzzels en zonder oplossing
+      # (UI-BUILD, UI-PREVIEW, G-4). De geteste preview-build gaat nooit zelf naar productie.
+      - run: npm run build
         if: steps.head.outputs.latest == 'true'
-      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      # Vóór de upload: een site met testpuzzels of een oplossing gaat nooit naar productie.
+      - run: bash .github/scripts/production-site-check.sh public
         if: steps.head.outputs.latest == 'true'
-      # Eerst toewijzen: een fout in $(...) binnen echo zou bash -e niet stoppen, en dan stond de
-      # stap groen met een lege URL. Geeft vercel deploy geen https-URL, dan is de stap rood.
-      - id: deploy
-        run: url="$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"
+      # De Pages-actions van GitHub, vast op een commit (v6.0.0, v5.0.1 en v5.0.1): ze krijgen
+      # schrijfrechten op Pages en een OIDC-token.
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
         if: steps.head.outputs.latest == 'true'
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        if: steps.head.outputs.latest == 'true'
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        if: steps.head.outputs.latest == 'true'
+      # De productiecontrole (spec §7, rij "Productiecontrole"; V83): direct na de deploy, tegen de
+      # URL die de deploy teruggeeft, zonder geheim. Ze kan de deploy niet meer tegenhouden.
+      - run: npx playwright install --with-deps --only-shell chromium
+        if: steps.head.outputs.latest == 'true'
+      - id: check
+        run: npm run test:e2e:productie
+        if: steps.head.outputs.latest == 'true'
+        env:
+          E2E_PRODUCTION_URL: ${{ steps.deployment.outputs.page_url }}
+      - id: verdict
+        if: failure() && steps.check.outcome == 'failure'
+        run: echo "check_failed=true" >> "$GITHUB_OUTPUT"
+
+  production-check-issue:
+    name: Issue bij een rode productiecontrole op main
+    # Besluit V83: faalt de productiecontrole bij een push naar main, dan één issue per commit,
+    # "Productiecontrole faalt op main: <korte sha>". Niet bij een rode deploy zonder controle,
+    # niet bij een PR, en niet bij de geplande run of een handmatige start: daar geldt het issue
+    # van V80.
+    if: failure() && needs.deploy-production.outputs.check_failed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [deploy-production]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/production-check-issue.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
