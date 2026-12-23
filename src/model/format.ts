@@ -4,10 +4,11 @@ export const FORMAT_VERSION = 1;
 /**
  * Eén bevinding van het inlezen of valideren.
  * - `rule`: het meest specifieke regel-ID uit de spec.
- * - `requirement`: de V-eis waaronder de regel valt. Ontbreekt bij fouten in het
- *   formaat (G-4, G-5, D-1), bij fouten in een oplossing (R-PLACE) en bij de
- *   publicatiepoorten van G-3 (R-GRID-2 voor `N = 6`, D-1 voor alleen `makkelijk` en
- *   R-NAME-2): die vallen onder geen V-eis (§7).
+ * - `requirement`: de V-eis waaronder de regel valt. Een ontbrekende of ongeldige
+ *   `difficulty` (D-1) is geen formaatfout maar valt onder V-DIFFICULTY (besluit V34).
+ *   Ontbreekt bij fouten in het formaat (G-4, G-5), bij fouten in een oplossing
+ *   (R-PLACE) en bij de publicatiepoorten van G-3 (R-GRID-2 voor `N = 6`, D-1 voor
+ *   alleen `makkelijk` en R-NAME-2): die vallen onder geen V-eis (§7).
  */
 export interface ValidationError {
   rule: string;

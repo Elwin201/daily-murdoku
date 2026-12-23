@@ -72,19 +72,18 @@ for (const difficulty of ["makkelijk", "gemiddeld", "moeilijk"]) {
 }
 
 for (const difficulty of ["easy", "Makkelijk", "", 1, null]) {
-  test(`D-1: difficulty ${JSON.stringify(difficulty)} geeft precies één fout, zonder requirement`, () => {
+  test(`V-DIFFICULTY: difficulty ${JSON.stringify(difficulty)} geeft precies één fout D-1, onder V-DIFFICULTY (besluit V34)`, () => {
     const errors = validatePuzzle({ ...validPuzzle(), difficulty });
-    assert.deepEqual(ids(errors), [{ rule: "D-1", requirement: undefined }]);
-    assert.equal("requirement" in errors[0]!, false);
+    assert.deepEqual(ids(errors), [{ rule: "D-1", requirement: "V-DIFFICULTY" }]);
     assert.match(errors[0]!.message, /difficulty/);
   });
 }
 
-test("D-1: een ontbrekende difficulty geeft precies één fout, zonder requirement", () => {
+test("V-DIFFICULTY: een ontbrekende difficulty geeft precies één fout D-1, onder V-DIFFICULTY (besluit V34)", () => {
   const puzzle = validPuzzle();
   delete puzzle.difficulty;
   const errors = validatePuzzle(puzzle);
-  assert.deepEqual(ids(errors), [{ rule: "D-1", requirement: undefined }]);
+  assert.deepEqual(ids(errors), [{ rule: "D-1", requirement: "V-DIFFICULTY" }]);
   assert.match(errors[0]!.message, /difficulty/);
 });
 
@@ -310,7 +309,7 @@ test("V-STRUCT: de validatie meldt alle fouten, niet alleen de eerste", () => {
   puzzle.persons.pop();
   puzzle.persons[3].gender = "x";
   assert.deepEqual(ids(validatePuzzle(puzzle)).sort((x, y) => x.rule.localeCompare(y.rule)), [
-    { rule: "D-1", requirement: undefined },
+    { rule: "D-1", requirement: "V-DIFFICULTY" },
     { rule: "R-OBJ-0", requirement: "V-STRUCT" },
     { rule: "R-OBJ-CAT", requirement: "V-STRUCT" },
     { rule: "R-PERS-1", requirement: "V-STRUCT" },

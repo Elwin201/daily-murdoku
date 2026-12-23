@@ -146,7 +146,7 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
   for (const id of STRUCTURAL) {
     verdicts.set(id, errors.some((error) => error.requirement === id) ? "failed" : "passed");
   }
-  if (errors.some((error) => error.rule === "D-1")) {
+  if (errors.some((error) => error.requirement === "V-DIFFICULTY")) {
     verdicts.set("V-DIFFICULTY", "failed");
   }
   if (errors.length > 0) {

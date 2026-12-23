@@ -38,7 +38,7 @@ function difficultyErrors(puzzle: Puzzle): ValidationError[] {
     return [];
   }
   const found = puzzle.difficulty === undefined ? "ontbreekt" : `is ${JSON.stringify(puzzle.difficulty)}`;
-  return [{ rule: "D-1", message: `difficulty ${found}; toegestaan: ${DIFFICULTIES.join(", ")}` }];
+  return [{ rule: "D-1", requirement: "V-DIFFICULTY", message: `difficulty ${found}; toegestaan: ${DIFFICULTIES.join(", ")}` }];
 }
 
 /** R-GRID-1: heeft roomGrid precies `size` rijen van elk `size` cellen? */

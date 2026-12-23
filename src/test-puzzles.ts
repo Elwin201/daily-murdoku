@@ -45,14 +45,10 @@ export class TestPuzzleError extends Error {
   }
 }
 
-/**
- * Hoe een fout in de melding heet: het regel-ID met de V-eis waar het onder valt. Een
- * ontbrekende of ongeldige `difficulty` meldt de validatie als D-1, zonder V-eis; volgens
- * besluit V34 haalt zo'n puzzel V-DIFFICULTY niet.
- */
+/** Hoe een fout in de melding heet: het regel-ID met de V-eis waar het onder valt. */
 function describe(error: ValidationError): string {
-  const requirement = error.requirement ?? (error.rule === "D-1" ? "V-DIFFICULTY" : undefined);
-  return `${error.rule}${requirement === undefined ? "" : ` (${requirement})`}: ${error.message}`;
+  const { rule, requirement, message } = error;
+  return `${rule}${requirement === undefined ? "" : ` (${requirement})`}: ${message}`;
 }
 
 function rejected(title: string, file: string, errors: readonly ValidationError[]): TestPuzzleError {
