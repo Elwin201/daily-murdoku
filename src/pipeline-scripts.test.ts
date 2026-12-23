@@ -441,7 +441,7 @@ function runDeployStep(command: string, vercel: { stdout: string; status: number
     ].join("\n"),
   );
   chmodSync(join(bin, "vercel"), 0o755);
-  const script = command.replaceAll("${{ secrets.VERCEL_TOKEN }}", "nep-token");
+  const script = command.replaceAll(`\${{ secrets.VERCEL_TOKEN }}`, "nep-token");
   assert.doesNotMatch(script, /\$\{\{/, `de stap gebruikt nog een uitdrukking van GitHub: ${command}`);
   const result = run("bash", ["-e", "-c", script], root, {
     PATH: [bin, dirname(process.execPath), process.env.PATH ?? ""].join(delimiter),
