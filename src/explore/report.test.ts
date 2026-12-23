@@ -537,6 +537,30 @@ test("V75: een adres met een schema dat code uitvoert of data of een bestand ope
   }
 });
 
+test("V81: een browser_click zonder het voorvoegsel van Playwright-MCP telt bij doel 2 niet als klik op een link, ook als zijn resultaat Playwright-code met die link bevat (V77)", () => {
+  const lines = viaStartPage("preview:3", []);
+  // Stap 2 is dezelfde klik op de link, maar met een naam zonder voorvoegsel: niet van Playwright-MCP.
+  lines[3] = rawToolUse("t2", "browser_click", { target: "e30" });
+  const verdict = run(GOAL_2, lines, [page("preview:3", SOLVED_STATUS)]).verdict;
+  assert.equal(verdict.reached, false);
+  assert.match(verdict.reasons.join(" "), /niet geopend met een klik op zijn link in de lijst van de startpagina/);
+  // Met het voorvoegsel is het wel de klik op de link.
+  assert.deepEqual(run(GOAL_2, viaStartPage("preview:3", []), [page("preview:3", SOLVED_STATUS)]).verdict.reasons, []);
+});
+
+test("V81: een stap met een Playwright-naam zonder het voorvoegsel krijgt geen screenshot na de stap, en het rapport meldt die dan ook niet als ontbrekend (V75)", () => {
+  const attempt = [rawToolUse("t5", "browser_click", { target: "e12" }), toolResult("t5", "Error: No such tool available: browser_click", true)];
+  const goalRun: GoalRun = { ...run(GOAL_1, insertBeforeEnd(attempt)), stepScreenshots: { 1: "stappen/stap-001.png", 2: "stappen/stap-002.png", 3: "stappen/stap-003.png" } };
+  const section = renderReport(META, [goalRun]);
+  const step5 = section.slice(section.indexOf("\n5. "), section.indexOf("</details>", section.indexOf("\n5. ")));
+  assert.doesNotMatch(step5, /screenshot na de stap/);
+  // Bestaat er alleen zo'n stap, dan hoorde geen enkele stap een screenshot te krijgen.
+  const only = run(GOAL_1, [init(), ...attempt, result("OORDEEL: NIET GEHAALD")]);
+  const report = renderReport(META, [{ ...only, stepScreenshots: {} }]);
+  assert.doesNotMatch(report, ALL_SHOTS_MISSING);
+  assert.doesNotMatch(report, /screenshot na de stap: ontbreekt/);
+});
+
 const withShots = (stepScreenshots: Record<number, string>, screenshots: string[] = ["eind.png"]): GoalRun => ({
   ...run(GOAL_1, solvedSession()),
   screenshots,
