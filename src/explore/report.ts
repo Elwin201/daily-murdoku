@@ -120,10 +120,20 @@ function snapshotState(page: string): { title?: string; solved: boolean } {
   return { title, solved };
 }
 
-/** Een klik op een link, met de naam uit de Playwright-code, zoals `getByRole('link', { name: 'preview:3' })`. */
+/**
+ * Een stap die het tussenstuk na afloop vastlegt met een screenshot (V75): een tool van
+ * Playwright-MCP die de pagina kan veranderen. Een naam zonder het voorvoegsel van Playwright-MCP
+ * bereikt het tussenstuk niet en krijgt dus geen screenshot (besluit V81).
+ */
+const getsScreenshot = (step: ToolStep): boolean => step.playwright && SCREENSHOT_AFTER.has(step.tool);
+
+/**
+ * Een klik op een link, met de naam uit de Playwright-code, zoals `getByRole('link', { name: 'preview:3' })`.
+ * Alleen `browser_click` van Playwright-MCP telt: een naam zonder voorvoegsel klikt niet (besluit V81).
+ */
 function clickedLinks(steps: readonly ToolStep[]): string[] {
   return steps
-    .filter((step) => step.tool === "browser_click")
+    .filter((step) => step.playwright && step.tool === "browser_click")
     .flatMap((step) => playwrightCode(step))
     .flatMap((line) => [...line.matchAll(/getByRole\('link', \{ name: '((?:[^'\\]|\\.)*)'/g)].map((match) => (match[1] ?? "").replace(/\\(.)/g, "$1")));
 }
@@ -335,7 +345,7 @@ function goalSection(run: GoalRun): string[] {
   const stepShots = Object.entries(run.stepScreenshots ?? {}).map(([number, file]) => ({ number: Number(number), file }));
   out.push(`**Screenshots van de agent:** ${agentShots.length === 0 ? "geen" : agentShots.join(", ")}`, "");
   out.push(`**Screenshots na de stappen:** ${stepShots.length}, bij de stappen hieronder (in ${dir}/stappen/)`, "");
-  const expected = session.entries.filter((entry) => entry.kind === "step" && SCREENSHOT_AFTER.has(entry.step.tool)).length;
+  const expected = session.entries.filter((entry) => entry.kind === "step" && getsScreenshot(entry.step)).length;
   if (stepShots.length === 0 && expected > 0) {
     out.push(
       `**Let op:** bij geen enkele stap staat een screenshot, terwijl ${expected} ${expected === 1 ? "stap er een hoorde" : "stappen er een hoorden"} te krijgen. ` +
@@ -378,7 +388,7 @@ function goalSection(run: GoalRun): string[] {
     out.push(`${step.number}. ${code(step.tool)} ${code(truncate(JSON.stringify(step.input), 300))}${marker}  `);
     const shot = run.stepScreenshots?.[step.number];
     const late = run.lateStepScreenshots?.includes(step.number) ? ` ${LATE_NOTE}` : "";
-    const shotText = shot !== undefined ? ` · screenshot na de stap: ${link(shot)}${late}` : SCREENSHOT_AFTER.has(step.tool) ? " · screenshot na de stap: ontbreekt" : "";
+    const shotText = shot !== undefined ? ` · screenshot na de stap: ${link(shot)}${late}` : getsScreenshot(step) ? " · screenshot na de stap: ontbreekt" : "";
     out.push(`   Resultaat: ${summarizeResult(step, dir)}${shotText}`, "");
   }
   if (!verdict.reached && steps.length > 0) out.push(`Laatste stap: ${steps.length}`, "");

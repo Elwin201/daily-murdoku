@@ -157,13 +157,12 @@ test("ALG: de E2E-bestanden staan buiten src en komen niet in dist, dus niet in 
   for (const built of ["e2e", "playwright.config.js", "src"]) {
     assert.ok(!existsSync(at(`dist/${built}`)), `dist/${built} bestaat: de indeling van dist/ is verschoven`);
   }
-  // Wat build, start en main nodig hebben staat direct onder dist/.
-  for (const file of ["build-site.js", "index.js", "serve-site.js", "local-server.js"]) {
+  // Wat build en serve nodig hebben staat direct onder dist/.
+  for (const file of ["build-site.js", "serve-site.js", "local-server.js"]) {
     assert.ok(existsSync(at(`dist/${file}`)), `dist/${file} ontbreekt`);
   }
   assert.equal(scripts.build, "tsc && node dist/build-site.js");
   assert.equal(scripts.serve, "node dist/serve-site.js");
-  assert.equal(scripts.start, "node dist/index.js");
 });
 
 test("ALG: de Playwright-configuratie zoekt alleen *.spec.ts onder e2e/, zodat Playwright nooit een unit-test laadt", () => {

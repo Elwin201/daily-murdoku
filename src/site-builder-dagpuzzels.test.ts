@@ -559,9 +559,9 @@ test("UI-INDEX: in een preview-build maakt een testseed zonder goedgekeurde puzz
   assert.deepEqual(filesIn(hardDir), []);
 });
 
-// --- Determinisme (G-1, G-2) --------------------------------------------------------------
+// --- Determinisme (G-2) -------------------------------------------------------------------
 
-test("G-1: twee builds op momenten van dezelfde Amsterdamse dag geven een byte-gelijke uitvoermap, en dezelfde build twee keer ook", async (t) => {
+test("G-2: twee builds op momenten van dezelfde Amsterdamse dag geven een byte-gelijke uitvoermap, en dezelfde build twee keer ook: de uitvoer hangt alleen af van de Amsterdamse datum van het buildmoment (UI-DAILY)", async (t) => {
   const outputs: Array<Array<[string, string]>> = [];
   for (const moment of ["2026-12-21T00:00:00Z", "2026-12-21T22:59:59Z", "2026-12-21T22:59:59Z"]) {
     const outDir = tempDir(t);
