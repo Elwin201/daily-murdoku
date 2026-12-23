@@ -16,6 +16,8 @@ export interface ToolStep {
   readonly id: string;
   /** De naam zonder het voorvoegsel van de MCP-server, bijvoorbeeld `browser_click`. */
   readonly tool: string;
+  /** Of de naam het voorvoegsel van Playwright-MCP had; zonder is het een andere tool, zoals Bash (besluit V81). */
+  readonly playwright: boolean;
   readonly input: unknown;
   result?: { text: string; isError: boolean };
 }
@@ -89,7 +91,8 @@ export function parseStream(stream: string): Session {
         if (block.type === "text" && text(block.text)?.trim()) {
           session.entries.push({ kind: "text", text: (block.text as string).trim() });
         } else if (block.type === "tool_use") {
-          const step: ToolStep = { number: steps.size + 1, id: text(block.id) ?? "", tool: shortTool(text(block.name) ?? "?"), input: block.input ?? {} };
+          const name = text(block.name) ?? "?";
+          const step: ToolStep = { number: steps.size + 1, id: text(block.id) ?? "", tool: shortTool(name), playwright: name.startsWith(MCP_PREFIX), input: block.input ?? {} };
           steps.set(step.id, step);
           session.entries.push({ kind: "step", step });
         }

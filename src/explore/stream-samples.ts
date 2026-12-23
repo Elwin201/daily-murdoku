@@ -24,6 +24,11 @@ export function toolUse(id: string, name: string, input: Record<string, unknown>
   return JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
 }
 
+/** Een tool-aanroep met de naam precies zoals gegeven, zonder voorvoegsel: zo roept Claude Code een eigen tool aan, zoals `Bash`. */
+export function rawToolUse(id: string, name: string, input: Record<string, unknown>): string {
+  return JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] } });
+}
+
 export function toolResult(id: string, text: string, isError = false): string {
   return JSON.stringify({
     type: "user",
