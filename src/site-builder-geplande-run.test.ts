@@ -62,3 +62,32 @@ test("UI-DAILY: een geplande build om 03:17 UTC in de zomertijd (05:17 in Amster
   assert.equal(dates[29], "2027-07-30");
   assert.deepEqual(dates, window("2027-07-01"));
 });
+
+test("UI-DAILY: het venster begint bij de Amsterdamse datum van het moment van de run, niet bij de UTC-datum: een run om 23:30 UTC in de winter en om 22:30 UTC in de zomer begint op de volgende dag (V80, G-2)", async (t) => {
+  const one = real("daily-murdoku:2027-01-10", "makkelijk");
+  const first = async (moment: string): Promise<string | undefined> => [...(await dailyTexts(t, moment, () => one)).keys()][0];
+  assert.equal(await first("2027-01-10T23:30:00Z"), "2027-01-11");
+  assert.equal(await first("2027-01-10T22:59:00Z"), "2027-01-10");
+  assert.equal(await first("2027-06-30T22:30:00Z"), "2027-07-01");
+  assert.equal(await first("2027-06-30T21:59:00Z"), "2027-06-30");
+});
+
+test("UI-DAILY: een venster met de dag van de zomertijd of wintertijd heeft 30 opeenvolgende, verschillende datums, zonder overgeslagen of dubbele dag (V80, G-2)", async (t) => {
+  const one = real("daily-murdoku:2027-01-10", "makkelijk");
+  // 2027-10-31 is een dag van 25 uur, 2027-03-28 een dag van 23 uur.
+  for (const [moment, from] of [["2027-10-15T03:17:00Z", "2027-10-15"], ["2027-03-20T03:17:00Z", "2027-03-20"], ["2027-10-31T03:17:00Z", "2027-10-31"], ["2027-03-28T03:17:00Z", "2027-03-28"], ["2027-10-15T22:30:00Z", "2027-10-16"], ["2027-03-20T22:30:00Z", "2027-03-20"]] as const) {
+    const dates = [...(await dailyTexts(t, moment, () => one)).keys()];
+    assert.deepEqual(dates, window(from), moment);
+    assert.equal(new Set(dates).size, 30, moment);
+  }
+});
+
+test("UI-DAILY: de puzzel van een datum op de startpagina is die van generate(seed van die datum) zonder oplossing, ongeacht het moment van de build (V80, G-1, G-2, G-4)", async (t) => {
+  const published = real("daily-murdoku:2027-01-12", "makkelijk");
+  for (const moment of ["2027-01-10T03:17:00Z", "2027-01-12T03:17:00Z"]) {
+    const texts = await dailyTexts(t, moment);
+    const text = texts.get("2027-01-12") ?? "";
+    assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(published.puzzle)), moment);
+    assert.doesNotMatch(text, /placements|solution/i, moment);
+  }
+});

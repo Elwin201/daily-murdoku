@@ -734,3 +734,33 @@ test("V80: een geplande run en een handmatige start krijgen elk een eigen concur
   assert.notEqual(concurrencyOf(SCHEDULE).group, concurrencyOf({ ...SCHEDULE, runId: "9999" }).group);
   assert.equal(concurrencyOf(SCHEDULE).group, "pipeline-1003");
 });
+
+test("V80: voor elke rode of geannuleerde job draaien dezelfde jobs als bij een push naar main, behalve de verkenning en de issue-jobs (V70)", () => {
+  const core = (results: Record<string, Result>): Record<string, Result> => Object.fromEntries(SCHEDULED_JOBS.map((name) => [name, results[name] as Result]));
+  const cases: Array<[Partial<Record<string, "failure" | "cancelled">>, boolean]> = [[{}, false]];
+  for (const name of SCHEDULED_JOBS) {
+    cases.push([{ [name]: "failure" }, false], [{ [name]: "cancelled" }, true]);
+  }
+  cases.push([{ static: "failure", property: "failure" }, false], [{ e2e: "failure", "property-report": "cancelled" }, true]);
+  for (const [outcomes, cancelled] of cases) {
+    const push = core(simulate(MAIN, outcomes, cancelled));
+    for (const [what, run] of SCHEDULED) assert.deepEqual(core(simulate(run, outcomes, cancelled)), push, `${what}: ${JSON.stringify(outcomes)}`);
+  }
+});
+
+test("V80: bij een geplande run met twee rode jobs tegelijk draait de issue-job één keer: er is één issue-job en geen matrix", () => {
+  for (const [what, run] of SCHEDULED) {
+    const results = simulate(run, { static: "failure", property: "failure", e2e: "failure" });
+    assert.equal(Object.entries(results).filter(([name, result]) => name.endsWith("-issue") && result === "success").length, 1, what);
+    assert.equal(results["schedule-issue"], "success", what);
+  }
+});
+
+test("V75, V80: bij een geplande run of handmatige start maken de issue-jobs van een push (E2E en verkenning) nooit een issue, ook niet als de uitvoer van de verkenning of de uitkomst van de E2E 'rood' zegt", () => {
+  for (const [what, run] of SCHEDULED) {
+    for (const outcomes of [{}, { e2e: "failure" as const }, { "deploy-preview": "failure" as const }]) {
+      const results = simulate(run, outcomes, false, EXPLORE_FAILED);
+      for (const name of PUSH_ONLY) assert.equal(results[name], "skipped", `${what}: ${JSON.stringify(outcomes)}: ${name}`);
+    }
+  }
+});

@@ -961,3 +961,31 @@ test("V80: geen job krijgt een geheim via het env van de workflow; de Vercel-ID'
     assert.doesNotMatch(JSON.stringify(job(name).maps.env ?? {}), /VERCEL_ORG_ID|VERCEL_PROJECT_ID/, name);
   }
 });
+
+test("UI-DAILY: de cron valt elke dag van het jaar op de Amsterdamse datum van dezelfde kalenderdag, zomer en winter, zodat het venster van de run begint bij vandaag (G-2, V80)", () => {
+  const cron = parseOn(WORKFLOW_TEXT).schedule;
+  assert.ok(Array.isArray(cron) && cron.length === 1);
+  const fields = (cron[0]?.cron ?? "").split(" ");
+  assert.equal(fields.length, 5);
+  const [minute, hour] = fields.map(Number) as [number, number];
+  assert.deepEqual(fields.slice(2), ["*", "*", "*"]);
+  assert.ok(Number.isInteger(minute) && Number.isInteger(hour));
+  const amsterdam = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit" });
+  let days = 0;
+  for (let day = Date.UTC(2027, 0, 1); day < Date.UTC(2029, 0, 1); day += 86_400_000) {
+    const run = new Date(day + (hour * 60 + minute) * 60_000);
+    assert.equal(amsterdam.format(run), run.toISOString().slice(0, 10), run.toISOString());
+    days += 1;
+  }
+  assert.equal(days, 731);
+  // De run begint ook niet vlak na Amsterdamse middernacht en niet midden op de dag: een geplande run krijgt vaak vertraging.
+  assert.ok(hour >= 2 && hour <= 4, `de cron staat op ${hour}:${minute} UTC`);
+});
+
+test("V70, V75, V80: de issue-jobs en de verkenning van een push noemen geen geplande run en geen handmatige start en eisen een push naar main", () => {
+  for (const name of ["e2e-issue", "explore", "explore-issue"]) {
+    const condition = job(name).fields.if ?? "";
+    assert.match(condition, /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/, name);
+    assert.doesNotMatch(condition, /schedule|workflow_dispatch/, name);
+  }
+});
