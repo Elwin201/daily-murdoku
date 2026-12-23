@@ -307,6 +307,7 @@ test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vorme
     "property",
     "property-report",
     "quality",
+    "schedule-issue",
     "static",
   ]);
   simulate("push", {}); // een kring in needs laat dit vastlopen
@@ -316,10 +317,22 @@ test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vorme
 
 type Result = "success" | "failure" | "cancelled" | "skipped";
 
-const MAIN = { event: "push", ref: "refs/heads/main", runId: "1001" };
-const PULL = { event: "pull_request", ref: "refs/pull/7/merge", runId: "1002" };
+interface Run {
+  readonly event: string;
+  readonly ref: string;
+  readonly runId: string;
+}
 
-function githubLookup(run: { event: string; ref: string; runId: string }): Record<string, string> {
+const MAIN: Run = { event: "push", ref: "refs/heads/main", runId: "1001" };
+const PULL: Run = { event: "pull_request", ref: "refs/pull/7/merge", runId: "1002" };
+/** De geplande run (V80): GitHub start hem op de standaardbranch, main. */
+const SCHEDULE: Run = { event: "schedule", ref: "refs/heads/main", runId: "1003" };
+/** Een handmatige start op main (V80). */
+const DISPATCH: Run = { event: "workflow_dispatch", ref: "refs/heads/main", runId: "1004" };
+/** Een handmatige start op een andere branch (V80): die deployt niet naar productie en maakt geen issue. */
+const DISPATCH_BRANCH: Run = { event: "workflow_dispatch", ref: "refs/heads/feature/x", runId: "1005" };
+
+function githubLookup(run: Run): Record<string, string> {
   return { "github.event_name": run.event, "github.ref": run.ref, "github.run_id": run.runId };
 }
 
@@ -330,12 +343,12 @@ function githubLookup(run: { event: string; ref: string; runId: string }): Recor
  * staat, is leeg.
  */
 function simulate(
-  kind: "push" | "pull",
+  kind: "push" | "pull" | Run,
   outcomes: Partial<Record<string, "failure" | "cancelled">>,
   cancelledRun = false,
   outputs: Record<string, string> = {},
 ): Record<string, Result> {
-  const run = kind === "push" ? MAIN : PULL;
+  const run = kind === "push" ? MAIN : kind === "pull" ? PULL : kind;
   const results: Record<string, Result> = {};
   const ancestors = (name: string): string[] => JOBS[name]!.needs.flatMap((need) => [need, ...ancestors(need)]);
   let progress = true;
@@ -576,7 +589,7 @@ function template(text: string, context: Context): string {
   return text.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression: string) => String(evaluate(`always() && (${expression})`, context)));
 }
 
-function concurrencyOf(run: { event: string; ref: string; runId: string }): { group: string; cancel: boolean } {
+function concurrencyOf(run: Run): { group: string; cancel: boolean } {
   const context: Context = { lookup: githubLookup(run), success: true, failure: false, cancelled: false };
   const group = WORKFLOW.concurrency.group;
   const cancel = WORKFLOW.concurrency["cancel-in-progress"];
@@ -611,4 +624,113 @@ test("ALG: elke productie-deploy deelt dezelfde groep, wordt nooit geannuleerd e
   for (const [name, found] of Object.entries(JOBS)) {
     if (name !== "deploy-production") assert.deepEqual(found.concurrency, {}, name);
   }
+});
+
+// --- De geplande run en de handmatige start (spec §7, rij "Geplande run"; besluit V80) ----------
+
+/** De geplande run en de handmatige start op main: die gedragen zich hetzelfde (V80). */
+const SCHEDULED: ReadonlyArray<readonly [string, Run]> = [
+  ["geplande run", SCHEDULE],
+  ["handmatige start op main", DISPATCH],
+];
+
+/** Elke job die bij de geplande run rood kan zijn (V80). */
+const SCHEDULED_JOBS = ["quality", "static", "daily-gate", "property", "property-report", "deploy-preview", "e2e", "deploy-production"];
+
+/** De jobs die alleen bij een push naar main iets doen (V70, V75). */
+const PUSH_ONLY = ["e2e-issue", "explore", "explore-issue"];
+
+for (const [what, run] of SCHEDULED) {
+  test(`UI-DAILY: bij een ${what} met alles groen: dezelfde jobs als bij een push, met productie, zonder verkenning en zonder issue (V70, V80)`, () => {
+    const results = simulate(run, {});
+    assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "deploy-production", "e2e", "property", "property-report", "quality", "static"]);
+    for (const name of SCHEDULED_JOBS) assert.equal(results[name], "success", name);
+    for (const name of [...PUSH_ONLY, "schedule-issue"]) assert.equal(results[name], "skipped", name);
+  });
+
+  test(`V80: bij een ${what} met een rode E2E: geen productie, wel precies één issue-job, en niet die van V70`, () => {
+    const results = simulate(run, { e2e: "failure" });
+    assert.equal(results["deploy-production"], "skipped");
+    assert.equal(results["schedule-issue"], "success");
+    assert.equal(results["e2e-issue"], "skipped");
+    assert.equal(Object.entries(results).filter(([name, result]) => name.endsWith("-issue") && result !== "skipped").length, 1);
+  });
+
+  test(`V80: bij een ${what} met een rode poort: geen preview, geen E2E en geen productie, wel een issue (§7 Pipeline-poort, UI-DAILY)`, () => {
+    const results = simulate(run, { "daily-gate": "failure" });
+    for (const name of ["deploy-preview", "e2e", "deploy-production"]) assert.equal(results[name], "skipped", name);
+    assert.equal(results["schedule-issue"], "success");
+  });
+
+  test(`V80: bij een ${what} geeft elke rode job een issue, en deployt productie niet`, () => {
+    for (const red of SCHEDULED_JOBS) {
+      const results = simulate(run, { [red]: "failure" });
+      assert.equal(results[red], "failure", red);
+      if (red !== "deploy-production") assert.equal(results["deploy-production"], "skipped", red);
+      assert.equal(results["schedule-issue"], "success", red);
+      for (const name of PUSH_ONLY) assert.equal(results[name], "skipped", `${red}: ${name}`);
+    }
+  });
+
+  test(`V80: bij een geannuleerde ${what}: geen productie en geen issue, ook niet als er al een job rood was`, () => {
+    for (const stopped of SCHEDULED_JOBS) {
+      const results = simulate(run, { [stopped]: "cancelled" }, true);
+      if (stopped !== "deploy-production") assert.equal(results["deploy-production"], "skipped", stopped);
+      assert.equal(results["schedule-issue"], "skipped", stopped);
+    }
+    // Een rode job, en daarna wordt de run geannuleerd.
+    for (const [red, stopped] of [["property", "e2e"], ["e2e", "property-report"], ["daily-gate", "property"]] as const) {
+      const results = simulate(run, { [red]: "failure", [stopped]: "cancelled" }, true);
+      assert.equal(results["deploy-production"], "skipped", `${red} en ${stopped}`);
+      assert.equal(results["schedule-issue"], "skipped", `${red} en ${stopped}`);
+    }
+  });
+
+  test(`V80: een ${what} van een commit die niet meer de laatste van main is: deploy-production slaagt zonder te deployen, en er komt geen issue (V70)`, () => {
+    // De job draait en slaagt; main-head.sh meldt latest=false en de stappen van Vercel vallen weg.
+    const results = simulate(run, {});
+    assert.equal(results["deploy-production"], "success");
+    assert.equal(results["schedule-issue"], "skipped");
+    const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "false" });
+    assert.equal(failed, false);
+    assert.deepEqual(vercelSteps(steps), []);
+  });
+}
+
+test("V80: een push-run en een geplande run van dezelfde commit deployen allebei naar productie, na elkaar in de groep deploy-production (V70)", () => {
+  for (const run of [MAIN, SCHEDULE, DISPATCH]) assert.equal(simulate(run, {})["deploy-production"], "success", run.event);
+  assert.equal(JOBS["deploy-production"]!.concurrency.group, "deploy-production");
+  assert.equal(JOBS["deploy-production"]!.concurrency.queue, "max");
+});
+
+test("V80: een handmatige start op een andere branch deployt niet naar productie en maakt geen issue, ook niet als een job rood is (V70)", () => {
+  for (const outcomes of [{}, ...SCHEDULED_JOBS.map((red) => ({ [red]: "failure" as const }))]) {
+    const results = simulate(DISPATCH_BRANCH, outcomes, false, EXPLORE_FAILED);
+    for (const name of ["deploy-production", "schedule-issue", ...PUSH_ONLY]) assert.equal(results[name], "skipped", `${JSON.stringify(outcomes)}: ${name}`);
+  }
+});
+
+test("V80: bij een push naar main draait de issue-job van de geplande run nooit; de verkenning en het E2E-issue blijven zoals voorheen (V70, V75)", () => {
+  assert.equal(simulate("push", {}).explore, "success");
+  const red = simulate("push", { e2e: "failure" });
+  assert.equal(red["e2e-issue"], "success");
+  assert.equal(red.explore, "success");
+  for (const outcomes of [{}, ...SCHEDULED_JOBS.map((job) => ({ [job]: "failure" as const }))]) {
+    assert.equal(simulate("push", outcomes)["schedule-issue"], "skipped", JSON.stringify(outcomes));
+  }
+});
+
+test("V80: bij een pull request draaien de productie-deploy, de verkenning en geen enkele issue-job, ook niet als een job rood is (V70)", () => {
+  for (const outcomes of [{}, ...SCHEDULED_JOBS.map((red) => ({ [red]: "failure" as const }))]) {
+    const results = simulate("pull", outcomes, false, EXPLORE_FAILED);
+    for (const name of ["deploy-production", "schedule-issue", ...PUSH_ONLY]) assert.equal(results[name], "skipped", `${JSON.stringify(outcomes)}: ${name}`);
+  }
+});
+
+test("V80: een geplande run en een handmatige start krijgen elk een eigen concurrency-groep per run, worden niet geannuleerd en annuleren geen push-run (V70)", () => {
+  const runs = [MAIN, SCHEDULE, DISPATCH, DISPATCH_BRANCH].map((run) => concurrencyOf(run));
+  assert.equal(new Set(runs.map((entry) => entry.group)).size, runs.length, "twee runs delen een groep");
+  for (const entry of runs) assert.equal(entry.cancel, false);
+  assert.notEqual(concurrencyOf(SCHEDULE).group, concurrencyOf({ ...SCHEDULE, runId: "9999" }).group);
+  assert.equal(concurrencyOf(SCHEDULE).group, "pipeline-1003");
 });

@@ -7,10 +7,13 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /*
- * De twee scripts van de pipeline onder .github/scripts/ (spec §7, rij "E2E"; besluit V70):
+ * De scripts van de pipeline onder .github/scripts/ (spec §7, rijen "E2E", "Exploratief" en
+ * "Geplande run"; besluiten V70, V75 en V80):
  *
  * - main-head.sh: is de commit van deze run nog de laatste commit van main?
  * - e2e-issue.sh: maakt één issue voor een commit op main waarvan de E2E-tests falen.
+ * - explore-issue.sh: maakt één issue voor een commit op main waarvan de verkenning faalt.
+ * - schedule-issue.sh: maakt het issue van een rode geplande run, of een reactie daarop.
  *
  * De tests draaien de scripts echt, met bash. `main-head.sh` praat met een git-repository
  * in een tijdelijke map; `e2e-issue.sh` krijgt een nagemaakte `gh` op het PATH die alleen
@@ -170,7 +173,8 @@ const RUN_URL = "https://github.example/eigenaar/repo/actions/runs/4242";
 
 /**
  * Draait e2e-issue.sh met een nagemaakte `gh`. Die schrijft elke aanroep als JSON-regel
- * weg. Op `gh issue list` antwoordt hij met `list.stdout` en eindigt hij met `list.status`.
+ * weg. Op `gh issue list` antwoordt hij met `list.stdout` en eindigt hij met `list.status`; op
+ * `gh api` met `FAKE_GH_API_STDOUT` en `FAKE_GH_API_STATUS` uit `env`.
  */
 function e2eIssue(
   list: { stdout: string; status?: number },
@@ -191,6 +195,10 @@ function e2eIssue(
       `if (args[0] === "issue" && args[1] === "list") {`,
       `  process.stdout.write(process.env.FAKE_GH_LIST_STDOUT);`,
       `  process.exit(Number(process.env.FAKE_GH_LIST_STATUS));`,
+      `}`,
+      `if (args[0] === "api") {`,
+      `  process.stdout.write(process.env.FAKE_GH_API_STDOUT ?? "");`,
+      `  process.exit(Number(process.env.FAKE_GH_API_STATUS ?? "0"));`,
       `}`,
     ].join("\n"),
   );
@@ -331,6 +339,131 @@ test("ALG: explore-issue.sh faalt zonder issue te maken als het zoeken mislukt o
   }
   for (const name of ["GITHUB_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_RUN_ID"]) {
     const result = exploreIssue({ stdout: "0\n" }, { [name]: "" });
+    assert.notEqual(result.status, 0, name);
+    assert.deepEqual(result.calls, [], name);
+  }
+});
+
+// --- schedule-issue.sh (spec §7, rij "Geplande run"; besluit V80) -------------------------------
+
+const SCHEDULE_TITLE = "Geplande run faalt op main";
+
+/**
+ * Draait schedule-issue.sh. `started` is wat `gh api` als starttijd van de run teruggeeft
+ * (`run_started_at`); `list` wat `gh issue list` teruggeeft: het nummer van het open issue met
+ * precies de titel, of 0.
+ */
+const scheduleIssue = (list: { stdout: string; status?: number }, started: string | { stdout: string; status: number } = "2027-01-10T03:17:42Z", env: Record<string, string> = {}) =>
+  e2eIssue(
+    list,
+    typeof started === "string"
+      ? { FAKE_GH_API_STDOUT: `${started}\n`, ...env }
+      : { FAKE_GH_API_STDOUT: started.stdout, FAKE_GH_API_STATUS: String(started.status), ...env },
+    "schedule-issue.sh",
+  );
+
+const comments = (calls: string[][]): string[][] => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
+
+test("V80: schedule-issue.sh maakt een issue met label bug en de titel, met de Amsterdamse datum van de start van de run, de volledige sha en de link naar de run, als er geen open issue is", () => {
+  const result = scheduleIssue({ stdout: "0\n" });
+  assert.equal(result.status, 0, result.stderr);
+  const created = creates(result.calls);
+  assert.equal(created.length, 1);
+  assert.deepEqual(comments(result.calls), []);
+  const call = created[0] ?? [];
+  assert.equal(flag(call, "--title"), SCHEDULE_TITLE);
+  assert.equal(flag(call, "--label"), "bug");
+  assert.equal(flag(call, "--repo"), "eigenaar/repo");
+  const body = flag(call, "--body") ?? "";
+  assert.ok(body.includes("2027-01-10"), body);
+  assert.ok(body.includes(SHA), body);
+  assert.ok(body.includes(RUN_URL), body);
+});
+
+test("V80: schedule-issue.sh vraagt de starttijd van deze run op en zoekt een open issue met precies de titel, in dezelfde repository", () => {
+  const result = scheduleIssue({ stdout: "0\n" });
+  assert.deepEqual(result.calls.map((call) => call.slice(0, 2).join(" ")), [`api repos/eigenaar/repo/actions/runs/4242`, "issue list", "issue create"]);
+  const api = result.calls[0] ?? [];
+  assert.equal(flag(api, "--jq"), ".run_started_at");
+  const list = result.calls[1] ?? [];
+  assert.equal(flag(list, "--state"), "open");
+  assert.equal(flag(list, "--repo"), "eigenaar/repo");
+  assert.ok(flag(list, "--search")?.includes(`"${SCHEDULE_TITLE}"`), flag(list, "--search"));
+  // De zoekopdracht van GitHub vindt ook titels die erop lijken, zoals "Geplande run faalt op main (oud)"; alleen een gelijke titel telt.
+  const jq = flag(list, "--jq") ?? "";
+  assert.ok(jq.includes(`select(.title == "${SCHEDULE_TITLE}")`), jq);
+  assert.ok(jq.includes(".number"), jq);
+});
+
+test("V80: schedule-issue.sh plaatst één reactie op het open issue met de titel, met de Amsterdamse datum, de volledige sha en de link naar de run, en maakt geen nieuw issue", () => {
+  const result = scheduleIssue({ stdout: "117\n" }, "2027-01-11T03:21:00Z");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(creates(result.calls), []);
+  const commented = comments(result.calls);
+  assert.equal(commented.length, 1);
+  const call = commented[0] ?? [];
+  assert.equal(call[2], "117");
+  assert.equal(flag(call, "--repo"), "eigenaar/repo");
+  const body = flag(call, "--body") ?? "";
+  assert.ok(body.includes("2027-01-11"), body);
+  assert.ok(body.includes(SHA), body);
+  assert.ok(body.includes(RUN_URL), body);
+});
+
+/** De starttijd van de run (UTC) en de Amsterdamse datum die het issue noemt. */
+const START_DATES: Array<[started: string, date: string, why: string]> = [
+  ["2027-01-10T22:50:00Z", "2027-01-10", "23:50 wintertijd"],
+  ["2027-01-10T22:59:59Z", "2027-01-10", "23:59:59 wintertijd"],
+  ["2027-01-10T23:00:00Z", "2027-01-11", "middernacht wintertijd"],
+  ["2027-07-01T21:59:59Z", "2027-07-01", "23:59:59 zomertijd"],
+  ["2027-07-01T22:00:00Z", "2027-07-02", "middernacht zomertijd"],
+  ["2027-07-01T03:17:00Z", "2027-07-01", "05:17 zomertijd"],
+];
+
+for (const [started, date, why] of START_DATES) {
+  test(`V80: schedule-issue.sh noemt bij een run die om ${started} start (${why}) de Amsterdamse datum ${date}`, () => {
+    for (const list of ["0\n", "5\n"]) {
+      const result = scheduleIssue({ stdout: list }, started);
+      assert.equal(result.status, 0, result.stderr);
+      const call = [...creates(result.calls), ...comments(result.calls)][0] ?? [];
+      const body = flag(call, "--body") ?? "";
+      assert.ok(body.includes(date), body);
+      const utc = started.slice(0, 10);
+      if (utc !== date) assert.ok(!body.includes(utc), `het issue noemt de UTC-datum: ${body}`);
+    }
+  });
+}
+
+test("V80: schedule-issue.sh noemt de datum van de start van de run, niet die van het moment waarop het script draait", () => {
+  // Een run die om 22:50 UTC start, en een issue-job die na middernacht Amsterdamse tijd draait:
+  // het script rekent niet met de klok van de runner. Vandaag is geen van beide datums.
+  const result = scheduleIssue({ stdout: "0\n" }, "2027-01-10T22:50:00Z", { TZ: "Pacific/Kiritimati" });
+  const body = flag(creates(result.calls)[0] ?? [], "--body") ?? "";
+  assert.ok(body.includes("2027-01-10"), body);
+  assert.ok(!body.includes("2027-01-11"), body);
+});
+
+test("V80: schedule-issue.sh faalt zonder issue of reactie als het zoeken mislukt of geen nummer oplevert", () => {
+  for (const list of [{ stdout: "", status: 1 }, { stdout: "0\n", status: 1 }, { stdout: "3\n", status: 1 }, { stdout: "" }, { stdout: "geen getal\n" }, { stdout: "-1\n" }, { stdout: "3 4\n" }]) {
+    const result = scheduleIssue(list);
+    assert.notEqual(result.status, 0, JSON.stringify(list));
+    assert.deepEqual(creates(result.calls), [], JSON.stringify(list));
+    assert.deepEqual(comments(result.calls), [], JSON.stringify(list));
+  }
+});
+
+test("V80: schedule-issue.sh faalt zonder issue of reactie als de starttijd van de run niet op te vragen is of geen tijdstip is", () => {
+  for (const started of [{ stdout: "", status: 1 }, { stdout: "2027-01-10T03:17:42Z\n", status: 1 }, { stdout: "", status: 0 }, { stdout: "null\n", status: 0 }, { stdout: "gisteren\n", status: 0 }, { stdout: "2027-01-10\n", status: 0 }, { stdout: "2027-01-10T03:17:42Z; rm -rf /\n", status: 0 }]) {
+    const result = scheduleIssue({ stdout: "0\n" }, started);
+    assert.notEqual(result.status, 0, JSON.stringify(started));
+    assert.deepEqual(creates(result.calls), [], JSON.stringify(started));
+    assert.deepEqual(comments(result.calls), [], JSON.stringify(started));
+  }
+});
+
+test("V80: schedule-issue.sh faalt zonder gh aan te roepen als de gegevens van de run ontbreken", () => {
+  for (const name of ["GITHUB_SHA", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_RUN_ID"]) {
+    const result = scheduleIssue({ stdout: "0\n" }, undefined, { [name]: "" });
     assert.notEqual(result.status, 0, name);
     assert.deepEqual(result.calls, [], name);
   }
