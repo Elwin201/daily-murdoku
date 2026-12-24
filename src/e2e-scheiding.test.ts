@@ -94,7 +94,19 @@ interface Listing {
     filteredProjects?: { name: string; use: { baseURL?: string; trace?: unknown } }[];
     webServer: { command: string; url: string } | null;
   };
-  suites: { file: string; specs: { title: string; file: string; tests: { projectName: string }[] }[] }[];
+  suites: ListedSuite[];
+}
+
+/** Een suite in de uitvoer van `playwright test --list`; een `test.describe` is een geneste suite. */
+interface ListedSuite {
+  file: string;
+  specs: { title: string; file: string; tests: { projectName: string }[] }[];
+  suites?: ListedSuite[];
+}
+
+/** Alle specs van een suite, ook die in geneste suites (`test.describe`). */
+function allSpecs(suite: ListedSuite): ListedSuite["specs"] {
+  return [...suite.specs, ...(suite.suites ?? []).flatMap(allSpecs)];
 }
 
 /** De uitvoer van `playwright test --list`. `start` wordt alleen aangeroepen als dat veilig is. */
@@ -249,7 +261,14 @@ test("ALG: een gestart proces dat blijft hangen wordt na de tijdgrens afgebroken
   assert.throws(() => listWith(readConfig(), {}, () => killed), /afgebroken/);
 });
 
-test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports", () => {
+/**
+ * Specs die maar in één project draaien. productiecontrole-valt-om.spec.ts start de
+ * productiecontrole zelf als kindproces, in haar eigen viewport; de viewport van het project
+ * doet er voor deze test niet toe, dus draait hij alleen in chromium-1280x800.
+ */
+const SINGLE_PROJECT: Record<string, string> = { "productiecontrole-valt-om.spec.ts": "chromium-1280x800" };
+
+test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports, behalve productiecontrole-valt-om.spec.ts (alleen chromium-1280x800)", () => {
   const report = list();
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.config.projects.map((project) => project.name).sort(), [
@@ -262,10 +281,16 @@ test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee p
 
   const files = report.suites.map((suite) => `e2e/${suite.file}`).sort();
   assert.deepEqual(files, e2eFiles().filter((file) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(file)));
-  const specs = report.suites.flatMap((suite) => suite.specs);
+  const specs = report.suites.flatMap((suite) => allSpecs(suite).map((spec) => ({ file: suite.file, spec })));
   assert.ok(specs.length >= 1, "Playwright vindt geen enkele test");
-  for (const spec of specs) {
-    assert.deepEqual(spec.tests.map((t) => t.projectName).sort(), ["chromium-1280x800", "chromium-390x844"], spec.title);
+  for (const { file, spec } of specs) {
+    const single = SINGLE_PROJECT[file];
+    const expected = single === undefined ? ["chromium-1280x800", "chromium-390x844"] : [single];
+    assert.deepEqual(spec.tests.map((t) => t.projectName).sort(), expected, `${file}: ${spec.title}`);
+  }
+  // Elke uitzondering bestaat en heeft tests, zodat een hernoemd bestand niet stil weer in beide projecten draait.
+  for (const file of Object.keys(SINGLE_PROJECT)) {
+    assert.ok(specs.some((entry) => entry.file === file), `${file} heeft geen tests`);
   }
 });
 

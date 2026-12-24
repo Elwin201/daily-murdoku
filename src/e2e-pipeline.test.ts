@@ -607,10 +607,10 @@ test("UI-PREVIEW: deploy-production bouwt zelf een productiebuild van de commit,
     "npm ci",
     "npm run build",
     "bash .github/scripts/production-site-check.sh public",
+    "npx playwright install --with-deps --only-shell chromium",
     "actions/configure-pages",
     "actions/upload-pages-artifact",
     "actions/deploy-pages",
-    "npx playwright install --with-deps --only-shell chromium",
     "npm run test:e2e:productie",
     `echo "check_failed=true" >> "$GITHUB_OUTPUT"`,
   ]);
@@ -622,6 +622,16 @@ test("UI-PREVIEW: deploy-production bouwt zelf een productiebuild van de commit,
   assert.doesNotMatch(withoutSwitch, /VERCEL|build:preview|deploy-preview|E2E_BASE_URL|environment=preview/i);
   for (const step of production.steps) assert.equal(step.maps.env?.VERCEL_ENV, undefined);
   assert.equal(production.maps.env, undefined);
+});
+
+test("ALG: deploy-production installeert Chromium vóór configure-pages, de upload en de deploy, zodat een mislukte installatie de deploy tegenhoudt in plaats van na de deploy te falen (V83)", () => {
+  const install = stepIndex("deploy-production", (s) => /\bplaywright install\b/.test(s.fields.run ?? ""), "playwright install");
+  for (const name of ["configure-pages", "upload-pages-artifact", "deploy-pages"]) {
+    const pages = stepIndex("deploy-production", (s) => s.fields.uses?.startsWith(`actions/${name}@`) ?? false, name);
+    assertInOrder([install, pages]);
+  }
+  const check = stepIndex("deploy-production", (s) => s.fields.run === "npm run test:e2e:productie", "test:e2e:productie");
+  assertInOrder([install, check]);
 });
 
 test("V83: deploy-production deployt met de Pages-actions van GitHub in de environment github-pages, met de page_url van de deploy als URL", () => {
