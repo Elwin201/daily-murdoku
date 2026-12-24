@@ -33,11 +33,11 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 | Poort voor de puzzels van de dag | `npm run gate:daily` |
 | Preview-build bouwen (met testpuzzels) | `npm run build:preview` |
 | Gebouwde site in `public/` lokaal serveren | `npm run serve` |
-| E2E, volledige suite (serveert zelf `public/`, bouw eerst met `build:preview`; tegen een andere site met `E2E_BASE_URL`) | `npm run test:e2e` |
-| E2E-rooktest (één viewport) | `npm run test:e2e:rooktest` |
+| E2E, volledige suite (serveert zelf `public/`, bouw eerst met `npm run build:preview`; tegen een andere site met `E2E_BASE_URL`, dan ook `VERCEL_AUTOMATION_BYPASS_SECRET`) | `npm run test:e2e` |
+| E2E-rooktest (één viewport; zonder `E2E_BASE_URL` tegen de lokaal geserveerde `public/`, bouw eerst met `npm run build:preview`; met `E2E_BASE_URL` ook `VERCEL_AUTOMATION_BYPASS_SECRET`) | `npm run test:e2e:rooktest` |
 | Property-test met `PROPERTY_SEEDS` seeds (standaard 1000) | `npm run test:property` |
 | Rapport van de property-test | `npm run property:report` |
-| Exploratieve E2E (tegen `EXPLORE_BASE_URL`, met de Claude CLI) | `npm run explore` |
+| Exploratieve E2E (met de Claude CLI; tegen `EXPLORE_BASE_URL`: een Vercel-preview-deploy met `VERCEL_AUTOMATION_BYPASS_SECRET`, of lokaal `http://127.0.0.1:<poort>/`; vereist ook `EXPLORE_MCP_BIN`, `EXPLORE_OUT_DIR` en `EXPLORE_CONFIG_DIR`) | `npm run explore` |
 | Site bouwen | `npm run build` |
 | E2E-productiecontrole (één viewport; zonder `E2E_PRODUCTION_URL` tegen een lokaal geserveerde productiebuild onder `/daily-murdoku/`, bouw eerst met `npm run build`; met `E2E_PRODUCTION_URL` tegen die site, zonder geheim) | `npm run test:e2e:productie` |
 | Pipeline van een PR volgen | `gh pr checks <nr> --watch` |
@@ -50,8 +50,8 @@ Een wijziging is pas klaar als `npm run typecheck`, `npm run lint` en `npm test`
 ## Stack en structuur
 - Node.js 26 (`.nvmrc`), TypeScript 7 strict, ES modules (`"type": "module"`, imports met `.js`-extensie).
 - Tests: de ingebouwde `node:test`-runner en `node:assert/strict`. Testbestanden staan naast de code als `*.test.ts`.
-- `src/`: broncode. `docs/spec/`: specificaties. `.github/workflows/pipeline.yml`: CI met deploy naar Vercel.
-- Deploys: een PR krijgt een preview-URL op Vercel (achter Vercel-login), `main` gaat naar productie: https://daily-murdoku.vercel.app
+- `src/`: broncode. `docs/spec/`: specificaties. `.github/workflows/pipeline.yml`: CI met deploy naar GitHub Pages (productie) en, als de schakelaar aan staat, naar Vercel (preview).
+- Deploys: `main` gaat naar productie op GitHub Pages: https://elwin201.github.io/daily-murdoku/. Na elke productie-deploy draait de productiecontrole tegen productie. Een PR krijgt alleen een preview-URL op Vercel (achter Vercel-login) als de repo-variabele `VERCEL_ENABLED` op `true` staat; anders is de preview alleen de lokale preview-build (`npm run build:preview && npm run serve`), waartegen CI de volledige E2E-suite draait.
 
 ## Rollen
 Elke stap van het proces heeft een eigen agent in `.claude/agents/` en een werkwijze als skill in `.claude/skills/`:
