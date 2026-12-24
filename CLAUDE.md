@@ -39,6 +39,7 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 | Rapport van de property-test | `npm run property:report` |
 | Exploratieve E2E (met de Claude CLI; tegen `EXPLORE_BASE_URL`: een Vercel-preview-deploy met `VERCEL_AUTOMATION_BYPASS_SECRET`, of lokaal `http://127.0.0.1:<poort>/`; vereist ook `EXPLORE_MCP_BIN`, `EXPLORE_OUT_DIR` en `EXPLORE_CONFIG_DIR`) | `npm run explore` |
 | Site bouwen | `npm run build` |
+| E2E-productiecontrole (één viewport; zonder `E2E_PRODUCTION_URL` tegen een lokaal geserveerde productiebuild onder `/daily-murdoku/`, bouw eerst met `npm run build`; met `E2E_PRODUCTION_URL` tegen die site, zonder geheim) | `npm run test:e2e:productie` |
 | Pipeline van een PR volgen | `gh pr checks <nr> --watch` |
 | Fout-log van een run | `gh run view <run-id> --log-failed` |
 

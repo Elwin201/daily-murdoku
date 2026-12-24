@@ -69,6 +69,9 @@ test("ALG: alleen een preview-URL is een doel: nooit productie, nooit een andere
   for (const bad of [
     "https://daily-murdoku.vercel.app/",
     "https://daily-murdoku.vercel.app",
+    // Productie op GitHub Pages (besluit V83).
+    "https://elwin201.github.io/daily-murdoku/",
+    "https://elwin201.github.io/",
     "https://example.com/",
     "http://daily-murdoku-abc.vercel.app/",
     "https://daily-murdoku-abc.vercel.app/?x-vercel-protection-bypass=1",

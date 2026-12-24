@@ -20,6 +20,7 @@ import { readFileSync } from "node:fs";
  *  - failure(): een job waar de job direct of indirect op wacht, is mislukt (een stap: een
  *    stap ervoor).
  *  - Een job met een onvervulde `if` is overgeslagen (`skipped`).
+ *  - Een repo-variabele die niet bestaat (`vars.X`), is een lege tekst.
  * Alleen een echte run bewijst dat GitHub dit zo doet; die controle staat in het PR-verslag.
  */
 
@@ -165,6 +166,7 @@ interface StepInfo {
   id?: string;
   condition?: string;
   run?: string;
+  uses?: string;
 }
 
 interface JobInfo {
@@ -225,10 +227,11 @@ function readWorkflow(text: string): { concurrency: Record<string, string>; jobs
         if (!current) return;
         const info: StepInfo = {};
         for (const entry of current) {
-          const match = /^(?:- )?(id|if|run):\s+(.*)$/.exec(entry.trim());
+          const match = /^(?:- )?(id|if|run|uses):\s+(.*)$/.exec(entry.trim());
           if (match?.[1] === "id") info.id = unquote(match[2]!);
           if (match?.[1] === "if") info.condition = unquote(match[2]!);
           if (match?.[1] === "run") info.run = match[2];
+          if (match?.[1] === "uses") info.uses = match[2]!.replace(/@.*$/, "");
         }
         steps.push(info);
       };
@@ -305,6 +308,7 @@ test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vorme
     "e2e-rooktest",
     "explore",
     "explore-issue",
+    "production-check-issue",
     "property",
     "property-report",
     "quality",
@@ -322,26 +326,39 @@ interface Run {
   readonly event: string;
   readonly ref: string;
   readonly runId: string;
+  /**
+   * De waarde van de repo-variabele VERCEL_ENABLED, de schakelaar voor Vercel (besluit V83);
+   * een lege tekst als de variabele niet bestaat.
+   */
+  readonly vercel: string;
 }
 
-const MAIN: Run = { event: "push", ref: "refs/heads/main", runId: "1001" };
-const PULL: Run = { event: "pull_request", ref: "refs/pull/7/merge", runId: "1002" };
+/*
+ * De runs hieronder hebben de schakelaar voor Vercel aan, zoals de pipeline was vóór V83: zo
+ * blijven de tests van de preview-deploy, de rooktest en de verkenning gelden. `off(run)` is
+ * dezelfde run met de schakelaar uit, de standaard van de repo.
+ */
+const MAIN: Run = { event: "push", ref: "refs/heads/main", runId: "1001", vercel: "true" };
+const PULL: Run = { event: "pull_request", ref: "refs/pull/7/merge", runId: "1002", vercel: "true" };
 /** De geplande run (V80): GitHub start hem op de standaardbranch, main. */
-const SCHEDULE: Run = { event: "schedule", ref: "refs/heads/main", runId: "1003" };
+const SCHEDULE: Run = { event: "schedule", ref: "refs/heads/main", runId: "1003", vercel: "true" };
 /** Een handmatige start op main (V80). */
-const DISPATCH: Run = { event: "workflow_dispatch", ref: "refs/heads/main", runId: "1004" };
+const DISPATCH: Run = { event: "workflow_dispatch", ref: "refs/heads/main", runId: "1004", vercel: "true" };
 /** Een handmatige start op een andere branch (V80): die deployt niet naar productie en maakt geen issue. */
-const DISPATCH_BRANCH: Run = { event: "workflow_dispatch", ref: "refs/heads/feature/x", runId: "1005" };
+const DISPATCH_BRANCH: Run = { event: "workflow_dispatch", ref: "refs/heads/feature/x", runId: "1005", vercel: "true" };
+
+/** Dezelfde run met de schakelaar voor Vercel uit: de variabele ontbreekt, of heeft een andere waarde dan `true`, in welke hoofdletters ook (V83). */
+const off = (run: Run, vercel = ""): Run => ({ ...run, vercel });
 
 function githubLookup(run: Run): Record<string, string> {
-  return { "github.event_name": run.event, "github.ref": run.ref, "github.run_id": run.runId };
+  return { "github.event_name": run.event, "github.ref": run.ref, "github.run_id": run.runId, "vars.VERCEL_ENABLED": run.vercel };
 }
 
 /**
  * Laat een run draaien. `outcomes` zegt hoe een job afloopt als hij draait (standaard
  * geslaagd). Een run die is geannuleerd, annuleert ook zijn lopende job. `outputs` zijn de
  * outputs van jobs, zoals `{ "needs.explore.outputs.failed": "true" }`; een output die er niet
- * staat, is leeg.
+ * staat, of van een job die is overgeslagen, is leeg.
  */
 function simulate(
   kind: "push" | "pull" | Run,
@@ -359,7 +376,11 @@ function simulate(
       if (results[name] !== undefined || !found.needs.every((need) => results[need] !== undefined)) continue;
       progress = true;
       const lookup = { ...githubLookup(run), ...outputs };
-      for (const need of found.needs) lookup[`needs.${need}.result`] = results[need]!;
+      for (const need of found.needs) {
+        lookup[`needs.${need}.result`] = results[need]!;
+        // Een job die niet draaide, heeft geen outputs.
+        if (results[need] === "skipped") for (const key of Object.keys(lookup)) if (key.startsWith(`needs.${need}.outputs.`)) delete lookup[key];
+      }
       const context: Context = {
         lookup,
         success: found.needs.every((need) => results[need] === "success"),
@@ -582,48 +603,78 @@ test("ALG: de productie-deploy wacht zelf op de poort, niet alleen via de previe
 
 // --- De stappen van deploy-production -------------------------------------------------------
 
-/** Welke stappen van een job draaien als de stap `failing` faalt of de output van een stap gegeven is. */
-function runSteps(job: string, outputs: Record<string, string>, failing?: string): { ran: StepInfo[]; failed: boolean } {
+/**
+ * Welke stappen van een job draaien als de stap waarvoor `failing` waar is faalt, met de gegeven
+ * outputs van stappen. Elke stap krijgt `steps.<id>.outcome`: `success`, `failure` of `skipped`.
+ */
+function runSteps(job: string, outputs: Record<string, string>, failing: (step: StepInfo) => boolean = () => false): { ran: StepInfo[]; failed: boolean } {
   const lookup: Record<string, string> = {};
   for (const [key, value] of Object.entries(outputs)) lookup[`steps.${key}`] = value;
   const done: StepInfo[] = [];
   let failed = false;
   for (const step of JOBS[job]!.steps) {
     const context: Context = { lookup, success: !failed, failure: failed, cancelled: false };
-    if (!(step.condition === undefined ? holds("success()", context) : holds(step.condition, context))) continue;
+    const runs = step.condition === undefined ? holds("success()", context) : holds(step.condition, context);
+    if (step.id !== undefined) lookup[`steps.${step.id}.outcome`] = !runs ? "skipped" : failing(step) ? "failure" : "success";
+    if (!runs) continue;
     done.push(step);
-    if (step.id !== undefined && step.id === failing) failed = true;
+    if (failing(step)) failed = true;
   }
   return { ran: done, failed };
 }
 
-const vercelSteps = (steps: StepInfo[]): string[] => steps.filter((step) => /\bvercel\b/.test(step.run ?? "")).map((step) => step.run ?? "");
+const step = (what: string) => (info: StepInfo): boolean => info.run === what || info.uses === what || info.id === what;
+/** De stappen die bouwen, naar GitHub Pages deployen of productie controleren (V83). */
+const BUILD = "npm run build";
+const SITE_CHECK = "bash .github/scripts/production-site-check.sh public";
+const UPLOAD = "actions/upload-pages-artifact";
+const DEPLOY = "actions/deploy-pages";
+const CHECK = "npm run test:e2e:productie";
+const VERDICT = `echo "check_failed=true" >> "$GITHUB_OUTPUT"`;
+const PRODUCTION_WORK = [BUILD, SITE_CHECK, UPLOAD, DEPLOY, CHECK];
+const did = (steps: StepInfo[]): string[] => steps.map((info) => info.run ?? info.uses ?? "?").filter((what) => [...PRODUCTION_WORK, VERDICT].includes(what));
 
-test("ALG: deploy-production bouwt en deployt als zijn commit de laatste van main is (V70)", () => {
+test("ALG: deploy-production bouwt, controleert de site, deployt naar GitHub Pages en draait daarna de productiecontrole als zijn commit de laatste van main is (V70, V83)", () => {
   const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "true" });
   assert.equal(failed, false);
-  assert.equal(steps.length, JOBS["deploy-production"]!.steps.length, "een stap is overgeslagen");
-  const commands = vercelSteps(steps);
-  assert.ok(commands.some((command) => /vercel build --prod/.test(command)));
-  assert.ok(commands.some((command) => /vercel deploy --prebuilt --prod/.test(command)));
+  assert.deepEqual(did(steps), PRODUCTION_WORK);
+  assert.equal(steps.length, JOBS["deploy-production"]!.steps.length - 1, "een stap is overgeslagen, of de melding van een rode controle draait");
 });
 
-test("ALG: deploy-production slaat alle stappen van Vercel over en slaagt als zijn commit niet meer de laatste van main is (V70)", () => {
+test("ALG: deploy-production slaat de build, de upload, de deploy en de productiecontrole over en slaagt als zijn commit niet meer de laatste van main is (V70, V83)", () => {
   const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "false" });
   assert.equal(failed, false, "de job is rood");
-  assert.deepEqual(vercelSteps(steps), []);
-  assert.ok(steps.some((step) => step.id === "head"), "de controle zelf draait niet");
+  assert.deepEqual(did(steps), []);
+  assert.ok(steps.some((info) => info.id === "head"), "de controle zelf draait niet");
 });
 
-test("ALG: deploy-production deployt niet als de controle zelf mislukt: de job is rood (V70)", () => {
-  const { ran: steps, failed } = runSteps("deploy-production", {}, "head");
+test("ALG: deploy-production deployt niet als de controle van main zelf mislukt of niets meldt: de job is dan rood of doet niets (V70)", () => {
+  const red = runSteps("deploy-production", {}, step("head"));
+  assert.equal(red.failed, true);
+  assert.deepEqual(did(red.ran), []);
+  assert.deepEqual(did(runSteps("deploy-production", {}).ran), []);
+});
+
+test("G-4: een mislukte build of een site met testpuzzels of oplossing houdt de upload en de deploy tegen, en dan draait geen productiecontrole (UI-PREVIEW, V83)", () => {
+  for (const red of [BUILD, SITE_CHECK]) {
+    const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "true" }, step(red));
+    assert.equal(failed, true, red);
+    assert.deepEqual(did(steps), PRODUCTION_WORK.slice(0, PRODUCTION_WORK.indexOf(red) + 1), red);
+  }
+});
+
+test("V83: een mislukte upload of deploy naar GitHub Pages is een rode job zonder productiecontrole en zonder melding dat de controle faalde", () => {
+  for (const red of [UPLOAD, DEPLOY]) {
+    const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "true" }, step(red));
+    assert.equal(failed, true, red);
+    assert.ok(!did(steps).includes(CHECK) && !did(steps).includes(VERDICT), red);
+  }
+});
+
+test("V83: een rode productiecontrole maakt de job rood en meldt check_failed, nadat de deploy al gebeurd is", () => {
+  const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "true" }, step(CHECK));
   assert.equal(failed, true);
-  assert.deepEqual(vercelSteps(steps), []);
-});
-
-test("ALG: deploy-production deployt niet als de controle niets meldt (V70)", () => {
-  const { ran: steps } = runSteps("deploy-production", {});
-  assert.deepEqual(vercelSteps(steps), []);
+  assert.deepEqual(did(steps), [...PRODUCTION_WORK, VERDICT]);
 });
 
 // --- Concurrency (V70) -----------------------------------------------------------------------
@@ -691,11 +742,11 @@ test("V80: de jobs van de geplande run zijn alle jobs behalve de verkenning en d
   for (const name of [...E2E_PARTS, "deploy-preview", "deploy-production", "quality", "static", "daily-gate", "property", "property-report"]) {
     assert.ok(SCHEDULED_JOBS.includes(name), name);
   }
-  for (const name of ["explore", "explore-issue", "e2e-issue", "schedule-issue"]) assert.ok(!SCHEDULED_JOBS.includes(name), name);
+  for (const name of ["explore", "explore-issue", "e2e-issue", "schedule-issue", "production-check-issue"]) assert.ok(!SCHEDULED_JOBS.includes(name), name);
 });
 
-/** De jobs die alleen bij een push naar main iets doen (V70, V75). */
-const PUSH_ONLY = ["e2e-issue", "explore", "explore-issue"];
+/** De jobs die alleen bij een push naar main iets doen (V70, V75, V83). */
+const PUSH_ONLY = ["e2e-issue", "explore", "explore-issue", "production-check-issue"];
 
 for (const [what, run] of SCHEDULED) {
   test(`UI-DAILY: bij een ${what} met alles groen: dezelfde jobs als bij een push, met productie, zonder verkenning en zonder issue (V70, V80)`, () => {
@@ -765,13 +816,13 @@ for (const [what, run] of SCHEDULED) {
   });
 
   test(`V80: een ${what} van een commit die niet meer de laatste van main is: deploy-production slaagt zonder te deployen, en er komt geen issue (V70)`, () => {
-    // De job draait en slaagt; main-head.sh meldt latest=false en de stappen van Vercel vallen weg.
+    // De job draait en slaagt; main-head.sh meldt latest=false en de build, de deploy en de controle vallen weg.
     const results = simulate(run, {});
     assert.equal(results["deploy-production"], "success");
     assert.equal(results["schedule-issue"], "skipped");
     const { ran: steps, failed } = runSteps("deploy-production", { "head.outputs.latest": "false" });
     assert.equal(failed, false);
-    assert.deepEqual(vercelSteps(steps), []);
+    assert.deepEqual(did(steps), []);
   });
 }
 
@@ -842,5 +893,134 @@ test("V75, V80: bij een geplande run of handmatige start maken de issue-jobs van
       const results = simulate(run, outcomes, false, EXPLORE_FAILED);
       for (const name of PUSH_ONLY) assert.equal(results[name], "skipped", `${what}: ${JSON.stringify(outcomes)}: ${name}`);
     }
+  }
+});
+
+// --- De schakelaar voor Vercel en de productiecontrole (besluit V83) --------------------------
+
+/** De jobs achter de schakelaar voor Vercel. */
+const VERCEL_JOBS = ["deploy-preview", "e2e-rooktest", "explore"];
+/** De waarden van VERCEL_ENABLED die de schakelaar uit laten: de variabele ontbreekt, of is iets anders dan `true` (hoofdletters maken niet uit). */
+const OFF_VALUES = ["", "false", "0", "1", "yes", "aan", " true", "true ", "truee"];
+/** De jobs waar productie met Vercel uit op wacht. */
+const PRODUCTION_NEEDS = ["quality", "static", "daily-gate", "property", "property-report", "e2e"];
+const CHECK_FAILED = { "needs.deploy-production.outputs.check_failed": "true" };
+const ALL_RUNS: ReadonlyArray<readonly [string, Run]> = [
+  ["push naar main", MAIN],
+  ["pull request", PULL],
+  ["geplande run", SCHEDULE],
+  ["handmatige start op main", DISPATCH],
+  ["handmatige start op een andere branch", DISPATCH_BRANCH],
+];
+
+test("V83: met Vercel uit worden deploy-preview, e2e-rooktest en explore overgeslagen, bij elke soort run en elke waarde van de variabele behalve true, en komt er geen issue van de verkenning", () => {
+  for (const [what, run] of ALL_RUNS) {
+    for (const value of OFF_VALUES) {
+      const results = simulate(off(run, value), {}, false, EXPLORE_FAILED);
+      for (const name of VERCEL_JOBS) assert.equal(results[name], "skipped", `${what}, "${value}": ${name}`);
+      assert.equal(results["explore-issue"], "skipped", `${what}, "${value}"`);
+    }
+  }
+});
+
+test("V83: met Vercel uit en alles groen deployt een push naar main naar productie, na quality, static, de poort, de property-test met rapport en de volledige suite, zonder issue", () => {
+  const results = simulate(off(MAIN), {});
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-production", "e2e", "property", "property-report", "quality", "static"]);
+  for (const name of Object.keys(JOBS).filter((other) => other.endsWith("-issue"))) assert.equal(results[name], "skipped", name);
+});
+
+for (const [what, run] of [["push naar main", MAIN], ...SCHEDULED] as const) {
+  test(`V83: met Vercel uit houdt bij een ${what} elke rode of geannuleerde job waar productie op wacht de deploy tegen, ook typecheck, lint en CVE-check (V70, V82)`, () => {
+    for (const red of PRODUCTION_NEEDS) {
+      assert.equal(simulate(off(run), { [red]: "failure" })["deploy-production"], "skipped", `${red} rood`);
+      assert.equal(simulate(off(run), { [red]: "cancelled" }, true)["deploy-production"], "skipped", `${red} geannuleerd`);
+    }
+    // Geannuleerd terwijl alles waar productie op wacht al groen was.
+    assert.equal(simulate(off(run), {}, true)["deploy-production"], "skipped");
+  });
+}
+
+test("V83: met Vercel uit geeft een rode volledige suite bij een push naar main geen productie en precies één issue, dat van V70", () => {
+  const results = simulate(off(MAIN), { e2e: "failure" });
+  assert.equal(results["deploy-production"], "skipped");
+  assert.equal(results["e2e-rooktest"], "skipped");
+  assert.equal(results["e2e-issue"], "success");
+  assert.deepEqual(Object.entries(results).filter(([name, result]) => name.endsWith("-issue") && result !== "skipped").map(([name]) => name), ["e2e-issue"]);
+});
+
+test("V83: met Vercel uit geven rode quality of static geen issue, en blijft productie staan (V70, V82)", () => {
+  for (const red of ["quality", "static"]) {
+    const results = simulate(off(MAIN), { [red]: "failure" });
+    assert.equal(results["deploy-production"], "skipped", red);
+    for (const name of Object.keys(JOBS).filter((other) => other.endsWith("-issue"))) assert.equal(results[name], "skipped", `${red}: ${name}`);
+  }
+});
+
+test("V83: met Vercel aan wacht productie ook op de rooktest: rood, geannuleerd of overgeslagen omdat de preview-deploy rood was, dan geen productie (V70, V82)", () => {
+  for (const [what, run] of [["push naar main", MAIN], ...SCHEDULED] as const) {
+    assert.equal(simulate(run, {})["deploy-production"], "success", what);
+    assert.equal(simulate(run, { "e2e-rooktest": "failure" })["deploy-production"], "skipped", what);
+    assert.equal(simulate(run, { "e2e-rooktest": "cancelled" }, true)["deploy-production"], "skipped", what);
+    const previewRed = simulate(run, { "deploy-preview": "failure" });
+    assert.equal(previewRed["e2e-rooktest"], "skipped", what);
+    assert.equal(previewRed["deploy-production"], "skipped", what);
+    assert.equal(previewRed["e2e-issue"], "skipped", what);
+  }
+});
+
+test("V83: met Vercel aan of uit wacht productie op dezelfde jobs, behalve de rooktest", () => {
+  for (const red of PRODUCTION_NEEDS) {
+    for (const run of [MAIN, off(MAIN)]) assert.equal(simulate(run, { [red]: "failure" })["deploy-production"], "skipped", `${red}, Vercel "${run.vercel}"`);
+  }
+});
+
+test("V83: een rode productiecontrole bij een push naar main geeft één issue over de productiecontrole, met Vercel aan en uit, en geen E2E-issue", () => {
+  for (const run of [MAIN, off(MAIN)]) {
+    const results = simulate(run, { "deploy-production": "failure" }, false, CHECK_FAILED);
+    assert.equal(results["production-check-issue"], "success", run.vercel);
+    assert.equal(results["e2e-issue"], "skipped", run.vercel);
+    assert.equal(results["schedule-issue"], "skipped", run.vercel);
+  }
+});
+
+test("V83: zonder uitgevoerde productiecontrole geen issue over de productiecontrole: een rode deploy, een groene controle, een overgeslagen deploy of een geannuleerde run", () => {
+  for (const run of [MAIN, off(MAIN)]) {
+    assert.equal(simulate(run, { "deploy-production": "failure" })["production-check-issue"], "skipped", "rode deploy zonder controle");
+    assert.equal(simulate(run, {}, false, CHECK_FAILED)["production-check-issue"], "skipped", "groene job");
+    assert.equal(simulate(run, { e2e: "failure" }, false, CHECK_FAILED)["production-check-issue"], "skipped", "geen deploy");
+    assert.equal(simulate(run, { "deploy-production": "cancelled" }, true, CHECK_FAILED)["production-check-issue"], "skipped", "geannuleerd");
+  }
+});
+
+test("V83: bij de geplande run en een handmatige start op main geeft een rode deploy of productiecontrole alleen het issue van V80, met Vercel aan en uit", () => {
+  for (const [what, run] of SCHEDULED) {
+    for (const vercel of [run, off(run)]) {
+      for (const outputs of [{}, CHECK_FAILED]) {
+        const results = simulate(vercel, { "deploy-production": "failure" }, false, outputs);
+        const label = `${what}, Vercel "${vercel.vercel}", ${JSON.stringify(outputs)}`;
+        assert.equal(results["schedule-issue"], "success", label);
+        for (const name of PUSH_ONLY) assert.equal(results[name], "skipped", `${label}: ${name}`);
+      }
+      // Met Vercel uit geeft een overgeslagen Vercel-job geen issue.
+      assert.equal(simulate(off(run), {})["schedule-issue"], "skipped", what);
+    }
+  }
+});
+
+test("V83: bij een pull request en een handmatige start op een andere branch geen productie, geen productiecontrole en geen issue, met Vercel aan en uit", () => {
+  for (const run of [PULL, off(PULL), DISPATCH_BRANCH, off(DISPATCH_BRANCH)]) {
+    for (const outcomes of [{}, ...SCHEDULED_JOBS.map((red) => ({ [red]: "failure" as const }))]) {
+      const results = simulate(run, outcomes, false, { ...EXPLORE_FAILED, ...CHECK_FAILED });
+      for (const name of ["deploy-production", ...Object.keys(JOBS).filter((other) => other.endsWith("-issue"))]) {
+        assert.equal(results[name], "skipped", `${run.event} ${run.ref}, Vercel "${run.vercel}", ${JSON.stringify(outcomes)}: ${name}`);
+      }
+    }
+  }
+});
+
+test("V83: bij de schakelaar maken hoofdletters niet uit, zoals bij elke vergelijking in GitHub Actions: TRUE en True zetten Vercel ook aan", () => {
+  for (const value of ["TRUE", "True"]) {
+    const results = simulate(off(MAIN, value), {});
+    for (const name of VERCEL_JOBS) assert.equal(results[name], "success", `${value}: ${name}`);
   }
 });

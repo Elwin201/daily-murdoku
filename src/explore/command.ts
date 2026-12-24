@@ -28,12 +28,14 @@ export interface PreviewTarget {
   readonly origin: string;
 }
 
+/** De vroegere productie op Vercel; productie staat nu op GitHub Pages (besluit V83), en dat is geen vercel.app. */
 const PRODUCTION_HOST = "daily-murdoku.vercel.app";
 const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 
 /**
  * Controleert de URL waar de agent heen gaat: een preview-deploy van Vercel
- * (`https://daily-murdoku-….vercel.app`), nooit productie of een andere site. Lokaal, om de
+ * (`https://daily-murdoku-….vercel.app`), nooit productie (ook niet op GitHub Pages, V83) of een
+ * andere site. Lokaal, om de
  * runner uit te proberen, mag ook een lokaal geserveerde preview-build op 127.0.0.1. Tegen
  * Vercel is het bypass-geheim verplicht. Een foutmelding noemt nooit een waarde van een geheim.
  */

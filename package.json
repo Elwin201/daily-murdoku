@@ -13,9 +13,10 @@
     "gate:daily": "tsc && node dist/run-daily-gate.js",
     "test:e2e": "playwright test",
     "test:e2e:rooktest": "playwright test --project=chromium-1280x800 e2e/rooktest.spec.ts",
+    "test:e2e:productie": "playwright test --config=playwright.productie.config.ts",
     "explore": "tsc && node dist/explore/run.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json && tsc -p tsconfig.browser.json",
-    "lint": "biome lint --error-on-warnings src e2e playwright.config.ts",
+    "lint": "biome lint --error-on-warnings src e2e e2e-productie playwright.config.ts playwright.productie.config.ts",
     "audit": "npm audit --audit-level=high"
   },
   "keywords": [],

@@ -36,9 +36,11 @@ export default defineConfig({
         url: target.baseURL,
         reuseExistingServer: process.env.CI === undefined,
       },
-  // Alleen Chromium, in de twee viewports van UI-MOBILE.
+  // Alleen Chromium, in de twee viewports van UI-MOBILE. productiecontrole-valt-om.spec.ts start
+  // de productiecontrole zelf als kindproces, in haar eigen viewport; de viewport van het project
+  // doet er niet toe, dus draait dat bestand alleen in chromium-1280x800 (de tests blijven gelijk).
   projects: [
-    { name: "chromium-390x844", use: { browserName: "chromium", viewport: { width: 390, height: 844 } } },
+    { name: "chromium-390x844", testIgnore: "**/productiecontrole-valt-om.spec.ts", use: { browserName: "chromium", viewport: { width: 390, height: 844 } } },
     { name: "chromium-1280x800", use: { browserName: "chromium", viewport: { width: 1280, height: 800 } } },
   ],
 });

@@ -67,7 +67,7 @@ function settings(config: string, key: string): string[] {
  * Faalt als `playwright test --list` een unit-test zou kunnen laden. De controle leest
  * alleen de tekst van de configuratie en de omgeving, en start zelf niets.
  */
-function assertListIsSafe(config: string, env: NodeJS.ProcessEnv): void {
+function assertListIsSafe(config: string, env: NodeJS.ProcessEnv, testDir = "e2e", file = CONFIG): void {
   assert.equal(
     env[NESTED],
     undefined,
@@ -75,13 +75,13 @@ function assertListIsSafe(config: string, env: NodeJS.ProcessEnv): void {
   );
   assert.deepEqual(
     settings(config, "testDir"),
-    ['"e2e"'],
-    `${CONFIG} moet precies één keer testDir: "e2e" hebben, anders laadt Playwright de unit-tests`,
+    [`"${testDir}"`],
+    `${file} moet precies één keer testDir: "${testDir}" hebben, anders laadt Playwright de unit-tests`,
   );
   assert.deepEqual(
     settings(config, "testMatch"),
     ['"**/*.spec.ts"'],
-    `${CONFIG} moet precies één keer testMatch: "**/*.spec.ts" hebben, anders laadt Playwright ook *.test.ts`,
+    `${file} moet precies één keer testMatch: "**/*.spec.ts" hebben, anders laadt Playwright ook *.test.ts`,
   );
 }
 
@@ -94,12 +94,24 @@ interface Listing {
     filteredProjects?: { name: string; use: { baseURL?: string; trace?: unknown } }[];
     webServer: { command: string; url: string } | null;
   };
-  suites: { file: string; specs: { title: string; file: string; tests: { projectName: string }[] }[] }[];
+  suites: ListedSuite[];
+}
+
+/** Een suite in de uitvoer van `playwright test --list`; een `test.describe` is een geneste suite. */
+interface ListedSuite {
+  file: string;
+  specs: { title: string; file: string; tests: { projectName: string }[] }[];
+  suites?: ListedSuite[];
+}
+
+/** Alle specs van een suite, ook die in geneste suites (`test.describe`). */
+function allSpecs(suite: ListedSuite): ListedSuite["specs"] {
+  return [...suite.specs, ...(suite.suites ?? []).flatMap(allSpecs)];
 }
 
 /** De uitvoer van `playwright test --list`. `start` wordt alleen aangeroepen als dat veilig is. */
-function listWith(config: string, env: NodeJS.ProcessEnv, start: () => RunResult): Listing {
-  assertListIsSafe(config, env);
+function listWith(config: string, env: NodeJS.ProcessEnv, start: () => RunResult, testDir = "e2e", file = CONFIG): Listing {
+  assertListIsSafe(config, env, testDir, file);
   const result = start();
   assert.equal(result.signal, null, `playwright test --list is afgebroken met ${result.signal}`);
   assert.equal(result.status, 0, result.stderr);
@@ -107,7 +119,7 @@ function listWith(config: string, env: NodeJS.ProcessEnv, start: () => RunResult
 }
 
 /** De variabelen die bepalen waartegen de E2E draait (src/e2e-target.ts). */
-const TARGET_VARIABLES = ["E2E_BASE_URL", "VERCEL_AUTOMATION_BYPASS_SECRET"];
+const TARGET_VARIABLES = ["E2E_BASE_URL", "VERCEL_AUTOMATION_BYPASS_SECRET", "E2E_PRODUCTION_URL"];
 
 /**
  * Start `playwright test --list` met precies `target` als doel van de E2E: wat er in de
@@ -136,12 +148,17 @@ const FAKE_SECRET = "verzonnen-geheim-0123456789";
 const TEST_NAME = /^(ALG|[A-Z]+(-[A-Z0-9]+)+):/;
 
 /** Alle bestanden onder e2e/, als pad vanaf de root. */
-function e2eFiles(): string[] {
-  return readdirSync(at("e2e/"), { recursive: true, encoding: "utf8" })
+function e2eFiles(dir = "e2e"): string[] {
+  return readdirSync(at(`${dir}/`), { recursive: true, encoding: "utf8" })
     .filter((file) => /\.[cm]?[jt]sx?$/.test(file))
-    .map((file) => `e2e/${file}`)
+    .map((file) => `${dir}/${file}`)
     .sort();
 }
+
+/** De productiecontrole (spec §7, rij "Productiecontrole"; besluit V83): een eigen map en een eigen configuratie. */
+const PRODUCTIE_DIR = "e2e-productie";
+const PRODUCTIE_CONFIG = "playwright.productie.config.ts";
+const readProductieConfig = (): string => readFileSync(at(PRODUCTIE_CONFIG), "utf8");
 
 test("ALG: npm test draait geen Playwright en test:e2e geeft een falende run door als exitcode", () => {
   assert.doesNotMatch(scripts.test ?? "", /playwright|e2e/i);
@@ -244,7 +261,14 @@ test("ALG: een gestart proces dat blijft hangen wordt na de tijdgrens afgebroken
   assert.throws(() => listWith(readConfig(), {}, () => killed), /afgebroken/);
 });
 
-test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports", () => {
+/**
+ * Specs die maar in één project draaien. productiecontrole-valt-om.spec.ts start de
+ * productiecontrole zelf als kindproces, in haar eigen viewport; de viewport van het project
+ * doet er voor deze test niet toe, dus draait hij alleen in chromium-1280x800.
+ */
+const SINGLE_PROJECT: Record<string, string> = { "productiecontrole-valt-om.spec.ts": "chromium-1280x800" };
+
+test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports, behalve productiecontrole-valt-om.spec.ts (alleen chromium-1280x800)", () => {
   const report = list();
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.config.projects.map((project) => project.name).sort(), [
@@ -257,10 +281,16 @@ test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee p
 
   const files = report.suites.map((suite) => `e2e/${suite.file}`).sort();
   assert.deepEqual(files, e2eFiles().filter((file) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(file)));
-  const specs = report.suites.flatMap((suite) => suite.specs);
+  const specs = report.suites.flatMap((suite) => allSpecs(suite).map((spec) => ({ file: suite.file, spec })));
   assert.ok(specs.length >= 1, "Playwright vindt geen enkele test");
-  for (const spec of specs) {
-    assert.deepEqual(spec.tests.map((t) => t.projectName).sort(), ["chromium-1280x800", "chromium-390x844"], spec.title);
+  for (const { file, spec } of specs) {
+    const single = SINGLE_PROJECT[file];
+    const expected = single === undefined ? ["chromium-1280x800", "chromium-390x844"] : [single];
+    assert.deepEqual(spec.tests.map((t) => t.projectName).sort(), expected, `${file}: ${spec.title}`);
+  }
+  // Elke uitzondering bestaat en heeft tests, zodat een hernoemd bestand niet stil weer in beide projecten draait.
+  for (const file of Object.keys(SINGLE_PROJECT)) {
+    assert.ok(specs.some((entry) => entry.file === file), `${file} heeft geen tests`);
   }
 });
 
@@ -339,13 +369,13 @@ test("ALG: elke E2E-test begint met een regel-ID of ALG:", () => {
   }
 });
 
-test("ALG: de typecheck dekt de E2E-bestanden en de configuratie van Playwright", () => {
+test("ALG: de typecheck dekt de E2E-bestanden, de productiecontrole en de configuraties van Playwright", () => {
   assert.match(scripts.typecheck ?? "", /tsc --noEmit/);
   assert.match(scripts.typecheck ?? "", /tsc -p tsconfig\.e2e\.json/);
   const result = run("node_modules/.bin/tsc", ["-p", "tsconfig.e2e.json", "--listFiles"]);
   assert.equal(result.status, 0, result.stdout);
   const listed = result.stdout.split("\n").map((line) => line.trim());
-  for (const file of [...e2eFiles(), "playwright.config.ts"]) {
+  for (const file of [...e2eFiles(), "playwright.config.ts", ...e2eFiles(PRODUCTIE_DIR), PRODUCTIE_CONFIG]) {
     const absolute = fileURLToPath(at(file));
     assert.ok(listed.includes(absolute), `de typecheck van E2E neemt ${file} niet mee`);
   }
@@ -353,12 +383,12 @@ test("ALG: de typecheck dekt de E2E-bestanden en de configuratie van Playwright"
   assert.match(readFileSync(at("tsconfig.e2e.json"), "utf8"), /"noEmit":\s*true/);
 });
 
-test("ALG: de lint dekt de E2E-bestanden en de configuratie van Playwright en laat waarschuwingen falen", () => {
+test("ALG: de lint dekt de E2E-bestanden, de productiecontrole en de configuraties van Playwright en laat waarschuwingen falen", () => {
   const lint = scripts.lint ?? "";
   assert.match(lint, /^biome lint\b/);
   assert.match(lint, /--error-on-warnings/);
   const targets = lint.split(/\s+/).filter((part) => !part.startsWith("-") && part !== "biome" && part !== "lint");
-  for (const file of [...e2eFiles(), "playwright.config.ts", "src/local-server.ts"]) {
+  for (const file of [...e2eFiles(), "playwright.config.ts", "src/local-server.ts", ...e2eFiles(PRODUCTIE_DIR), PRODUCTIE_CONFIG]) {
     assert.ok(
       targets.some((target) => file === target || file.startsWith(`${target.replace(/\/$/, "")}/`)),
       `de lint dekt ${file} niet: ${lint}`,
@@ -502,4 +532,140 @@ test("ALG: geen E2E-test heet nog naar de lokaal geserveerde preview-build: in C
   for (const suite of list().suites) {
     for (const spec of suite.specs) assert.doesNotMatch(spec.title, /lokaal geserveerd/i, spec.title);
   }
+});
+
+// --- De productiecontrole na de deploy naar GitHub Pages (V83) ---------------------------------
+
+/** Start `playwright test --list` met de configuratie van de productiecontrole en precies `target` als doel. */
+function listProductie(target: Record<string, string>): Listing {
+  return listWith(readProductieConfig(), process.env, () => startList(target, run, [`--config=${PRODUCTIE_CONFIG}`]), PRODUCTIE_DIR, PRODUCTIE_CONFIG);
+}
+
+/** Een verzonnen productie-URL; in CI geeft de deploy naar GitHub Pages hem mee. */
+const PRODUCTION_URL = "https://voorbeeld.test/daily-murdoku/";
+
+test("V83: npm run test:e2e:productie draait Playwright met de eigen configuratie van de productiecontrole, en niets anders", () => {
+  assert.equal(scripts["test:e2e:productie"], `playwright test --config=${PRODUCTIE_CONFIG}`);
+});
+
+test("ALG: de configuratie van de productiecontrole zoekt alleen *.spec.ts onder e2e-productie/, zodat Playwright nooit een unit-test laadt", () => {
+  assertListIsSafe(readProductieConfig(), {}, PRODUCTIE_DIR, PRODUCTIE_CONFIG);
+  for (const [from, to] of [
+    ['testDir: "e2e-productie"', 'testDir: "."'],
+    ['testDir: "e2e-productie"', 'testDir: "src"'],
+    ['testMatch: "**/*.spec.ts"', 'testMatch: "**/*.test.ts"'],
+  ] as const) {
+    const config = readProductieConfig().replace(from, to);
+    assert.notEqual(config, readProductieConfig(), from);
+    assert.throws(() => assertListIsSafe(config, {}, PRODUCTIE_DIR, PRODUCTIE_CONFIG), /testDir|testMatch/, to);
+  }
+});
+
+test("V83: de productiecontrole heeft hoogstens tien tests, in precies één project (1280 × 800), alleen uit e2e-productie/, lokaal en tegen productie dezelfde (V82)", () => {
+  const local = listProductie({});
+  const production = listProductie({ E2E_PRODUCTION_URL: PRODUCTION_URL });
+  for (const report of [local, production]) {
+    assert.deepEqual(report.errors, []);
+    assert.deepEqual(report.config.projects.map((project) => [project.name, project.testDir]), [["chromium-1280x800", fileURLToPath(at(PRODUCTIE_DIR))]]);
+    const tests = listedTests(report);
+    assert.ok(tests.length >= 1 && tests.length <= 10, `de productiecontrole heeft ${tests.length} tests`);
+    assert.deepEqual([...new Set(tests.map((t) => t.project))], ["chromium-1280x800"]);
+    for (const t of tests) assert.match(t.title, TEST_NAME, t.title);
+  }
+  assert.deepEqual(listedTests(production), listedTests(local));
+  const viewports = [...readProductieConfig().matchAll(/browserName:\s*"(\w+)",\s*viewport:\s*\{\s*width:\s*(\d+),\s*height:\s*(\d+)\s*\}/g)].map((match) => match.slice(1).join(" "));
+  assert.deepEqual(viewports, ["chromium 1280 800"]);
+});
+
+test("V83: geen test van de productiecontrole hoort bij npm run test:e2e of npm run test:e2e:rooktest (V82)", () => {
+  const productie = listedTests(listProductie({}));
+  const full = listedTests(list());
+  const smoke = listedTests(listWith(readConfig(), process.env, () => startList({}, run, rooktestSelection())));
+  for (const t of productie) {
+    assert.ok(!full.some((other) => other.title === t.title), `${t.title} staat ook in de volledige suite`);
+    assert.ok(!smoke.some((other) => other.title === t.title), `${t.title} staat ook in de rooktest`);
+  }
+  // De volledige suite zoekt alleen onder e2e/, niet onder e2e-productie/.
+  for (const project of list().config.projects) assert.equal(project.testDir, fileURLToPath(at("e2e")));
+  assert.doesNotMatch(scripts["test:e2e"] ?? "", /productie|--config/);
+  assert.doesNotMatch(scripts["test:e2e:rooktest"] ?? "", /productie|--config/);
+});
+
+test("V83: zonder E2E_PRODUCTION_URL serveert de productiecontrole public/ zelf onder /daily-murdoku/, op een eigen poort, en test ze daar", () => {
+  const { config } = listProductie({});
+  assert.equal(config.webServer?.command, "npm run serve");
+  assert.equal(config.webServer?.url, "http://127.0.0.1:4174/daily-murdoku/");
+  assert.ok(config.filteredProjects, "de lijst van Playwright noemt de instellingen van de projecten niet meer");
+  for (const project of config.filteredProjects) {
+    assert.equal(project.use.baseURL, "http://127.0.0.1:4174/daily-murdoku/", project.name);
+    assert.equal(project.use.trace, "off", project.name);
+  }
+  // De server krijgt de submap en de poort mee, en hergebruikt nooit een server die er al draait.
+  const code = readProductieConfig();
+  assert.match(code, /env:\s*\{\s*PORT:\s*String\(PRODUCTION_LOCAL_PORT\),\s*BASE_PATH:\s*PRODUCTION_BASE_PATH\s*\}/);
+  assert.match(code, /reuseExistingServer:\s*false/);
+});
+
+test("V83: met E2E_PRODUCTION_URL start de productiecontrole geen server en test ze die URL, zonder trace en zonder geheim in de uitvoer (V69)", () => {
+  const secret = "verzonnen-geheim-productie-0123";
+  const report = listWith(readProductieConfig(), process.env, () =>
+    startList({ E2E_PRODUCTION_URL: PRODUCTION_URL, VERCEL_AUTOMATION_BYPASS_SECRET: secret }, run, [`--config=${PRODUCTIE_CONFIG}`]),
+  PRODUCTIE_DIR, PRODUCTIE_CONFIG);
+  assert.deepEqual(report.errors, []);
+  assert.equal(report.config.webServer, null);
+  assert.ok(report.config.filteredProjects);
+  for (const project of report.config.filteredProjects) {
+    assert.equal(project.use.baseURL, PRODUCTION_URL, project.name);
+    assert.equal(project.use.trace, "off", project.name);
+  }
+  assert.ok(!JSON.stringify(report).includes(secret));
+});
+
+test("V83: een onbruikbare E2E_PRODUCTION_URL stopt de productiecontrole vóór de eerste test, met een melding die de variabele noemt en niet de waarde", () => {
+  assertListIsSafe(readProductieConfig(), process.env, PRODUCTIE_DIR, PRODUCTIE_CONFIG);
+  for (const url of ["", "http://voorbeeld.test/daily-murdoku/", "https://x:wachtwoord-9@voorbeeld.test/daily-murdoku/", "https://voorbeeld.test/daily-murdoku/?q=query-9", "https://voorbeeld.test/daily-murdoku/#fragment-9", "https://voorbeeld.test/daily-murdoku"]) {
+    const result = startList({ E2E_PRODUCTION_URL: url }, run, [`--config=${PRODUCTIE_CONFIG}`]);
+    assert.equal(result.signal, null);
+    assert.notEqual(result.status, 0, `Playwright start met E2E_PRODUCTION_URL=${url}`);
+    const output = result.stdout + result.stderr;
+    assert.match(output, /E2E_PRODUCTION_URL/);
+    for (const part of ["wachtwoord-9", "query-9", "fragment-9", "voorbeeld.test"]) assert.ok(!output.includes(part), `de melding noemt de waarde: ${part}`);
+    assert.doesNotMatch(result.stdout, /"suites": \[\s*\{/, "Playwright heeft toch tests geladen");
+  }
+});
+
+test("V83: geen test van de productiecontrole opent een pad dat met / begint: alles is relatief aan de basis-URL onder de submap", () => {
+  const files = e2eFiles(PRODUCTIE_DIR);
+  assert.ok(files.some((file) => file.endsWith(".spec.ts")), "e2e-productie/ heeft geen spec");
+  for (const file of files) {
+    const source = readFileSync(at(file), "utf8");
+    assert.doesNotMatch(source, /\b(goto|get|head|fetch|waitForURL|toHaveURL)\(\s*["'`]\//, `${file} opent een absoluut pad`);
+    assert.doesNotMatch(source, /new URL\(\s*["'`]\//, `${file} maakt een absoluut pad`);
+    // Niet de helpers van de volledige suite: die gebruiken absolute paden (testPuzzleUrl) en de toegang tot de preview.
+    assert.doesNotMatch(source, /from "\.\.\/e2e\/(fixtures|testpuzzels)\.js"/, file);
+  }
+});
+
+test("V83: de productiecontrole stuurt nooit een geheim of header van Vercel mee: geen bypass-header, geen route en geen extra headers (V69)", () => {
+  for (const file of [...e2eFiles(PRODUCTIE_DIR), PRODUCTIE_CONFIG, "src/e2e-production-target.ts"]) {
+    const code = readFileSync(at(file), "utf8")
+      .split("\n")
+      .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line))
+      .join("\n");
+    assert.doesNotMatch(code, /VERCEL_AUTOMATION_BYPASS_SECRET|e2eTarget|extraHTTPHeaders|setExtraHTTPHeaders|\.route\(|httpCredentials/, file);
+    // x-vercel-… mag alleen voorkomen in de controle die zulke headers juist weigert.
+    if (!file.endsWith(".spec.ts") && !file.endsWith("bewaking.ts")) assert.doesNotMatch(code, /x-vercel/i, file);
+  }
+});
+
+test("ALG: de productiecontrole schrijft geen rapport naar een bestand en neemt geen trace, video of schermafbeelding op (V69)", () => {
+  const config = readProductieConfig();
+  const code = config
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line))
+    .join("\n");
+  assert.doesNotMatch(code, /["'](html|blob|json|junit)["']/);
+  assert.deepEqual(settings(config, "trace"), ['"off"']);
+  assert.deepEqual(settings(config, "video"), []);
+  assert.deepEqual(settings(config, "screenshot"), []);
 });
