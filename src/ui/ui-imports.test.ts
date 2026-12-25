@@ -5,12 +5,13 @@ import { posix } from "node:path";
 
 /*
  * De code in src/ui/ draait ook in de browser. Ze importeert daarom alleen uit src/ui/, uit
- * het puzzelformaat (src/model/) en uit de clue-predicaten (src/clues/), en geen enkele
- * ingebouwde Node-module. De clue-predicaten horen erbij sinds story F4: de browser controleert
- * een plaatsing met de clue-predicaten (G-4, besluit V38), en die zijn gedeeld (S-2). Uit de
- * verifier, de solver en de generator komt niets. Dat geldt ook voor wat ze indirect
- * binnenhaalt: een bestand uit src/model/ dat "node:fs" of een pakket importeert, werkt in de
- * browser evenmin.
+ * het puzzelformaat (src/model/), uit de clue-predicaten (src/clues/) en uit de deductie-solver
+ * (src/solver/), en geen enkele ingebouwde Node-module. De clue-predicaten horen erbij sinds
+ * story F4: de browser controleert een plaatsing met de clue-predicaten (G-4, besluit V38), en
+ * die zijn gedeeld (S-2). De solver hoort erbij sinds story H1: de browser maakt een hint met de
+ * denkstappen van §6.2 (UI-HINT, G-4, besluit V84). Uit de verifier en de generator komt niets.
+ * Dat geldt ook voor wat ze indirect binnenhaalt: een bestand uit src/model/ of src/solver/ dat
+ * "node:fs" of een pakket importeert, werkt in de browser evenmin.
  *
  * Testbestanden (*.test.ts) tellen niet mee: die draaien alleen onder Node.
  *
@@ -18,7 +19,7 @@ import { posix } from "node:path";
  * het pad loopt vanuit `dist/ui/` terug naar `src/`.
  */
 const SRC = new URL("../../src/", import.meta.url);
-const ALLOWED = ["ui", "model", "clues"];
+const ALLOWED = ["ui", "model", "clues", "solver"];
 
 /** De .ts-bestanden (zonder *.test.ts) van src/ui/, als pad vanaf src/. */
 function uiSources(): string[] {
@@ -60,7 +61,7 @@ function importTarget(file: string, specifier: string): string {
   return area === undefined || area === ".." || rest.length === 0 ? specifier : area;
 }
 
-/** De imports die niet naar src/ui/, src/model/ of src/clues/ wijzen, als "bestand -> specifier". */
+/** De imports die niet naar src/ui/, src/model/, src/clues/ of src/solver/ wijzen, als "bestand -> specifier". */
 function forbiddenImports(file: string, source: string): string[] {
   return importSpecifiers(source)
     .filter((specifier) => !ALLOWED.includes(importTarget(file, specifier)))
@@ -106,7 +107,7 @@ function sourceOnDisk(file: string): string | undefined {
   return existsSync(new URL(file, SRC)) ? read(file) : undefined;
 }
 
-test("ALG: src/ui/ importeert alleen uit src/ui/, src/model/ en de clue-predicaten (src/clues/), dus geen node:-module en geen pakket", () => {
+test("ALG: src/ui/ importeert alleen uit src/ui/, src/model/, de clue-predicaten (src/clues/) en de solver (src/solver/, besluit V84), dus geen node:-module en geen pakket", () => {
   assert.deepEqual(
     uiSources().flatMap((file) => forbiddenImports(file, read(file))),
     [],
@@ -137,9 +138,13 @@ test("ALG: de controle ziet de bestanden van de clue-zinnen en hun imports, en s
   for (const expected of ["ui/clue-sentence.ts", "model/validate-clues.ts", "model/names.ts", "model/catalog.ts", "ui/check-placement.ts", "clues/holds.ts", "clues/geometry.ts"]) {
     assert.ok(all.includes(expected), `${expected} is bereikbaar vanuit src/ui/`);
   }
+  // De hint gebruikt de denkstappen van de solver (UI-HINT, besluit V84), en die tellen dus ook mee.
+  for (const expected of ["ui/hint.ts", "solver/solve.ts", "solver/candidates.ts", "solver/clue-step.ts"]) {
+    assert.ok(all.includes(expected), `${expected} is bereikbaar vanuit src/ui/`);
+  }
 });
 
-test("ALG: de controle herkent een import uit node:, uit een andere map, uit src/ zelf, van buiten src/ en uit een pakket", () => {
+test("ALG: de controle herkent een import uit node:, uit een andere map, uit src/ zelf, van buiten src/ en uit een pakket, en laat de solver toe (besluit V84)", () => {
   const source = [
     'import type { Puzzle } from "../model/puzzle.js";',
     'import { OBJECT_NAMES } from "./object-names.js";',
@@ -157,7 +162,6 @@ test("ALG: de controle herkent een import uit node:, uit een andere map, uit src
     "ui/clue-sentence.ts -> node:fs",
     "ui/clue-sentence.ts -> node:assert/strict",
     "ui/clue-sentence.ts -> ../verifier/verify.js",
-    "ui/clue-sentence.ts -> ../solver/solve.js",
     "ui/clue-sentence.ts -> ../generator/generate-board.js",
     "ui/clue-sentence.ts -> ../site.js",
     "ui/clue-sentence.ts -> fast-check",

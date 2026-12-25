@@ -321,9 +321,10 @@ test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnum
   const html = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
   assert.equal(html.match(/<button type="button" class="cell /g)?.length, 36);
   // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT)
-  // en de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR).
+  // en de knoppen "Controleer oplossing" (UI-CHECK), "Wis het bord" (UI-CLEAR) en "Geef een
+  // hint" (UI-HINT).
   assert.equal(html.match(/<button type="button" class="person-select" /g)?.length, 6);
-  assert.equal(html.match(/<button\b/g)?.length, 44);
+  assert.equal(html.match(/<button\b/g)?.length, 45);
   const numbers = "<span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>";
   assert.ok(html.includes(`<div class="axis axis-cols" aria-hidden="true">${numbers}</div>`));
   assert.ok(html.includes(`<div class="axis axis-rows" aria-hidden="true">${numbers}</div>`));

@@ -4,8 +4,10 @@ import type { Solution } from "../model/solution.js";
 import { renderBoard } from "./board.js";
 import { arrowTarget } from "./board-keys.js";
 import { renderDossier } from "./dossier.js";
+import { hintSteps, isHint } from "./hint.js";
 import {
   MESSAGE_DURATION_MS,
+  askHint,
   checkSolution,
   clearBoard,
   clickCell,
@@ -39,10 +41,14 @@ import { progressKey, restoreProgress, serializeProgress } from "./saved-progres
  * de pagina de voortgang weg, en bij het openen leest ze haar terug (saved-progress.ts). Werkt
  * de opslag niet, dan is de puzzel gewoon speelbaar. Er gaat niets naar een server.
  *
+ * "Geef een hint" (UI-HINT) zet de denkstappen van de solver met `k = 2` op de puzzel van de
+ * pagina, één keer per pagina en pas bij de eerste klik (`hintSteps`); de build zet er niets
+ * voor op de pagina (G-4, besluit V84). Een hint verdwijnt niet vanzelf: er loopt geen timer.
+ *
  * "Controleer oplossing" (UI-CHECK) controleert de plaatsing met de clue-predicaten en de
  * puzzel van de pagina (`checkSolution`). De oplossing gebruikt alleen "Toon oplossing (alleen
  * preview)"; zonder oplossing controleert de pagina precies zo (G-4). Dit bestand gebruikt uit
- * src/model/solution.ts alleen het type, zodat de startpagina dat bestand niet laadt.
+ * src/model/solution.ts alleen het type.
  *
  * Dit bestand en de entrypunten zijn de enige met DOM-code. Ze draaien alleen in de browser; de
  * tests ervan zijn de E2E-tests (e2e/kiezen-plaatsen.spec.ts, e2e/dimmen-doorstrepen.spec.ts,
@@ -168,6 +174,9 @@ export function startPlay(puzzle: Puzzle, solution?: Solution): void {
   /** De timer die de zichtbare melding weghaalt; `undefined` als er geen loopt. */
   let messageTimer: number | undefined;
 
+  /** UI-HINT: de stappenlog van de hint, berekend bij de eerste vraag om een hint. */
+  let steps: ReturnType<typeof hintSteps> | undefined;
+
   /**
    * UI-MESSAGE: zet de melding van de toestand zichtbaar in de statusregio. Staat er een
    * melding, dan verdwijnt ze na `MESSAGE_DURATION_MS` vanzelf. Elke stap op het bord of de
@@ -176,13 +185,13 @@ export function startPlay(puzzle: Puzzle, solution?: Solution): void {
    * vinkje bij een clue komt hier niet langs (`redraw`): de timer loopt dan door.
    *
    * UI-LOCK: op een vergrendeld bord loopt er geen timer: "Opgelost. …" verdwijnt niet vanzelf
-   * (besluit V73).
+   * (besluit V73). UI-HINT: ook bij een hint loopt er geen timer (besluit V84).
    */
   function showMessage(): void {
     window.clearTimeout(messageTimer);
     messageTimer = undefined;
     element(".message").textContent = state.message ?? "";
-    if (state.message === null || state.solved) return;
+    if (state.message === null || state.solved || isHint(state.message)) return;
     messageTimer = window.setTimeout(() => {
       messageTimer = undefined;
       // Alleen de melding verandert: bord en dossier blijven staan, zodat een klik die net
@@ -251,6 +260,13 @@ export function startPlay(puzzle: Puzzle, solution?: Solution): void {
     if (target.closest(".clear-board") !== null) {
       // UI-CLEAR: "Wis het bord", zonder bevestiging.
       update(clearBoard(state));
+      return;
+    }
+    if (target.closest(".give-hint") !== null) {
+      // UI-HINT: "Geef een hint"; op een vergrendeld bord doet de knop niets (UI-LOCK).
+      if (state.solved) return;
+      steps ??= hintSteps(puzzle);
+      update(askHint(puzzle, state, steps));
       return;
     }
     if (solution !== undefined && target.closest(".show-solution") !== null) {
