@@ -90,6 +90,25 @@ async function openOn(page: Page, date: string): Promise<Published> {
   return expected;
 }
 
+/**
+ * Opent de startpagina met de echte klok en geeft de Amsterdamse datum terug waarop de pagina haar
+ * puzzel koos (G-2, UI-DAILY). Het tijdstip komt uit de klok van de browser zelf, vlak vóór en vlak
+ * na het laden: de pagina kiest daartussen. Liggen die twee op dezelfde Amsterdamse datum, dan is
+ * dat de datum van de pagina. Zo niet, dan viel middernacht tijdens het laden en laadt de helper
+ * de pagina opnieuw; middernacht valt niet twee keer kort na elkaar. Zo hangt de verwachting niet af
+ * van de klok van het testproces, en ook niet van het moment waarop de test draait.
+ */
+async function openWithRealClock(page: Page): Promise<string> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const before = await page.evaluate(() => Date.now());
+    await page.goto("/");
+    const after = await page.evaluate(() => Date.now());
+    const date = amsterdamDate(new Date(before));
+    if (amsterdamDate(new Date(after)) === date) return date;
+  }
+  throw new Error("de Amsterdamse datum veranderde twee keer tijdens het laden van de startpagina");
+}
+
 /** Zet elke persoon met de hand op de cel uit `placements` (UI-SELECT, UI-PLACE). */
 async function placeAll(page: Page, placements: Record<string, Cell>): Promise<void> {
   for (const [name, at] of Object.entries(placements)) {
@@ -102,8 +121,7 @@ async function placeAll(page: Page, placements: Record<string, Cell>): Promise<v
 // --- UI-DAILY, UI-HEAD: het speelscherm van vandaag ---------------------------------------------
 
 test("UI-DAILY: de startpagina toont met de echte klok het speelscherm van de Amsterdamse datum van nu: sitenaam, kop, documenttitel, bord, dossier, knoppen en de link naar de spelregels (UI-HEAD, UI-BOARD, UI-DOSSIER, UI-RULES)", async ({ page }) => {
-  await page.goto("/");
-  const date = amsterdamDate(new Date());
+  const date = await openWithRealClock(page);
   const title = dailyTitle(date);
   expect(title).toMatch(/^Puzzel van [1-9]\d? [a-z]+ \d{4}$/);
 
@@ -247,8 +265,8 @@ test.describe("zonder JavaScript", () => {
 });
 
 test('UI-DAILY: met JavaScript staat "Zet JavaScript aan om de puzzel te spelen." niet zichtbaar op de pagina', async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(dailyTitle(amsterdamDate(new Date())));
+  const date = await openWithRealClock(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(dailyTitle(date));
   await expect(page.getByText("Zet JavaScript aan om de puzzel te spelen.")).toBeHidden();
 });
 

@@ -148,16 +148,23 @@ function watchForeignRequests(page: Page, origin: string): string[] {
 }
 
 test("UI-FONTS: de controle op externe verzoeken ziet een verzoek naar een fontdienst, en alleen de Vercel Toolbar op een preview-deploy mag erbuiten", async ({ page, baseURL }) => {
+  const fontService = "https://fonts.gstatic.com/s/inter/x.woff2";
+  const toolbar = "https://vercel.live/_next-live/feedback/feedback.js";
   const foreign = watchForeignRequests(page, new URL(baseURL ?? "").origin);
+  // Elk verzoek, ook wat de controle doorlaat. Deze luisteraar komt na die van de controle, dus
+  // staat een verzoek hier, dan heeft de controle het al beoordeeld.
+  const seen: string[] = [];
+  page.on("request", (request) => seen.push(request.url()));
   await page.goto(testPuzzleUrl("feest-6x6"), { waitUntil: "networkidle" });
   expect(foreign).toEqual([]);
 
-  await page.evaluate(() => fetch("https://fonts.gstatic.com/s/inter/x.woff2").catch(() => undefined));
-  await page.evaluate(() => fetch("https://vercel.live/_next-live/feedback/feedback.js").catch(() => undefined));
-  await page.waitForTimeout(200);
+  await page.evaluate((url) => fetch(url).catch(() => undefined), fontService);
+  await page.evaluate((url) => fetch(url).catch(() => undefined), toolbar);
+  // Wacht tot beide verzoeken bij de controle langs zijn geweest, zonder vaste wachttijd.
+  await expect.poll(() => seen).toEqual(expect.arrayContaining([fontService, toolbar]));
   // Het verzoek naar de fontdienst is altijd een schending. Dat naar vercel.live alleen lokaal; op de preview is het de toolbar.
-  expect(foreign).toContain("https://fonts.gstatic.com/s/inter/x.woff2");
-  expect(foreign.includes("https://vercel.live/_next-live/feedback/feedback.js")).toBe(!target.external);
+  expect(foreign).toContain(fontService);
+  expect(foreign.includes(toolbar)).toBe(!target.external);
   // Bij productie geldt geen uitzondering; dat is dit doel alleen als het een lokale build is (UI-BUILD, V71).
   expect(target.isToolbarRequest("https://fonts.gstatic.com/s/inter/x.woff2")).toBe(false);
   expect(target.isToolbarRequest("https://vercel.live.example.com/")).toBe(false);
