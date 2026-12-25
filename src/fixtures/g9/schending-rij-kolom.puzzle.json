@@ -1,0 +1,198 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    {
+      "id": "atelier",
+      "name": "Atelier"
+    },
+    {
+      "id": "eetkamer",
+      "name": "Eetkamer"
+    },
+    {
+      "id": "wijnkelder",
+      "name": "Wijnkelder"
+    },
+    {
+      "id": "bibliotheek",
+      "name": "Bibliotheek"
+    },
+    {
+      "id": "badkamer",
+      "name": "Badkamer"
+    }
+  ],
+  "roomGrid": [
+    [
+      "atelier",
+      "atelier",
+      "atelier",
+      "eetkamer",
+      "eetkamer",
+      "eetkamer"
+    ],
+    [
+      "wijnkelder",
+      "atelier",
+      "atelier",
+      "eetkamer",
+      "bibliotheek",
+      "eetkamer"
+    ],
+    [
+      "wijnkelder",
+      "atelier",
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek",
+      "eetkamer"
+    ],
+    [
+      "wijnkelder",
+      "wijnkelder",
+      "wijnkelder",
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek"
+    ],
+    [
+      "wijnkelder",
+      "wijnkelder",
+      "badkamer",
+      "badkamer",
+      "badkamer",
+      "bibliotheek"
+    ],
+    [
+      "wijnkelder",
+      "wijnkelder",
+      "wijnkelder",
+      "wijnkelder",
+      "badkamer",
+      "badkamer"
+    ]
+  ],
+  "objects": [
+    {
+      "type": "chair",
+      "cells": [
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ]
+      ]
+    },
+    {
+      "type": "cactus",
+      "cells": [
+        [
+          2,
+          5
+        ]
+      ]
+    },
+    {
+      "type": "piano",
+      "cells": [
+        [
+          5,
+          3
+        ]
+      ]
+    }
+  ],
+  "persons": [
+    {
+      "name": "Bas",
+      "gender": "m",
+      "role": "victim",
+      "clues": [
+        {
+          "type": "R-KILL-1"
+        }
+      ]
+    },
+    {
+      "name": "Ben",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-DIR",
+          "negated": true,
+          "direction": "rechts",
+          "person": "Marieke"
+        }
+      ]
+    },
+    {
+      "name": "Esther",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-BESIDE",
+          "object": "piano"
+        }
+      ]
+    },
+    {
+      "name": "Eva",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROW",
+          "k": 1
+        },
+        {
+          "type": "C-ALONE"
+        },
+        {
+          "type": "C-OFFSET",
+          "direction": "rechts",
+          "person": "Esther",
+          "k": 1
+        }
+      ]
+    },
+    {
+      "name": "Marieke",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM-CORNER",
+          "negated": true
+        }
+      ]
+    },
+    {
+      "name": "Tess",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROW",
+          "k": 4
+        },
+        {
+          "type": "C-COL",
+          "negated": true,
+          "k": 1
+        },
+        {
+          "type": "C-ALONE-WITH",
+          "person": "Esther"
+        }
+      ]
+    }
+  ],
+  "globalClues": []
+}
