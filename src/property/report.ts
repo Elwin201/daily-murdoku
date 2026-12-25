@@ -1,4 +1,4 @@
-import { formatReport, mergeShardReports, parseShardReport, setProblems } from "./property.js";
+import { formatClueMixTable, formatReport, mergeShardReports, parseShardReport, setProblems } from "./property.js";
 
 /*
  * Het rapport over de hele set van de property-test (story 6e): `npm run property:report`.
@@ -8,7 +8,9 @@ import { formatReport, mergeShardReports, parseShardReport, setProblems } from "
  * omgevingsvariabelen `PROPERTY_REPORT_1`, `PROPERTY_REPORT_2`, enzovoort (de inhoud van die
  * bestanden), voegt ze samen en schrijft per rastergrootte de opbrengst, de tijden van
  * `generate` en `verifyPuzzle` (p50, p99 en max), de verdeling van het aantal pogingen en de
- * clue-typen. In de pipeline is dat de job `property-report`; lokaal draait
+ * clue-typen. Daarna volgt de tabel van de clue-variatie (G-9, besluit V85): per N het aandeel
+ * C-ROW + C-COL en de verdeling van het aantal clue-typen per kandidaat. Die tabel is alleen
+ * informatie, geen poort. In de pipeline is dat de job `property-report`; lokaal draait
  * `npm run test:property:local` het na de shards (local.ts).
  *
  * Klopt er iets niet aan de hele set (`setProblems`: een seed is niet gecontroleerd, de
@@ -24,6 +26,7 @@ try {
   for (const report of set.sizes) {
     console.log(formatReport(report).join("\n"));
   }
+  console.log(`\n${formatClueMixTable(set.sizes).join("\n")}`);
   const problems = setProblems(set);
   if (problems.length > 0) {
     console.error(`De property-test is mislukt:\n${problems.map((problem) => `  ${problem}`).join("\n")}`);

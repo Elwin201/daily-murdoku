@@ -313,7 +313,8 @@ for (const { size, count, ks } of [
 
 for (const { size, count, ks } of [
   { size: 4, count: 5, ks: [0, 1, 2] },
-  { size: 5, count: 3, ks: [0, 1, 2] },
+  // Bij N = 5 laat pas de vierde kandidaat van de steekproef met een omgedraaide clue een persoon zonder cel.
+  { size: 5, count: 4, ks: [0, 1, 2] },
 ]) {
   test(`L-10: bij puzzels van N = ${size} zonder een clue en met een omgedraaide clue, de standen waar de denkstappen vastlopen of een persoon geen cel houdt, komen de solver en de denkstappen van de verifier op hetzelfde uit`, { timeout: 300_000 }, () => {
     let emptied = 0;

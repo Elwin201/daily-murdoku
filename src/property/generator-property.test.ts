@@ -44,7 +44,7 @@ console.log(
 
 for (const size of SIZES) {
   const publication = size === PUBLISHED_SIZE ? ", en geeft generate voor elke seed een puzzel binnen maxAttempts" : "";
-  test(`G-3: bij N = ${size} haalt elke kandidaat uit de willekeurige seeds alle twaalf eisen van §5, zijn de solver en de verifier het eens (S-3, S-4, L-6), is geen clue overbodig (V-MINIMAL, G-7), verwerpt een omgedraaide clue de oplossing (R-CLUE-4) en komt G-COUNT-ROOM met k = 0 niet voor (G-6)${publication}`, async () => {
+  test(`G-3: bij N = ${size} haalt elke kandidaat uit de willekeurige seeds alle twaalf eisen van §5, zijn de solver en de verifier het eens (S-3, S-4, L-6), is geen clue overbodig (V-MINIMAL, G-7), verwerpt een omgedraaide clue de oplossing (R-CLUE-4), komt G-COUNT-ROOM met k = 0 niet voor (G-6) en heeft hij hoogstens 2 clues van het type C-ROW of C-COL en minstens N − 1 clue-typen (G-9)${publication}`, async () => {
     const report = await checkProperty({ size, ...CONFIG });
     REPORTS.push(report);
     console.log(formatReport(report).join("\n"));

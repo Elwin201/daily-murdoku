@@ -243,7 +243,8 @@ test("G-1: dezelfde seed geeft twee keer een bytegelijke puzzel en oplossing", (
   assert.notEqual(second.puzzle, first.puzzle);
 
   // Ook op een kleiner raster en met minder clue-typen, en ook als de seed geen kandidaat geeft.
-  const params = { size: 4, clueTypes: ["C-DIR", "C-BESIDE", "G-NO-EMPTY"] as const };
+  // Met drie typen vraagt G-9 bij N = 4 alle drie in elke kandidaat; G-NO-EMPTY is daar zelden nodig, C-ROOM vaak.
+  const params = { size: 4, clueTypes: ["C-DIR", "C-BESIDE", "C-ROOM"] as const };
   const outcomes = SEEDS.map((seed) => generateCandidate(seed, "makkelijk", params));
   assert.deepEqual(
     SEEDS.map((seed) => generateCandidate(seed, "makkelijk", params)),
@@ -310,7 +311,7 @@ test("R-GRID-2: een rastergrootte buiten 4 tot en met 6 geeft een fout met regel
   }
 });
 
-test("D-4: de knoppen van het bord en de clue-typen gaan door naar generateBoard en candidateClues, en params verandert niet", () => {
+test("D-4: de knoppen van het bord, de clue-typen en de grenzen van G-9 gaan door naar generateBoard, candidateClues en de keuze van clues, en params verandert niet", () => {
   const params = Object.freeze({
     size: 5,
     minRooms: 5,
@@ -318,6 +319,10 @@ test("D-4: de knoppen van het bord en de clue-typen gaan door naar generateBoard
     minObjects: 2,
     maxObjects: 2,
     clueTypes: Object.freeze(["C-ROW", "C-COL", "C-ROOM", "G-EMPTY-ROOM"] as const),
+    // G-9: met alleen deze typen zijn er vaak meer dan 2 clues van het type C-ROW of C-COL nodig,
+    // en een minimale puzzel gebruikt zelden alle vier de typen.
+    maxRowColClues: 5,
+    minClueTypes: 2,
   });
   let found = 0;
   for (const seed of SEEDS.slice(0, 5)) {
@@ -332,6 +337,8 @@ test("D-4: de knoppen van het bord en de clue-typen gaan door naar generateBoard
     for (const { clue } of clueRefs(result.puzzle)) {
       assert.ok(params.clueTypes.some((type) => type === clue.type), `${seed}: ${clue.type}`);
     }
+    const rowCol = clueRefs(result.puzzle).filter(({ clue }) => clue.type === "C-ROW" || clue.type === "C-COL").length;
+    assert.ok(rowCol <= params.maxRowColClues, `${seed}: ${rowCol} clues van het type C-ROW of C-COL`);
     assert.equal(solve(result.puzzle, 2).solved, true, seed);
   }
   assert.ok(found >= 3, `${found} van de 5 seeds geven een kandidaat`);

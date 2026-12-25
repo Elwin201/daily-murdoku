@@ -43,6 +43,9 @@ export const DEFAULT_FAST_CHECK_SEED = 20261215;
 /** Het deel van de seeds dat bij de eerste poging een kandidaat moet geven (story 6e, besluit 8). */
 export const MIN_YIELD = 0.8;
 
+/** G-9 (a): met de standaardknoppen hoogstens 2 clues van het type C-ROW of C-COL samen. */
+const MAX_ROW_COL_CLUES = 2;
+
 /** Een deel van de seeds: shard `index` van `count`, geteld vanaf 1. */
 export interface Shard {
   index: number;
@@ -72,6 +75,12 @@ export interface PropertyReport {
   candidates: number;
   /** Per clue-type het aantal kandidaten van een eerste poging waarin het voorkomt. */
   clueTypes: Record<string, number>;
+  /** G-9: het aantal clues in de kandidaten van een eerste poging, zonder de moordregel. */
+  clues: number;
+  /** G-9 (a): hoeveel van die clues het type C-ROW of C-COL hebben, positief en ontkend. */
+  rowColClues: number;
+  /** G-9 (b): per aantal verschillende clue-typen het aantal kandidaten van een eerste poging met zoveel typen. */
+  typeCounts: Record<string, number>;
   /** Mutatie: het aantal clues dat is weggelaten, en het aantal dat is omgedraaid. */
   removedClues: number;
   flippedClues: number;
@@ -235,10 +244,11 @@ export async function checkProperty(run: {
 }
 
 /**
- * Controleert elke seed in `seeds` bij rastergrootte `size` (zie `checkCandidate`), en geeft
- * terug wat hij mat. Een seed zonder kandidaat is geen fout (besluit V54): hij telt mee in
- * `seeds` en niet in `candidates`. Bij `PUBLISHED_SIZE` moet `generate` voor elke seed binnen
- * zijn maximum aantal pogingen een puzzel geven, zonder één afgekeurde kandidaat (G-3).
+ * Controleert elke seed in `seeds` bij rastergrootte `size` (zie `checkCandidate`, en G-9 met
+ * `clueMixProblem`), en geeft terug wat hij mat. Een seed zonder kandidaat is geen fout
+ * (besluit V54): hij telt mee in `seeds` en niet in `candidates`. Bij `PUBLISHED_SIZE` moet
+ * `generate` voor elke seed binnen zijn maximum aantal pogingen een puzzel geven, zonder één
+ * afgekeurde kandidaat (G-3).
  *
  * Bij de eerste seed die faalt gooit hij een `PropertyFailure`; `origin` komt achter de seed
  * in de melding.
@@ -260,7 +270,20 @@ export function checkSeeds(
 }
 
 function emptyReport(size: number): PropertyReport {
-  return { size, seeds: 0, candidates: 0, clueTypes: {}, removedClues: 0, flippedClues: 0, verifyMs: [], generateMs: [], attempts: {} };
+  return {
+    size,
+    seeds: 0,
+    candidates: 0,
+    clueTypes: {},
+    clues: 0,
+    rowColClues: 0,
+    typeCounts: {},
+    removedClues: 0,
+    flippedClues: 0,
+    verifyMs: [],
+    generateMs: [],
+    attempts: {},
+  };
 }
 
 function checkSeed(seed: string, report: PropertyReport, candidate: CandidateGenerator | undefined): void {
@@ -270,10 +293,15 @@ function checkSeed(seed: string, report: PropertyReport, candidate: CandidateGen
   const first = (candidate ?? generateCandidate)(seed, "makkelijk", { size });
   if (first.ok) {
     addCandidate(report, checkCandidate(first.puzzle, first.solution));
+    throwOnClueMixProblem(first.puzzle);
     report.candidates += 1;
     for (const type of new Set(cluesOf(first.puzzle).map(({ clue }) => clue.type))) {
       report.clueTypes[type] = (report.clueTypes[type] ?? 0) + 1;
     }
+    const mix = clueMix(first.puzzle);
+    report.clues += mix.clues;
+    report.rowColClues += mix.rowColClues;
+    report.typeCounts[mix.types] = (report.typeCounts[mix.types] ?? 0) + 1;
   }
 
   // `generate` publiceert alleen deze rastergrootte (G-3, R-GRID-2).
@@ -300,7 +328,52 @@ function checkSeed(seed: string, report: PropertyReport, candidate: CandidateGen
   // De puzzel van een latere poging komt uit een afgeleide seed, en is hierboven nog niet gecontroleerd.
   if (published.attempt > 1) {
     addCandidate(report, checkCandidate(published.puzzle, published.solution));
+    throwOnClueMixProblem(published.puzzle);
   }
+}
+
+function throwOnClueMixProblem(puzzle: Puzzle): void {
+  const problem = clueMixProblem(puzzle);
+  if (problem !== undefined) {
+    throw new Error(problem);
+  }
+}
+
+/** Wat G-9 telt in een puzzel (besluit V85). */
+export interface ClueMix {
+  /** Het aantal clues van verdachten en globale clues; de moordregel R-KILL-1 telt niet mee. */
+  clues: number;
+  /** Hoeveel daarvan het type C-ROW of C-COL hebben, positief en ontkend. */
+  rowColClues: number;
+  /** Het aantal verschillende clue-typen: een ID uit §4.2, de ontkende vorm is hetzelfde type. */
+  types: number;
+}
+
+/** Telt de clues van `puzzle` zoals G-9 ze telt (`ClueMix`). */
+export function clueMix(puzzle: Puzzle): ClueMix {
+  const clues = cluesOf(puzzle).map(({ clue }) => clue);
+  return {
+    clues: clues.length,
+    rowColClues: clues.filter((clue) => clue.type === "C-ROW" || clue.type === "C-COL").length,
+    types: new Set(clues.map((clue) => clue.type)).size,
+  };
+}
+
+/**
+ * G-9 met de standaardknoppen: een melding die met `G-9` begint als de puzzel meer dan 2
+ * clues van het type C-ROW of C-COL heeft, of minder dan `N − 1` verschillende clue-typen;
+ * anders `undefined`. G-9 is een regel voor de generator, geen eis van de verifier: alleen de
+ * property-test past hem toe, op wat de generator maakt.
+ */
+export function clueMixProblem(puzzle: Puzzle): string | undefined {
+  const { rowColClues, types } = clueMix(puzzle);
+  const problems = [
+    ...(rowColClues > MAX_ROW_COL_CLUES
+      ? [`${rowColClues} clues van het type C-ROW of C-COL, en G-9 staat er hoogstens ${MAX_ROW_COL_CLUES} toe`]
+      : []),
+    ...(types < puzzle.size - 1 ? [`${types} verschillende clue-typen, en G-9 vraagt er bij N = ${puzzle.size} minstens ${puzzle.size - 1}`] : []),
+  ];
+  return problems.length === 0 ? undefined : `G-9: de kandidaat heeft ${problems.join("; en ")}`;
 }
 
 function addCandidate(report: PropertyReport, stats: CandidateStats): void {
@@ -447,6 +520,9 @@ export function parseShardReport(source: string, json: string): ShardReport {
       isCount(report.size) &&
       isCount(report.seeds) &&
       isCount(report.candidates) &&
+      isCount(report.clues) &&
+      isCount(report.rowColClues) &&
+      isCounts(report.typeCounts) &&
       isCount(report.removedClues) &&
       isCount(report.flippedClues) &&
       isCounts(report.clueTypes) &&
@@ -524,6 +600,9 @@ export function mergeShardReports(reports: readonly ShardReport[]): SetReport {
             seeds: total.seeds + part.seeds,
             candidates: total.candidates + part.candidates,
             clueTypes: sum(total.clueTypes, part.clueTypes),
+            clues: total.clues + part.clues,
+            rowColClues: total.rowColClues + part.rowColClues,
+            typeCounts: sum(total.typeCounts, part.typeCounts),
             removedClues: total.removedClues + part.removedClues,
             flippedClues: total.flippedClues + part.flippedClues,
             verifyMs: [...total.verifyMs, ...part.verifyMs],
@@ -571,6 +650,9 @@ export function missingClueTypes(report: PropertyReport): string[] {
  * - de opbrengst bij elke rastergrootte (`yieldProblem`);
  * - elk clue-type uit §4.2 komt minstens één keer voor in de kandidaten van `PUBLISHED_SIZE`
  *   (D-3; story 6e, besluit 7).
+ *
+ * De clue-variatie van G-9 over de hele set (`formatClueMixTable`) is alleen informatie, geen
+ * eis (besluit V85); G-9 zelf geldt per kandidaat en controleert `checkSeeds`.
  */
 export function setProblems(set: SetReport): string[] {
   const problems: string[] = [];
@@ -623,5 +705,31 @@ export function formatReport(report: PropertyReport): string[] {
       : []),
     `  clue-typen (aantal kandidaten): ${counts(report.clueTypes, CANDIDATE_CLUE_TYPES)}`,
     `  mutaties: ${report.removedClues} clues weggelaten, ${report.flippedClues} clues omgedraaid`,
+  ];
+}
+
+/**
+ * G-9 (besluit V85): per rastergrootte, als tabel in Markdown, het aandeel clues van het type
+ * C-ROW of C-COL en de verdeling van het aantal verschillende clue-typen per kandidaat, over
+ * de kandidaten van een eerste poging. Alleen informatie: `setProblems` keurt een run er niet
+ * om af.
+ */
+export function formatClueMixTable(reports: readonly PropertyReport[]): string[] {
+  const share = (report: PropertyReport): string =>
+    report.clues === 0 ? "-" : `${((100 * report.rowColClues) / report.clues).toFixed(1)}%`;
+  const spread = (report: PropertyReport): string =>
+    Object.keys(report.typeCounts)
+      .sort((a, b) => Number(a) - Number(b))
+      .map((types) => `${types}: ${report.typeCounts[types]}`)
+      .join(", ") || "-";
+  return [
+    "Clue-variatie (G-9), alleen informatie:",
+    "",
+    "| N | kandidaten | clues | C-ROW + C-COL | aandeel C-ROW + C-COL | verschillende clue-typen per kandidaat (typen: kandidaten) |",
+    "|---|---|---|---|---|---|",
+    ...reports.map(
+      (report) =>
+        `| ${report.size} | ${report.candidates} | ${report.clues} | ${report.rowColClues} | ${share(report)} | ${spread(report)} |`,
+    ),
   ];
 }
