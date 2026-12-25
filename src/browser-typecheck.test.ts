@@ -59,13 +59,16 @@ test("ALG: de typecheck van de browsercode begint bij de entrypunten van de pagi
   assert.ok(sources.includes("src/ui/play-state.ts"));
 });
 
-test("ALG: de modulegraaf vanaf het browser-entrypunt, met de imports van alleen typen erbij, bevat geen bestand uit src/verifier/, src/solver/, src/generator/ of src/publish/ en geen testbestand", () => {
+test("ALG: de modulegraaf vanaf het browser-entrypunt, met de imports van alleen typen erbij, bevat geen bestand uit src/verifier/, src/generator/ of src/publish/ en geen testbestand", () => {
   const sources = checkedSources();
   assert.ok(sources.length >= 5, "te weinig bestanden: de proef bewijst niets");
+  // UI-HINT: de solver hoort erbij en wordt dus ook met de typen van de DOM gecontroleerd (besluit V84).
+  assert.ok(sources.includes("src/solver/solve.ts"), `src/solver/solve.ts ontbreekt in ${sources.join(", ")}`);
   for (const file of sources) {
     // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
-    assert.match(file, /^src\/(ui|model|clues)\/[\w-]+\.ts$/, `${file} hoort niet bij de browsercode`);
-    assert.doesNotMatch(file, /^src\/(verifier|solver|generator|publish)\//);
+    // De solver ook: de browser maakt er een hint mee (UI-HINT, G-4, besluit V84).
+    assert.match(file, /^src\/(ui|model|clues|solver)\/[\w-]+\.ts$/, `${file} hoort niet bij de browsercode`);
+    assert.doesNotMatch(file, /^src\/(verifier|generator|publish)\//);
     assert.doesNotMatch(file, /\.test\.ts$/);
   }
 });

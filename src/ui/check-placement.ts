@@ -16,8 +16,7 @@ import { numberWord, roomPhrase } from "./clue-sentence.js";
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/, src/model/ en de
  * clue-predicaten (src/clues/), en gebruikt geen DOM en geen Node-module. Uit
- * src/model/solution.ts gebruikt ze alleen het type: de browsercode van de startpagina laadt dat
- * bestand niet (G-4, UI-DAILY).
+ * src/model/solution.ts gebruikt ze alleen het type.
  */
 
 /** UI-CHECK: de melding bij een volledige plaatsing die niet aan R-PLACE, R-KILL of een clue voldoet. */

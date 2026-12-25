@@ -101,9 +101,10 @@ const FONT_ASSETS_DIR = fileURLToPath(new URL("../assets/fonts/", import.meta.ur
 
 /**
  * De mappen onder `src/` waar de browsercode niets uit mag halen: de browser controleert een
- * plaatsing met de clue-predicaten (G-4), niet met de verifier, de solver of de generator.
+ * plaatsing met de clue-predicaten (G-4), niet met de verifier of de generator. De solver mag
+ * wel: de browser maakt er de hint mee (UI-HINT, G-4, besluit V84).
  */
-const NOT_FOR_BROWSER = ["verifier", "solver", "generator", "publish"];
+const NOT_FOR_BROWSER = ["verifier", "generator", "publish"];
 
 /**
  * De modules die een gebouwde module importeert: de specifier van elke `import ... from`,
@@ -125,7 +126,7 @@ function importedSpecifiers(file: string, source: string): string[] {
  *
  * De functie gooit een fout als de browsercode iets importeert dat in de browser niet kan of
  * niet mag: een Node-module of een pakket, een module buiten `moduleDir`, een module die er
- * niet is, of een module uit de verifier, de solver, de generator of `publish/`.
+ * niet is, of een module uit de verifier, de generator of `publish/`.
  */
 export async function browserModules(moduleDir: string, entry: string): Promise<Map<string, string>> {
   const modules = new Map<string, string>();

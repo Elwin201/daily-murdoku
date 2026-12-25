@@ -193,8 +193,8 @@ export const BROWSER_ENTRY = "ui/play.js";
 
 /**
  * UI-DAILY: het entrypunt van de browsercode van de startpagina (src/ui/daily.ts), net als
- * `BROWSER_ENTRY`. Het laadt geen oplossing en importeert, direct of indirect, `model/solution.js`
- * niet (G-4).
+ * `BROWSER_ENTRY`. Het laadt geen oplossing (G-4). Voor de hint importeert het de solver, en
+ * daarmee `model/solution.js`: dat is code, geen oplossing (UI-HINT, besluit V84).
  */
 export const DAILY_ENTRY = "ui/daily.js";
 

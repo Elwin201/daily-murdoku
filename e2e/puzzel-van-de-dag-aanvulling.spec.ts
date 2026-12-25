@@ -407,7 +407,10 @@ test("G-4: de startpagina laadt geen bestand dat de oplossing van de puzzel van 
   await Promise.all(pending);
 
   expect(bodies.length).toBeGreaterThan(3);
-  expect(paths.filter((path) => /solution\.js$|\/(verifier|solver|generator|publish)\//.test(path))).toEqual([]);
+  // De solver mag, met model/solution.js voor zijn controle van R-PLACE: de browser maakt er de
+  // hint mee (UI-HINT, G-4, besluit V84). Dat is code; welke bestanden de oplossing bevatten,
+  // bewijzen de controles op de inhoud hieronder.
+  expect(paths.filter((path) => /\/ui\/play\.js$|\/(verifier|generator|publish)\//.test(path))).toEqual([]);
   await expect(page.locator("#solution-data")).toHaveCount(0);
   const pairs = Object.entries(solution.placements).map(([name, at]) => `${JSON.stringify(name)}:${JSON.stringify(at)}`);
   for (const { url, type, body } of bodies) {
