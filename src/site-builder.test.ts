@@ -760,7 +760,7 @@ test("ALG: een preview-build bevat de entrypunten van de browsercode, van de tes
 });
 
 for (const vercelEnv of ["preview", "production"]) {
-  test(`G-4: in een ${vercelEnv === "preview" ? "preview-build" : "productiebuild"} importeert geen module van de startpagina, direct of indirect, model/solution.js, de browsercode van een testpuzzel of iets uit verifier/, solver/, generator/ of publish/ (UI-DAILY, UI-PREVIEW)`, async (t) => {
+  test(`G-4: in een ${vercelEnv === "preview" ? "preview-build" : "productiebuild"} importeert geen module van de startpagina, direct of indirect, de browsercode van een testpuzzel of iets uit verifier/, generator/ of publish/; de solver wel, voor de hint (UI-DAILY, UI-PREVIEW, UI-HINT, besluit V84)`, async (t) => {
     const outDir = tempDir(t);
     await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
     const html = read(outDir, "index.html");
@@ -768,28 +768,32 @@ for (const vercelEnv of ["preview", "production"]) {
     assert.deepEqual(sources, [`js/${DAILY}`]);
     const reachable = reachableIn(outDir, [DAILY]);
     assert.ok(reachable.length >= 10 && reachable.includes("ui/play-session.js") && reachable.includes("ui/check-placement.js"), "te weinig modules: de proef bewijst niets");
-    assert.ok(!reachable.includes("model/solution.js"), "de startpagina laadt model/solution.js");
     assert.ok(!reachable.includes(ENTRY), "de startpagina laadt de browsercode van een testpuzzel");
-    for (const file of reachable) assert.doesNotMatch(file, /^(verifier|solver|generator|publish)\//, file);
+    for (const file of reachable) assert.doesNotMatch(file, /^(verifier|generator|publish)\//, file);
+    // UI-HINT: de browser maakt de hint met de denkstappen van de solver (G-4, besluit V84). De
+    // solver controleert R-PLACE met model/solution.js (S-2): dat is code van het formaat, geen
+    // oplossing. Dat de pagina geen oplossing bevat, bewijzen de G-4-tests van de HTML.
+    assert.ok(reachable.includes("solver/solve.js"), "de startpagina laadt de solver niet");
     // Een productiebuild heeft alleen de browsercode van de startpagina.
     if (vercelEnv === "production") assert.deepEqual(modulesIn(outDir), reachable);
   });
 }
 
-test("ALG: de modulegraaf vanaf het browser-entrypunt bevat geen node:-import en geen bestand uit src/verifier/, src/solver/, src/generator/ of src/publish/: alleen src/ui/, src/model/ en de clue-predicaten (G-4)", async (t) => {
+test("ALG: de modulegraaf vanaf het browser-entrypunt bevat geen node:-import en geen bestand uit src/verifier/, src/generator/ of src/publish/: alleen src/ui/, src/model/, de clue-predicaten en de solver (G-4, besluit V84)", async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   const modules = modulesIn(outDir);
   assert.ok(modules.length >= 5, "te weinig modules: de proef bewijst niets");
   for (const file of modules) {
-    assert.doesNotMatch(file, /^(verifier|solver|generator|publish)\//, `${file} hoort niet in de browser`);
+    assert.doesNotMatch(file, /^(verifier|generator|publish)\//, `${file} hoort niet in de browser`);
     // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
-    assert.match(file, /^(ui|model|clues)\/[\w-]+\.js$/, `${file} komt niet uit src/ui/, src/model/ of src/clues/`);
+    // De solver ook: de browser maakt er een hint mee (UI-HINT, G-4, besluit V84).
+    assert.match(file, /^(ui|model|clues|solver)\/[\w-]+\.js$/, `${file} komt niet uit src/ui/, src/model/, src/clues/ of src/solver/`);
     assert.doesNotMatch(file, /\.test\.js$/);
     for (const specifier of importSpecifiers(read(outDir, `js/${file}`))) {
       assert.ok(!specifier.startsWith("node:"), `${file} importeert ${specifier}`);
       assert.match(specifier, /^\.\.?\/[\w./-]+\.js$/, `${file} importeert ${specifier}: geen module van de site`);
-      assert.doesNotMatch(importedFile(file, specifier), /^(\.\.|verifier|solver|generator|publish)\//, `${file} importeert ${specifier}`);
+      assert.doesNotMatch(importedFile(file, specifier), /^(\.\.|verifier|generator|publish)\//, `${file} importeert ${specifier}`);
     }
   }
 });
@@ -818,19 +822,27 @@ test("ALG: de pagina van een testpuzzel verwijst naar het entrypunt met een adre
   }
 });
 
-test("G-4: een productiebuild bevat alleen de browsercode van de startpagina, zonder model/solution.js en zonder die van een testpuzzel, ook in een map waar een preview-build stond (UI-DAILY)", async (t) => {
+test("G-4: een productiebuild bevat alleen de browsercode van de startpagina, zonder die van een testpuzzel, ook in een map waar een preview-build stond (UI-DAILY)", async (t) => {
   const outDir = tempDir(t);
   const fresh = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   assert.deepEqual([...fresh.files].sort(), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.ok(!existsSync(join(outDir, "js", ENTRY)));
-  assert.ok(!existsSync(join(outDir, "js", "model", "solution.js")));
+  // UI-HINT: de solver staat erin, voor de hint (G-4, besluit V84).
+  assert.ok(existsSync(join(outDir, "js", "solver", "solve.js")));
 
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(existsSync(join(outDir, "js", ENTRY)));
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(!existsSync(join(outDir, "js", ENTRY)));
-  assert.ok(!existsSync(join(outDir, "js", "model", "solution.js")));
   assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+});
+
+test("UI-HINT: een productiebuild zet geen stappenlog, oplossing of plaatsing op de startpagina: de browser berekent de hint zelf (G-4, besluit V84)", async (t) => {
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
+  const html = read(outDir, "index.html");
+  assert.match(html, /id="daily-puzzles"/);
+  assert.doesNotMatch(html, /struck|"steps"|"kind":|placements|solution-data|candidates/);
 });
 
 test("ALG: een preview-build laat geen module van een eerdere build achter", async (t) => {
@@ -868,7 +880,6 @@ const BAD_GRAPHS: Array<[what: string, sources: Record<string, string>, message:
   ["een module buiten de map importeert", { "ui/play.js": 'import "../../buiten.js";\n' }, /buiten/],
   ["een module importeert die er niet is", { "ui/play.js": 'import "./weg.js";\n' }, /ui\/weg\.js/],
   ["uit src/verifier/ importeert", { "ui/play.js": 'import "../verifier/verify.js";\n', "verifier/verify.js": "export {};\n" }, /verifier\/verify\.js/],
-  ["uit src/solver/ importeert", { "ui/play.js": 'import "../solver/solve.js";\n', "solver/solve.js": "export {};\n" }, /solver\/solve\.js/],
   ["uit src/generator/ importeert", { "ui/play.js": 'import "../generator/gen.js";\n', "generator/gen.js": "export {};\n" }, /generator\/gen\.js/],
   ["indirect uit src/publish/ importeert", { "ui/play.js": 'import "../model/a.js";\n', "model/a.js": 'export * from "../publish/generate.js";\n', "publish/generate.js": "export {};\n" }, /publish\/generate\.js/],
 ];
@@ -880,6 +891,16 @@ for (const [what, sources, message] of BAD_GRAPHS) {
     await assert.rejects(browserModules(dir, "ui/play.js"), message);
   });
 }
+
+test("ALG: browserModules neemt een module uit src/solver/ mee: de browser maakt er de hint mee (UI-HINT, G-4, besluit V84)", async (t) => {
+  const dir = tempDir(t);
+  writeModules(dir, { "ui/play.js": 'import "../solver/solve.js";\n', "solver/solve.js": 'export * from "../model/a.js";\n', "model/a.js": "export {};\n" });
+  const modules = await browserModules(dir, "ui/play.js");
+  assert.deepEqual([...modules.keys()].sort(), ["model/a.js", "solver/solve.js", "ui/play.js"]);
+  // Wat de solver uit de verifier of de generator zou halen, blijft geweigerd.
+  writeModules(dir, { "solver/solve.js": 'import "../verifier/verify.js";\n', "verifier/verify.js": "export {};\n" });
+  await assert.rejects(browserModules(dir, "ui/play.js"), /verifier\/verify\.js/);
+});
 
 test("UI-DAILY: node dist/build-site.js begint het venster van de puzzels van de dag bij de Amsterdamse datum van nu: het script geeft het moment van de build mee (G-2)", () => {
   const amsterdam = (ms: number): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date(ms));

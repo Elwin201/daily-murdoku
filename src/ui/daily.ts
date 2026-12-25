@@ -18,7 +18,9 @@ import { element, startPlay } from "./play-session.js";
  *   De documenttitel blijft dan "Daily Murdoku".
  *
  * De pagina wisselt niet vanzelf om middernacht: na herladen kiest ze opnieuw (UI-DAILY). Dit
- * bestand laadt, direct of indirect, src/model/solution.ts niet (G-4).
+ * bestand laadt geen oplossing (G-4). Via de hint laadt het de solver, en die laadt
+ * src/model/solution.ts voor zijn controle van R-PLACE: dat is code, geen oplossing (UI-HINT,
+ * besluit V84).
  */
 
 const screen = element(".daily-screen");

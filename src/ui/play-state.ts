@@ -1,8 +1,10 @@
 import { isObjectType, isOccupiable } from "../model/catalog.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
+import type { SolveStep } from "../solver/solve.js";
 import { cellCoordinate, cellKey } from "./board.js";
 import { checkPlacement } from "./check-placement.js";
+import { firstUnprocessedStep, hintText, isHint } from "./hint.js";
 
 /*
  * De speltoestand van het speelscherm (spec §9.4): wie gekozen is, wie waar staat, welke cellen
@@ -19,8 +21,11 @@ import { checkPlacement } from "./check-placement.js";
  * van de twee. Een clue afvinken is een notitie naast het bord en laat beide teksten zoals ze
  * zijn.
  *
+ * Een hint (`askHint`, UI-HINT) is ook een melding, maar verdwijnt niet vanzelf: alleen bij een
+ * nieuwe melding of een stap op het bord of de keuze (besluit V84).
+ *
  * Na "Opgelost" (`checkSolution`) is het bord vergrendeld (`solved`, UI-LOCK): kiezen, plaatsen,
- * oppakken, doorstrepen, wissen en nog eens controleren doen niets meer, en de melding
+ * oppakken, doorstrepen, wissen, om een hint vragen en nog eens controleren doen niets meer, en de melding
  * "Opgelost. …" blijft staan, welke stap er ook volgt (besluiten V73 en V74). Alleen "Begin
  * opnieuw (alleen preview)" heft dat op (`restartPuzzle`, UI-RESTART).
  *
@@ -28,7 +33,8 @@ import { checkPlacement } from "./check-placement.js";
  * de browser en leest ze bij het openen terug (UI-SAVE, saved-progress.ts).
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/ (en via de
- * controle uit de clue-predicaten), en gebruikt geen DOM en geen Node-module.
+ * controle uit de clue-predicaten, en voor de hint het type van een stap van de solver), en
+ * gebruikt geen DOM en geen Node-module.
  */
 
 export interface PlayState {
@@ -229,10 +235,24 @@ export function clearBoard(state: PlayState): PlayState {
  * UI-MESSAGE: de zichtbare melding heeft `MESSAGE_DURATION_MS` gestaan en verdwijnt: dezelfde
  * toestand zonder melding. De keuze, de plaatsingen en de aankondiging blijven. Is er geen
  * melding, dan komt de toestand ongewijzigd terug, en ook op een vergrendeld bord: "Opgelost. …"
- * verdwijnt niet vanzelf (UI-LOCK, besluit V73).
+ * verdwijnt niet vanzelf (UI-LOCK, besluit V73). Een hint verdwijnt evenmin vanzelf (UI-HINT,
+ * besluit V84).
  */
 export function dismissMessage(state: PlayState): PlayState {
-  return state.message === null || state.solved ? state : { ...state, message: null };
+  return state.message === null || state.solved || isHint(state.message) ? state : { ...state, message: null };
+}
+
+/**
+ * UI-HINT: "Geef een hint": de hint bij de eerste stap van `steps` (de stappenlog van
+ * `hintSteps`) die nog niet op het bord verwerkt is, als melding (UI-MESSAGE). Net als bij de
+ * controle komt er geen aankondiging bij: de statusregio is zelf een live-regio. De keuze, de
+ * plaatsingen, de doorstrepingen en de vinkjes blijven; de hint hangt alleen af van de
+ * plaatsingen en de doorstrepingen. UI-LOCK: op een vergrendeld bord doet de knop niets:
+ * dezelfde toestand komt terug, met "Opgelost. …" er nog in.
+ */
+export function askHint(puzzle: Puzzle, state: PlayState, steps: readonly SolveStep[]): PlayState {
+  if (state.solved) return state;
+  return { ...state, message: hintText(puzzle, firstUnprocessedStep(steps, state)), announcement: null };
 }
 
 /**

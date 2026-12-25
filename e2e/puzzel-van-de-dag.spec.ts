@@ -304,7 +304,7 @@ test('UI-CHECK: een volledige plaatsing die niet de oplossing is, geeft "Dat klo
   await expect(page.getByRole("status")).toHaveText("Dat klopt nog niet. Loop de clues nog eens na.");
 });
 
-test("UI-PREVIEW: op de startpagina staan de knoppen van de preview niet, en de pagina laadt geen oplossing en geen module van de oplossing, de verifier, de solver, de generator of publish/ (G-4)", async ({ page }) => {
+test("UI-PREVIEW: op de startpagina staan de knoppen van de preview niet, en de pagina laadt geen oplossing en geen module van een testpuzzel, de verifier, de generator of publish/ (G-4)", async ({ page }) => {
   const scripts: string[] = [];
   page.on("request", (request) => {
     if (request.resourceType() === "script") scripts.push(new URL(request.url()).pathname);
@@ -316,7 +316,9 @@ test("UI-PREVIEW: op de startpagina staan de knoppen van de preview niet, en de 
   }
   await expect(page.locator("#solution-data, #puzzle-data")).toHaveCount(0);
   expect(scripts).toContain("/js/ui/daily.js");
-  expect(scripts.filter((path) => /\/js\/(model\/solution|ui\/play)\.js$|\/js\/(verifier|solver|generator|publish)\//.test(path))).toEqual([]);
+  // De solver mag, met model/solution.js voor zijn controle van R-PLACE: de browser maakt er de
+  // hint mee (UI-HINT, G-4, besluit V84). Dat is code, geen oplossing.
+  expect(scripts.filter((path) => /\/js\/ui\/play\.js$|\/js\/(verifier|generator|publish)\//.test(path))).toEqual([]);
 });
 
 // --- UI-SAVE: de voortgang staat apart per datum -----------------------------------------------

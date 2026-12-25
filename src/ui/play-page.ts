@@ -25,6 +25,9 @@ export const CHECK_SOLUTION_TEXT = "Controleer oplossing";
 /** UI-CLEAR: de tekst van de knop die het bord wist. */
 export const CLEAR_BOARD_TEXT = "Wis het bord";
 
+/** UI-HINT: de tekst van de knop die om een hint vraagt (besluit V84). */
+export const HINT_TEXT = "Geef een hint";
+
 /** UI-HEAD: de graad in woorden (D-1). */
 const DIFFICULTY_TEXT: Record<Difficulty, string> = {
   makkelijk: "Makkelijk",
@@ -81,8 +84,9 @@ export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, sit
 /**
  * Het spel onder de kop (`main.play`): het bord (§9.2) met eronder de statusregio voor de
  * meldingen (UI-MESSAGE), de visueel verborgen live-regio voor de aankondigingen (UI-ANNOUNCE)
- * en de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR), en daarnaast
- * het dossier (§9.3). `previewTools` komt onder die knoppen: op de pagina van een testpuzzel de
+ * en de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR), bij een puzzel
+ * met `difficulty` `makkelijk` direct gevolgd door "Geef een hint" (UI-HINT, besluit V84), en
+ * daarnaast het dossier (§9.3). `previewTools` komt onder die knoppen: op de pagina van een testpuzzel de
  * knoppen "Toon oplossing (alleen preview)" (UI-PREVIEW) en "Begin opnieuw (alleen preview)"
  * (UI-RESTART). Die maakt src/site.ts, zodat hun tekst niet in de browsercode van de
  * startpagina staat.
@@ -100,6 +104,8 @@ export function renderPlay(puzzle: Puzzle, previewTools: readonly string[] = [])
     '<div class="board-tools">',
     `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
     `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
+    // UI-HINT: hints bij `gemiddeld` en `moeilijk` wachten op D-4.
+    ...(puzzle.difficulty === "makkelijk" ? [`<button type="button" class="give-hint">${HINT_TEXT}</button>`] : []),
     "</div>",
     ...previewTools,
     "</div>",
