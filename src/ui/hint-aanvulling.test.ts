@@ -15,7 +15,7 @@ import { firstUnprocessedStep, hintSteps, hintText, type HintBoard } from "./hin
 import { isBlocked } from "./play-state.js";
 
 /*
- * UI-HINT (besluit V84), aanvulling op hint.test.ts: de keuze van de stap en de tekst, bewezen
+ * UI-HINT (besluiten V84 en V86), aanvulling op hint.test.ts: de keuze van de stap en de tekst, bewezen
  * tegen een eigen implementatie van de definitie in de spec (het "orakel"), op veel borden met
  * een vaste seed, op de golden fixtures en op de gegenereerde testpuzzels "preview:1" tot en met
  * "preview:10". Het orakel gebruikt van de log alleen per stap de paren (persoon, cel); het deelt
@@ -43,7 +43,8 @@ interface Subject {
 }
 
 function subjectOf(name: string, puzzle: Puzzle, solution: Record<string, Cell>): Subject {
-  const result = solve(puzzle, 2);
+  // De k van de graad: 2 bij makkelijk (D-3), 3 bij gemiddeld (D-6).
+  const result = solve(puzzle, puzzle.difficulty === "gemiddeld" ? 3 : 2);
   return { name, puzzle, solution, steps: hintSteps(puzzle), solved: result.solved };
 }
 
@@ -185,10 +186,11 @@ function randomBoard(subject: Subject, seed: number): HintBoard {
 
 const SEEDS = Array.from({ length: 300 }, (_, index) => index + 1);
 
-test("UI-HINT: de golden fixtures en de gegenereerde testpuzzels zijn bruikbaar als steekproef: er zijn er minstens veertien en de meeste zijn met k = 2 op te lossen", () => {
+test("UI-HINT: de golden fixtures en de gegenereerde testpuzzels zijn bruikbaar als steekproef: er zijn er minstens veertien en de meeste zijn met de k van hun graad op te lossen", () => {
   assert.equal(SUBJECTS.length, GOLDEN_NAMES.length + PREVIEW_SEEDS.length);
   assert.ok(GOLDEN_NAMES.includes("tuinhuis-4x4"));
   assert.ok(SUBJECTS.some((subject) => subject.puzzle.size === 4), "N = 4 ontbreekt");
+  assert.ok(SOLVABLE.some((subject) => subject.puzzle.difficulty === "gemiddeld"), "een gemiddelde puzzel ontbreekt");
   assert.ok(SOLVABLE.length >= 10, `te weinig oplosbare puzzels: ${SOLVABLE.length}`);
   assert.ok(SUBJECTS.every((subject) => subject.steps.length > 0));
 });
@@ -273,8 +275,8 @@ function boardForStep(subject: Subject, index: number): HintBoard | undefined {
   return undefined;
 }
 
-test("UI-HINT: elke stap van de log die als eerste onverwerkte stap op een bord kan staan, is op dat bord ook de hint, voor stappen met een rij, een kolom, één clue en twee clues", () => {
-  const reached = { row: 0, column: 0, one: 0, two: 0 };
+test("UI-HINT: elke stap van de log die als eerste onverwerkte stap op een bord kan staan, is op dat bord ook de hint, voor stappen met een rij, een kolom, één clue, twee clues en drie clues", () => {
+  const reached = { row: 0, column: 0, one: 0, two: 0, three: 0 };
   let unreachable = 0;
   for (const subject of SOLVABLE) {
     subject.steps.forEach((step, index) => {
@@ -288,7 +290,8 @@ test("UI-HINT: elke stap van de log die als eerste onverwerkte stap op een bord 
       if (step.kind === "row") reached.row++;
       else if (step.kind === "column") reached.column++;
       else if (step.clues.length === 1) reached.one++;
-      else reached.two++;
+      else if (step.clues.length === 2) reached.two++;
+      else reached.three++;
     });
   }
   // De proef bewijst niets als een soort stap nergens bereikbaar is.
@@ -296,7 +299,8 @@ test("UI-HINT: elke stap van de log die als eerste onverwerkte stap op een bord 
   assert.ok(reached.column > 0, `geen bereikbare kolomstap: ${JSON.stringify(reached)}`);
   assert.ok(reached.one > 0, `geen bereikbare stap met één clue: ${JSON.stringify(reached)}`);
   assert.ok(reached.two > 0, `geen bereikbare stap met twee clues: ${JSON.stringify(reached)}`);
-  assert.ok(reached.row + reached.column + reached.one + reached.two > unreachable, `te veel onbereikbare stappen: ${unreachable}`);
+  assert.ok(reached.three > 0, `geen bereikbare stap met drie clues: ${JSON.stringify(reached)}`);
+  assert.ok(reached.row + reached.column + reached.one + reached.two + reached.three > unreachable, `te veel onbereikbare stappen: ${unreachable}`);
 });
 
 // --- De tekst van elke stap van elke log -----------------------------------------------------
@@ -315,24 +319,26 @@ function clueOf(puzzle: Puzzle, ref: ClueRef): { sentence: string; place: string
 
 const ONE = /^Hint: kijk naar de clue "([^"]+)" (bij \S+|onder Algemeen)\.$/;
 const TWO = /^Hint: combineer de clue "([^"]+)" (bij \S+|onder Algemeen) met de clue "([^"]+)" (bij \S+|onder Algemeen)\.$/;
+const THREE = /^Hint: combineer de clue "([^"]+)" (bij \S+|onder Algemeen), de clue "([^"]+)" (bij \S+|onder Algemeen) en de clue "([^"]+)" (bij \S+|onder Algemeen)\.$/;
 const ROW = /^Hint: in rij (\d+) staat precies één persoon\.$/;
 const COLUMN = /^Hint: in kolom (\d+) staat precies één persoon\.$/;
 
-test("UI-HINT: de tekst van elke stap van elke log past op precies een van de vier vormen, met de zin van de clue, de plaats waar de clue in de puzzel staat en 1-gebaseerde rij- en kolomnummers", () => {
+test("UI-HINT: de tekst van elke stap van elke log past op precies een van de vijf vormen, met de zin van de clue, de plaats waar de clue in de puzzel staat en 1-gebaseerde rij- en kolomnummers", () => {
   let texts = 0;
+  const counts = [0, 0, 0];
   for (const subject of SUBJECTS) {
     for (const step of subject.steps) {
       const text = hintText(subject.puzzle, step);
-      const matches = [ONE, TWO, ROW, COLUMN].map((pattern) => pattern.exec(text));
+      const matches = [ONE, TWO, THREE, ROW, COLUMN].map((pattern) => pattern.exec(text));
       assert.equal(matches.filter((match) => match !== null).length, 1, `${subject.name}: ${text}`);
       if (step.kind === "row") assert.deepEqual(ROW.exec(text)?.[1], String(step.index + 1));
       else if (step.kind === "column") assert.deepEqual(COLUMN.exec(text)?.[1], String(step.index + 1));
       else {
         const clues = step.clues.map((ref) => clueOf(subject.puzzle, ref));
-        const expected =
-          clues.length === 1
-            ? `Hint: kijk naar de clue "${clues[0]?.sentence}" ${clues[0]?.place}.`
-            : `Hint: combineer de clue "${clues[0]?.sentence}" ${clues[0]?.place} met de clue "${clues[1]?.sentence}" ${clues[1]?.place}.`;
+        const [a, b, c] = clues.map(({ sentence, place }) => `de clue "${sentence}" ${place}`);
+        const forms = [`Hint: kijk naar ${a}.`, `Hint: combineer ${a} met ${b}.`, `Hint: combineer ${a}, ${b} en ${c}.`];
+        const expected = forms[clues.length - 1];
+        counts[clues.length - 1] = (counts[clues.length - 1] ?? 0) + 1;
         assert.equal(text, expected, subject.name);
         assert.doesNotMatch(text, /[“”„‟«»]/);
       }
@@ -342,6 +348,7 @@ test("UI-HINT: de tekst van elke stap van elke log past op precies een van de vi
     }
   }
   assert.ok(texts > 50, `te weinig stappen: ${texts}`);
+  assert.ok(counts.every((count) => count > 0), `niet elk aantal clues komt voor: ${counts.join(", ")}`);
 });
 
 test("UI-HINT: de geciteerde zin van een hint staat letterlijk in het dossier, onder de genoemde persoon of onder Algemeen (UI-DOSSIER, UI-GLOBAL)", () => {

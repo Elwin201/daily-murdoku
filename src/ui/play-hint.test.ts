@@ -22,7 +22,7 @@ import {
 import { serializeProgress } from "./saved-progress.js";
 
 /*
- * UI-HINT (besluit V84) in de speltoestand en op het speelscherm: de knop, de hint als melding
+ * UI-HINT (besluiten V84 en V86) in de speltoestand en op het speelscherm: de knop, de hint als melding
  * (UI-MESSAGE) en wat een hint niet verandert. De keuze van de stap en de teksten staan in
  * hint.test.ts.
  */
@@ -42,6 +42,7 @@ function goldenSolution(name: string): Solution {
 }
 
 const LANDHUIS = golden("landhuis-6x6");
+const VILLA = golden("villa-6x6");
 const STEPS = hintSteps(LANDHUIS);
 const FIRST_HINT = 'Hint: kijk naar de clue "Stond naast een tafel." bij Henk.';
 
@@ -124,11 +125,13 @@ test("UI-HINT: een hint wordt niet bewaard: de bewaarde gegevens zijn gelijk aan
   assert.equal(serializeProgress(LANDHUIS, askHint(LANDHUIS, state, STEPS)), serializeProgress(LANDHUIS, state));
 });
 
-test('UI-HINT: bij een makkelijke puzzel staat de knop "Geef een hint" direct na "Wis het bord", vóór de knoppen van de preview, op de pagina van een testpuzzel en op die van de dag (UI-DAILY)', () => {
+test('UI-HINT: bij een makkelijke en bij een gemiddelde puzzel staat de knop "Geef een hint" direct na "Wis het bord", vóór de knoppen van de preview, op de pagina van een testpuzzel en op die van de dag (UI-DAILY)', () => {
   assert.equal(HINT_TEXT, "Geef een hint");
   const button = '<button type="button" class="give-hint">Geef een hint</button>';
   const preview = ['<div class="preview-tools">x</div>'];
-  for (const html of [renderPlay(LANDHUIS), renderPlay(LANDHUIS, preview), renderDailyScreen("Puzzel van 1 januari 2027", LANDHUIS)]) {
+  const pages = [LANDHUIS, VILLA].flatMap((puzzle) => [renderPlay(puzzle), renderPlay(puzzle, preview), renderDailyScreen("Puzzel van 1 januari 2027", puzzle)]);
+  assert.equal(VILLA.difficulty, "gemiddeld");
+  for (const html of pages) {
     assert.equal(html.split(button).length - 1, 1);
     const order = [...html.matchAll(/<button type="button" class="(check-placement|clear-board|give-hint)">([^<]*)<\/button>/g)].map((match) => match[2]);
     assert.deepEqual(order, [CHECK_SOLUTION_TEXT, CLEAR_BOARD_TEXT, HINT_TEXT]);
@@ -137,10 +140,25 @@ test('UI-HINT: bij een makkelijke puzzel staat de knop "Geef een hint" direct na
   }
 });
 
-test('UI-HINT: bij "gemiddeld" en "moeilijk" is er geen knop "Geef een hint" (D-1, D-4)', () => {
-  for (const difficulty of ["gemiddeld", "moeilijk"] as const) {
-    const html = renderPlay({ ...LANDHUIS, difficulty });
-    assert.doesNotMatch(html, /Geef een hint|give-hint/, difficulty);
+test('UI-HINT: bij "moeilijk" is er geen knop "Geef een hint" (D-1, D-4)', () => {
+  for (const puzzle of [LANDHUIS, VILLA]) {
+    const html = renderPlay({ ...puzzle, difficulty: "moeilijk" });
+    assert.doesNotMatch(html, /Geef een hint|give-hint/);
     assert.match(html, /class="clear-board"/);
   }
+});
+
+test("UI-HINT: bij een gemiddelde puzzel is de hint een melding zoals bij een makkelijke: hij verdwijnt niet vanzelf, verandert het bord niet, en doet op een vergrendeld bord niets (UI-MESSAGE, UI-LOCK)", () => {
+  const steps = hintSteps(VILLA);
+  const start = initialPlayState();
+  const hinted = askHint(VILLA, start, steps);
+  assert.equal(hinted.message, 'Hint: kijk naar de clue "Was in de Eetkamer." bij Esther.');
+  assert.deepEqual({ ...hinted, message: null }, start);
+  assert.equal(dismissMessage(hinted), hinted);
+  assert.equal(clickCell(VILLA, hinted, [3, 3]).message, null);
+
+  const solved = checkSolution(VILLA, showSolution(VILLA, start, goldenSolution("villa-6x6")));
+  assert.equal(solved.solved, true);
+  assert.match(solved.message ?? "", /^Opgelost\. Noor /);
+  assert.equal(askHint(VILLA, solved, steps), solved);
 });
