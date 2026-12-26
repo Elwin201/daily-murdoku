@@ -616,9 +616,9 @@ test("R-GRID-2: de verifier accepteert een puzzel met namen buiten de lijsten en
   assert.ok(!small.errors.some((error) => ["R-GRID-2", "R-NAME-2", "D-1"].includes(error.rule)));
 });
 
-test("D-1: de verifier laat een geldige puzzel met graad gemiddeld niet falen op D-1 of V-DIFFICULTY", () => {
+test("D-1: de verifier laat een geldige puzzel met graad moeilijk niet falen op D-1 of V-DIFFICULTY", () => {
   const puzzle = landhuis();
-  puzzle.difficulty = "gemiddeld";
+  puzzle.difficulty = "moeilijk";
   const verdict = verifyPuzzle(puzzle);
   assert.ok(!verdict.errors.some((error) => error.rule === "D-1"));
   assert.ok(!verdict.failed.includes("V-DIFFICULTY"));
