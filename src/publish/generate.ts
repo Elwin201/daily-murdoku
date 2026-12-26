@@ -103,7 +103,8 @@ export class PublicationError extends Error {
  * - de puzzel niet door de publicatiepoort komt (`N = 6`, `makkelijk` of `gemiddeld`, namen uit de lijsten);
  * - de puzzel een andere graad heeft dan `difficulty` (D-5): de verifier beoordeelt hem op de
  *   graad die hij zelf aangeeft;
- * - de deductie-solver de puzzel met de denkstappen van de graad niet oplost, of een andere oplossing vindt dan de verifier (S-3);
+ * - de deductie-solver de puzzel met de denkstappen van de graad niet oplost, of een andere
+ *   oplossing vindt dan de verifier (S-3);
  * - de oplossing van de generator niet de oplossing is die de verifier vindt.
  *
  * Is na `maxAttempts` pogingen niets goedgekeurd, dan gooit hij een `PublicationError` met

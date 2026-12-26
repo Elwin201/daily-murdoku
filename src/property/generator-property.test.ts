@@ -23,8 +23,8 @@ import { REGRESSION_SEEDS } from "./regression-seeds.js";
  *
  * `npm test` draait de kleine set (`DEFAULT_SEEDS`). `npm run test:property` draait de volle set:
  * 1000 seeds per N bij `makkelijk` en 200 bij `gemiddeld`. In de pipeline is dat de job `property`,
- * verdeeld over shards; in de geplande run en bij een handmatige start met ook bij `gemiddeld`
- * 1000 seeds per N (besluit V86). `npm run test:property:local` draait vier shards tegelijk op de
+ * verdeeld over shards; de geplande run en een handmatige start nemen ook bij `gemiddeld` 1000
+ * seeds per N (besluit V86). `npm run test:property:local` draait vier shards tegelijk op de
  * eigen machine, met het rapport erna (local.ts). De omgevingsvariabelen staan bij
  * `propertyConfig`:
  * - `PROPERTY_SEEDS=50 PROPERTY_SEEDS_GEMIDDELD=10 npm run test:property`: een kleinere set;
