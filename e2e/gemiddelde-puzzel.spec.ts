@@ -71,13 +71,16 @@ test('UI-DAILY: gemiddeld/ toont de gemiddelde puzzel van vandaag: sitenaam, kop
   const header = page.getByRole("banner");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(dailyTitle(date));
   await expect(page).toHaveTitle(`${dailyTitle(date)} · Gemiddeld · ${SITE_NAME}`);
-  for (const text of [SITE_NAME, "Gemiddeld", "6 × 6"]) await expect(header.getByText(text, { exact: true })).toBeVisible();
+  await expect(header.getByText(SITE_NAME, { exact: true })).toBeVisible();
+  // De graad en de rastergrootte naast de titel; de graadkiezer noemt de graad ook (UI-LEVEL).
+  for (const text of ["Gemiddeld", "6 × 6"]) await expect(header.locator(".puzzle-meta").getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Rij \d+, kolom \d+,/ })).toHaveCount(36);
   await expect(page.locator("li.person-card")).toHaveCount(6);
   for (const name of [CHECK, "Wis het bord", "Geef een hint"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   for (const name of PREVIEW_BUTTONS) await expect(page.getByRole("button", { name })).toHaveCount(0);
   await expect(page.locator(".test-puzzles, #solution-data, #puzzle-data")).toHaveCount(0);
-  await expect(page.getByRole("link")).toHaveCount(1);
+  // De enige links: de graadkiezer (UI-LEVEL) en de spelregels (UI-RULES).
+  await expect(page.getByRole("link")).toHaveText(["Makkelijk", "Gemiddeld", "Spelregels"]);
   await expectRulesLink(page);
 });
 

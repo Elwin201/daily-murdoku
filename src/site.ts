@@ -44,7 +44,7 @@ const START_CSS: string = [
   ".site-name{flex:1 0 100%;margin:0;font-size:15px;font-weight:600;letter-spacing:.04em;line-height:1.3}",
   // UI-LEVEL: twee tabbladen op een eigen regel boven de titel, elk minstens 44 pixels hoog. De
   // graad van de pagina is gevuld en ook zonder kleur te herkennen: vet en niet onderstreept (UI-A11Y).
-  ".level-picker{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:10px}",
+  ".level-picker{flex:1 0 100%;margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:10px}",
   `.level-picker a{box-sizing:border-box;min-height:44px;padding:11px 18px;border:1.5px solid ${INK};border-radius:6px;color:${INK};font-size:15px;font-weight:500;line-height:19px}`,
   `.level-picker a[aria-current="page"]{color:${PAPER};background-color:${INK};font-weight:700;text-decoration:none}`,
   ".daily-note{max-width:1180px;margin:0 auto;font-size:16px;line-height:1.5}",

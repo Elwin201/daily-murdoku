@@ -133,7 +133,8 @@ test("UI-DAILY: de startpagina toont met de echte klok het speelscherm van de Am
   const siteName = await header.getByText(SITE_NAME, { exact: true }).boundingBox();
   const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
   expect(siteName !== null && heading !== null && siteName.y + siteName.height <= heading.y).toBe(true);
-  for (const text of ["Makkelijk", "6 × 6"]) await expect(header.getByText(text, { exact: true })).toBeVisible();
+  // De graad en de rastergrootte naast de titel; de graadkiezer noemt de graad ook (UI-LEVEL).
+  for (const text of ["Makkelijk", "6 × 6"]) await expect(header.locator(".puzzle-meta").getByText(text, { exact: true })).toBeVisible();
   await expect(page).toHaveTitle(`${title} · Makkelijk · ${SITE_NAME}`);
 
   // Bord en dossier zijn die van renderBoard en renderDossier van de puzzel van die datum, door
