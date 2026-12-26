@@ -171,6 +171,21 @@ for (const [vercelEnv, kind] of BUILDS) {
   });
 }
 
+test("UI-HINT: een productiebuild met een gemiddelde puzzel van de dag zet geen stappenlog en geen oplossing als gegevens op de pagina: alleen de puzzel zelf (G-4)", async (t) => {
+  const villa = GOLDENS.find(({ title }) => title === "villa-6x6") ?? assert.fail("villa-6x6 ontbreekt");
+  assert.equal(villa.puzzle.difficulty, "gemiddeld");
+  const outDir = tempDir(t);
+  const generate: Generate = () => ({ puzzle: villa.puzzle, solution: villa.solution, attempt: 1, rejected: [] });
+  await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
+  const html = read(outDir, "index.html");
+  const data = dailyData(html);
+  assert.deepEqual(Object.keys(data), WINDOW);
+  for (const date of WINDOW) assert.deepEqual(data[date], JSON.parse(serializePuzzle(villa.puzzle)), date);
+  // Het enige andere script-element is de browsercode: er is geen element met een log of een oplossing.
+  assert.equal([...html.matchAll(/<script\b/g)].length, 2);
+  assert.doesNotMatch(html, /struck|"steps"|"kind":|placements|solution-data|candidates/);
+});
+
 // --- Een productiebuild bevat nog steeds geen testpuzzel ---------------------------------
 
 test('UI-PREVIEW: een productiebuild roept generate precies 30 keer aan, elke keer met een seed die begint met "daily-murdoku:" en met "makkelijk", en bevat geen map testpuzzels/, geen naam van een golden fixture en geen testseed (UI-BUILD, G-4)', async (t) => {

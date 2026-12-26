@@ -7,8 +7,8 @@ import { expect, target, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
 /*
- * UI-HINT (besluit V84), aanvulling op hint.spec.ts: stappen met een rij, een kolom en twee
- * clues op een bord dat de speler met klikken opbouwt, het bevestigingsgevolg, een
+ * UI-HINT (besluiten V84 en V86), aanvulling op hint.spec.ts: stappen met een rij, een kolom en
+ * twee clues op een bord dat de speler met klikken opbouwt, het bevestigingsgevolg, een
  * momentopname van alles wat een hint niet mag veranderen, herladen, het toetsenbord en de
  * hint bij elke testpuzzel van de startpagina. De verwachte teksten komen uit de story
  * (issue #134) en de spec; de borden volgen de definitie van "verwerkt" uit UI-HINT.
@@ -375,34 +375,31 @@ test("UI-HINT: een hint doet geen netwerkverzoek en geeft geen fout in de pagina
 
 const ONE = /^Hint: kijk naar de clue "([^"]+)" (bij (\S+)|onder Algemeen)\.$/;
 const TWO = /^Hint: combineer de clue "([^"]+)" (bij (\S+)|onder Algemeen) met de clue "([^"]+)" (bij (\S+)|onder Algemeen)\.$/;
+const THREE = /^Hint: combineer de clue "([^"]+)" (bij (\S+)|onder Algemeen), de clue "([^"]+)" (bij (\S+)|onder Algemeen) en de clue "([^"]+)" (bij (\S+)|onder Algemeen)\.$/;
 const ROW_OR_COLUMN = /^Hint: in (rij|kolom) [1-6] staat precies één persoon\.$/;
 
-test("UI-HINT: bij elke makkelijke testpuzzel in de lijst van de startpagina staat de knop (bij een gemiddelde nog niet, #145), geeft een klik op een leeg bord een hint van een van de vier vormen, en staat de geciteerde zin in het dossier onder de genoemde persoon of onder Algemeen (UI-INDEX, UI-DOSSIER)", async ({ page }) => {
+test("UI-HINT: bij elke testpuzzel in de lijst van de startpagina, makkelijk en gemiddeld, staat de knop, geeft een klik op een leeg bord een hint van een van de vijf vormen, en staat de geciteerde zin in het dossier onder de genoemde persoon of onder Algemeen (UI-INDEX, UI-DOSSIER)", async ({ page }) => {
   await page.goto("/");
   const list = page.getByRole("region", { name: "Testpuzzels (alleen preview)" });
   const hrefs = await list.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
   expect(hrefs.length).toBeGreaterThanOrEqual(GOLDEN_NAMES.length + 10);
   const mediumHrefs = GOLDEN_NAMES.filter((name) => golden(name).difficulty === "gemiddeld").map((name) => `testpuzzels/${name}.html`);
+  expect(mediumHrefs.length).toBeGreaterThan(0);
   expect(hrefs).toEqual(expect.arrayContaining(mediumHrefs));
   for (const href of hrefs) {
     await page.goto(href);
     const hint = button(page, HINT);
-    if (mediumHrefs.includes(href)) {
-      // Tot story #145 heeft een gemiddelde puzzel geen hint-knop. Het bord staat er wel.
-      await expect(page.locator(".board button").first(), href).toBeVisible();
-      await expect(hint, href).toHaveCount(0);
-      continue;
-    }
     await expect(hint, href).toHaveCount(1);
     await hint.click();
     const text = (await status(page).textContent()) ?? "";
-    const one = ONE.exec(text);
-    const two = TWO.exec(text);
-    if (one === null && two === null) {
+    const match = ONE.exec(text) ?? TWO.exec(text) ?? THREE.exec(text);
+    if (match === null) {
       expect(text, href).toMatch(ROW_OR_COLUMN);
       continue;
     }
-    const quoted: Array<[string, string | undefined]> = one !== null ? [[one[1] ?? "", one[3]]] : [[two?.[1] ?? "", two?.[3]], [two?.[4] ?? "", two?.[6]]];
+    // Per clue drie groepen: de zin, de plaats en de naam (geen naam bij "onder Algemeen").
+    const quoted: Array<[string, string | undefined]> = [];
+    for (let group = 1; group < match.length; group += 3) quoted.push([match[group] ?? "", match[group + 2]]);
     for (const [sentence, owner] of quoted) {
       const scope = owner === undefined ? page.locator(".global-clues") : page.locator(`.person-card[data-person="${owner}"]`);
       await expect(scope.locator(".clue-text").filter({ hasText: sentence }).first(), `${href}: ${sentence}`).toBeVisible();

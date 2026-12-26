@@ -5,13 +5,14 @@ import { openTestPuzzle } from "./testpuzzels.js";
 
 /*
  * De hint op het speelscherm in een echte browser (spec §9.4: UI-HINT, UI-MESSAGE, UI-LOCK,
- * UI-SAVE, UI-KEYS, UI-MOBILE; besluit V84). De keuze van de stap en de teksten hebben
+ * UI-SAVE, UI-KEYS, UI-MOBILE; besluiten V84 en V86). De keuze van de stap en de teksten hebben
  * unit-tests (src/ui/hint.test.ts, src/ui/play-hint.test.ts); deze tests bewijzen dat de knop op
  * de pagina staat, dat de pagina de hint zelf berekent en dat hij als melding in de
  * statusregio staat. De tests draaien in de twee viewports van UI-MOBILE.
  */
 
 const LANDHUIS = "landhuis-6x6";
+const VILLA = "villa-6x6";
 const HINT = "Geef een hint";
 const CHECK = "Controleer oplossing";
 const CLEAR = "Wis het bord";
@@ -176,9 +177,41 @@ test("UI-HINT: een hint wordt niet bewaard: de opslag is gelijk aan die van vó�
   await expect(status(page)).toHaveText("");
 });
 
-test('UI-HINT: op de pagina van een testpuzzel staat "Geef een hint" direct na "Wis het bord", vóór de knoppen van de preview', async ({ page }) => {
-  await openTestPuzzle(page, LANDHUIS);
-  expect(await toolButtons(page)).toEqual([CHECK, CLEAR, HINT, SHOW_SOLUTION, RESTART]);
+for (const [name, difficulty] of [[LANDHUIS, "makkelijk"], [VILLA, "gemiddeld"]] as const) {
+  test(`UI-HINT: op de pagina van testpuzzel ${name} (${difficulty}) staat "Geef een hint" direct na "Wis het bord", vóór de knoppen van de preview`, async ({ page }) => {
+    const puzzle = await openTestPuzzle(page, name);
+    expect(puzzle.difficulty).toBe(difficulty);
+    expect(await toolButtons(page)).toEqual([CHECK, CLEAR, HINT, SHOW_SOLUTION, RESTART]);
+  });
+}
+
+test("UI-HINT: bij de gemiddelde testpuzzel villa-6x6 combineert de hint drie clues als de eerdere stappen verwerkt zijn, en scrolt de pagina ook met deze lange hint niet horizontaal (D-6, UI-MOBILE)", async ({ page }) => {
+  await openTestPuzzle(page, VILLA);
+  // Esther, Lars en Noor op hun cel; voor Anna, Sem en Thijs is alleen [3, 5] nog niet doorgestreept.
+  await placeAll(page, { Esther: [0, 3], Lars: [1, 4], Noor: [2, 2] });
+  for (const at of [[3, 0], [3, 1], [4, 1], [4, 5], [5, 0], [5, 1], [5, 5]] satisfies Cell[]) await cell(page, at).click();
+  await button(page, HINT).click();
+  await expect(status(page)).toHaveText(
+    'Hint: combineer de clue "Was alleen met de moordenaar." bij Anna, de clue "Stond niet in een hoek van de kamer." bij Sem en de clue "Was niet alleen met Esther." bij Thijs.',
+  );
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("UI-HINT: op het vergrendelde bord van de opgeloste gemiddelde testpuzzel villa-6x6 doet de knop niets: \"Opgelost. …\" blijft staan, het bord verandert niet en er komt geen aankondiging (UI-LOCK, UI-MESSAGE)", async ({ page }) => {
+  await openTestPuzzle(page, VILLA);
+  await button(page, SHOW_SOLUTION).click();
+  await button(page, CHECK).click();
+  const solved = "Opgelost. Noor stond als enige met Anna in de Balzaal: Noor is de moordenaar.";
+  await expect(status(page)).toHaveText(solved);
+  const board = await boardNames(page);
+  await page.locator(".announcement").evaluate((element) => {
+    element.textContent = "";
+  });
+  await button(page, HINT).click();
+  await expect(status(page)).toHaveText(solved);
+  expect(await boardNames(page)).toEqual(board);
+  await expect(page.locator(".announcement")).toHaveText("");
 });
 
 test('UI-HINT: de puzzel van de dag op de startpagina heeft "Geef een hint" direct na "Wis het bord", en de pagina berekent de hint zelf uit de puzzel (UI-DAILY, G-4)', async ({ page }) => {

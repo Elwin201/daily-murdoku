@@ -41,9 +41,10 @@ import { progressKey, restoreProgress, serializeProgress } from "./saved-progres
  * de pagina de voortgang weg, en bij het openen leest ze haar terug (saved-progress.ts). Werkt
  * de opslag niet, dan is de puzzel gewoon speelbaar. Er gaat niets naar een server.
  *
- * "Geef een hint" (UI-HINT) zet de denkstappen van de solver met `k = 2` op de puzzel van de
- * pagina, één keer per pagina en pas bij de eerste klik (`hintSteps`); de build zet er niets
- * voor op de pagina (G-4, besluit V84). Een hint verdwijnt niet vanzelf: er loopt geen timer.
+ * "Geef een hint" (UI-HINT) zet de denkstappen van de solver, met de `k` van de graad, op de
+ * puzzel van de pagina, één keer per pagina en pas bij de eerste klik (`hintSteps`); de build
+ * zet er niets voor op de pagina (G-4, besluiten V84 en V86). Een hint verdwijnt niet vanzelf:
+ * er loopt geen timer.
  *
  * "Controleer oplossing" (UI-CHECK) controleert de plaatsing met de clue-predicaten en de
  * puzzel van de pagina (`checkSolution`). De oplossing gebruikt alleen "Toon oplossing (alleen

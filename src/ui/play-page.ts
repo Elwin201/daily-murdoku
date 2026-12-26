@@ -1,6 +1,7 @@
 import type { Difficulty, Puzzle } from "../model/puzzle.js";
 import { renderBoard } from "./board.js";
 import { renderDossier } from "./dossier.js";
+import { hintK } from "./hint.js";
 import { escapeHtml } from "./html.js";
 
 /*
@@ -85,11 +86,11 @@ export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, sit
  * Het spel onder de kop (`main.play`): het bord (§9.2) met eronder de statusregio voor de
  * meldingen (UI-MESSAGE), de visueel verborgen live-regio voor de aankondigingen (UI-ANNOUNCE)
  * en de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR), bij een puzzel
- * met `difficulty` `makkelijk` direct gevolgd door "Geef een hint" (UI-HINT, besluit V84), en
- * daarnaast het dossier (§9.3). `previewTools` komt onder die knoppen: op de pagina van een testpuzzel de
- * knoppen "Toon oplossing (alleen preview)" (UI-PREVIEW) en "Begin opnieuw (alleen preview)"
- * (UI-RESTART). Die maakt src/site.ts, zodat hun tekst niet in de browsercode van de
- * startpagina staat.
+ * met `difficulty` `makkelijk` of `gemiddeld` direct gevolgd door "Geef een hint" (UI-HINT,
+ * besluiten V84 en V86), en daarnaast het dossier (§9.3). `previewTools` komt onder die
+ * knoppen: op de pagina van een testpuzzel de knoppen "Toon oplossing (alleen preview)"
+ * (UI-PREVIEW) en "Begin opnieuw (alleen preview)" (UI-RESTART). Die maakt src/site.ts, zodat
+ * hun tekst niet in de browsercode van de startpagina staat.
  *
  * Kan voor een clue geen zin worden gemaakt (T-4, T-8), dan gooit de functie de
  * `ClueSentenceError` met het regel-ID (UI-CLUE-ERROR).
@@ -104,8 +105,8 @@ export function renderPlay(puzzle: Puzzle, previewTools: readonly string[] = [])
     '<div class="board-tools">',
     `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
     `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
-    // UI-HINT: hints bij `gemiddeld` en `moeilijk` wachten op D-4.
-    ...(puzzle.difficulty === "makkelijk" ? [`<button type="button" class="give-hint">${HINT_TEXT}</button>`] : []),
+    // UI-HINT: alleen een graad met een k voor de hint heeft de knop; `moeilijk` wacht op D-4.
+    ...(hintK(puzzle.difficulty) !== undefined ? [`<button type="button" class="give-hint">${HINT_TEXT}</button>`] : []),
     "</div>",
     ...previewTools,
     "</div>",
