@@ -11,6 +11,7 @@ import { parseSolution, serializeSolution } from "./model/solution.js";
 import { generate } from "./publish/generate.js";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
+import { checkPlacement } from "./ui/check-placement.js";
 import { DAILY_ENTRY, renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
@@ -631,6 +632,22 @@ test('UI-HEAD: node dist/build-site.js maakt met VERCEL_ENV=preview voor "previe
     puzzles.add(data("puzzle-data"));
   }
   assert.equal(puzzles.size, MEDIUM_PREVIEW_SEEDS.length, "twee gemiddelde testseeds geven dezelfde puzzel");
+});
+
+test('UI-PREVIEW: in de preview-build van het script is de oplossing op de pagina van elke gegenereerde testpuzzel, ook van "preview:gemiddeld:1" tot en met "preview:gemiddeld:10", een oplossing van de puzzel op diezelfde pagina: de controle van het speelscherm meldt "Opgelost." (G-4, UI-CHECK, besluit V86)', () => {
+  const { outDir } = previewBuildByScript();
+  for (const seed of TEST_SEEDS) {
+    const html = read(outDir, page(testSeedName(seed)));
+    const data = (id: string): string => new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`).exec(html)?.[1] ?? assert.fail(`${seed}: geen ${id}`);
+    const puzzle = parsePuzzle(data("puzzle-data"));
+    const solution = parseSolution(data("solution-data"));
+    assert.ok(puzzle.ok && solution.ok, seed);
+    const placements = new Map(Object.entries(solution.value.placements));
+    assert.equal(placements.size, puzzle.value.size, seed);
+    const result = checkPlacement(puzzle.value, placements);
+    assert.equal(result.solved, true, `${seed}: ${result.message}`);
+    assert.match(result.message, /^Opgelost\. /, seed);
+  }
 });
 
 test("UI-RULES: in de preview-build van het script wijst de link Spelregels van elke testpuzzelpagina, golden fixture of gegenereerd, naar de pagina met de spelregels in de build", () => {

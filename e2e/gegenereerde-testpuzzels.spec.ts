@@ -175,3 +175,12 @@ test('UI-PREVIEW: elke testseed heeft op de preview een pagina met de seed als t
     await expect(page.getByText(NOT_PLACED), seed).toHaveCount(0);
   }
 });
+
+test('UI-CHECK: na "Toon oplossing (alleen preview)" op elke gemiddelde testpuzzel meldt "Controleer oplossing" "Opgelost. ... is de moordenaar." in de statusregio: de oplossing op de pagina hoort bij de puzzel op die pagina (G-4, besluit V86)', async ({ page }) => {
+  for (const seed of MEDIUM_PREVIEW_SEEDS) {
+    await open(page, seed);
+    await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
+    await page.getByRole("button", { name: "Controleer oplossing", exact: true }).click();
+    await expect(page.getByRole("status"), seed).toHaveText(/^Opgelost\. .* is de moordenaar\.$/);
+  }
+});
