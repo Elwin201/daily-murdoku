@@ -7,8 +7,8 @@ import { escapeHtml } from "./html.js";
 /*
  * Het speelscherm van een puzzel als HTML (spec §9): de kop (UI-HEAD) en daaronder bord,
  * meldingen, knoppen en dossier. De pagina van een testpuzzel krijgt het van de build
- * (`renderPuzzlePage` in src/site.ts); op de startpagina tekent de browser het voor de puzzel
- * van vandaag (src/ui/daily-screen.ts, UI-DAILY). Zo zijn beide schermen hetzelfde.
+ * (`renderPuzzlePage` in src/site.ts); op de startpagina en op gemiddeld/ tekent de browser het
+ * voor de puzzel van vandaag (src/ui/daily-screen.ts, UI-DAILY). Zo zijn die schermen hetzelfde.
  *
  * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, en
  * gebruikt geen DOM en geen Node-module.
@@ -53,6 +53,20 @@ export interface PlayHeaderOptions {
 }
 
 /**
+ * UI-HEAD: de graad van de puzzel in woorden (D-1). De puzzel moet door `validatePuzzle` zijn
+ * gekomen. Is `difficulty` toch geen waarde uit D-1, dan gooit de functie een fout met
+ * `V-DIFFICULTY` (besluit V34): de pagina toont nooit een lege of verzonnen graad.
+ */
+export function difficultyText({ difficulty }: Puzzle): string {
+  // `Object.hasOwn`: de waarde komt uit JSON, dus ook "toString" mag geen tekst opleveren.
+  if (typeof difficulty !== "string" || !Object.hasOwn(DIFFICULTY_TEXT, difficulty)) {
+    const found = difficulty === undefined ? "ontbreekt" : `is ${JSON.stringify(difficulty)}`;
+    throw new Error(`V-DIFFICULTY: difficulty ${found}; de kop kent alleen ${Object.keys(DIFFICULTY_TEXT).join(", ")} (D-1)`);
+  }
+  return DIFFICULTY_TEXT[difficulty];
+}
+
+/**
  * UI-HEAD: de kop van het speelscherm (`header.page-head`): de titel (`h1.puzzle-title`), de
  * graad in woorden (`.puzzle-difficulty`: "Makkelijk", "Gemiddeld" of "Moeilijk", uit
  * `difficulty`, D-1), de rastergrootte (`.puzzle-size`: "6 × 6") en de link naar de spelregels
@@ -60,21 +74,15 @@ export interface PlayHeaderOptions {
  * kop; UI-DAILY).
  *
  * De puzzel moet door `validatePuzzle` zijn gekomen. Is `difficulty` toch geen waarde uit D-1,
- * dan gooit de functie een fout met `V-DIFFICULTY` (besluit V34): de kop toont nooit een lege of
- * verzonnen graad.
+ * dan gooit de functie de fout van `difficultyText`.
  */
 export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, siteName }: PlayHeaderOptions): string {
-  // `Object.hasOwn`: de waarde komt uit JSON, dus ook "toString" mag geen tekst opleveren.
-  if (typeof puzzle.difficulty !== "string" || !Object.hasOwn(DIFFICULTY_TEXT, puzzle.difficulty)) {
-    const found = puzzle.difficulty === undefined ? "ontbreekt" : `is ${JSON.stringify(puzzle.difficulty)}`;
-    throw new Error(`V-DIFFICULTY: difficulty ${found}; de kop kent alleen ${Object.keys(DIFFICULTY_TEXT).join(", ")} (D-1)`);
-  }
   return [
     '<header class="page-head">',
     ...(siteName === undefined ? [] : [`<p class="site-name">${escapeHtml(siteName)}</p>`]),
     `<h1 class="puzzle-title">${escapeHtml(title)}</h1>`,
     '<p class="puzzle-meta">',
-    `<span class="puzzle-difficulty">${DIFFICULTY_TEXT[puzzle.difficulty]}</span>`,
+    `<span class="puzzle-difficulty">${difficultyText(puzzle)}</span>`,
     `<span class="puzzle-size">${puzzle.size} × ${puzzle.size}</span>`,
     "</p>",
     renderRulesLink(rulesHref),

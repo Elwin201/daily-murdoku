@@ -12,10 +12,11 @@ import { TestPuzzleError } from "./test-puzzles.js";
  * src/fixtures/golden/. Met `--out <map>` en `--fixtures <map>` bouwt het script in en uit
  * een andere map; zo bouwen tests zonder public/ of de golden fixtures aan te raken.
  *
- * Elke build maakt de puzzels van de dag voor 30 datums, vanaf de Amsterdamse datum van nu
- * (UI-DAILY, besluit V76). Een preview-build genereert daarnaast een testpuzzel per testseed
- * (UI-PREVIEW, besluit V58). Dat kost ongeveer een seconde per seed; het script logt per seed
- * de poging en de tijd in milliseconden.
+ * Elke build maakt de makkelijke en de gemiddelde puzzels van de dag voor 30 datums, vanaf de
+ * Amsterdamse datum van nu (UI-DAILY, besluiten V76 en V86). Een preview-build genereert daarnaast
+ * een testpuzzel per testseed (UI-PREVIEW, besluit V58). Een makkelijke puzzel kost ongeveer een
+ * seconde, een gemiddelde een paar seconden; het script logt per seed de poging en de tijd in
+ * milliseconden.
  *
  * Heeft een datum in het venster geen goedgekeurde puzzel, of is voor een clue van zo'n puzzel
  * geen zin te maken, dan eindigt elke build met code 1 en de melding op stderr, met de datum, de

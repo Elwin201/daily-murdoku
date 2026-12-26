@@ -134,7 +134,7 @@ test("UI-DAILY: de startpagina toont met de echte klok het speelscherm van de Am
   const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
   expect(siteName !== null && heading !== null && siteName.y + siteName.height <= heading.y).toBe(true);
   for (const text of ["Makkelijk", "6 × 6"]) await expect(header.getByText(text, { exact: true })).toBeVisible();
-  await expect(page).toHaveTitle(`${title} · ${SITE_NAME}`);
+  await expect(page).toHaveTitle(`${title} · Makkelijk · ${SITE_NAME}`);
 
   // Bord en dossier zijn die van renderBoard en renderDossier van de puzzel van die datum, door
   // de browser zelf ingelezen zodat de schrijfwijze van de HTML er niet toe doet.
@@ -174,7 +174,7 @@ test("UI-HEAD: elke datum van het venster geeft de kop en de documenttitel van d
     await page.clock.setFixedTime(noon(date));
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(dailyTitle(date));
-    await expect(page).toHaveTitle(`${dailyTitle(date)} · ${SITE_NAME}`);
+    await expect(page).toHaveTitle(`${dailyTitle(date)} · Makkelijk · ${SITE_NAME}`);
   }
 });
 
@@ -205,7 +205,7 @@ for (const [timezoneId, utcHour] of [
       // De lokale datum van het apparaat is een andere: anders bewijst de test niets.
       expect(local.date).not.toBe(date);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(dailyTitle(date));
-      await expect(page).toHaveTitle(`${dailyTitle(date)} · ${SITE_NAME}`);
+      await expect(page).toHaveTitle(`${dailyTitle(date)} · Makkelijk · ${SITE_NAME}`);
     });
   });
 }

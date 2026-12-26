@@ -1,9 +1,12 @@
 import type { Puzzle } from "../model/puzzle.js";
 import { escapeHtml } from "./html.js";
-import { RULES_DIR, renderPlay, renderPlayHeader, renderRulesLink } from "./play-page.js";
+import { RULES_DIR, difficultyText, renderPlay, renderPlayHeader, renderRulesLink } from "./play-page.js";
 
 /*
- * Wat de startpagina toont (spec UI-DAILY, UI-HEAD; besluit V76), als HTML. De build zet
+ * Wat de startpagina en de pagina van de gemiddelde puzzel, gemiddeld/, tonen (spec UI-DAILY,
+ * UI-HEAD; besluiten V76 en V86), als HTML. Het adres van de spelregels (`rulesHref`) verschilt
+ * per pagina, want gemiddeld/ staat één map diep; standaard is het dat vanaf de startpagina. De
+ * build zet
  * `renderNoScriptScreen` op de pagina (src/site.ts); de browser kiest de puzzel van vandaag
  * (src/ui/daily.ts) en zet daar `renderDailyScreen` of `renderNoDailyPuzzle` voor in de plaats.
  *
@@ -23,9 +26,9 @@ export const NO_SCRIPT_TEXT = "Zet JavaScript aan om de puzzel te spelen.";
 /** UI-RULES: het adres van de spelregels vanaf de startpagina, die in de root van de site staat. */
 export const RULES_HREF_FROM_START = `${RULES_DIR}/`;
 
-/** UI-DAILY: de documenttitel van de puzzel van de dag: "{titel} · Daily Murdoku". */
-export function dailyDocumentTitle(title: string): string {
-  return `${title} · ${SITE_NAME}`;
+/** UI-DAILY: de documenttitel van de puzzel van de dag: "{titel} · {graad} · Daily Murdoku", met de graad zoals in de kop (besluit V86). */
+export function dailyDocumentTitle(title: string, puzzle: Puzzle): string {
+  return `${title} · ${difficultyText(puzzle)} · ${SITE_NAME}`;
 }
 
 /**
@@ -35,23 +38,25 @@ export function dailyDocumentTitle(title: string): string {
  * meldingen, knoppen en dossier. Zonder de knoppen van de preview (UI-PREVIEW) en zonder
  * oplossing (G-4).
  */
-export function renderDailyScreen(title: string, puzzle: Puzzle): string {
-  return [renderPlayHeader(title, puzzle, { rulesHref: RULES_HREF_FROM_START, siteName: SITE_NAME }), renderPlay(puzzle)].join("\n");
+export function renderDailyScreen(title: string, puzzle: Puzzle, rulesHref: string = RULES_HREF_FROM_START): string {
+  return [renderPlayHeader(title, puzzle, { rulesHref, siteName: SITE_NAME }), renderPlay(puzzle)].join("\n");
 }
 
 /**
- * De kop van de startpagina zonder puzzel: de sitenaam als `h1`, zonder aparte regel met de
+ * De kop van de pagina zonder puzzel: de sitenaam als `h1`, zonder aparte regel met de
  * sitenaam, en de link naar de spelregels zoals op het speelscherm (UI-RULES, besluit van de mens
  * bij F6b).
  */
-const SITE_HEADER = ['<header class="page-head">', `<h1 class="puzzle-title">${escapeHtml(SITE_NAME)}</h1>`, renderRulesLink(RULES_HREF_FROM_START), "</header>"].join("\n");
+function siteHeader(rulesHref: string): string {
+  return ['<header class="page-head">', `<h1 class="puzzle-title">${escapeHtml(SITE_NAME)}</h1>`, renderRulesLink(rulesHref), "</header>"].join("\n");
+}
 
 /**
  * UI-DAILY: de startpagina als de Amsterdamse datum niet in het venster staat: de kop "Daily
  * Murdoku" met de link naar de spelregels (UI-RULES) en "Er is nog geen puzzel voor vandaag.".
  */
-export function renderNoDailyPuzzle(): string {
-  return [SITE_HEADER, `<p class="daily-note">${escapeHtml(NO_DAILY_PUZZLE_TEXT)}</p>`].join("\n");
+export function renderNoDailyPuzzle(rulesHref: string = RULES_HREF_FROM_START): string {
+  return [siteHeader(rulesHref), `<p class="daily-note">${escapeHtml(NO_DAILY_PUZZLE_TEXT)}</p>`].join("\n");
 }
 
 /**
@@ -60,6 +65,6 @@ export function renderNoDailyPuzzle(): string {
  * puzzel te spelen.". Met JavaScript zet de browser er het speelscherm of `renderNoDailyPuzzle`
  * voor in de plaats.
  */
-export function renderNoScriptScreen(): string {
-  return [SITE_HEADER, `<noscript><p class="daily-note">${escapeHtml(NO_SCRIPT_TEXT)}</p></noscript>`].join("\n");
+export function renderNoScriptScreen(rulesHref: string = RULES_HREF_FROM_START): string {
+  return [siteHeader(rulesHref), `<noscript><p class="daily-note">${escapeHtml(NO_SCRIPT_TEXT)}</p></noscript>`].join("\n");
 }

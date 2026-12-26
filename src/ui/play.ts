@@ -1,6 +1,7 @@
 import { parsePuzzle } from "../model/puzzle.js";
 import { parseSolution } from "../model/solution.js";
-import { readData, startPlay } from "./play-session.js";
+import { element, readData, startPlay } from "./play-session.js";
+import { progressKey } from "./saved-progress.js";
 
 /*
  * Het entrypunt van de browsercode van de pagina van een testpuzzel (spec §9.4, UI-PREVIEW). De
@@ -14,5 +15,7 @@ import { readData, startPlay } from "./play-session.js";
 
 const puzzle = readData("puzzle-data", parsePuzzle);
 if (puzzle === undefined) throw new Error("de pagina heeft geen puzzel (#puzzle-data)");
+// UI-SAVE: de sleutel van een testpuzzel is de titel van de pagina (UI-HEAD).
+const storageKey = progressKey(element(".puzzle-title").textContent ?? "");
 // UI-PREVIEW: alleen de pagina van een testpuzzel in een preview-build heeft een oplossing.
-startPlay(puzzle, readData("solution-data", parseSolution));
+startPlay(puzzle, storageKey, readData("solution-data", parseSolution));

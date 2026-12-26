@@ -9,6 +9,8 @@ import {
   BROWSER_ENTRY,
   BROWSER_MODULE_DIR,
   DAILY_ENTRY,
+  MEDIUM_PAGE_PATH,
+  renderMediumPage,
   renderPage,
   renderPreviewStartPage,
   renderPuzzlePage,
@@ -80,7 +82,7 @@ export interface BuildResult {
   files: string[];
   /** Per testseed van een preview-build, in volgorde, wat `generate` deed. Leeg bij een productiebuild. */
   testSeeds: TestSeedReport[];
-  /** Per puzzel van de dag, in de volgorde van het venster, wat `generate` deed (UI-DAILY). */
+  /** Per puzzel van de dag, in de volgorde van het venster, eerst de makkelijke en dan de gemiddelde, wat `generate` deed (UI-DAILY). */
   dailyPuzzles: DailyPuzzleReport[];
 }
 
@@ -177,12 +179,11 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  *   een productiebuild en in een preview-build dezelfde, en bevat geen puzzel en geen oplossing.
  * - Elke build, productie en preview, maakt de puzzels van de dag van het venster van `now`
  *   (`makeDailyPuzzles`, UI-DAILY, besluit V76) en zet ze zonder oplossing als gegevens op de
- *   startpagina (G-4). De browser kiest er de puzzel van vandaag uit en toont die als
- *   speelscherm; daarvoor kopieert elke build de ES-modules van de browsercode van de
- *   startpagina (`DAILY_ENTRY` en alles wat het importeert, `browserModules`) naar
+ *   site (G-4): de makkelijke op de startpagina, de gemiddelde op `MEDIUM_PAGE_PATH` (besluit
+ *   V86). De browser kiest er de puzzel van vandaag uit en toont die als speelscherm; daarvoor
+ *   kopieert elke build de ES-modules van de browsercode van die twee pagina's (`DAILY_ENTRY` en alles wat het importeert, `browserModules`) naar
  *   `BROWSER_MODULE_DIR`.
- * - Een productiebuild (UI-BUILD) schrijft verder alleen de startpagina, `index.html`. Hij
- *   leest `fixtureDir` niet en roept `generate` alleen aan voor de puzzels van de dag: een
+ * - Een productiebuild (UI-BUILD) heeft verder geen pagina's. Hij leest `fixtureDir` niet en roept `generate` alleen aan voor de puzzels van de dag: een
  *   productiebuild bevat geen testpuzzel en geen oplossing (UI-PREVIEW, G-4).
  * - Een preview-build schrijft de startpagina met de lijst van de testpuzzels (UI-INDEX) en
  *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
@@ -236,8 +237,10 @@ export async function buildSite({
   for (const testPuzzle of testPuzzles) {
     pages.set(testPuzzlePath(testPuzzle.title), testPuzzlePage(testPuzzle));
   }
-  // UI-DAILY: de puzzels van de dag, in elke build.
-  const daily = makeDailyPuzzles(now, generate);
+  // UI-DAILY: de puzzels van de dag, in elke build, in beide graden (besluit V86).
+  const daily = makeDailyPuzzles(now, "makkelijk", generate);
+  const mediumDaily = makeDailyPuzzles(now, "gemiddeld", generate);
+  pages.set(MEDIUM_PAGE_PATH, renderMediumPage(mediumDaily.puzzles));
   if (kind === "preview") {
     const generated: GeneratedListItem[] = [];
     for (const seed of testSeeds) {
@@ -286,5 +289,5 @@ export async function buildSite({
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, content);
   }
-  return { kind, files: [...pages.keys()], testSeeds: reports, dailyPuzzles: daily.reports };
+  return { kind, files: [...pages.keys()], testSeeds: reports, dailyPuzzles: [...daily.reports, ...mediumDaily.reports] };
 }

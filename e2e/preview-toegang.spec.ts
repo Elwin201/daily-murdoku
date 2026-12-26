@@ -88,7 +88,7 @@ async function startFake(expected: string, broken: boolean): Promise<Fake> {
         .writeHead(200, { "content-type": "text/html" })
         .end(
           // De documenttitel van de startpagina met de puzzel van vandaag (UI-DAILY), voor de rooktest.
-          `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Puzzel van 21 december 2026 · Daily Murdoku</title></head><body>` +
+          `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Puzzel van 21 december 2026 · Makkelijk · Daily Murdoku</title></head><body>` +
             `<h1>Daily Murdoku</h1>` +
             `<img alt="" src="${elsewhere.origin}/een.gif">` +
             `<img alt="" src="${samehost.origin}/twee.gif">` +

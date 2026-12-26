@@ -1,5 +1,5 @@
 import { isCell, isRecord } from "../model/format.js";
-import { serializePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
+import { serializePuzzle, type Cell, type Difficulty, type Puzzle } from "../model/puzzle.js";
 import { cellKey } from "./board.js";
 import { checkPlacement, type CheckResult } from "./check-placement.js";
 import { ClueSentenceError } from "./clue-sentence.js";
@@ -9,7 +9,7 @@ import { clueKey, initialPlayState, isBlocked, type PlayState } from "./play-sta
  * De voortgang van de speler als tekst voor de opslag van de browser (spec UI-SAVE): de
  * plaatsingen, de doorstrepingen, de vinkjes en of de puzzel is opgelost. De keuze, de melding
  * en de aankondiging horen er niet bij. De pagina (play.ts) schrijft de tekst na elke stap weg
- * onder `progressKey` en leest haar bij het openen terug.
+ * onder `progressKey` of `dailyProgressKey` en leest haar bij het openen terug.
  *
  * Alles wat uit de opslag komt is onbetrouwbaar: een andere versie van de site, een gewijzigde
  * puzzel onder dezelfde sleutel, of een speler die de opslag zelf heeft aangepast. Daarom
@@ -49,6 +49,16 @@ interface SavedProgress {
  */
 export function progressKey(title: string): string {
   return `murdoku-voortgang:${title}`;
+}
+
+/**
+ * UI-SAVE: de sleutel van de puzzel van de dag met de titel `title` (UI-HEAD) en de graad
+ * `difficulty`. De makkelijke en de gemiddelde puzzel van één datum hebben dezelfde titel, dus
+ * krijgt de gemiddelde een eigen sleutel. Die van de makkelijke is ongewijzigd die van vóór de
+ * invoering van gemiddeld, zodat bewaarde voortgang blijft staan (besluit V86).
+ */
+export function dailyProgressKey(title: string, difficulty: Difficulty): string {
+  return progressKey(difficulty === "gemiddeld" ? `gemiddeld:${title}` : title);
 }
 
 /**

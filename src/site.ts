@@ -5,7 +5,7 @@ import type { RejectedAttempt } from "./publish/generate.js";
 import { RULES_HREF_FROM_PUZZLE } from "./rules-page.js";
 import { BOARD_CSS, FOCUS_COLOR, FOCUS_WIDTH_PX } from "./ui/board-css.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
-import { SITE_NAME, renderNoScriptScreen } from "./ui/daily-screen.js";
+import { RULES_HREF_FROM_START, SITE_NAME, renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 import { escapeHtml } from "./ui/html.js";
@@ -13,7 +13,8 @@ import { renderPlay, renderPlayHeader } from "./ui/play-page.js";
 
 /*
  * De pagina's van de site, als HTML-tekst (spec §9.1). Welke pagina's een build schrijft,
- * bepaalt site-builder.ts: een productiebuild de startpagina en de spelregels, een
+ * bepaalt site-builder.ts: een productiebuild de startpagina, de pagina van de gemiddelde puzzel
+ * (gemiddeld/, UI-DAILY) en de spelregels, een
  * preview-build ook het overzicht van de testpuzzels en een pagina per testpuzzel (UI-PREVIEW,
  * UI-INDEX). De pagina met de spelregels staat in rules-page.ts (UI-RULES).
  *
@@ -70,9 +71,10 @@ function dailyPuzzlesLine(daily: readonly DailyPuzzle[]): string {
  * spelen." (`renderNoScriptScreen`), in `div.daily-screen`. Daarna komt `extra`: op een
  * preview-build de lijst met testpuzzels, onder het speelscherm (UI-INDEX). Dan de puzzels van
  * de dag als gegevens (`daily`) en het entrypunt van de browsercode van de startpagina
- * (`DAILY_ENTRY`), met een relatief adres vanaf de root van de site.
+ * (`DAILY_ENTRY`). `toRoot` is het relatieve pad van de map van de pagina naar de root van de
+ * site: leeg voor de startpagina, "../" voor gemiddeld/ (UI-BUILD).
  */
-function startPage(extra: string, daily: readonly DailyPuzzle[]): string {
+function startPage(extra: string, daily: readonly DailyPuzzle[], toRoot: "" | "../" = ""): string {
   return `<!DOCTYPE html>
 <html lang="nl">
   <head>
@@ -80,7 +82,7 @@ function startPage(extra: string, daily: readonly DailyPuzzle[]): string {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(SITE_NAME)}</title>
     <style>
-${fontFaceCss("")}
+${fontFaceCss(toRoot)}
 ${PAGE_CSS}
 ${BOARD_CSS}
 ${CHIP_CSS}
@@ -90,9 +92,9 @@ ${START_CSS}
   </head>
   <body>
     <div class="daily-screen">
-${renderNoScriptScreen()}
+${renderNoScriptScreen(`${toRoot}${RULES_HREF_FROM_START}`)}
     </div>
-${extra}${dailyPuzzlesLine(daily)}    <script type="module" src="${BROWSER_MODULE_DIR}/${DAILY_ENTRY}"></script>
+${extra}${dailyPuzzlesLine(daily)}    <script type="module" src="${toRoot}${BROWSER_MODULE_DIR}/${DAILY_ENTRY}"></script>
   </body>
 </html>
 `;
@@ -105,6 +107,18 @@ ${extra}${dailyPuzzlesLine(daily)}    <script type="module" src="${BROWSER_MODUL
  */
 export function renderPage(daily: readonly DailyPuzzle[] = []): string {
   return startPage("", daily);
+}
+
+/** UI-DAILY: waar de pagina van de gemiddelde puzzel van de dag in de build staat (besluit V86). */
+export const MEDIUM_PAGE_PATH = "gemiddeld/index.html";
+
+/**
+ * UI-DAILY: de pagina van de gemiddelde puzzel van de dag, in elke build dezelfde: de startpagina
+ * van productie, één map dieper en met de gemiddelde puzzels (`daily`). Ze heeft nooit een lijst
+ * met testpuzzels (UI-INDEX).
+ */
+export function renderMediumPage(daily: readonly DailyPuzzle[] = []): string {
+  return startPage("", daily, "../");
 }
 
 /**
@@ -192,8 +206,8 @@ export const BROWSER_MODULE_DIR = "js";
 export const BROWSER_ENTRY = "ui/play.js";
 
 /**
- * UI-DAILY: het entrypunt van de browsercode van de startpagina (src/ui/daily.ts), net als
- * `BROWSER_ENTRY`. Het laadt geen oplossing (G-4). Voor de hint importeert het de solver, en
+ * UI-DAILY: het entrypunt van de browsercode van de startpagina en van gemiddeld/
+ * (src/ui/daily.ts), net als `BROWSER_ENTRY`. Het laadt geen oplossing (G-4). Voor de hint importeert het de solver, en
  * daarmee `model/solution.js`: dat is code, geen oplossing (UI-HINT, besluit V84).
  */
 export const DAILY_ENTRY = "ui/daily.js";

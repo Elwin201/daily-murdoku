@@ -2,18 +2,21 @@ import { parsePuzzle } from "../model/puzzle.js";
 import { dailyTitle, todaysDailyDate } from "./daily-date.js";
 import { dailyDocumentTitle, renderDailyScreen, renderNoDailyPuzzle } from "./daily-screen.js";
 import { element, startPlay } from "./play-session.js";
+import { dailyProgressKey } from "./saved-progress.js";
 
 /*
- * Het entrypunt van de browsercode van de startpagina (spec UI-DAILY, G-2; besluit V76). De
- * startpagina (`renderPage` en `renderPreviewStartPage` in src/site.ts) laadt dit bestand als
- * module, in elke build.
+ * Het entrypunt van de browsercode van de startpagina en van de pagina van de gemiddelde puzzel,
+ * gemiddeld/ (spec UI-DAILY, G-2; besluiten V76 en V86). Beide pagina's (`renderPage`,
+ * `renderPreviewStartPage` en `renderMediumPage` in src/site.ts) laden dit bestand als module, in
+ * elke build. Welke graad de pagina toont, volgt uit haar puzzels.
  *
  * De pagina heeft de puzzels van het venster als JSON (`#daily-puzzles`): per Amsterdamse datum
  * (YYYY-MM-DD) een puzzel in het puzzelformaat, zonder oplossing (G-4). Dit bestand kiest de
  * Amsterdamse datum van nu, volgens de klok van het apparaat (`todaysDailyDate`), en tekent in
  * `div.daily-screen`:
  * - staat die datum in het venster: het speelscherm van die puzzel (`renderDailyScreen`), met de
- *   documenttitel "{titel} · Daily Murdoku", en begint het spel (`startPlay`, zonder oplossing);
+ *   documenttitel "{titel} · {graad} · Daily Murdoku", en begint het spel (`startPlay`, zonder
+ *   oplossing), met een eigen sleutel per graad voor de voortgang (`dailyProgressKey`, UI-SAVE);
  * - anders: de kop "Daily Murdoku" en "Er is nog geen puzzel voor vandaag." (`renderNoDailyPuzzle`).
  *   De documenttitel blijft dan "Daily Murdoku".
  *
@@ -24,20 +27,22 @@ import { element, startPlay } from "./play-session.js";
  */
 
 const screen = element(".daily-screen");
+// UI-RULES: het adres van de spelregels zoals de build het voor deze pagina schreef: vanaf
+// gemiddeld/ is het een ander dan vanaf de startpagina (UI-BUILD).
+const rulesHref = element(".daily-screen .page-links a").getAttribute("href") ?? "";
 const data = document.getElementById("daily-puzzles")?.textContent;
 const puzzles: Record<string, unknown> = data === undefined || data === null ? {} : (JSON.parse(data) as Record<string, unknown>);
 const date = todaysDailyDate(new Date(), Object.keys(puzzles));
 
 if (date === undefined) {
-  screen.innerHTML = renderNoDailyPuzzle();
+  screen.innerHTML = renderNoDailyPuzzle(rulesHref);
 } else {
   const parsed = parsePuzzle(JSON.stringify(puzzles[date]));
   if (!parsed.ok) {
     throw new Error(`de puzzel van ${date} is niet in te lezen: ${parsed.errors.map((error) => `${error.rule}: ${error.message}`).join("; ")}`);
   }
   const title = dailyTitle(date);
-  // Eerst het speelscherm met de titel: daaruit haalt `startPlay` de sleutel van de voortgang (UI-SAVE).
-  screen.innerHTML = renderDailyScreen(title, parsed.value);
-  document.title = dailyDocumentTitle(title);
-  startPlay(parsed.value);
+  screen.innerHTML = renderDailyScreen(title, parsed.value, rulesHref);
+  document.title = dailyDocumentTitle(title, parsed.value);
+  startPlay(parsed.value, dailyProgressKey(title, parsed.value.difficulty));
 }

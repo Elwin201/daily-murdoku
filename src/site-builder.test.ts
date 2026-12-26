@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
 import { serializePuzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
@@ -181,15 +181,17 @@ for (const vercelEnv of ["preview", "production"]) {
 
 // --- Productiebuild: geen testpuzzel en geen oplossing ----------------------------------
 
-test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina, met de puzzels van de dag, en de spelregels: geen pagina van een testpuzzel en geen overzicht (UI-RULES, UI-DAILY)", async (t) => {
+test("UI-PREVIEW: een productiebuild in een lege map bevat alleen de startpagina en de pagina van de gemiddelde puzzel, met de puzzels van de dag, en de spelregels: geen pagina van een testpuzzel en geen overzicht (UI-RULES, UI-DAILY)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
-  assert.deepEqual([...result.files].sort(), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual([...result.files].sort(), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   // Story F6a: de startpagina is die van ervoor, met de puzzels van de dag erbij.
   assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
-  assert.deepEqual(dailyDatesOn(read(outDir, "index.html")), result.dailyPuzzles.map(({ date }) => date));
-  assert.equal(result.dailyPuzzles.length, 30);
+  // Eerst de 30 makkelijke puzzels, dan de 30 gemiddelde (besluit V86).
+  assert.equal(result.dailyPuzzles.length, 60);
+  assert.deepEqual(dailyDatesOn(read(outDir, "index.html")), result.dailyPuzzles.slice(0, 30).map(({ date }) => date));
+  assert.deepEqual(dailyDatesOn(read(outDir, "gemiddeld/index.html")), result.dailyPuzzles.slice(30).map(({ date }) => date));
 });
 
 test('G-4: in een productiebuild bevat geen enkel bestand de naam van een golden fixture, en geen bestand buiten de browsercode de tekst "placements"', async (t) => {
@@ -223,7 +225,7 @@ test("G-4: een productiebuild leest geen testpuzzel: de naam, de personen en de 
   });
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   for (const file of filesIn(outDir)) {
     // De browsercode van de startpagina gebruikt het veld placements van een plaatsing (UI-DAILY).
     assert.doesNotMatch(read(outDir, file), DAILY_MODULE_FILES.includes(file) ? /zzqx/i : /zzqx|placements/i, file);
@@ -242,7 +244,7 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
   for (const dir of [fixtureDir, join(fixtureDir, "bestaat-niet")]) {
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "production", outDir, fixtureDir: dir });
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
   }
   // Dezelfde mappen laten een preview-build wel falen.
@@ -253,10 +255,10 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
 
 // --- Preview-build: een pagina per testpuzzel en een overzicht --------------------------
 
-test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6, tuinhuis-4x4 en villa-6x6, en verder alleen de startpagina, de spelregels en de browsercode onder js/ (UI-RULES)", async (t) => {
+test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6, tuinhuis-4x4 en villa-6x6, en verder alleen de startpagina, de pagina van de gemiddelde puzzel, de spelregels en de browsercode onder js/ (UI-RULES)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
-  const expected = ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(page)];
+  const expected = ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(page)];
   assert.deepEqual(pagesIn(outDir), expected);
   // `files` noemt elk bestand dat de build schreef, en niets anders.
   assert.deepEqual([...result.files].sort(), filesIn(outDir));
@@ -300,7 +302,7 @@ test("UI-PREVIEW: een nieuwe *.puzzle.json in de fixturemap krijgt zonder codewi
   copyGolden(fixtureDir, "landhuis-6x6", "nieuw-6x6");
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, "nieuw-6x6"].sort().map(page)]);
+  assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, "nieuw-6x6"].sort().map(page)]);
   assert.match(read(outDir, "index.html"), /<a href="testpuzzels\/nieuw-6x6\.html">nieuw-6x6<\/a>/);
   assert.match(read(outDir, page("nieuw-6x6")), /<h1 class="puzzle-title">nieuw-6x6<\/h1>/);
 });
@@ -445,7 +447,7 @@ test("G-4: een fixturemap met elke kapotte golden fixture hierboven breekt een p
   // ook de test van UI-BUILD hieronder controleert (`productionBuildByScript`).
   const { outDir, fixtureDir, run: production } = await productionBuildByScript();
   assert.equal(production.status, 0, production.stderr);
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.doesNotMatch(read(outDir, "index.html"), /kapot/);
   // De fixturemap is echt kapot: een preview-build uit dezelfde map faalt.
   await assert.rejects(buildSite({ vercelEnv: "preview", outDir: tempDir(t), fixtureDir }), /kapot-/);
@@ -463,25 +465,65 @@ test("V-DIFFICULTY: geen pagina van een preview-build toont een lege graad, unde
 
 // --- Het script en de map waarin het bouwt ----------------------------------------------
 
+/**
+ * De opties waarmee node het script draait: een `--import` die de import van
+ * dist/publish/generate.js omleidt, zoals in daily-gate.test.ts. De makkelijke puzzels van de dag en
+ * de testpuzzels komen uit de echte generator; een gemiddelde puzzel van de dag kost die een paar
+ * seconden, dus geeft de omleiding daar meteen villa-6x6 voor terug. Zonder dat zou elke build van
+ * het script er 30 maken. De echte generator maakt ze in `npm run build` en in
+ * `npm run gate:daily`, en e2e/gemiddelde-puzzel.spec.ts bekijkt de echte gebouwde pagina.
+ */
+const SCRIPT_NODE_ARGS: readonly string[] = (() => {
+  const dir = mkdtempSync(join(tmpdir(), "daily-murdoku-build-generate-"));
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+  const realUrl = new URL("./publish/generate.js", import.meta.url).href;
+  const wrapper = join(dir, "generate.mjs");
+  const [puzzle, solution] = ["puzzle", "solution"].map((suffix) => readFileSync(join(GOLDEN_DIR, `villa-6x6.${suffix}.json`), "utf8"));
+  writeFileSync(
+    wrapper,
+    `import { generate as real } from ${JSON.stringify(realUrl)};
+export * from ${JSON.stringify(realUrl)};
+const medium = { puzzle: ${puzzle}, solution: ${solution}, attempt: 1, rejected: [] };
+export function generate(seed, difficulty) {
+  return seed.startsWith("daily-murdoku:gemiddeld:") && difficulty === "gemiddeld" ? medium : real(seed, difficulty);
+}
+`,
+  );
+  const preload = join(dir, "preload.mjs");
+  const wrapperUrl = pathToFileURL(wrapper).href;
+  writeFileSync(
+    preload,
+    `import { registerHooks } from "node:module";
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const resolved = nextResolve(specifier, context);
+    return resolved.url === ${JSON.stringify(realUrl)} && context.parentURL !== ${JSON.stringify(wrapperUrl)} ? { ...resolved, url: ${JSON.stringify(wrapperUrl)} } : resolved;
+  },
+});
+`,
+  );
+  return ["--import", pathToFileURL(preload).href];
+})();
+
 /** Draait het script met deze waarde van `VERCEL_ENV` (`undefined`: niet gezet) en bouwt in `outDir`. */
 function runBuildScript(vercelEnv: string | undefined, outDir: string) {
   const env: NodeJS.ProcessEnv = { ...process.env };
   delete env.VERCEL_ENV;
   if (vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
   // Een preview-build genereert ook een testpuzzel per testseed (besluit V58): dat kost tijd.
-  return spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 300_000 });
+  return spawnSync(process.execPath, [...SCRIPT_NODE_ARGS, BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 300_000 });
 }
 
 /**
  * Draait het script zoals `runBuildScript`, maar zonder te wachten, zodat meer builds tegelijk
- * kunnen lopen: elke build maakt 30 puzzels van de dag met de echte generator (UI-DAILY).
+ * kunnen lopen: elke build maakt de 30 makkelijke puzzels van de dag met de echte generator (UI-DAILY).
  */
 function runBuildScriptAsync(vercelEnv: string | undefined, outDir: string, extra: readonly string[] = []): Promise<{ status: number | null; stdout: string; stderr: string }> {
   const env: NodeJS.ProcessEnv = { ...process.env };
   delete env.VERCEL_ENV;
   if (vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [BUILD_SCRIPT, "--out", outDir, ...extra], { env, timeout: 300_000 });
+    const child = spawn(process.execPath, [...SCRIPT_NODE_ARGS, BUILD_SCRIPT, "--out", outDir, ...extra], { env, timeout: 300_000 });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
@@ -508,7 +550,7 @@ function previewBuildByScript(): { outDir: string; stdout: string } {
 
 /**
  * Eén productiebuild van het script, zonder `VERCEL_ENV`, gedeeld door de test van UI-BUILD en die
- * met de kapotte fixtures: elke productiebuild maakt de 30 puzzels van de dag met de echte
+ * met de kapotte fixtures: elke productiebuild maakt de 30 makkelijke puzzels van de dag met de echte
  * generator (UI-DAILY). De build krijgt met `--fixtures` een map met alle golden fixtures en elke
  * kapotte fixture uit `INVALID`; een productiebuild leest geen testpuzzel, dus de uitvoer is
  * dezelfde als met de gewone fixturemap. Hoe elke waarde van `VERCEL_ENV` op het soort build
@@ -533,12 +575,12 @@ function productionBuildByScript(): NonNullable<typeof scriptProduction> {
 
 test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview-build en zonder VERCEL_ENV een productiebuild, in de map van --out", async () => {
   const { outDir: previewDir } = previewBuildByScript();
-  assert.deepEqual(pagesIn(previewDir), ["index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
+  assert.deepEqual(pagesIn(previewDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...[...GOLDEN_NAMES, ...TEST_SEEDS.map(testSeedName)].sort().map(page)]);
   assert.ok(modulesIn(previewDir).includes("ui/play.js"), "de preview-build van het script heeft geen browsercode");
 
   const { outDir, run: production } = await productionBuildByScript();
   assert.equal(production.status, 0, production.stderr);
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
   // G-4: een productiebuild genereert geen testpuzzel, dus logt hij ook geen testseed.
   assert.doesNotMatch(production.stdout, /Testseed|preview:|snapshot:/);
@@ -547,8 +589,8 @@ test("UI-BUILD: node dist/build-site.js bouwt met VERCEL_ENV=preview een preview
 });
 
 /**
- * UI-DAILY: de buildlog van het script heeft per puzzel van de dag, in de volgorde van `dates`,
- * een regel met de datum, de seed, de poging en de tijd in milliseconden. `dates` zijn de 30
+ * UI-DAILY: de buildlog van het script heeft per puzzel van de dag, in de volgorde van `dates` en
+ * eerst alle makkelijke, dan alle gemiddelde (besluit V86), een regel met de datum, de seed, de poging en de tijd in milliseconden. `dates` zijn de 30
  * opeenvolgende datums op de startpagina van die build.
  */
 function assertDailyLog(stdout: string, dates: readonly string[]): void {
@@ -559,10 +601,10 @@ function assertDailyLog(stdout: string, dates: readonly string[]): void {
     assert.equal(date, next.toISOString().slice(0, 10), "de datums volgen elkaar niet op");
   }
   const logged = stdout.split("\n").filter((line) => line.startsWith("Puzzel van de dag "));
-  assert.equal(logged.length, 30, stdout);
+  assert.equal(logged.length, 60, stdout);
   for (const [index, line] of logged.entries()) {
-    const date = dates[index] ?? "";
-    assert.match(line, new RegExp(`^Puzzel van de dag ${date} "daily-murdoku:${date}": poging [1-9]\\d*, \\d+ ms$`));
+    const date = dates[index % 30] ?? "";
+    assert.match(line, new RegExp(`^Puzzel van de dag ${date} "daily-murdoku:${index < 30 ? "" : "gemiddeld:"}${date}": poging [1-9]\\d*, \\d+ ms$`));
   }
 }
 
@@ -669,7 +711,7 @@ test("UI-PREVIEW: een productiebuild in een map waar een preview-build stond, la
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(filesIn(outDir).length > 1);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.equal(withoutDailyData(read(outDir, "index.html")), renderPage());
 });
 
@@ -681,7 +723,7 @@ test("UI-PREVIEW: een preview-build na het verwijderen van een fixture laat de p
   assert.ok(existsSync(join(outDir, page("tijdelijk"))));
   rmSync(join(fixtureDir, "tijdelijk.puzzle.json"));
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(page)]);
+  assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(page)]);
 });
 
 test("ALG: de build laat andere bestanden in de uitvoermap staan en maakt de map aan als ze er niet is", async (t) => {
@@ -694,7 +736,7 @@ test("ALG: de build laat andere bestanden in de uitvoermap staan en maakt de map
   writeFileSync(join(outDir, "eigen", "bestand.txt"), "eigen");
   writeFileSync(join(outDir, FONT_DIR, "eigen.woff2"), "font");
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual(filesIn(outDir), ["eigen/bestand.txt", `${FONT_DIR}/eigen.woff2`, ...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH].sort());
+  assert.deepEqual(filesIn(outDir), ["eigen/bestand.txt", `${FONT_DIR}/eigen.woff2`, ...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH].sort());
 });
 
 test("ALG: de build wijzigt de fixturemap niet", async (t) => {
@@ -825,7 +867,7 @@ test("ALG: de pagina van een testpuzzel verwijst naar het entrypunt met een adre
 test("G-4: een productiebuild bevat alleen de browsercode van de startpagina, zonder die van een testpuzzel, ook in een map waar een preview-build stond (UI-DAILY)", async (t) => {
   const outDir = tempDir(t);
   const fresh = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
-  assert.deepEqual([...fresh.files].sort(), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual([...fresh.files].sort(), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   assert.ok(!existsSync(join(outDir, "js", ENTRY)));
   // UI-HINT: de solver staat erin, voor de hint (G-4, besluit V84).
   assert.ok(existsSync(join(outDir, "js", "solver", "solve.js")));
@@ -834,7 +876,7 @@ test("G-4: een productiebuild bevat alleen de browsercode van de startpagina, zo
   assert.ok(existsSync(join(outDir, "js", ENTRY)));
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   assert.ok(!existsSync(join(outDir, "js", ENTRY)));
-  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+  assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
 });
 
 test("UI-HINT: een productiebuild zet geen stappenlog, oplossing of plaatsing op de startpagina: de browser berekent de hint zelf (G-4, besluit V84)", async (t) => {
