@@ -209,8 +209,8 @@ test("UI-HINT: bij een raster van 4 × 4 staat de hint met de tekst voor dat ras
   assert.match(renderPlay(puzzle), /class="give-hint">Geef een hint<\/button>/);
 });
 
-test("UI-HINT: alleen een puzzel met difficulty exact \"makkelijk\" heeft de knop: niet bij \"gemiddeld\", \"moeilijk\", een andere schrijfwijze, een lege waarde of een ontbrekende waarde (D-1)", () => {
-  const variants = ["gemiddeld", "moeilijk", "Makkelijk", "MAKKELIJK", "makkelijk ", " makkelijk", "", "easy"];
+test("UI-HINT: alleen een puzzel met difficulty exact \"makkelijk\" of \"gemiddeld\" heeft de knop: niet bij \"moeilijk\", een andere schrijfwijze, een lege waarde of een ontbrekende waarde (D-1)", () => {
+  const variants = ["moeilijk", "Makkelijk", "MAKKELIJK", "makkelijk ", " makkelijk", "Gemiddeld", "gemiddeld ", "", "easy"];
   for (const difficulty of variants) {
     const html = renderPlay({ ...LANDHUIS, difficulty } as unknown as Puzzle);
     assert.doesNotMatch(html, /give-hint|Geef een hint/, JSON.stringify(difficulty));
@@ -219,6 +219,7 @@ test("UI-HINT: alleen een puzzel met difficulty exact \"makkelijk\" heeft de kno
   const { difficulty: _difficulty, ...without } = LANDHUIS;
   assert.doesNotMatch(renderPlay(without as unknown as Puzzle), /give-hint|Geef een hint/);
   assert.match(renderPlay(LANDHUIS), /give-hint/);
+  assert.match(renderPlay({ ...LANDHUIS, difficulty: "gemiddeld" }), /give-hint/);
 });
 
 test("UI-HINT: op de pagina van een testpuzzel en op die van de dag staat de knop direct na \"Wis het bord\", en alleen daar vóór de knoppen van de preview; de dagpuzzel heeft die knoppen nooit (UI-PREVIEW, UI-DAILY)", () => {

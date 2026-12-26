@@ -1,15 +1,17 @@
 import type { ClueRef } from "../clues/failing-clues.js";
-import type { Cell, Puzzle } from "../model/puzzle.js";
+import type { Cell, Difficulty, Puzzle } from "../model/puzzle.js";
 import { solve, type SolveStep } from "../solver/solve.js";
 import { cellKey } from "./board.js";
 import { clueSentence } from "./clue-sentence.js";
 
 /*
- * De hint van het speelscherm (spec §9.4, UI-HINT, besluit V84), als pure functies zonder DOM:
+ * De hint van het speelscherm (spec §9.4, UI-HINT, besluiten V84 en V86), als pure functies
+ * zonder DOM:
  *
- * - `hintSteps`: de stappenlog van de solver met `k = 2` (D-3) vanaf de beginstand (L-1, L-8).
- *   Van het resultaat van de solver gebruikt de hint alleen deze log; de plaatsing van L-7
- *   komt nooit op het scherm (G-4).
+ * - `hintK`: de `k` van de graad (D-3, D-6); een graad zonder `k` heeft geen hint.
+ * - `hintSteps`: de stappenlog van de solver met die `k` vanaf de beginstand (L-1, L-8). Van het
+ *   resultaat van de solver gebruikt de hint alleen deze log; de plaatsing van L-7 komt nooit
+ *   op het scherm (G-4).
  * - `firstUnprocessedStep`: de eerste stap van de log die nog niet op het bord verwerkt is.
  * - `hintText`: de melding bij die stap, uit de teksttabel van UI-HINT.
  *
@@ -23,8 +25,21 @@ export const NO_NEW_HINT = "Er is geen nieuwe hint.";
 /** UI-HINT: het begin van elke melding die een stap noemt. */
 const HINT_PREFIX = "Hint: ";
 
-/** UI-HINT: het aantal clues per denkstap waarmee de hint rekent: dat van `makkelijk` (D-3). */
-const HINT_K = 2;
+/**
+ * UI-HINT: het aantal clues per denkstap waarmee de hint rekent: 2 bij `makkelijk` (D-3) en 3 bij
+ * `gemiddeld` (D-6). Bij elke andere graad is er geen hint, en dus geen knop: hints bij
+ * `moeilijk` wachten op D-4.
+ */
+export function hintK(difficulty: Difficulty): number | undefined {
+  switch (difficulty) {
+    case "makkelijk":
+      return 2;
+    case "gemiddeld":
+      return 3;
+    default:
+      return undefined;
+  }
+}
 
 /** Wat de hint van het bord gebruikt: de plaatsingen en de doorstrepingen (als `cellKey`), verder niets. */
 export interface HintBoard {
@@ -32,9 +47,14 @@ export interface HintBoard {
   readonly crossed: ReadonlySet<string>;
 }
 
-/** UI-HINT: de stappenlog van de solver met `k = 2` vanaf de beginstand (L-1, L-8, D-3). */
+/**
+ * UI-HINT: de stappenlog van de solver met de `k` van de graad (`hintK`) vanaf de beginstand
+ * (L-1, L-8). Een graad zonder `k` geeft een fout: zo'n puzzel heeft geen hint-knop.
+ */
 export function hintSteps(puzzle: Puzzle): readonly SolveStep[] {
-  return solve(puzzle, HINT_K).steps;
+  const k = hintK(puzzle.difficulty);
+  if (k === undefined) throw new Error(`een puzzel met graad ${JSON.stringify(puzzle.difficulty)} heeft geen hint`);
+  return solve(puzzle, k).steps;
 }
 
 /**
@@ -80,8 +100,9 @@ function cluePhrase(puzzle: Puzzle, ref: ClueRef): string {
 
 /**
  * UI-HINT: de melding bij `step`, uit de teksttabel van UI-HINT; zonder stap "Er is geen nieuwe
- * hint.". Rij- en kolomnummers zijn 1-gebaseerd (UI-COORD). Een stap met meer dan twee clues of
- * zonder clue staat niet in de tabel en geeft een fout: met `k = 2` komt die niet voor.
+ * hint.". Rij- en kolomnummers zijn 1-gebaseerd (UI-COORD). Een stap met meer dan drie clues of
+ * zonder clue staat niet in de tabel en geeft een fout: met de `k` van `hintK` komt die niet
+ * voor.
  */
 export function hintText(puzzle: Puzzle, step: SolveStep | undefined): string {
   if (step === undefined) return NO_NEW_HINT;
@@ -91,13 +112,13 @@ export function hintText(puzzle: Puzzle, step: SolveStep | undefined): string {
     case "column":
       return `${HINT_PREFIX}in kolom ${step.index + 1} staat precies één persoon.`;
     case "clues": {
-      const [first, second, ...rest] = step.clues;
+      const [first, second, third, ...rest] = step.clues.map((ref) => cluePhrase(puzzle, ref));
       if (first === undefined || rest.length > 0) {
-        throw new Error(`een hint noemt één of twee clues, maar deze stap heeft er ${step.clues.length}`);
+        throw new Error(`een hint noemt één, twee of drie clues, maar deze stap heeft er ${step.clues.length}`);
       }
-      return second === undefined
-        ? `${HINT_PREFIX}kijk naar ${cluePhrase(puzzle, first)}.`
-        : `${HINT_PREFIX}combineer ${cluePhrase(puzzle, first)} met ${cluePhrase(puzzle, second)}.`;
+      if (second === undefined) return `${HINT_PREFIX}kijk naar ${first}.`;
+      if (third === undefined) return `${HINT_PREFIX}combineer ${first} met ${second}.`;
+      return `${HINT_PREFIX}combineer ${first}, ${second} en ${third}.`;
     }
   }
 }

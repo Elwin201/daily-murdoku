@@ -2,17 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import type { ClueRef } from "../clues/failing-clues.js";
-import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
+import { parsePuzzle, type Cell, type Difficulty, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, type Solution } from "../model/solution.js";
 import { solve, type SolveStep } from "../solver/solve.js";
 import { cellKey } from "./board.js";
-import { NO_NEW_HINT, firstUnprocessedStep, hintSteps, hintText, isHint } from "./hint.js";
+import { NO_NEW_HINT, firstUnprocessedStep, hintK, hintSteps, hintText, isHint } from "./hint.js";
 import { isBlocked } from "./play-state.js";
 
 /*
- * UI-HINT (besluit V84): de keuze van de stap en de tekst van de hint, zonder DOM. De verwachte
- * hints in de voorbeelden komen uit de story (issue #134) en zijn berekend met de solver; de
- * borden zijn gebouwd zoals in de story: personen op hun cel uit de oplossing, en de cellen van
+ * UI-HINT (besluiten V84 en V86): de keuze van de stap en de tekst van de hint, zonder DOM. De
+ * verwachte hints in de voorbeelden komen uit de stories (issues #134 en #145) en zijn berekend
+ * met de solver; de borden zijn gebouwd zoals in de story: personen op hun cel uit de oplossing, en de cellen van
  * eerdere stappen doorgestreept.
  */
 
@@ -33,6 +33,13 @@ function goldenSolution(name: string): Solution {
   const parsed = parseSolution(readFileSync(new URL(`${name}.solution.json`, GOLDEN_URL), "utf8"));
   assert.ok(parsed.ok, `oplossing van ${name} is niet in te lezen`);
   return parsed.value;
+}
+
+/** De `k` van de graad van een golden fixture (D-3, D-6), los van de code onder test. */
+function kOf(puzzle: Puzzle): number {
+  const k = { makkelijk: 2, gemiddeld: 3, moeilijk: undefined }[puzzle.difficulty];
+  assert.ok(k !== undefined, "geen k voor deze graad");
+  return k;
 }
 
 interface Board {
@@ -64,10 +71,30 @@ function crossedBySteps(steps: readonly SolveStep[], upTo: number, except: reado
   return [...cells.values()];
 }
 
-test("UI-HINT: de stappenlog van de hint is die van de solver met k = 2 vanaf de beginstand (L-8, D-3)", () => {
+test("UI-HINT: de stappenlog van de hint is bij makkelijk die van solve(puzzel, 2) en bij gemiddeld die van solve(puzzel, 3), vanaf de beginstand (L-8, D-3, D-6)", () => {
+  const seen = new Set<Difficulty>();
   for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
-    assert.deepEqual(hintSteps(puzzle), solve(puzzle, 2).steps, name);
+    seen.add(puzzle.difficulty);
+    assert.deepEqual(hintSteps(puzzle), solve(puzzle, kOf(puzzle)).steps, name);
+  }
+  assert.deepEqual([...seen].sort(), ["gemiddeld", "makkelijk"]);
+  // Bij villa-6x6 maakt de k verschil: met k = 2 mist de stap met drie clues.
+  const villa = golden("villa-6x6");
+  assert.notDeepEqual(hintSteps(villa), solve(villa, 2).steps);
+});
+
+test("UI-HINT: de k volgt uit difficulty, niet uit de puzzel zelf: villa-6x6 als makkelijk rekent met k = 2 (D-3, D-6)", () => {
+  const villa = golden("villa-6x6");
+  assert.deepEqual(hintSteps({ ...villa, difficulty: "makkelijk" }), solve(villa, 2).steps);
+});
+
+test("UI-HINT: alleen makkelijk en gemiddeld hebben een k voor de hint; bij moeilijk of een onbekende graad is er geen, en geeft hintSteps een fout (D-3, D-4, D-6)", () => {
+  assert.equal(hintK("makkelijk"), 2);
+  assert.equal(hintK("gemiddeld"), 3);
+  for (const difficulty of ["moeilijk", "Gemiddeld", "", "constructor", undefined]) {
+    assert.equal(hintK(difficulty as Difficulty), undefined, String(difficulty));
+    assert.throws(() => hintSteps({ ...golden("landhuis-6x6"), difficulty: difficulty as Difficulty }), /graad/, String(difficulty));
   }
 });
 
@@ -140,6 +167,43 @@ test("UI-HINT: een stap met twee clues noemt beide clues met hun plaats, in de v
   );
 });
 
+/** De drie clues van de laatste stap van villa-6x6, in de volgorde van de log. */
+const VILLA_CLUES: ClueRef[] = [
+  { scope: "person", person: "Anna", index: 0 },
+  { scope: "person", person: "Sem", index: 0 },
+  { scope: "person", person: "Thijs", index: 0 },
+];
+
+test("UI-HINT: een stap met drie clues noemt alle drie de clues met hun plaats, in de volgorde van de stap (L-4, D-6, T-1)", () => {
+  const puzzle = golden("villa-6x6");
+  const steps = hintSteps(puzzle);
+  // Esther, Lars en Noor staan op hun cel; voor Anna, Sem en Thijs is alleen [3, 5] nog open.
+  const placed: Record<string, Cell> = { Esther: [0, 3], Lars: [1, 4], Noor: [2, 2] };
+  const on = board(placed, crossedBySteps(steps, 16, [[3, 5]], placed));
+  const step = firstUnprocessedStep(steps, on);
+  assert.equal(step, steps[16]);
+  assert.ok(step?.kind === "clues");
+  assert.deepEqual(step.clues, VILLA_CLUES);
+  assert.equal(
+    hintOn(puzzle, on),
+    'Hint: combineer de clue "Was alleen met de moordenaar." bij Anna, de clue "Stond niet in een hoek van de kamer." bij Sem en de clue "Was niet alleen met Esther." bij Thijs.',
+  );
+});
+
+test("UI-HINT: in een stap met drie clues staat een globale clue \"onder Algemeen\", op elke plaats (UI-GLOBAL)", () => {
+  const puzzle = golden("villa-6x6");
+  const global: ClueRef = { scope: "global", index: 0 };
+  const [anna, sem] = VILLA_CLUES;
+  assert.ok(anna !== undefined && sem !== undefined);
+  const annaText = 'de clue "Was alleen met de moordenaar." bij Anna';
+  const semText = 'de clue "Stond niet in een hoek van de kamer." bij Sem';
+  const globalText = 'de clue "Er was iemand in het Washok." onder Algemeen';
+  const text = (...clues: ClueRef[]): string => hintText(puzzle, { kind: "clues", clues, struck: [] });
+  assert.equal(text(anna, global, sem), `Hint: combineer ${annaText}, ${globalText} en ${semText}.`);
+  assert.equal(text(global, anna, sem), `Hint: combineer ${globalText}, ${annaText} en ${semText}.`);
+  assert.equal(text(sem, anna, global), `Hint: combineer ${semText}, ${annaText} en ${globalText}.`);
+});
+
 test("UI-HINT: een globale clue staat \"onder Algemeen\" (UI-GLOBAL)", () => {
   const puzzle = golden("landhuis-6x6");
   const step = hintSteps(puzzle)[13];
@@ -163,10 +227,11 @@ test("UI-HINT: de teksten van een rij, een kolom, één clue, twee clues en geen
   assert.equal(NO_NEW_HINT, "Er is geen nieuwe hint.");
 });
 
-test("UI-HINT: een stap met meer dan twee clues of zonder clue, of een clue die de puzzel niet heeft, geeft een fout in plaats van een verzonnen tekst", () => {
+test("UI-HINT: een stap met vier of meer clues of zonder clue, of een clue die de puzzel niet heeft, geeft een fout in plaats van een verzonnen tekst", () => {
   const puzzle = golden("landhuis-6x6");
   const ref: ClueRef = { scope: "global", index: 0 };
-  assert.throws(() => hintText(puzzle, { kind: "clues", clues: [ref, ref, ref], struck: [] }));
+  assert.throws(() => hintText(puzzle, { kind: "clues", clues: [ref, ref, ref, ref], struck: [] }), /4/);
+  assert.throws(() => hintText(puzzle, { kind: "clues", clues: [ref, ref, ref, ref, ref], struck: [] }), /5/);
   assert.throws(() => hintText(puzzle, { kind: "clues", clues: [], struck: [] }));
   assert.throws(() => hintText(puzzle, { kind: "clues", clues: [{ scope: "global", index: 99 }], struck: [] }));
   assert.throws(() => hintText(puzzle, { kind: "clues", clues: [{ scope: "person", person: "Niemand", index: 0 }], struck: [] }));
@@ -179,12 +244,12 @@ test("UI-HINT: een foute plaatsing komt boven via de stap die haar weerlegt, zon
   assert.doesNotMatch(text, /fout|Lotte|rij \d|kolom \d/);
 });
 
-test("UI-HINT: bij elke puzzel die solve(puzzel, 2) oplost, laat een persoon op een foute cel altijd een stap onverwerkt (L-9)", () => {
+test("UI-HINT: bij elke puzzel die de denkstappen van zijn graad oplossen, laat een persoon op een foute cel altijd een stap onverwerkt (L-9)", () => {
   let checked = 0;
   for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
     const steps = hintSteps(puzzle);
-    if (!solve(puzzle, 2).solved) continue;
+    if (!solve(puzzle, kOf(puzzle)).solved) continue;
     const solution = goldenSolution(name).placements;
     for (const person of puzzle.persons) {
       for (let row = 0; row < puzzle.size; row++) {
@@ -212,7 +277,7 @@ test("UI-HINT: bij elke puzzel die solve(puzzel, 2) oplost, laat een persoon op 
 test("UI-HINT: met de oplossing op het bord is er geen nieuwe hint", () => {
   for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
-    if (!solve(puzzle, 2).solved) continue;
+    if (!solve(puzzle, kOf(puzzle)).solved) continue;
     assert.equal(hintOn(puzzle, board(goldenSolution(name).placements)), "Er is geen nieuwe hint.", name);
   }
 });
@@ -237,6 +302,7 @@ test("UI-HINT: de keuze van de stap wijzigt de log en het bord niet", () => {
 
 test("UI-HINT: isHint herkent precies de teksten van de hint, niet de andere meldingen (UI-MESSAGE)", () => {
   assert.ok(isHint('Hint: kijk naar de clue "Was alleen." bij Bas.'));
+  assert.ok(isHint(hintText(golden("villa-6x6"), { kind: "clues", clues: VILLA_CLUES, struck: [] })));
   assert.ok(isHint("Hint: in rij 1 staat precies één persoon."));
   assert.ok(isHint("Er is geen nieuwe hint."));
   for (const other of [null, "Op dit object kan niemand staan.", "Plaats eerst alle zes personen.", "Dat klopt nog niet. Loop de clues nog eens na.", "Opgelost. Bas stond als enige met Eva in de Hal: Bas is de moordenaar."]) {
