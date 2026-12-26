@@ -6,13 +6,16 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generate } from "./publish/generate.js";
 import { buildSite } from "./site-builder.js";
+import { loadTestPuzzles } from "./test-puzzles.js";
 
 /*
  * Wat de geplande run van de pipeline (spec §7, rij "Geplande run"; besluit V80) van een build
  * vraagt: elke dag om 03:17 UTC een nieuwe productiebuild van dezelfde commit. Die schuift het
  * venster van de puzzels van de dag een dag op (UI-DAILY), zonder de puzzel van een datum te
  * veranderen (G-1, G-2), zodat de bewaarde voortgang blijft gelden (UI-SAVE). De tests gebruiken
- * de echte generator, één keer per seed.
+ * de echte generator, één keer per seed, voor de makkelijke puzzels op de startpagina. Een gemiddelde
+ * puzzel kost een paar seconden: voor de pagina gemiddeld/ (besluit V86) krijgt de build er een vaste,
+ * want die pagina heeft haar eigen tests in src/site-builder-gemiddeld.test.ts.
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
 
@@ -22,8 +25,10 @@ function window(first: string): string[] {
   return Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, (day ?? 0) + index)).toISOString().slice(0, 10));
 }
 
+const VILLA = (await loadTestPuzzles(GOLDEN_DIR)).find(({ title }) => title === "villa-6x6") ?? assert.fail("villa-6x6 ontbreekt");
 const cache = new Map<string, ReturnType<typeof generate>>();
 const real: typeof generate = (seed, difficulty) => {
+  if (difficulty === "gemiddeld") return { ...VILLA, attempt: 1, rejected: [] };
   const key = `${seed}\n${difficulty}`;
   const known = cache.get(key) ?? generate(seed, difficulty);
   cache.set(key, known);

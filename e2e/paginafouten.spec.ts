@@ -36,7 +36,7 @@ test("ALG: een pagina die niet in de build staat geeft 404 en niet de startpagin
   const response = await page.goto("/bestaat-niet/");
 
   expect(response?.status()).toBe(404);
-  // De startpagina heet "Daily Murdoku" of "{titel} · Daily Murdoku" (UI-DAILY).
+  // De startpagina heet "Daily Murdoku" of "{titel} · Makkelijk · Daily Murdoku" (UI-DAILY).
   await expect(page).not.toHaveTitle(/Daily Murdoku/);
 });
 

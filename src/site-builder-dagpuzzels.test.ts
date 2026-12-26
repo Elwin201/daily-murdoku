@@ -24,6 +24,10 @@ import { loadTestPuzzles } from "./test-puzzles.js";
  * De meeste tests geven de build een vervangende `generate` mee, die geen tijd kost. De tests
  * die bewijzen dat de gegevens de echte puzzels van de dag zijn, gebruiken de echte generator,
  * één keer per seed voor het hele bestand (`real`).
+ *
+ * Dit bestand gaat over de makkelijke puzzels op de startpagina. Sinds story #147 maakt elke build
+ * daarna ook de 30 gemiddelde (besluit V86); die hebben hun eigen tests in
+ * src/site-builder-gemiddeld.test.ts.
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
 const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4", "villa-6x6"];
@@ -71,6 +75,14 @@ function withoutDailyData(html: string): string {
 const GOLDENS = await loadTestPuzzles(GOLDEN_DIR);
 const LANDHUIS = GOLDENS.find(({ title }) => title === "landhuis-6x6") ?? assert.fail("landhuis-6x6 ontbreekt");
 
+const VILLA = GOLDENS.find(({ title }) => title === "villa-6x6") ?? assert.fail("villa-6x6 ontbreekt");
+
+/** De aanroepen van `generate` voor de puzzels van de dag van deze datums, in volgorde: eerst alle makkelijke, dan alle gemiddelde (besluit V86). */
+const dailyCalls = (dates: readonly string[]): Array<[string, string]> => [
+  ...dates.map((date): [string, string] => [`daily-murdoku:${date}`, "makkelijk"]),
+  ...dates.map((date): [string, string] => [`daily-murdoku:gemiddeld:${date}`, "gemiddeld"]),
+];
+
 /** Een vervangende `generate`: geeft voor elke seed landhuis-6x6 terug en onthoudt zijn aanroepen. `special` vervangt de uitkomst van één seed. */
 function stub(special: Record<string, () => Published> = {}): { generate: Generate; calls: Array<[string, string]> } {
   const calls: Array<[string, string]> = [];
@@ -85,9 +97,13 @@ function stub(special: Record<string, () => Published> = {}): { generate: Genera
   };
 }
 
-/** De echte generator, met per seed één aanroep voor het hele bestand: de tests lezen de uitkomst alleen. */
+/**
+ * De echte generator, met per seed één aanroep voor het hele bestand: de tests lezen de uitkomst
+ * alleen. Een gemiddelde puzzel kost een paar seconden; daarvoor geeft hij villa-6x6 terug.
+ */
 const realResults = new Map<string, Published>();
 const real: Generate = (seed, difficulty) => {
+  if (difficulty === "gemiddeld") return { puzzle: VILLA.puzzle, solution: VILLA.solution, attempt: 1, rejected: [] };
   const key = `${seed}\n${difficulty}`;
   const known = realResults.get(key);
   if (known !== undefined) return known;
@@ -138,7 +154,7 @@ for (const [moment, first] of STARTS) {
     const [year, month, day] = first.split("-").map(Number);
     const expected = Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, (day ?? 0) + index)).toISOString().slice(0, 10));
     assert.deepEqual(dates, expected);
-    assert.deepEqual(calls, expected.map((date) => [`daily-murdoku:${date}`, "makkelijk"]));
+    assert.deepEqual(calls, dailyCalls(expected));
   });
 }
 
@@ -148,7 +164,7 @@ test("ALG: zonder buildmoment begint het venster bij de Amsterdamse datum van nu
   await buildSite({ vercelEnv: "production", outDir: tempDir(t), fixtureDir: GOLDEN_DIR, generate });
   const after = Date.now();
   const amsterdam = (ms: number): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date(ms));
-  assert.equal(calls.length, 30);
+  assert.equal(calls.length, 60);
   assert.ok([amsterdam(before), amsterdam(after)].map((date) => `daily-murdoku:${date}`).includes(calls[0]?.[0] ?? ""), calls[0]?.[0]);
 });
 
@@ -172,7 +188,7 @@ for (const [vercelEnv, kind] of BUILDS) {
 }
 
 test("UI-HINT: een productiebuild met een gemiddelde puzzel van de dag zet geen stappenlog en geen oplossing als gegevens op de pagina: alleen de puzzel zelf (G-4)", async (t) => {
-  const villa = GOLDENS.find(({ title }) => title === "villa-6x6") ?? assert.fail("villa-6x6 ontbreekt");
+  const villa = VILLA;
   assert.equal(villa.puzzle.difficulty, "gemiddeld");
   const outDir = tempDir(t);
   const generate: Generate = () => ({ puzzle: villa.puzzle, solution: villa.solution, attempt: 1, rejected: [] });
@@ -188,16 +204,14 @@ test("UI-HINT: een productiebuild met een gemiddelde puzzel van de dag zet geen 
 
 // --- Een productiebuild bevat nog steeds geen testpuzzel ---------------------------------
 
-test('UI-PREVIEW: een productiebuild roept generate precies 30 keer aan, elke keer met een seed die begint met "daily-murdoku:" en met "makkelijk", en bevat geen map testpuzzels/, geen naam van een golden fixture en geen testseed (UI-BUILD, G-4)', async (t) => {
+test('UI-PREVIEW: een productiebuild roept generate precies 60 keer aan, elke keer met een seed die begint met "daily-murdoku:", 30 keer met "makkelijk" en 30 keer met "gemiddeld", en bevat geen map testpuzzels/, geen naam van een golden fixture en geen testseed (UI-BUILD, G-4)', async (t) => {
   const { generate, calls } = stub();
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
   assert.equal(result.kind, "production");
-  assert.equal(calls.length, 30);
-  for (const [seed, difficulty] of calls) {
-    assert.ok(seed.startsWith("daily-murdoku:"), seed);
-    assert.equal(difficulty, "makkelijk");
-  }
+  assert.equal(calls.length, 60);
+  for (const [seed] of calls) assert.ok(seed.startsWith("daily-murdoku:"), seed);
+  assert.deepEqual(calls, dailyCalls(WINDOW));
   assert.ok(!filesIn(outDir).some((file) => file.startsWith("testpuzzels/")));
   for (const file of filesIn(outDir)) {
     // De browsercode van de startpagina (UI-DAILY, js/) is vaste code uit dist/; haar commentaar
@@ -217,8 +231,8 @@ test("UI-INDEX: in een preview-build staan de testpuzzels en de lijst er zoals v
   const { generate, calls } = stub();
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
-  // Eerst de 30 puzzels van de dag, dan de testseeds: elk één keer.
-  assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, testSeedDifficulty(seed)]));
+  // Eerst de 60 puzzels van de dag, dan de testseeds: elk één keer.
+  assert.deepEqual(calls.slice(60), TEST_SEEDS.map((seed) => [seed, testSeedDifficulty(seed)]));
 
   const index = read(outDir, "index.html");
   const generated = TEST_SEEDS.map((seed) => ({ seed, path: testPuzzlePath(testSeedName(seed)), rejected: [] }));
@@ -343,7 +357,7 @@ test("ALG: een build meldt per puzzel van de dag, in volgorde, de datum, de seed
   const result = await buildSite({ vercelEnv: "production", outDir: tempDir(t), fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
   assert.deepEqual(
     result.dailyPuzzles.map(({ date, seed }) => [date, seed]),
-    WINDOW.map((date) => [date, `daily-murdoku:${date}`]),
+    [...WINDOW.map((date) => [date, `daily-murdoku:${date}`]), ...WINDOW.map((date) => [date, `daily-murdoku:gemiddeld:${date}`])],
   );
   for (const report of result.dailyPuzzles) assert.ok(Number.isInteger(report.ms) && report.ms >= 0, `${report.date}: ${report.ms}`);
   const third = result.dailyPuzzles[2];
@@ -461,13 +475,13 @@ for (const [vercelEnv, kind] of BUILDS) {
 
 // --- Een preview-build maakt geen pagina en geen link voor een puzzel van de dag -------------
 
-test("UI-PREVIEW: een preview-build roept generate eerst 30 keer aan voor de dagseeds, elk één keer, en daarna alleen voor de testseeds, en maakt voor geen datum een bestand (besluit V65)", async (t) => {
+test("UI-PREVIEW: een preview-build roept generate eerst 60 keer aan voor de dagseeds (30 per graad), elk één keer, en daarna alleen voor de testseeds, en maakt voor geen datum een bestand (besluit V65)", async (t) => {
   const { generate, calls } = stub();
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
-  assert.deepEqual(calls.slice(0, 30), WINDOW.map((date) => [`daily-murdoku:${date}`, "makkelijk"]));
-  assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, testSeedDifficulty(seed)]));
-  assert.equal(calls.filter(([seed]) => seed.startsWith("daily-murdoku:")).length, 30);
+  assert.deepEqual(calls.slice(0, 60), dailyCalls(WINDOW));
+  assert.deepEqual(calls.slice(60), TEST_SEEDS.map((seed) => [seed, testSeedDifficulty(seed)]));
+  assert.equal(calls.filter(([seed]) => seed.startsWith("daily-murdoku:")).length, 60);
   for (const file of [...filesIn(outDir), ...result.files]) {
     // De browsercode van de startpagina (js/ui/daily*.js) heet naar de puzzel van de dag, maar
     // geen bestand heet naar een datum.

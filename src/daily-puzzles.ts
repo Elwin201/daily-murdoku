@@ -1,5 +1,5 @@
 import { DAILY_GATE_DAYS } from "./daily-gate.js";
-import { dailyDates, seedOfDate } from "./daily-seed.js";
+import { dailyDates, seedOfDate, type DailyDifficulty } from "./daily-seed.js";
 import type { Generate } from "./generated-test-puzzles.js";
 import type { Puzzle } from "./model/puzzle.js";
 import { PublicationError, generate as publish, type RejectedAttempt } from "./publish/generate.js";
@@ -9,9 +9,9 @@ import { renderDossier } from "./ui/dossier.js";
 /*
  * De puzzels van de dag van een build (spec UI-DAILY, besluit V76): elke build, productie en
  * preview, maakt de puzzels van een venster van 30 datums, de Amsterdamse datum van het
- * buildmoment en de 29 dagen erna (G-2, §7 Pipeline-poort), met
- * `generate("daily-murdoku:" + datum, "makkelijk")` (G-3). site-builder.ts zet ze zonder
- * oplossing op de startpagina (G-4).
+ * buildmoment en de 29 dagen erna (G-2, §7 Pipeline-poort), in beide graden (besluit V86), met
+ * `generate(seedOfDate(datum, graad), graad)` (G-3). site-builder.ts zet ze zonder oplossing op
+ * de pagina van hun graad: makkelijk op de startpagina, gemiddeld op gemiddeld/ (G-4).
  *
  * Heeft een datum geen goedgekeurde puzzel, of is voor een clue van zo'n puzzel geen zin te
  * maken (UI-CLUE-ERROR), dan faalt de build: er komt geen site zonder de puzzel van een dag.
@@ -21,7 +21,7 @@ import { renderDossier } from "./ui/dossier.js";
 export interface DailyPuzzle {
   /** De datum als YYYY-MM-DD. */
   date: string;
-  /** De goedgekeurde puzzel uit `generate(seedOfDate(date), "makkelijk")`. */
+  /** De goedgekeurde puzzel uit `generate(seedOfDate(date, difficulty), difficulty)`. */
   puzzle: Puzzle;
 }
 
@@ -29,13 +29,13 @@ export interface DailyPuzzle {
 export interface DailyPuzzleReport {
   /** De datum als YYYY-MM-DD. */
   date: string;
-  /** De seed van die datum (G-2). */
+  /** De seed van die datum en graad (G-2). */
   seed: string;
   /** De poging die is goedgekeurd, vanaf 1 (G-3). */
   attempt: number;
   /** Het aantal afgekeurde pogingen vóór de goedgekeurde. */
   rejected: number;
-  /** Hoe lang `generate` over deze datum deed, in hele milliseconden. */
+  /** Hoe lang `generate` over deze puzzel deed, in hele milliseconden. */
   ms: number;
 }
 
@@ -48,7 +48,7 @@ export class DailyPuzzleError extends Error {
   override readonly name = "DailyPuzzleError";
   /** De datum als YYYY-MM-DD. */
   readonly date: string;
-  /** De seed van die datum (G-2). */
+  /** De seed van die datum en graad (G-2). */
   readonly seed: string;
   /** Het regel-ID van de fout: `G-3` als er geen goedgekeurde puzzel is, anders dat van de clue-zin (T-4, T-8). */
   readonly rules: readonly string[];
@@ -67,16 +67,16 @@ function attemptsText(rejected: readonly RejectedAttempt[]): string {
 }
 
 /**
- * Maakt de puzzel van de dag van `date` (YYYY-MM-DD) en controleert dat elke clue een zin
+ * Maakt de puzzel van de dag van `date` (YYYY-MM-DD) in de graad `difficulty` en controleert dat elke clue een zin
  * heeft. Gooit een `DailyPuzzleError` als dat niet lukt, en bij een andere fout uit `generate`
  * (een bug, geen afkeuring) een fout die de seed noemt, met de oorspronkelijke fout als `cause`.
  */
-function makeDailyPuzzle(date: string, generate: Generate): { puzzle: Puzzle; report: DailyPuzzleReport } {
-  const seed = seedOfDate(date);
+function makeDailyPuzzle(date: string, difficulty: DailyDifficulty, generate: Generate): { puzzle: Puzzle; report: DailyPuzzleReport } {
+  const seed = seedOfDate(date, difficulty);
   const start = performance.now();
   let published: ReturnType<Generate>;
   try {
-    published = generate(seed, "makkelijk");
+    published = generate(seed, difficulty);
   } catch (cause) {
     if (cause instanceof PublicationError) {
       const count = `${cause.rejected.length} ${cause.rejected.length === 1 ? "poging" : "pogingen"}`;
@@ -99,17 +99,21 @@ function makeDailyPuzzle(date: string, generate: Generate): { puzzle: Puzzle; re
 }
 
 /**
- * UI-DAILY: de puzzels van de dag voor het venster van `now`: de Amsterdamse datum van `now` en
+ * UI-DAILY: de puzzels van de dag in de graad `difficulty` voor het venster van `now`: de Amsterdamse datum van `now` en
  * de 29 dagen erna (`DAILY_GATE_DAYS`), in volgorde, met per datum wat de buildlog meldt.
  * Stopt bij de eerste datum die niet lukt (zie `makeDailyPuzzle`).
  *
  * `generate` is alleen in tests een andere dan die van src/publish/generate.ts.
  */
-export function makeDailyPuzzles(now: Date, generate: Generate = publish): { puzzles: DailyPuzzle[]; reports: DailyPuzzleReport[] } {
+export function makeDailyPuzzles(
+  now: Date,
+  difficulty: DailyDifficulty,
+  generate: Generate = publish,
+): { puzzles: DailyPuzzle[]; reports: DailyPuzzleReport[] } {
   const puzzles: DailyPuzzle[] = [];
   const reports: DailyPuzzleReport[] = [];
   for (const date of dailyDates(now, DAILY_GATE_DAYS)) {
-    const { puzzle, report } = makeDailyPuzzle(date, generate);
+    const { puzzle, report } = makeDailyPuzzle(date, difficulty, generate);
     puzzles.push({ date, puzzle });
     reports.push(report);
   }

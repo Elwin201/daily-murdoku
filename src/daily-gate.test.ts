@@ -27,6 +27,13 @@ import { PublicationError, generate, type Published, type RejectedAttempt } from
 const MOMENT = new Date("2026-12-15T12:00:00Z");
 const DATES = dailyDates(MOMENT, 30);
 
+/** De 60 aanroepen van de poort, in volgorde: per datum eerst de makkelijke puzzel, dan de gemiddelde (besluit V86). */
+const callsFor = (dates: readonly string[]): Array<[seed: string, difficulty: string]> =>
+  dates.flatMap((date): Array<[string, string]> => [
+    [`daily-murdoku:${date}`, "makkelijk"],
+    [`daily-murdoku:gemiddeld:${date}`, "gemiddeld"],
+  ]);
+
 /** Een goedgekeurde puzzel om door te geven: de golden fixture feest-6x6. `tsc` kopieert geen JSON naar dist/. */
 function published(attempt: number = 1, rejected: RejectedAttempt[] = []): Published {
   const read = (suffix: string): string => readFileSync(new URL(`../src/fixtures/golden/feest-6x6.${suffix}.json`, import.meta.url), "utf8");
@@ -61,14 +68,14 @@ function run(fake: Generate, moment: Date = MOMENT) {
 
 // --- De poort slaagt ---------------------------------------------------------------------
 
-test('G-3: de poort roept generate precies één keer aan voor elk van de 30 datums, in volgorde, met de seed van die datum (G-2) en "makkelijk"', () => {
+test('G-3: de poort roept generate precies één keer aan voor elk van de 30 datums in beide graden, in volgorde, met de seed van die datum en graad (G-2, §7 Pipeline-poort, besluit V86)', () => {
   const { calls, fake } = recorder();
   run(fake);
   assert.equal(DAILY_GATE_DAYS, 30);
-  assert.equal(calls.length, 30);
-  assert.deepEqual(calls, DATES.map((date) => [`daily-murdoku:${date}`, "makkelijk"]));
-  assert.deepEqual(calls[0], ["daily-murdoku:2026-12-15", "makkelijk"]);
-  assert.deepEqual(calls[29], ["daily-murdoku:2027-01-13", "makkelijk"]);
+  assert.equal(calls.length, 60);
+  assert.deepEqual(calls, callsFor(DATES));
+  assert.deepEqual(calls.slice(0, 2), [["daily-murdoku:2026-12-15", "makkelijk"], ["daily-murdoku:gemiddeld:2026-12-15", "gemiddeld"]]);
+  assert.deepEqual(calls.slice(58), [["daily-murdoku:2027-01-13", "makkelijk"], ["daily-murdoku:gemiddeld:2027-01-13", "gemiddeld"]]);
 });
 
 test("G-2: de poort begint bij de Amsterdamse datum van de run, niet bij de UTC-datum, en telt kalenderdagen over de wisseling van de klok", () => {
@@ -76,34 +83,37 @@ test("G-2: de poort begint bij de Amsterdamse datum van de run, niet bij de UTC-
   const { calls, fake } = recorder();
   const { result } = run(fake, new Date("2026-10-24T22:30:00Z"));
   assert.equal(calls[0]?.[0], "daily-murdoku:2026-10-25");
-  assert.equal(calls[1]?.[0], "daily-murdoku:2026-10-26");
-  assert.equal(calls[29]?.[0], "daily-murdoku:2026-11-23");
-  assert.equal(new Set(calls.map(([seed]) => seed)).size, 30);
-  assert.deepEqual(result.days.map((day) => day.date), dailyDates(new Date("2026-10-24T22:30:00Z"), 30));
+  assert.equal(calls[2]?.[0], "daily-murdoku:2026-10-26");
+  assert.equal(calls[58]?.[0], "daily-murdoku:2026-11-23");
+  assert.equal(new Set(calls.map(([seed]) => seed)).size, 60);
+  assert.deepEqual(result.days.map((day) => day.date), dailyDates(new Date("2026-10-24T22:30:00Z"), 30).flatMap((date) => [date, date]));
 });
 
 test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meldt per datum de seed, de poging en de duur", () => {
   const { fake } = recorder({}, { "daily-murdoku:2026-12-20": 4 });
   const { result } = run(fake);
   assert.equal(result.ok, true);
-  assert.equal(result.days.length, 30);
+  assert.equal(result.days.length, 60);
   for (const [index, day] of result.days.entries()) {
-    assert.equal(day.date, DATES[index]);
-    assert.equal(day.seed, `daily-murdoku:${DATES[index]}`);
-    assert.equal(day.attempt, day.date === "2026-12-20" ? 4 : 1);
+    const [seed, difficulty] = callsFor(DATES)[index]!;
+    assert.equal(day.date, DATES[Math.floor(index / 2)]);
+    assert.equal(day.seed, seed);
+    assert.equal(day.difficulty, difficulty);
+    assert.equal(day.attempt, day.seed === "daily-murdoku:2026-12-20" ? 4 : 1);
     assert.ok(Number.isInteger(day.ms) && day.ms >= 0, String(day.ms));
   }
 });
 
-test("ALG: de log van een geslaagde poort heeft per datum één regel met de datum, de poging en de duur in milliseconden, en eindigt met het oordeel", () => {
+test("ALG: de log van een geslaagde poort heeft per datum en graad één regel met de datum, de seed, de poging en de duur in milliseconden, en eindigt met het oordeel", () => {
   const { fake } = recorder({}, { "daily-murdoku:2026-12-20": 4 });
   const { lines } = run(fake);
   for (const date of DATES) {
     const mine = lines.filter((line) => line.includes(date) && /poging/.test(line));
-    assert.equal(mine.length, 1, `${date}: ${mine.join(" | ")}`);
+    assert.equal(mine.length, 2, `${date}: ${mine.join(" | ")}`);
     assert.match(mine[0]!, new RegExp(`^${date} "daily-murdoku:${date}": poging ${date === "2026-12-20" ? 4 : 1}, \\d+ ms$`));
+    assert.match(mine[1]!, new RegExp(`^${date} "daily-murdoku:gemiddeld:${date}": poging 1, \\d+ ms$`));
   }
-  assert.match(lines.at(-1)!, /^Poort groen: 30 van 30 datums hebben een goedgekeurde puzzel/);
+  assert.equal(lines.at(-1), "Poort groen: 60 van 60 puzzels zijn goedgekeurd (30 datums, makkelijk en gemiddeld)");
   assert.doesNotMatch(lines.join("\n"), /rood|geen puzzel/i);
 });
 
@@ -117,23 +127,23 @@ test("G-3: een puzzel die pas bij een latere poging is goedgekeurd, houdt de poo
 
 // --- De poort faalt ----------------------------------------------------------------------
 
-test("G-3: gooit generate voor de 27e datum een G-3-fout, dan controleert de poort toch alle 30 datums en is hij rood", () => {
+test("G-3: gooit generate voor de 27e datum een G-3-fout, dan controleert de poort toch alle 60 puzzels en is hij rood", () => {
   const seed27 = `daily-murdoku:${DATES[26]}`;
   assert.equal(seed27, "daily-murdoku:2027-01-10");
   const { calls, fake } = recorder({ [seed27]: REJECTED });
   const { result } = run(fake);
   assert.equal(result.ok, false);
-  assert.equal(calls.length, 30, "de poort stopt bij de eerste rode datum");
-  assert.deepEqual(calls.map(([seed]) => seed), DATES.map((date) => `daily-murdoku:${date}`));
-  assert.equal(result.days.length, 30);
+  assert.equal(calls.length, 60, "de poort stopt bij de eerste rode datum");
+  assert.deepEqual(calls, callsFor(DATES));
+  assert.equal(result.days.length, 60);
   assert.deepEqual(
-    result.days.filter((day) => day.attempt === undefined).map((day) => day.date),
-    ["2027-01-10"],
+    result.days.filter((day) => day.attempt === undefined).map((day) => [day.date, day.difficulty]),
+    [["2027-01-10", "makkelijk"]],
   );
-  assert.deepEqual(result.days[26]?.rejected, REJECTED);
-  // De andere datums zijn gewoon goedgekeurd.
-  assert.equal(result.days[27]?.attempt, 1);
-  assert.equal(result.days[29]?.attempt, 1);
+  assert.deepEqual(result.days[52]?.rejected, REJECTED);
+  // De gemiddelde puzzel van die datum en de andere datums zijn gewoon goedgekeurd.
+  assert.equal(result.days[53]?.attempt, 1);
+  assert.equal(result.days[59]?.attempt, 1);
 });
 
 test("ALG: de log van een rode poort noemt de datum zonder puzzel, het aantal pogingen en per poging de seed en de redenen met hun regel-ID, ook een poging zonder puzzel (V54)", () => {
@@ -144,26 +154,28 @@ test("ALG: de log van een rode poort noemt de datum zonder puzzel, het aantal po
   assert.match(lines[at]!, /^2027-01-10 "daily-murdoku:2027-01-10": geen puzzel na 2 pogingen, \d+ ms$/);
   assert.equal(lines[at + 1], '  "daily-murdoku:2027-01-10": V-UNIQUE: de verifier keurt deze eis af; S-3: de deductie-solver lost de puzzel niet op');
   assert.equal(lines[at + 2], '  "daily-murdoku:2027-01-10:1": G-3: D-3: geen puzzel gevonden');
-  // De datums erna staan er ook: de poort is doorgegaan.
-  assert.match(lines[at + 3]!, /^2027-01-11 "daily-murdoku:2027-01-11": poging 1, \d+ ms$/);
-  assert.match(lines.at(-1)!, /^Poort rood: 29 van 30 datums hebben een goedgekeurde puzzel; geen puzzel voor 2027-01-10$/);
+  // De gemiddelde puzzel van die datum en de datums erna staan er ook: de poort is doorgegaan.
+  assert.match(lines[at + 3]!, /^2027-01-10 "daily-murdoku:gemiddeld:2027-01-10": poging 1, \d+ ms$/);
+  assert.match(lines[at + 4]!, /^2027-01-11 "daily-murdoku:2027-01-11": poging 1, \d+ ms$/);
+  assert.equal(lines.at(-1), "Poort rood: 59 van 60 puzzels zijn goedgekeurd; geen puzzel voor 2027-01-10 (makkelijk)");
   assert.doesNotMatch(text, /Poort groen/);
 });
 
-test("G-3: de poort is ook rood bij een rode eerste of laatste datum, en bij meer rode datums noemt het oordeel ze allemaal", () => {
-  for (const red of [[0], [29], [0, 13, 29]]) {
-    const failing = Object.fromEntries(red.map((index) => [`daily-murdoku:${DATES[index]}`, [REJECTED[1]!]]));
+test("G-3: de poort is ook rood bij één rode puzzel, makkelijk of gemiddeld, op de eerste of laatste datum, en bij meer rode puzzels noemt het oordeel ze allemaal met datum en graad (§7 Pipeline-poort, besluit V86)", () => {
+  // De index in de 60 aanroepen: even is makkelijk, oneven is gemiddeld.
+  for (const red of [[0], [1], [58], [59], [0, 1, 27, 59]]) {
+    const failing = Object.fromEntries(red.map((index) => [callsFor(DATES)[index]![0], [REJECTED[1]!]]));
     const { calls, fake } = recorder(failing);
     const { result, lines } = run(fake);
     assert.equal(result.ok, false, String(red));
-    assert.equal(calls.length, 30, String(red));
+    assert.equal(calls.length, 60, String(red));
     assert.deepEqual(result.days.flatMap((day, index) => (day.attempt === undefined ? [index] : [])), red);
     assert.equal(
       lines.at(-1),
-      `Poort rood: ${30 - red.length} van 30 datums hebben een goedgekeurde puzzel; geen puzzel voor ${red.map((index) => DATES[index]).join(", ")}`,
+      `Poort rood: ${60 - red.length} van 60 puzzels zijn goedgekeurd; geen puzzel voor ${red.map((index) => `${DATES[Math.floor(index / 2)]} (${callsFor(DATES)[index]![1]})`).join(", ")}`,
     );
     for (const index of red) {
-      assert.ok(lines.some((line) => line.startsWith(`${DATES[index]} `) && line.includes("geen puzzel na 1 poging,")), String(index));
+      assert.ok(lines.some((line) => line.startsWith(`${DATES[Math.floor(index / 2)]} "${callsFor(DATES)[index]![0]}": geen puzzel na 1 poging,`)), String(index));
     }
   }
 });
@@ -199,7 +211,7 @@ for (const [what, thrown, text] of UNEXPECTED) {
 // Wat de log wel en niet toont is een bouwkeuze en geen eis uit de spec (antwoord van de product
 // owner bij story 6f): deze tests heten daarom ALG.
 
-test("ALG: de log en de uitkomst van de poort zijn beknopt en bevatten geen puzzel en geen oplossing: alleen datum, seed, poging, duur en bij een rode datum de redenen", () => {
+test("ALG: de log en de uitkomst van de poort zijn beknopt en bevatten geen puzzel en geen oplossing: alleen datum, graad, seed, poging, duur en bij een rode datum de redenen", () => {
   const sample = published();
   const { fake } = recorder({ "daily-murdoku:2027-01-10": REJECTED }, { "daily-murdoku:2026-12-20": 3 });
   const { result, text } = run(fake);
@@ -207,8 +219,8 @@ test("ALG: de log en de uitkomst van de poort zijn beknopt en bevatten geen puzz
   for (const person of sample.puzzle.persons) assert.ok(!everything.includes(person.name), person.name);
   for (const room of sample.puzzle.rooms) assert.ok(!everything.includes(room.name), room.name);
   assert.doesNotMatch(everything, /placements|roomGrid|persons|clues|formatVersion/);
-  // De uitkomst heeft per datum precies deze velden: er is geen veld waar een puzzel in kan staan.
-  for (const day of result.days) assert.deepEqual(Object.keys(day).sort(), ["attempt", "date", "ms", "rejected", "seed"]);
+  // De uitkomst heeft per datum en graad precies deze velden: er is geen veld waar een puzzel in kan staan.
+  for (const day of result.days) assert.deepEqual(Object.keys(day).sort(), ["attempt", "date", "difficulty", "ms", "rejected", "seed"]);
   assert.deepEqual(Object.keys(result).sort(), ["days", "ok"]);
 });
 
@@ -231,12 +243,21 @@ test("ALG: de poort schrijft geen bestand, dus ook niets naar public/: zijn modu
 test("G-3: zonder vervangende generate maakt de poort de puzzel van een datum met de echte generate(seed, \"makkelijk\"): dezelfde poging en dezelfde afgekeurde pogingen (G-1)", () => {
   const date = "2026-12-15";
   const expected = generate(`daily-murdoku:${date}`, "makkelijk");
-  const day: DailyGateDay = checkDailyPuzzle(date);
+  const day: DailyGateDay = checkDailyPuzzle(date, "makkelijk");
   assert.equal(day.date, date);
   assert.equal(day.seed, "daily-murdoku:2026-12-15");
   assert.equal(day.attempt, expected.attempt);
   assert.deepEqual(day.rejected, expected.rejected);
   assert.ok(Number.isInteger(day.ms) && day.ms > 0, String(day.ms));
+});
+
+test('G-3: ook bij "gemiddeld" maakt de poort zonder vervangende generate de puzzel met de echte generate(seed, "gemiddeld"), met de seed van die graad (G-2, §7 Pipeline-poort, besluit V86)', () => {
+  // Een datum waarvan de gemiddelde puzzel weinig tijd kost: een halve seconde in plaats van enkele seconden.
+  const date = "2026-12-31";
+  const expected = generate(`daily-murdoku:gemiddeld:${date}`, "gemiddeld");
+  assert.equal(expected.puzzle.difficulty, "gemiddeld");
+  const day = checkDailyPuzzle(date, "gemiddeld");
+  assert.deepEqual({ ...day, ms: 0 }, { date, difficulty: "gemiddeld", seed: "daily-murdoku:gemiddeld:2026-12-31", attempt: expected.attempt, rejected: expected.rejected, ms: 0 });
 });
 
 test("ALG: de poort meet per datum hoe lang generate erover deed, in hele milliseconden, ook bij een datum zonder puzzel", () => {
@@ -247,7 +268,7 @@ test("ALG: de poort meet per datum hoe lang generate erover deed, in hele millis
     return published();
   };
   for (const date of ["2026-12-15", "2026-12-16"]) {
-    const day = checkDailyPuzzle(date, slow);
+    const day = checkDailyPuzzle(date, "makkelijk", slow);
     assert.ok(Number.isInteger(day.ms) && day.ms >= 29 && day.ms < 5000, String(day.ms));
   }
 });
@@ -270,7 +291,7 @@ test("ALG: de poort wijzigt de uitkomst van generate en het moment niet", () => 
  * (`registerHooks` van node:module). Het script en de poort zelf zijn de echte.
  *
  * `mode` zegt wat de vervangende `generate` doet: "groen" keurt alles goed, "rood" gooit bij
- * de 27e aanroep een G-3-fout en "bug" gooit daar een TypeError.
+ * de 54e aanroep, de gemiddelde puzzel van de 27e datum, een G-3-fout en "bug" gooit daar een TypeError.
  */
 function runScript(t: { after: (fn: () => void) => void }, mode: "groen" | "rood" | "bug") {
   const dir = mkdtempSync(join(tmpdir(), "daily-gate-"));
@@ -289,10 +310,10 @@ export class PublicationError extends Error {
 export function generate(seed, difficulty) {
   calls.push([seed, difficulty]);
   writeFileSync(${JSON.stringify(calls)}, JSON.stringify(calls));
-  if (calls.length === 27 && process.env.FAKE_MODE === "rood") {
+  if (calls.length === 54 && process.env.FAKE_MODE === "rood") {
     throw new PublicationError(seed, [{ seed, candidate: false, reasons: [{ rule: "G-3", message: "D-3: geen puzzel gevonden" }] }]);
   }
-  if (calls.length === 27 && process.env.FAKE_MODE === "bug") throw new TypeError("kapot in de generator");
+  if (calls.length === 54 && process.env.FAKE_MODE === "bug") throw new TypeError("kapot in de generator");
   return { puzzle: { geheim: "PUZZEL" }, solution: { geheim: "OPLOSSING" }, attempt: 1, rejected: [] };
 }
 `,
@@ -321,39 +342,39 @@ registerHooks({
   return { result, seeds, lines: result.stdout.trimEnd().split("\n"), before, after, written: readdirSync(cwd) };
 }
 
-test("G-3: het script van npm run gate:daily maakt de 30 datums vanaf de Amsterdamse datum van nu, logt per datum de poging en de duur, schrijft niets in de werkmap en eindigt met code 0", (t) => {
+test("G-3: het script van npm run gate:daily maakt de 30 datums vanaf de Amsterdamse datum van nu in beide graden, logt per puzzel de poging en de duur, schrijft niets in de werkmap en eindigt met code 0", (t) => {
   const { result, seeds, lines, before, after, written } = runScript(t, "groen");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.equal(seeds.length, 30);
+  assert.equal(seeds.length, 60);
   // Vandaag in Amsterdam; draait de test precies rond middernacht, dan de dag ervoor of erna.
   const dates = seeds[0] === `daily-murdoku:${before[0]}` ? before : after;
-  assert.deepEqual(seeds, dates.map((date) => `daily-murdoku:${date}`));
-  assert.equal(lines.length, 31, result.stdout);
-  for (const [index, date] of dates.entries()) {
-    assert.match(lines[index]!, new RegExp(`^${date} "daily-murdoku:${date}": poging 1, \\d+ ms$`));
+  assert.deepEqual(seeds, callsFor(dates).map(([seed]) => seed));
+  assert.equal(lines.length, 61, result.stdout);
+  for (const [index, seed] of seeds.entries()) {
+    assert.match(lines[index]!, new RegExp(`^${dates[Math.floor(index / 2)]} "${seed}": poging 1, \\d+ ms$`));
   }
-  assert.equal(lines[30], "Poort groen: 30 van 30 datums hebben een goedgekeurde puzzel");
+  assert.equal(lines[60], "Poort groen: 60 van 60 puzzels zijn goedgekeurd (30 datums, makkelijk en gemiddeld)");
   assert.doesNotMatch(result.stdout, /PUZZEL|OPLOSSING|geheim/);
   assert.deepEqual(written, []);
 });
 
-test("G-3: het script eindigt met een code die niet 0 is als de 27e datum geen goedgekeurde puzzel heeft, na alle 30 datums, en noemt de datum met zijn redenen", (t) => {
+test("G-3: het script eindigt met een code die niet 0 is als de 27e datum geen goedgekeurde gemiddelde puzzel heeft, na alle 60 puzzels, en noemt de datum met zijn redenen", (t) => {
   const { result, seeds, lines } = runScript(t, "rood");
   assert.equal(result.status, 1, result.stderr);
-  assert.equal(seeds.length, 30, "het script stopt bij de rode datum");
-  const red = seeds[26]!.slice("daily-murdoku:".length);
-  assert.match(lines[26]!, new RegExp(`^${red} "daily-murdoku:${red}": geen puzzel na 1 poging, \\d+ ms$`));
-  assert.equal(lines[27], `  "daily-murdoku:${red}": G-3: D-3: geen puzzel gevonden`);
-  assert.equal(lines.at(-1), `Poort rood: 29 van 30 datums hebben een goedgekeurde puzzel; geen puzzel voor ${red}`);
-  assert.equal(lines.length, 32, result.stdout);
+  assert.equal(seeds.length, 60, "het script stopt bij de rode datum");
+  const red = seeds[53]!.slice("daily-murdoku:gemiddeld:".length);
+  assert.match(lines[53]!, new RegExp(`^${red} "daily-murdoku:gemiddeld:${red}": geen puzzel na 1 poging, \\d+ ms$`));
+  assert.equal(lines[54], `  "daily-murdoku:gemiddeld:${red}": G-3: D-3: geen puzzel gevonden`);
+  assert.equal(lines.at(-1), `Poort rood: 59 van 60 puzzels zijn goedgekeurd; geen puzzel voor ${red} (gemiddeld)`);
+  assert.equal(lines.length, 62, result.stdout);
 });
 
 test("G-3: het script eindigt met een code die niet 0 is bij een onverwachte fout van de generator, en de fout noemt de seed van de datum", (t) => {
   const { result, seeds } = runScript(t, "bug");
   assert.notEqual(result.status, 0);
   assert.notEqual(result.status, null, "het script is afgebroken door de tijdslimiet");
-  assert.equal(seeds.length, 27);
-  assert.ok(result.stderr.includes(`puzzel van de dag ${JSON.stringify(seeds[26])}: de generator gaf een onverwachte fout: TypeError: kapot in de generator`), result.stderr);
+  assert.equal(seeds.length, 54);
+  assert.ok(result.stderr.includes(`puzzel van de dag ${JSON.stringify(seeds[53])}: de generator gaf een onverwachte fout: TypeError: kapot in de generator`), result.stderr);
   assert.doesNotMatch(result.stdout, /Poort groen/);
 });

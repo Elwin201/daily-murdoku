@@ -214,7 +214,7 @@ test("UI-HEAD: elke datum van het venster geeft kop en documenttitel volgens de 
     await page.reload();
     const title = expectedTitle(date);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
-    await expect(page).toHaveTitle(`${title} · ${SITE_NAME}`);
+    await expect(page).toHaveTitle(`${title} · Makkelijk · ${SITE_NAME}`);
     expect(title).toMatch(/^Puzzel van [1-9]\d? [a-z]+ \d{4}$/);
     for (const weekday of WEEKDAYS) expect(title.toLowerCase()).not.toContain(weekday);
     titles.push(title);
@@ -233,7 +233,7 @@ for (const locale of ["en-US", "nl-NL"]) {
       await page.reload();
       expect(await page.evaluate(() => navigator.language)).toBe(locale);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(expectedTitle(date));
-      await expect(page).toHaveTitle(`${expectedTitle(date)} · ${SITE_NAME}`);
+      await expect(page).toHaveTitle(`${expectedTitle(date)} · Makkelijk · ${SITE_NAME}`);
     });
   });
 }
@@ -253,12 +253,12 @@ test("G-2: de eerste milliseconde voor middernacht Amsterdam toont de puzzel van
     await page.clock.setFixedTime(new Date(midnight - 1));
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(expectedTitle(day));
-    await expect(page).toHaveTitle(`${expectedTitle(day)} · ${SITE_NAME}`);
+    await expect(page).toHaveTitle(`${expectedTitle(day)} · Makkelijk · ${SITE_NAME}`);
 
     await page.clock.setFixedTime(new Date(midnight));
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(expectedTitle(next));
-    await expect(page).toHaveTitle(`${expectedTitle(next)} · ${SITE_NAME}`);
+    await expect(page).toHaveTitle(`${expectedTitle(next)} · Makkelijk · ${SITE_NAME}`);
   }
 });
 
@@ -278,7 +278,7 @@ test("UI-DAILY: de pagina wisselt niet vanzelf om middernacht: een uur voorbij m
   await page.clock.runFor(60 * 60 * 1000);
   expect(amsterdamDay(await page.evaluate(() => Date.now()))).toBe(next);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(expectedTitle(day));
-  await expect(page).toHaveTitle(`${expectedTitle(day)} · ${SITE_NAME}`);
+  await expect(page).toHaveTitle(`${expectedTitle(day)} · Makkelijk · ${SITE_NAME}`);
   await expect(status(page, name?.name ?? "")).toHaveText(coordinate(at));
 
   await page.reload();

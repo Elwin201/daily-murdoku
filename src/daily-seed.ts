@@ -1,6 +1,7 @@
 /*
- * De seed van de puzzel van de dag (spec G-2, besluit V2): "daily-murdoku:" plus de lokale
- * datum in Europe/Amsterdam als YYYY-MM-DD. De puzzel wisselt dus om 00:00 Amsterdamse tijd,
+ * De seeds van de puzzels van de dag (spec G-2, besluiten V2 en V86): "daily-murdoku:" plus de
+ * lokale datum in Europe/Amsterdam als YYYY-MM-DD, en bij de graad gemiddeld
+ * "daily-murdoku:gemiddeld:" plus die datum. De puzzels wisselen dus om 00:00 Amsterdamse tijd,
  * ook rond zomer- en wintertijd.
  *
  * Dit bestand rekent alleen met datums en importeert niets: het maakt geen puzzel.
@@ -11,6 +12,10 @@
  * V65): de oplossing van een echte puzzel van de dag komt nooit op een site (G-4).
  */
 export const DAILY_SEED_PREFIX = "daily-murdoku:";
+
+/** De graden waarin er elke dag een puzzel is (besluit V86), in de volgorde waarin de poort en de build ze maken. */
+export const DAILY_DIFFICULTIES = ["makkelijk", "gemiddeld"] as const;
+export type DailyDifficulty = (typeof DAILY_DIFFICULTIES)[number];
 
 /** De tijdzone van "de dag" (besluit V2). */
 const TIME_ZONE = "Europe/Amsterdam";
@@ -38,13 +43,17 @@ function amsterdamDate(instant: Date): [year: number, month: number, day: number
   return [part("year"), part("month"), part("day")];
 }
 
-/** G-2: de seed van de puzzel van de datum `date` (YYYY-MM-DD). */
-export function seedOfDate(date: string): string {
-  return `${DAILY_SEED_PREFIX}${date}`;
+/**
+ * G-2: de seed van de puzzel van de datum `date` (YYYY-MM-DD) in de graad `difficulty`. Elke graad
+ * heeft een eigen seed: het bord en de oplossing komen alleen uit de seed, dus met dezelfde seed
+ * zou de makkelijke puzzel de oplossing van de gemiddelde verraden (besluit V86).
+ */
+export function seedOfDate(date: string, difficulty: DailyDifficulty = "makkelijk"): string {
+  return difficulty === "gemiddeld" ? `${DAILY_SEED_PREFIX}gemiddeld:${date}` : `${DAILY_SEED_PREFIX}${date}`;
 }
 
 /**
- * G-2: de seed van de puzzel van de dag op het moment `instant`: "daily-murdoku:" plus de
+ * G-2: de seed van de makkelijke puzzel van de dag op het moment `instant`: "daily-murdoku:" plus de
  * Amsterdamse datum van dat moment. De tijdzone van de machine speelt geen rol.
  *
  * Gooit een `RangeError` als `instant` geen geldig moment is.
@@ -56,7 +65,7 @@ export function dailySeed(instant: Date): string {
 /**
  * De Amsterdamse datum van het moment `instant` en de dagen erna, samen `count` opeenvolgende
  * kalenderdatums als YYYY-MM-DD (spec §7, rij "Pipeline-poort"). `seedOfDate` maakt van elke
- * datum zijn seed; die van de eerste is `dailySeed(instant)`.
+ * datum zijn seed per graad; de makkelijke van de eerste is `dailySeed(instant)`.
  *
  * De functie telt kalenderdagen en geen stappen van 24 uur: een dag duurt in Amsterdam 23 of
  * 25 uur als de klok wordt verzet, en dan zou een dag wegvallen of dubbel voorkomen.

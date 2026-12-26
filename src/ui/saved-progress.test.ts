@@ -12,7 +12,7 @@ import {
   togglePerson,
   type PlayState,
 } from "./play-state.js";
-import { progressKey, puzzleFingerprint, restoreProgress, serializeProgress } from "./saved-progress.js";
+import { dailyProgressKey, progressKey, puzzleFingerprint, restoreProgress, serializeProgress } from "./saved-progress.js";
 
 /** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
 const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../../src/fixtures/golden/", import.meta.url))
@@ -308,4 +308,12 @@ test('UI-SAVE: "opgelost" bij een puzzel waarvan de kamer van het slachtoffer ge
   assert.deepEqual(content(restoreProgress(puzzle, saved(puzzle, placed, { solved: true }))), EMPTY);
   // Zonder "opgelost" is dezelfde plaatsing gewoon voortgang.
   assert.equal(restoreProgress(puzzle, saved(puzzle, placed)).placements.size, 6);
+});
+
+test("UI-SAVE: de sleutel van de makkelijke puzzel van de dag is letterlijk die van vóór de invoering van gemiddeld, en de gemiddelde van dezelfde datum heeft een andere (besluit V86)", () => {
+  const title = "Puzzel van 5 januari 2027";
+  // Letterlijk: een andere sleutel gooit de bewaarde voortgang van spelers weg.
+  assert.equal(dailyProgressKey(title, "makkelijk"), "murdoku-voortgang:Puzzel van 5 januari 2027");
+  assert.equal(dailyProgressKey(title, "gemiddeld"), "murdoku-voortgang:gemiddeld:Puzzel van 5 januari 2027");
+  assert.notEqual(dailyProgressKey(title, "gemiddeld"), dailyProgressKey("Puzzel van 6 januari 2027", "gemiddeld"));
 });

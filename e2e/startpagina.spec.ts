@@ -19,8 +19,8 @@ test("UI-BUILD: de preview toont de startpagina met de titel van de puzzel van v
   // loginpagina van Vercel.
   expect(baseURL).toBeDefined();
   expect(new URL(page.url()).origin).toBe(new URL(baseURL ?? "").origin);
-  // UI-DAILY: de documenttitel is "{titel} · Daily Murdoku", met de titel van de puzzel van vandaag.
-  await expect(page).toHaveTitle(/^Puzzel van [1-9]\d? [a-z]+ \d{4} · Daily Murdoku$/);
+  // UI-DAILY: de documenttitel is "{titel} · Makkelijk · Daily Murdoku", met de titel van de puzzel van vandaag.
+  await expect(page).toHaveTitle(/^Puzzel van [1-9]\d? [a-z]+ \d{4} · Makkelijk · Daily Murdoku$/);
 
   const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
   expect(viewport).toEqual(VIEWPORTS[testInfo.project.name]);

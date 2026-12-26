@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { DAILY_SEED_PREFIX, dailyDates, dailySeed, seedOfDate } from "./daily-seed.js";
+import { DAILY_DIFFICULTIES, DAILY_SEED_PREFIX, dailyDates, dailySeed, seedOfDate } from "./daily-seed.js";
 import { DAILY_SEED_PREFIX as TEST_PUZZLE_PREFIX } from "./generated-test-puzzles.js";
 
 /*
@@ -151,4 +151,20 @@ test("ALG: dailySeed en dailyDates wijzigen het moment niet", () => {
   dailySeed(moment);
   dailyDates(moment, 30);
   assert.equal(moment.toISOString(), "2026-12-15T12:00:00.000Z");
+});
+
+// --- De seeds per graad (story #147, besluit V86) ----------------------------------------------
+
+test('G-2: de seed van de gemiddelde puzzel is "daily-murdoku:gemiddeld:" plus de datum, en die van de makkelijke blijft "daily-murdoku:" plus de datum (besluit V86)', () => {
+  assert.equal(seedOfDate("2027-01-05", "gemiddeld"), "daily-murdoku:gemiddeld:2027-01-05");
+  assert.equal(seedOfDate("2027-01-05", "makkelijk"), "daily-murdoku:2027-01-05");
+  assert.equal(seedOfDate("2027-01-05"), "daily-murdoku:2027-01-05");
+  assert.deepEqual(DAILY_DIFFICULTIES, ["makkelijk", "gemiddeld"]);
+});
+
+test('G-2: twee graden gebruiken nooit dezelfde seed, ook niet over datums heen, en elke seed begint met "daily-murdoku:" (besluiten V65 en V86)', () => {
+  const dates = dailyDates(new Date("2027-01-05T10:00:00Z"), 400);
+  const seeds = DAILY_DIFFICULTIES.flatMap((difficulty) => dates.map((date) => seedOfDate(date, difficulty)));
+  assert.equal(new Set(seeds).size, 800);
+  for (const seed of seeds) assert.ok(seed.startsWith(DAILY_SEED_PREFIX), seed);
 });

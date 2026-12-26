@@ -62,14 +62,14 @@ function buildSite(options: Omit<BuildOptions, "testSeeds" | "generate" | "now">
 const DAILY_LINE = /\n *<script type="application\/json" id="daily-puzzles">[\s\S]*?<\/script>(?=\n)/g;
 
 /**
- * Een bestand van de build, en bij de startpagina zonder de regel met de puzzels van de dag
+ * Een bestand van de build, en bij de startpagina en de pagina van de gemiddelde puzzel zonder de regel met de puzzels van de dag
  * (UI-DAILY): die komen uit `generate` met een dagseed, niet uit een testpuzzel, en noemen
- * namen uit dezelfde lijsten als de golden fixtures (R-NAME-2). Faalt als de startpagina die
+ * namen uit dezelfde lijsten als de golden fixtures (R-NAME-2). Faalt als zo'n pagina die
  * regel niet precies één keer heeft.
  */
 function readWithoutDaily(dir: string, file: string): string {
   const content = readFileSync(join(dir, file), "utf8");
-  if (file !== "index.html") return content;
+  if (file !== "index.html" && file !== "gemiddeld/index.html") return content;
   assert.equal(content.match(DAILY_LINE)?.length, 1, "verwacht precies één regel met #daily-puzzles");
   return content.replace(DAILY_LINE, "");
 }
@@ -144,7 +144,7 @@ for (const vercelEnv of NOT_PREVIEW) {
     const outDir = tempDir(t);
     const result = await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR });
     assert.equal(result.kind, "production");
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     // Story F6a: de startpagina van ervoor, met de puzzels van de dag erbij (UI-DAILY).
     assert.equal(read(outDir, "index.html"), expectedStartPage());
     assert.equal(readWithoutDaily(outDir, "index.html"), renderPage());
@@ -220,7 +220,7 @@ test("G-4: een sentinel-fixture met unieke namen en een unieke oplossing staat i
   await buildSite({ vercelEnv: "production", outDir: emptyDir, fixtureDir });
   await buildSite({ vercelEnv: "production", outDir: previewDir, fixtureDir });
   for (const outDir of [emptyDir, previewDir]) {
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
     const text = filesIn(outDir).map((file) => `${file}\n${read(outDir, file)}`).join("\n");
     for (const marker of markers) assert.ok(!text.includes(marker), `de productiebuild bevat ${marker}`);
     // De browsercode van de startpagina (UI-DAILY) is vaste code uit dist/ en gebruikt het veld
@@ -248,7 +248,7 @@ test("UI-INDEX: de preview-build uit de echte map heeft een unieke link per *.pu
   for (const [href] of links) {
     assert.ok(existsSync(join(outDir, decodeURIComponent(href))), `${href} wijst naar een pagina die er niet is`);
   }
-  assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map((name) => `testpuzzels/${name}.html`)]);
+  assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map((name) => `testpuzzels/${name}.html`)]);
 });
 
 test("UI-HEAD: de kop van elke golden fixture uit de echte map toont zijn naam, zijn graad in woorden uit het veld difficulty en zijn rastergrootte uit het veld size", async (t) => {
@@ -328,7 +328,7 @@ for (const [what, edit] of BAD_DIFFICULTY) {
     assert.deepEqual(filesIn(outDir), []);
     // Een productiebuild uit dezelfde map slaagt: hij leest geen testpuzzel.
     await buildSite({ vercelEnv: "production", outDir, fixtureDir });
-    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
+    assert.deepEqual(filesIn(outDir), [...FONT_FILES, "gemiddeld/index.html", "index.html", ...DAILY_MODULE_FILES, RULES_PAGE_PATH]);
   });
 }
 
@@ -338,7 +338,7 @@ test("V-DIFFICULTY: de geldige graden makkelijk, gemiddeld en moeilijk laten de 
     copyGolden(fixtureDir, "tuinhuis-4x4", "graad", { puzzle: (puzzle) => { puzzle.difficulty = difficulty; } });
     const outDir = tempDir(t);
     await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-    assert.deepEqual(pagesIn(outDir), ["index.html", RULES_PAGE_PATH, "testpuzzels/graad.html"]);
+    assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, "testpuzzels/graad.html"]);
   }
 });
 

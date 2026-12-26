@@ -44,8 +44,9 @@ test("UI-DAILY: de sitenaam en de teksten zonder puzzel en zonder JavaScript zij
   assert.equal(NO_SCRIPT_TEXT, "Zet JavaScript aan om de puzzel te spelen.");
 });
 
-test('UI-DAILY: de documenttitel van de puzzel van de dag is "{titel} · Daily Murdoku"', () => {
-  assert.equal(dailyDocumentTitle(TITLE), "Puzzel van 21 december 2026 · Daily Murdoku");
+test('UI-DAILY: de documenttitel van de puzzel van de dag is "{titel} · {graad} · Daily Murdoku", met de graad zoals in de kop (UI-HEAD, besluit V86)', () => {
+  assert.equal(dailyDocumentTitle(TITLE, golden("landhuis-6x6")), "Puzzel van 21 december 2026 · Makkelijk · Daily Murdoku");
+  assert.equal(dailyDocumentTitle(TITLE, golden("villa-6x6")), "Puzzel van 21 december 2026 · Gemiddeld · Daily Murdoku");
 });
 
 test('UI-DAILY: boven de kop staat de sitenaam "Daily Murdoku" als gewone tekstregel, en de kop (h1) is de titel van de puzzel (UI-HEAD)', () => {
@@ -155,4 +156,20 @@ test("ALG: renderDailyScreen wijzigt de puzzel niet en geeft twee keer hetzelfde
   const first = renderDailyScreen(TITLE, puzzle);
   assert.equal(JSON.stringify(puzzle), before);
   assert.equal(renderDailyScreen(TITLE, puzzle), first);
+});
+
+// --- De pagina van de gemiddelde puzzel, één map diep (story #147) ------------------------------
+
+test('UI-HEAD: het speelscherm van de gemiddelde puzzel heeft dezelfde titel, met de graad "Gemiddeld" en "6 × 6", zonder knoppen van de preview (UI-DAILY, UI-PREVIEW, besluit V86)', () => {
+  const html = renderDailyScreen(TITLE, golden("villa-6x6"), "../spelregels/");
+  assert.deepEqual(texts(html, "h1"), [TITLE]);
+  assert.match(html, /<span class="puzzle-difficulty">Gemiddeld<\/span>/);
+  assert.match(html, /<span class="puzzle-size">6 × 6<\/span>/);
+  assert.doesNotMatch(html, /Toon oplossing|Begin opnieuw/);
+});
+
+test("UI-RULES: elk scherm van de puzzel van de dag linkt naar het adres van de spelregels dat het krijgt, zodat de link ook klopt op een pagina in een submap (UI-BUILD, UI-DAILY)", () => {
+  for (const html of [renderDailyScreen(TITLE, golden("villa-6x6"), "../spelregels/"), renderNoDailyPuzzle("../spelregels/"), renderNoScriptScreen("../spelregels/")]) {
+    assert.deepEqual([...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((match) => match[1]), ["../spelregels/"]);
+  }
 });

@@ -18,7 +18,7 @@ import {
   togglePerson,
   type PlayState,
 } from "./play-state.js";
-import { progressKey, restoreProgress, serializeProgress } from "./saved-progress.js";
+import { restoreProgress, serializeProgress } from "./saved-progress.js";
 
 /*
  * Het spelen in de browser (spec §9.4): `startPlay` koppelt het speelscherm op de pagina aan de
@@ -121,14 +121,12 @@ function rememberFocus(): () => void {
 /**
  * Begint het spel met `puzzle` op het speelscherm dat al op de pagina staat: de kop met de titel
  * (`.puzzle-title`), het bord, het dossier, de statusregio, de verborgen live-regio en de
- * knoppen (src/ui/play-page.ts). `solution` is er alleen op de pagina van een testpuzzel in een
- * preview-build (UI-PREVIEW). Roep de functie één keer per pagina aan: ze luistert naar het
- * hele document.
+ * knoppen (src/ui/play-page.ts). `storageKey` is de sleutel van deze puzzel in de opslag van de
+ * browser (UI-SAVE, src/ui/saved-progress.ts). `solution` is er alleen op de pagina van een
+ * testpuzzel in een preview-build (UI-PREVIEW). Roep de functie één keer per pagina aan: ze
+ * luistert naar het hele document.
  */
-export function startPlay(puzzle: Puzzle, solution?: Solution): void {
-  /** UI-SAVE: de sleutel van deze puzzel in de opslag van de browser: de titel van de pagina (UI-HEAD). */
-  const storageKey = progressKey(element(".puzzle-title").textContent ?? "");
-
+export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solution): void {
   /*
    * UI-SAVE: de opslag van de browser. Elke aanroep kan een fout gooien, ook het opvragen van
    * `localStorage` zelf: de opslag staat uit, is vol of mag niet van de browser. Dan is de puzzel

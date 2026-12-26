@@ -45,43 +45,46 @@ function gate(instant: string, generate: Generate) {
 test("G-2: de poort begint bij de Amsterdamse datum van de run: om 23:30Z op 14 december is dat al 15 december, om 22:30Z nog 14 december", () => {
   const late = gate("2026-12-14T23:30:00Z", () => published());
   assert.equal(late.seeds[0], "daily-murdoku:2026-12-15|makkelijk");
-  assert.equal(late.seeds[29], "daily-murdoku:2027-01-13|makkelijk");
+  assert.equal(late.seeds[1], "daily-murdoku:gemiddeld:2026-12-15|gemiddeld");
+  assert.equal(late.seeds[58], "daily-murdoku:2027-01-13|makkelijk");
+  assert.equal(late.seeds[59], "daily-murdoku:gemiddeld:2027-01-13|gemiddeld");
   const early = gate("2026-12-14T22:30:00Z", () => published());
   assert.equal(early.seeds[0], "daily-murdoku:2026-12-14|makkelijk");
-  assert.equal(early.seeds[29], "daily-murdoku:2027-01-12|makkelijk");
+  assert.equal(early.seeds[58], "daily-murdoku:2027-01-12|makkelijk");
 });
 
 test("G-2: de poort slaat geen dag over bij de zomertijd en telt geen dag dubbel bij de wintertijd", () => {
   const spring = gate("2026-03-28T22:30:00Z", () => published());
   assert.equal(spring.seeds.filter((entry) => entry.startsWith("daily-murdoku:2026-03-29|")).length, 1);
   assert.deepEqual(
-    spring.seeds.slice(0, 3),
+    spring.seeds.filter((entry) => entry.endsWith("|makkelijk")).slice(0, 3),
     ["daily-murdoku:2026-03-28|makkelijk", "daily-murdoku:2026-03-29|makkelijk", "daily-murdoku:2026-03-30|makkelijk"],
   );
   const autumn = gate("2026-10-24T22:30:00Z", () => published());
   assert.equal(autumn.seeds.filter((entry) => entry.startsWith("daily-murdoku:2026-10-25|")).length, 1);
-  assert.equal(new Set(autumn.seeds).size, 30);
+  assert.equal(new Set(autumn.seeds).size, 60);
 });
 
-test("G-3: de poort roept generate één keer per datum aan en voegt zelf geen pogingen toe: geen seed met een :1 of :2 erachter", () => {
+test("G-3: de poort roept generate één keer per datum en graad aan en voegt zelf geen pogingen toe: geen seed met een :1 of :2 erachter", () => {
   // Een generate die altijd afkeurt: de pogingenlus zit in generate (V53), niet in de poort.
   const { seeds, result } = gate("2026-12-15T12:00:00Z", (seed) => {
     throw new PublicationError(seed, REJECTED);
   });
-  assert.equal(seeds.length, 30);
+  assert.equal(seeds.length, 60);
+  assert.equal(new Set(seeds).size, 60);
   assert.equal(result.ok, false);
-  for (const entry of seeds) assert.match(entry, /^daily-murdoku:\d{4}-\d{2}-\d{2}\|makkelijk$/);
+  for (const entry of seeds) assert.match(entry, /^daily-murdoku:(\d{4}-\d{2}-\d{2}\|makkelijk|gemiddeld:\d{4}-\d{2}-\d{2}\|gemiddeld)$/);
 });
 
-test("G-3: de poort is rood als alle 30 datums zonder puzzel zijn, en noemt er 30", () => {
+test("G-3: de poort is rood als alle 60 puzzels ontbreken, en noemt ze alle 60", () => {
   const { result, seeds, lines } = gate("2026-12-15T12:00:00Z", (seed) => {
     throw new PublicationError(seed, REJECTED);
   });
-  assert.equal(seeds.length, 30);
+  assert.equal(seeds.length, 60);
   assert.equal(result.ok, false);
-  assert.equal(result.days.filter((day) => day.attempt === undefined).length, 30);
-  assert.match(lines.at(-1)!, /^Poort rood: 0 van 30 /);
-  for (const day of result.days) assert.ok(lines.at(-1)!.includes(day.date), day.date);
+  assert.equal(result.days.filter((day) => day.attempt === undefined).length, 60);
+  assert.match(lines.at(-1)!, /^Poort rood: 0 van 60 /);
+  for (const day of result.days) assert.ok(lines.at(-1)!.includes(`${day.date} (${day.difficulty})`), day.date);
 });
 
 test("ALG: een rode datum staat in de log tussen de groene in datumvolgorde, met de datum voor zijn redenen", () => {
@@ -90,11 +93,13 @@ test("ALG: een rode datum staat in de log tussen de groene in datumvolgorde, met
     return published();
   });
   const dated = lines.filter((line) => /^\d{4}-\d{2}-\d{2} /.test(line)).map((line) => line.slice(0, 10));
-  assert.equal(dated.length, 30);
+  assert.equal(dated.length, 60);
   assert.deepEqual(dated, [...dated].sort());
   const at = lines.findIndex((line) => line.startsWith("2026-12-20 "));
   assert.ok(lines[at + 1]!.includes("G-3"), lines.join("\n"));
-  assert.ok(lines[at + 2]!.startsWith("2026-12-21 "), lines.join("\n"));
+  // Eerst nog de gemiddelde puzzel van die datum, dan de volgende datum.
+  assert.ok(lines[at + 2]!.startsWith("2026-12-20 "), lines.join("\n"));
+  assert.ok(lines[at + 3]!.startsWith("2026-12-21 "), lines.join("\n"));
 });
 
 test("ALG: de poort is zelf deterministisch: dezelfde run met dezelfde vervangende generate geeft dezelfde aanroepen en dezelfde uitkomst, op de duur na", () => {
@@ -177,7 +182,11 @@ registerHooks({
     { cwd, env: { ...process.env, TZ }, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL" },
   );
   const after = amsterdam.format(new Date());
-  const seeds = (JSON.parse(readFileSync(calls, "utf8")) as Array<[string, string]>).map(([seed]) => seed);
+  const all = JSON.parse(readFileSync(calls, "utf8")) as Array<[string, string]>;
+  assert.equal(all.length, 60);
+  // De datums volgen uit de makkelijke seeds; de gemiddelde hebben dezelfde datums (besluit V86).
+  const seeds = all.filter(([, difficulty]) => difficulty === "makkelijk").map(([seed]) => seed);
+  assert.deepEqual(all.filter(([, difficulty]) => difficulty === "gemiddeld").map(([seed]) => seed), seeds.map((seed) => seed.replace("daily-murdoku:", "daily-murdoku:gemiddeld:")));
   return { result, seeds, before, after };
 }
 
