@@ -1,0 +1,224 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "gemiddeld",
+  "rooms": [
+    {
+      "id": "bar",
+      "name": "Bar"
+    },
+    {
+      "id": "keuken",
+      "name": "Keuken"
+    },
+    {
+      "id": "serre",
+      "name": "Serre"
+    },
+    {
+      "id": "woonkamer",
+      "name": "Woonkamer"
+    },
+    {
+      "id": "badkamer",
+      "name": "Badkamer"
+    }
+  ],
+  "roomGrid": [
+    [
+      "bar",
+      "bar",
+      "bar",
+      "bar",
+      "bar",
+      "bar"
+    ],
+    [
+      "bar",
+      "bar",
+      "bar",
+      "bar",
+      "bar",
+      "bar"
+    ],
+    [
+      "bar",
+      "bar",
+      "bar",
+      "bar",
+      "keuken",
+      "keuken"
+    ],
+    [
+      "bar",
+      "bar",
+      "serre",
+      "woonkamer",
+      "woonkamer",
+      "woonkamer"
+    ],
+    [
+      "bar",
+      "serre",
+      "serre",
+      "badkamer",
+      "badkamer",
+      "woonkamer"
+    ],
+    [
+      "serre",
+      "serre",
+      "serre",
+      "badkamer",
+      "badkamer",
+      "woonkamer"
+    ]
+  ],
+  "objects": [
+    {
+      "type": "puddle",
+      "cells": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ]
+    },
+    {
+      "type": "bed",
+      "cells": [
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ]
+      ]
+    },
+    {
+      "type": "chair",
+      "cells": [
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ]
+      ]
+    },
+    {
+      "type": "bookshelf",
+      "cells": [
+        [
+          4,
+          0
+        ]
+      ]
+    },
+    {
+      "type": "sofa",
+      "cells": [
+        [
+          4,
+          3
+        ],
+        [
+          4,
+          4
+        ]
+      ]
+    },
+    {
+      "type": "fireplace",
+      "cells": [
+        [
+          5,
+          1
+        ]
+      ]
+    }
+  ],
+  "persons": [
+    {
+      "name": "Roos",
+      "gender": "v",
+      "role": "victim",
+      "clues": [
+        {
+          "type": "R-KILL-1"
+        }
+      ]
+    },
+    {
+      "name": "Anna",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-BESIDE",
+          "object": "chair"
+        }
+      ]
+    },
+    {
+      "name": "Emma",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-DIR",
+          "direction": "rechts",
+          "person": "Roos"
+        }
+      ]
+    },
+    {
+      "name": "Joost",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM",
+          "room": "badkamer"
+        }
+      ]
+    },
+    {
+      "name": "Julia",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM-CORNER",
+          "negated": true
+        }
+      ]
+    },
+    {
+      "name": "Tim",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM-CORNER",
+          "negated": true
+        },
+        {
+          "type": "C-OFFSET",
+          "direction": "boven",
+          "person": "Emma",
+          "k": 5
+        }
+      ]
+    }
+  ],
+  "globalClues": []
+}

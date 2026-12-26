@@ -19,8 +19,8 @@ import { verifyPuzzle } from "../verifier/verify.js";
 /** Het maximum aantal pogingen van `generate` als de aanroeper er geen opgeeft (G-3). */
 export const DEFAULT_MAX_ATTEMPTS = 10;
 
-/** D-3: `makkelijk` is volledig op te lossen met denkstappen van hoogstens twee clues (`k = 2`). */
-const EASY_MAX_CLUES = 2;
+/** S-3: het grootste aantal clues in één denkstap (`k`) van de graden die v1 publiceert (D-3, D-6). */
+const MAX_CLUES = { makkelijk: 2, gemiddeld: 3 } as const satisfies Partial<Record<Difficulty, number>>;
 
 /** Eén reden waarom een poging is afgekeurd: het regel-ID uit de spec, met een toelichting. */
 export interface RejectionReason {
@@ -42,6 +42,7 @@ export interface RejectedAttempt {
    * - de fouten van de verifier (`VerifyResult.errors`), elk met zijn eigen regel-ID;
    * - de eisen uit §5 die de verifier afkeurt, en daarna de eisen die hij niet beoordeelt;
    * - de fouten van de publicatiepoort (`R-GRID-2`, `D-1`, `R-NAME-2`);
+   * - `D-5`: de puzzel heeft een andere graad dan gevraagd;
    * - `S-3`: de deductie-solver lost de puzzel niet op, of vindt een andere oplossing dan de
    *   verifier. Alleen beoordeeld bij een puzzel zonder fouten van de verifier;
    * - `G-3`: de oplossing van de generator is niet de oplossing die de verifier vindt.
@@ -91,15 +92,18 @@ export class PublicationError extends Error {
 }
 
 /**
- * Maakt de puzzel van `seed` met zijn oplossing, en geeft hem alleen terug als hij door alle
- * controles komt (G-3). Deterministisch (G-1): dezelfde seed geeft dezelfde uitkomst.
+ * Maakt de puzzel van `seed` van graad `difficulty` met zijn oplossing, en geeft hem alleen terug
+ * als hij door alle controles komt (G-3). Deterministisch (G-1): dezelfde seed en dezelfde
+ * graad geven dezelfde uitkomst.
  *
  * De eerste poging gebruikt `seed` zelf, de tweede `seed + ":1"`, de derde `seed + ":2"`,
  * enzovoort (besluit V53). Een poging is afgekeurd als:
  * - de generator geen puzzel oplevert (besluit V54);
  * - de verifier een eis uit §5 afkeurt of niet beoordeelt;
  * - de puzzel niet door de publicatiepoort komt (`N = 6`, `makkelijk` of `gemiddeld`, namen uit de lijsten);
- * - de deductie-solver de puzzel niet oplost, of een andere oplossing vindt dan de verifier (S-3);
+ * - de puzzel een andere graad heeft dan `difficulty` (D-5): de verifier beoordeelt hem op de
+ *   graad die hij zelf aangeeft;
+ * - de deductie-solver de puzzel met de denkstappen van de graad niet oplost, of een andere oplossing vindt dan de verifier (S-3);
  * - de oplossing van de generator niet de oplossing is die de verifier vindt.
  *
  * Is na `maxAttempts` pogingen niets goedgekeurd, dan gooit hij een `PublicationError` met
@@ -107,8 +111,8 @@ export class PublicationError extends Error {
  * en ook een poging zonder puzzel.
  *
  * Fouten van de aanroeper geven een exceptie zonder dat er een poging is gedaan:
- * - `difficulty` is niet `makkelijk`: een `GeneratorError` met regel-ID `D-1`. In v1 wordt
- *   alleen `makkelijk` gegenereerd en gepubliceerd;
+ * - `difficulty` is niet `makkelijk` of `gemiddeld`: een `GeneratorError` met regel-ID `D-1`. Andere
+ *   graden worden in v1 niet gegenereerd en gepubliceerd;
  * - `maxAttempts` is geen geheel getal van 1 of meer: een `RangeError`.
  *
  * Een andere exceptie uit de generator, de solver of de verifier is een bug en geen afgekeurde
@@ -116,10 +120,10 @@ export class PublicationError extends Error {
  */
 export function generate(seed: string, difficulty: Difficulty, options: GenerateOptions = {}): Published {
   const { maxAttempts = DEFAULT_MAX_ATTEMPTS, candidate = generateCandidate, solve: solver = solve } = options;
-  if (difficulty !== "makkelijk") {
+  if (difficulty !== "makkelijk" && difficulty !== "gemiddeld") {
     throw new GeneratorError(
       "D-1",
-      `difficulty is ${JSON.stringify(difficulty)}; in v1 wordt alleen "makkelijk" gegenereerd en gepubliceerd`,
+      `difficulty is ${JSON.stringify(difficulty)}; in v1 worden alleen "makkelijk" en "gemiddeld" gegenereerd en gepubliceerd`,
     );
   }
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
@@ -134,7 +138,7 @@ export function generate(seed: string, difficulty: Difficulty, options: Generate
       rejected.push({ seed: attemptSeed, candidate: false, reasons: [{ rule: "G-3", message: result.reason }] });
       continue;
     }
-    const reasons = rejectionReasons(result.puzzle, result.solution, solver);
+    const reasons = rejectionReasons(result.puzzle, result.solution, difficulty, solver);
     if (reasons.length === 0) {
       return { puzzle: result.puzzle, solution: result.solution, attempt, rejected };
     }
@@ -143,10 +147,14 @@ export function generate(seed: string, difficulty: Difficulty, options: Generate
   throw new PublicationError(seed, rejected);
 }
 
-/** De redenen om de kandidaat `puzzle` met de oplossing `solution` van de generator af te keuren; leeg als hij goedgekeurd is. */
+/**
+ * De redenen om de kandidaat `puzzle` met de oplossing `solution` van de generator af te keuren als
+ * puzzel van graad `difficulty`; leeg als hij goedgekeurd is.
+ */
 function rejectionReasons(
   puzzle: Puzzle,
   solution: Solution,
+  difficulty: keyof typeof MAX_CLUES,
   solver: NonNullable<GenerateOptions["solve"]>,
 ): RejectionReason[] {
   const verdict = verifyPuzzle(puzzle);
@@ -165,13 +173,21 @@ function rejectionReasons(
     }
   }
 
+  if (puzzle.difficulty !== difficulty) {
+    reasons.push({
+      rule: "D-5",
+      message: `de puzzel heeft difficulty ${JSON.stringify(puzzle.difficulty)}, maar ${JSON.stringify(difficulty)} is gevraagd`,
+    });
+  }
+
   // De deductie-solver gaat uit van een puzzel zonder validatiefouten.
   if (verdict.errors.length === 0) {
-    const deduction = solver(puzzle, EASY_MAX_CLUES);
+    const maxClues = MAX_CLUES[difficulty];
+    const deduction = solver(puzzle, maxClues);
     if (!deduction.solved || deduction.solution === undefined) {
       reasons.push({
         rule: "S-3",
-        message: `de deductie-solver lost de puzzel niet op met denkstappen van hoogstens ${EASY_MAX_CLUES} clues`,
+        message: `de deductie-solver lost de puzzel niet op met denkstappen van hoogstens ${maxClues} clues`,
       });
     } else if (verdict.solution === undefined || !sameSolution(deduction.solution, verdict.solution)) {
       reasons.push({ rule: "S-3", message: "de deductie-solver vindt een andere oplossing dan de verifier" });
