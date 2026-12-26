@@ -252,11 +252,12 @@ test("G-3: zonder vervangende generate maakt de poort de puzzel van een datum me
 });
 
 test('G-3: ook bij "gemiddeld" maakt de poort zonder vervangende generate de puzzel met de echte generate(seed, "gemiddeld"), met de seed van die graad (G-2, §7 Pipeline-poort, besluit V86)', () => {
-  const date = "2026-12-15";
+  // Een datum waarvan de gemiddelde puzzel weinig tijd kost: een halve seconde in plaats van enkele seconden.
+  const date = "2026-12-31";
   const expected = generate(`daily-murdoku:gemiddeld:${date}`, "gemiddeld");
   assert.equal(expected.puzzle.difficulty, "gemiddeld");
   const day = checkDailyPuzzle(date, "gemiddeld");
-  assert.deepEqual({ ...day, ms: 0 }, { date, difficulty: "gemiddeld", seed: "daily-murdoku:gemiddeld:2026-12-15", attempt: expected.attempt, rejected: expected.rejected, ms: 0 });
+  assert.deepEqual({ ...day, ms: 0 }, { date, difficulty: "gemiddeld", seed: "daily-murdoku:gemiddeld:2026-12-31", attempt: expected.attempt, rejected: expected.rejected, ms: 0 });
 });
 
 test("ALG: de poort meet per datum hoe lang generate erover deed, in hele milliseconden, ook bij een datum zonder puzzel", () => {

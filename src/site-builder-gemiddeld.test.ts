@@ -21,7 +21,7 @@ import { loadTestPuzzles } from "./test-puzzles.js";
  * "gemiddeld")`, en zet ze zonder oplossing als gegevens op die pagina.
  *
  * Een gemiddelde puzzel kost de echte generator een paar seconden. Daarom krijgt de build hier een
- * vervangende `generate`; de echte maakt alleen de eerste en de laatste datum van het venster. Dat
+ * vervangende `generate`; de echte maakt alleen twee datums waarvan de puzzel weinig tijd kost. Dat
  * de echte build ze alle 30 maakt, bewijst e2e/gemiddelde-puzzel.spec.ts op de gebouwde site.
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
@@ -140,8 +140,8 @@ test("UI-CLUE-ERROR: heeft een gemiddelde puzzel van de dag een kamer buiten de 
   assert.deepEqual(filesIn(outDir), []);
 });
 
-test("G-4: met de echte generator staat van de gemiddelde puzzel van de eerste en de laatste datum alleen de puzzel zelf op gemiddeld/, en in geen bestand van de site zijn oplossing, ook niet als hash of base64 (G-1, G-2, G-5)", async (t) => {
-  const real = new Map([WINDOW[0], WINDOW[29]].map((date) => [date, realGenerate(`daily-murdoku:gemiddeld:${date}`, "gemiddeld")] as const));
+test("G-4: met de echte generator staat van de gemiddelde puzzel van 2027-01-08 en 2027-01-09 alleen de puzzel zelf op gemiddeld/, en in geen bestand van de site zijn oplossing, ook niet als hash of base64 (G-1, G-2, G-5)", async (t) => {
+  const real = new Map(["2027-01-08", "2027-01-09"].map((date) => [date, realGenerate(`daily-murdoku:gemiddeld:${date}`, "gemiddeld")] as const));
   const { generate } = stub(Object.fromEntries([...real].map(([date, published]) => [`daily-murdoku:gemiddeld:${date}`, () => published])));
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
@@ -149,7 +149,7 @@ test("G-4: met de echte generator staat van de gemiddelde puzzel van de eerste e
   const contents = filesIn(outDir).map((file) => [file, readFileSync(join(outDir, file), "latin1")] as const);
   for (const [date, { puzzle, solution }] of real) {
     assert.equal(puzzle.difficulty, "gemiddeld");
-    assert.equal(JSON.stringify(data[date ?? ""], null, 2), serializePuzzle(puzzle), date);
+    assert.equal(JSON.stringify(data[date], null, 2), serializePuzzle(puzzle), date);
     for (const text of [serializeSolution(solution), JSON.stringify(solution), JSON.stringify(solution.placements), JSON.stringify(Object.values(solution.placements))]) {
       const forms = [text, createHash("sha1").update(text).digest("hex"), createHash("sha256").update(text).digest("hex"), Buffer.from(text).toString("base64")];
       for (const [file, content] of contents) for (const form of forms) assert.ok(!content.includes(form), `${file} bevat de oplossing van ${date}`);
