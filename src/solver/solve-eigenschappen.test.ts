@@ -48,7 +48,7 @@ const VERDICTS = new Map<string, VerifyResult>();
 function solutionCount({ name, puzzle }: Case): number {
   let verdict = VERDICTS.get(name);
   if (verdict === undefined) {
-    verdict = verifyPuzzle({ ...puzzle, difficulty: "gemiddeld" });
+    verdict = verifyPuzzle({ ...puzzle, difficulty: "moeilijk" });
     VERDICTS.set(name, verdict);
   }
   assert.deepEqual(verdict.errors, [], name);

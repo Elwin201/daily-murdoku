@@ -2,7 +2,7 @@ import { failingClues, type ClueRef } from "../clues/failing-clues.js";
 import { holds, holdsGlobal, holdsKillRule, killer } from "../clues/holds.js";
 import { isOccupiable } from "../model/catalog.js";
 import { FORMAT_VERSION, type ValidationError } from "../model/format.js";
-import { puzzleFormatErrors, type Cell, type Puzzle } from "../model/puzzle.js";
+import { puzzleFormatErrors, type Cell, type Difficulty, type Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
 import { deduce } from "./deduce.js";
@@ -39,8 +39,12 @@ const STRUCTURAL: readonly Requirement[] = [
   "V-CLUE-NO-REVEAL",
 ];
 
-/** D-3: `makkelijk` is volledig op te lossen met denkstappen van hoogstens twee clues (`k = 2`). */
-const EASY_MAX_CLUES = 2;
+/**
+ * De `k` per graad: het hoogste aantal clues dat een denkstap mag combineren (§6.2). Twee bij
+ * `makkelijk` (D-3) en drie bij `gemiddeld` (D-6). Voor `moeilijk` ligt nog niets vast (D-4):
+ * die graad beoordeelt de verifier niet (S-4).
+ */
+const MAX_CLUES = { makkelijk: 2, gemiddeld: 3, moeilijk: undefined } as const satisfies Record<Difficulty, number | undefined>;
 
 /**
  * Het oordeel van de verifier over één puzzel. Elke eis uit §5 staat in precies één van
@@ -63,8 +67,8 @@ export interface VerifyResult {
   failed: Requirement[];
   /**
    * De eisen waarover de verifier niets zegt: omdat hij ze nog niet controleert (bij
-   * `gemiddeld` en `moeilijk` V-LOGIC, V-MINIMAL en V-DIFFICULTY: S-4), omdat de puzzel niet
-   * is doorzocht, omdat V-DIFFICULTY niet gehaald is (V-MINIMAL, besluit V36), of omdat er
+   * `moeilijk` V-LOGIC, V-MINIMAL en V-DIFFICULTY: S-4), omdat de puzzel niet is doorzocht,
+   * omdat V-DIFFICULTY niet gehaald is (V-MINIMAL, besluit V36), of omdat er
    * geen unieke oplossing is om de clues in na te gaan (V-CLUE-TRUE).
    */
   notChecked: Requirement[];
@@ -104,17 +108,18 @@ type Verdict = "passed" | "failed";
  * niets zeggen (V-CLUE-INFORMATIVE), telt hij de oplossingen (S-1) en beoordeelt hij
  * V-SOLVABLE, V-UNIQUE, V-KILLER en V-CLUE-TRUE.
  *
- * V-LOGIC en V-DIFFICULTY beoordeelt hij in v1 alleen voor `makkelijk` (S-4, besluit V36):
- * allebei gehaald als de denkstappen met hoogstens twee clues de puzzel volledig oplossen
- * (D-3), anders allebei niet. Er is geen lagere graad dan `makkelijk` (D-5). Het oordeel
- * staat los van het aantal oplossingen: zonder unieke oplossing lossen de denkstappen de
- * puzzel nooit op. Bij `gemiddeld` en `moeilijk` staan V-LOGIC en V-DIFFICULTY bij
- * `notChecked`.
+ * V-LOGIC en V-DIFFICULTY beoordeelt hij voor `makkelijk` en `gemiddeld` (S-4, besluiten V36
+ * en V86). V-LOGIC is gehaald als de denkstappen met hoogstens de `k` van de graad de puzzel
+ * volledig oplossen: twee clues bij `makkelijk` (D-3), drie bij `gemiddeld` (D-6). V-DIFFICULTY
+ * vraagt dat ook, en bij `gemiddeld` daarnaast dat hoogstens twee clues hem niet oplossen:
+ * anders is hij `makkelijk` (D-5). Er is geen lagere graad dan `makkelijk`. Het oordeel staat
+ * los van het aantal oplossingen: zonder unieke oplossing lossen de denkstappen de puzzel nooit
+ * op. Bij `moeilijk` staan V-LOGIC en V-DIFFICULTY bij `notChecked`.
  *
- * V-MINIMAL beoordeelt hij alleen als V-DIFFICULTY gehaald is (besluit V36), in v1 dus alleen
- * bij een `makkelijk`-puzzel die de denkstappen oplossen: gehaald als geen clue overbodig is
- * (`redundantClues`), anders niet. In elk ander geval staat V-MINIMAL bij `notChecked`. Het
- * oordeel staat los van V-CLUE-INFORMATIVE: beide worden apart berekend.
+ * V-MINIMAL beoordeelt hij alleen als V-DIFFICULTY gehaald is (besluit V36), met dezelfde `k`:
+ * gehaald als geen clue overbodig is (`redundantClues`), anders niet. In elk ander geval staat
+ * V-MINIMAL bij `notChecked`. Het oordeel staat los van V-CLUE-INFORMATIVE: beide worden apart
+ * berekend.
  *
  * Een puzzel met fouten in `errors` wordt niet doorzocht, ook niet met de denkstappen. Heeft
  * hij niet de vorm van het formaat (G-4, G-5), dan is ook de structurele validatie niet aan
@@ -153,12 +158,15 @@ export function verifyPuzzle(puzzle: Puzzle): VerifyResult {
     return notSearched(errors);
   }
 
-  if (puzzle.difficulty === "makkelijk") {
-    const verdict = deduce(puzzle, EASY_MAX_CLUES).solved ? "passed" : "failed";
-    verdicts.set("V-LOGIC", verdict);
-    verdicts.set("V-DIFFICULTY", verdict);
-    if (verdict === "passed") {
-      redundantClues = findRedundantClues(puzzle, EASY_MAX_CLUES);
+  const maxClues = MAX_CLUES[puzzle.difficulty];
+  if (maxClues !== undefined) {
+    const solved = deduce(puzzle, maxClues).solved;
+    const tooEasy = puzzle.difficulty === "gemiddeld" && deduce(puzzle, MAX_CLUES.makkelijk).solved;
+    const onLevel = solved && !tooEasy;
+    verdicts.set("V-LOGIC", solved ? "passed" : "failed");
+    verdicts.set("V-DIFFICULTY", onLevel ? "passed" : "failed");
+    if (onLevel) {
+      redundantClues = findRedundantClues(puzzle, maxClues);
       verdicts.set("V-MINIMAL", redundantClues.length === 0 ? "passed" : "failed");
     }
   }

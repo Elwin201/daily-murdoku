@@ -1054,10 +1054,10 @@ test("R-GRID-2: de rastergrootte is niet vastgelegd op 6: borden van 3, 4, 5 en 
 
 // --- De verifier als tweede orakel (K1 tot en met K4) ---
 
-/** Het bord met `clues` bij de verdachte (en globaal) erbij, op graad `gemiddeld`: de verifier zet dan geen denkstappen (S-4). */
+/** Het bord met `clues` bij de verdachte (en globaal) erbij, op graad `moeilijk`: de verifier zet dan geen denkstappen (S-4). */
 function probe(board: Board, suspects: Map<string, SuspectClue[]>, globalClues: GlobalClue[]): Puzzle {
   const puzzle = structuredClone(board.puzzle);
-  puzzle.difficulty = "gemiddeld";
+  puzzle.difficulty = "moeilijk";
   for (const person of puzzle.persons) {
     if (person.role === "suspect") {
       person.clues = suspects.get(person.name) ?? [];

@@ -1,0 +1,16 @@
+{
+  "killer": "Noor",
+  "neededClue": { "scope": "person", "person": "Noor", "index": 1 },
+  "alternativeSolution": {
+    "formatVersion": 1,
+    "placements": {
+      "Esther": [0, 3],
+      "Lars": [1, 4],
+      "Noor": [2, 2],
+      "Sem": [3, 1],
+      "Anna": [4, 5],
+      "Thijs": [5, 0]
+    }
+  },
+  "flippedClue": { "scope": "person", "person": "Lars", "index": 0 }
+}

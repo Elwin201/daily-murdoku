@@ -132,25 +132,23 @@ test("V-DIFFICULTY: een makkelijk-puzzel met één oplossing die een denkstap me
   assert.deepEqual(result.redundantClues, []);
 });
 
-for (const difficulty of ["gemiddeld", "moeilijk"] as const) {
-  test(`S-4: bij difficulty "${difficulty}" staan V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked, ook als de denkstappen met twee clues de puzzel niet oplossen (besluit V36)`, () => {
-    for (const puzzle of [uniquePuzzle(), threeCluesPuzzle()]) {
-      const easy = verifyPuzzle(puzzle);
-      puzzle.difficulty = difficulty;
-      const result = verifyPuzzle(puzzle);
-      assert.deepEqual(result.errors, []);
-      assert.deepEqual(result.notChecked, ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"]);
-      assert.deepEqual(result.failed, []);
-      // Ook de overbodige globale clue van uniquePuzzle wordt bij deze graad niet gemeld.
-      assert.deepEqual(result.redundantClues, []);
-      // De doorzoeking staat los van de graad: dezelfde oplossing en moordenaar als bij makkelijk.
-      assert.equal(result.solutionCount, 1);
-      assert.deepEqual(result.solution, easy.solution);
-      assert.equal(result.killer, easy.killer);
-      assert.equal(result.checkedPlacements, easy.checkedPlacements);
-    }
-  });
-}
+test('S-4: bij difficulty "moeilijk" staan V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked, ook als de denkstappen met twee clues de puzzel niet oplossen (D-4, besluit V36)', () => {
+  for (const puzzle of [uniquePuzzle(), threeCluesPuzzle()]) {
+    const easy = verifyPuzzle(puzzle);
+    puzzle.difficulty = "moeilijk";
+    const result = verifyPuzzle(puzzle);
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.notChecked, ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"]);
+    assert.deepEqual(result.failed, []);
+    // Ook de overbodige globale clue van uniquePuzzle wordt bij deze graad niet gemeld.
+    assert.deepEqual(result.redundantClues, []);
+    // De doorzoeking staat los van de graad: dezelfde oplossing en moordenaar als bij makkelijk.
+    assert.equal(result.solutionCount, 1);
+    assert.deepEqual(result.solution, easy.solution);
+    assert.equal(result.killer, easy.killer);
+    assert.equal(result.checkedPlacements, easy.checkedPlacements);
+  }
+});
 
 // --- Geen oplossing ---
 

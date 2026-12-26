@@ -176,9 +176,11 @@ for (const [kind, name, maxK, expectedK] of [
   ["golden", "landhuis-6x6", 3, 1],
   ["golden", "feest-6x6", 3, 2],
   ["golden", "atelier-6x6", 3, 3],
+  ["golden", "villa-6x6", 3, 3],
   ["ontwerp", "k2puz4", 3, 2],
   ["ontwerp", "k3puz4", 3, 3],
   ["golden", "atelier-6x6", 2, undefined],
+  ["golden", "villa-6x6", 2, undefined],
   ["ontwerp", "two", 3, undefined],
 ] as const) {
   test(`D-2: smallestK(${kind} ${name}, ${maxK}) geeft k = ${expectedK} en de run van solve bij die k${expectedK === undefined ? " (hier bij maxK)" : ""} (D-3, D-5)`, { timeout: 120_000 }, () => {
@@ -205,8 +207,8 @@ test("L-4: R-PLACE geldt in een denkstap alleen tussen de genoemde personen: two
   assert.equal(largestClueStep(three.steps), 3);
 });
 
-test("L-8: de log laat de graad zien: de grootste stap met clues van smallestK(golden, 3) heeft precies k clues: tuinhuis 1, landhuis 1, feest 2, atelier 3 (D-2)", { timeout: 120_000 }, () => {
-  const expected: Record<string, number> = { "tuinhuis-4x4": 1, "landhuis-6x6": 1, "feest-6x6": 2, "atelier-6x6": 3 };
+test("L-8: de log laat de graad zien: de grootste stap met clues van smallestK(golden, 3) heeft precies k clues: tuinhuis 1, landhuis 1, feest 2, atelier 3, villa 3 (D-2, D-6)", { timeout: 120_000 }, () => {
+  const expected: Record<string, number> = { "tuinhuis-4x4": 1, "landhuis-6x6": 1, "feest-6x6": 2, "atelier-6x6": 3, "villa-6x6": 3 };
   assert.deepEqual(GOLDEN.map((fixture) => fixture.name).sort(), Object.keys(expected).sort());
   for (const fixture of GOLDEN) {
     const { k, result } = smallestK(fixture.puzzle, 3);
@@ -360,7 +362,7 @@ test("ALG: de solver is snel genoeg voor 6×6: solve(puzzel, 2) duurt hoogstens 
     ["busyPuzzle", busyPuzzle()],
     ["perf", UITKOMSTEN.perf.puzzle],
   ];
-  assert.equal(puzzles.length, 5);
+  assert.equal(puzzles.length, 6);
   for (const [name, puzzle] of puzzles) {
     const startSolve = performance.now();
     solve(puzzle, 2);

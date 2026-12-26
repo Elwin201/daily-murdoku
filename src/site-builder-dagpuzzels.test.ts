@@ -26,7 +26,7 @@ import { loadTestPuzzles } from "./test-puzzles.js";
  * één keer per seed voor het hele bestand (`real`).
  */
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
-const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4", "villa-6x6"];
 
 /** Het buildmoment van de story: 10:00 UTC is 11:00 in Amsterdam, op 21 december 2026. */
 const MOMENT = new Date("2026-12-21T10:00:00Z");

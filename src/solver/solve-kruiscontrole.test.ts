@@ -50,14 +50,14 @@ function solved({ name, puzzle }: Case, k: number): SolveResult {
 
 /**
  * Het oordeel van de verifier over een puzzel, één keer berekend. De verifier doorzoekt een
- * `gemiddeld`-puzzel wel (S-1), maar zet er geen denkstappen op (S-4). Zo betalen de tests
+ * `moeilijk`-puzzel wel (S-1), maar zet er geen denkstappen op (S-4). Zo betalen de tests
  * alleen de telling van de oplossingen; `solve` kijkt niet naar `difficulty`.
  */
 const VERDICTS = new Map<string, VerifyResult>();
 function verdictOf({ name, puzzle }: Case): VerifyResult {
   let verdict = VERDICTS.get(name);
   if (verdict === undefined) {
-    verdict = verifyPuzzle({ ...puzzle, difficulty: "gemiddeld" });
+    verdict = verifyPuzzle({ ...puzzle, difficulty: "moeilijk" });
     VERDICTS.set(name, verdict);
   }
   return verdict;

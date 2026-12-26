@@ -20,46 +20,52 @@ elke `<naam>.puzzle.json` in deze map een pagina met bord en dossier, en zet een
 - **Wel:** V-STRUCT, V-CLUE-WELLFORMED, V-CLUE-PER-PERSON, V-CLUE-NO-REVEAL, V-SOLVABLE, V-UNIQUE, V-KILLER,
   V-CLUE-TRUE en V-CLUE-INFORMATIVE. Samen dekken de fixtures elk clue-type uit de catalogus (spec §4.2), met
   ontkende en globale clues.
-- **Ook:** V-LOGIC, V-DIFFICULTY en V-MINIMAL voor de graad `makkelijk`, met fixtures die slagen en één die zakt
-  (zie hieronder).
+- **Ook:** V-LOGIC, V-DIFFICULTY en V-MINIMAL voor de graden `makkelijk` en `gemiddeld`, met fixtures die slagen en
+  één die als `makkelijk` zakt (zie hieronder).
 
 ### Het veld `difficulty` beweert iets
 
-Elke fixture heeft `difficulty: "makkelijk"`. De verifier beoordeelt die graad met zijn eigen denkstappen (spec
-§6.2, S-4): een puzzel is `makkelijk` als denkstappen van hoogstens **twee** clues (`k = 2`), plus de rij- en
-kolomstappen, hem volledig oplossen (D-3). Dan haalt hij V-LOGIC en V-DIFFICULTY; anders haalt hij ze allebei niet.
-Er is geen lagere graad dan `makkelijk` (D-5): een puzzel die al met één clue per stap op te lossen is, haalt
-V-DIFFICULTY ook.
+Elke fixture heeft `difficulty: "makkelijk"`, behalve `villa-6x6`: die is `gemiddeld`. De verifier beoordeelt de graad
+met zijn eigen denkstappen (spec §6.2, S-4):
 
-| Fixture | Opgelost met `k = 1` | Opgelost met `k = 2` | Opgelost met `k = 3` | V-LOGIC en V-DIFFICULTY | V-MINIMAL |
-|---|---|---|---|---|---|
-| `tuinhuis-4x4` | ja | ja | ja | `passed` | `passed` |
-| `landhuis-6x6` | ja | ja | ja | `passed` | `passed` |
-| `feest-6x6` | nee | ja | ja | `passed`: de fixture die precies `k = 2` vraagt | `passed` |
-| `atelier-6x6` | nee | nee | ja | **`failed`**: de negatieve fixture | `notChecked` |
+- een puzzel is `makkelijk` als denkstappen van hoogstens **twee** clues (`k = 2`), plus de rij- en kolomstappen, hem
+  volledig oplossen (D-3). Dan haalt hij V-LOGIC en V-DIFFICULTY; anders haalt hij ze allebei niet. Er is geen lagere
+  graad dan `makkelijk` (D-5): een puzzel die al met één clue per stap op te lossen is, haalt V-DIFFICULTY ook;
+- een puzzel is `gemiddeld` als denkstappen van hoogstens **drie** clues (`k = 3`) hem volledig oplossen, en die van
+  hoogstens twee niet (D-6). Lossen drie clues hem op, dan haalt hij V-LOGIC; lossen twee clues hem ook al op, dan haalt
+  hij V-DIFFICULTY niet (D-5).
+
+| Fixture | `difficulty` | Opgelost met `k = 1` | Opgelost met `k = 2` | Opgelost met `k = 3` | V-LOGIC en V-DIFFICULTY | V-MINIMAL |
+|---|---|---|---|---|---|---|
+| `tuinhuis-4x4` | `makkelijk` | ja | ja | ja | `passed` | `passed` |
+| `landhuis-6x6` | `makkelijk` | ja | ja | ja | `passed` | `passed` |
+| `feest-6x6` | `makkelijk` | nee | ja | ja | `passed`: de fixture die precies `k = 2` vraagt | `passed` |
+| `atelier-6x6` | `makkelijk` | nee | nee | ja | **`failed`**: de negatieve fixture | `notChecked` |
+| `villa-6x6` | `gemiddeld` | nee | nee | ja | `passed`: de gemiddelde fixture | `passed` |
 
 `atelier-6x6` blijft `makkelijk` heten, maar is het niet: hij heeft een denkstap met drie clues nodig. Zo bewijst de
-set ook dat de verifier een te moeilijke puzzel afkeurt (spec §7, Moeilijkheid). Er zijn geen fixtures voor
-`gemiddeld` en `moeilijk`: die graden beoordeelt de verifier nog niet (S-4, D-4).
+set ook dat de verifier een te moeilijke puzzel afkeurt (spec §7, Moeilijkheid). De negatieve gevallen voor
+`gemiddeld` (te makkelijk, te moeilijk, een overbodige clue) staan in `src/verifier/verify-gemiddeld.test.ts`. Er is
+geen fixture voor `moeilijk`: die graad beoordeelt de verifier nog niet (S-4, D-4).
 
-Per fixture staan de denkstappen in `<naam>.md`, onder **"Denkstappen (k = 2)"**:
+Per fixture staan de denkstappen in `<naam>.md`, onder **"Denkstappen (k = 2)"**, en bij `villa-6x6` onder
+**"Denkstappen (k = 3)"**:
 
 - bij een fixture die slaagt een genummerde lijst denkstappen tot elke persoon één cel heeft. Elke stap noemt de
-  gebruikte clues (hoogstens twee) of de ene rij of kolom. Zo'n lijst is een bewijs dat de puzzel `makkelijk` is:
-  een denkstap streept alleen weg en blijft geldig als er later meer weg is, dus wat de verifier aan het eind
-  overhoudt, is hoogstens wat de lijst overhoudt;
-- bij `atelier-6x6` de mogelijke cellen waarop `k = 2` vastloopt, en de stap met drie clues die verder komt. De test
-  vergelijkt die tabel met de uitkomst van de verifier.
+  gebruikte clues (hoogstens de `k` van de graad) of de ene rij of kolom. Zo'n lijst is een bewijs dat de puzzel met
+  die `k` op te lossen is: een denkstap streept alleen weg en blijft geldig als er later meer weg is, dus wat de
+  verifier aan het eind overhoudt, is hoogstens wat de lijst overhoudt;
+- bij `atelier-6x6` en `villa-6x6` de mogelijke cellen waarop `k = 2` vastloopt, en de stap met drie clues die verder
+  komt. De test vergelijkt die tabel met de uitkomst van de verifier.
 
 De sectie "Deductie" bij elke fixture is iets anders: een redenering van een mens die laat zien dat de oplossing
-uniek is. Ze gebruikt vrij telwerk over kamers en ketens van gevolgtrekkingen, en is dus geen bewijs dat de puzzel
-`makkelijk` is.
+uniek is. Ze gebruikt vrij telwerk over kamers en ketens van gevolgtrekkingen, en is dus geen bewijs van de graad.
 
-### De makkelijke fixtures zijn minimaal
+### De fixtures die hun graad halen zijn minimaal
 
 De verifier beoordeelt V-MINIMAL met dezelfde denkstappen (spec §5, S-4): een clue is overbodig als de puzzel
-zonder die clue met `k = 2` nog volledig op te lossen is. Hij laat daarvoor elke clue van een verdachte met
-minstens twee clues en elke globale clue één voor één weg. De enige clue van een verdachte blijft altijd staan
+zonder die clue met de `k` van zijn graad nog volledig op te lossen is. Hij laat daarvoor elke clue van een
+verdachte met minstens twee clues en elke globale clue één voor één weg. De enige clue van een verdachte blijft altijd staan
 (R-CLUE-0), ook als de rest van de puzzel zijn plek al vastlegt, en de moordregel ook. V-MINIMAL wordt alleen
 beoordeeld als V-DIFFICULTY gehaald is (besluit V36).
 
@@ -69,6 +75,7 @@ beoordeeld als V-DIFFICULTY gehaald is (besluit V36).
 | `landhuis-6x6` | globaal 0 en 1 | elk: twee oplossingen | `passed` |
 | `feest-6x6` | Ruben 0 en 1, globaal 0 | elk: twee oplossingen | `passed` |
 | `atelier-6x6` | Daan 0 en 1, Karin 0 en 1 | elk: twee oplossingen | `notChecked`: hij zakt op V-DIFFICULTY |
+| `villa-6x6` | Esther 0 en 1, Noor 0 en 1, globaal 0 | elk: meer dan één oplossing | `passed` |
 
 Elke clue die mag worden weggelaten, is in deze fixtures zelfs nodig voor de **uniciteit**: zonder die clue vindt
 de zoektocht van de verifier (S-1) een tweede oplossing, en dan kunnen de denkstappen de puzzel nooit oplossen. Het
@@ -85,7 +92,7 @@ fixture met een clue erbij (een dubbele clue, een tweede globale clue of een nie
 | `<naam>.puzzle.json` | De puzzel, in het puzzelformaat (spec §6.5) |
 | `<naam>.solution.json` | De bekende oplossing, in het oplossingsformaat (spec §6.5) |
 | `<naam>.golden.json` | De bekende moordenaar en de twee mutaties (zie hieronder) |
-| `<naam>.md` | Plattegrond, clues als zin, oplossing, de handgeschreven deductie en de denkstappen met `k = 2` |
+| `<naam>.md` | Plattegrond, clues als zin, oplossing, de handgeschreven deductie en de denkstappen met de `k` van de graad |
 
 `<naam>.golden.json` heeft vier velden:
 
@@ -110,6 +117,7 @@ Beide mutaties laten de puzzel structureel geldig. `neededClue` is daarom nooit 
 | `landhuis-6x6` | 6 | Lucas | C-BESIDE, C-ROOM, C-ON, C-COL, G-EMPTY-ROOM, G-COUNT-ROOM |
 | `feest-6x6` | 6 | Joost | C-ON, C-BESIDE, C-WITH-GENDER (ontkend), C-ALONE-WITH, C-ROW, C-ROOM-CORNER, G-NO-EMPTY |
 | `atelier-6x6` | 6 | Anna | C-OFFSET, C-DIR (ook ontkend), C-ALONE, C-WITH, C-ALONE-WITH (ontkend) |
+| `villa-6x6` | 6 | Noor | C-ROOM, C-DIR (ontkend), C-ROW, C-ON, C-WITH-GENDER (ontkend), C-ROOM-CORNER (ontkend), C-ALONE-WITH (ontkend), G-EMPTY-ROOM (ontkend) |
 
 Elke fixture heeft daarnaast de moordregel R-KILL-1 als enige clue van het slachtoffer (R-CLUE-0).
 
@@ -140,13 +148,13 @@ geen naam die zo'n pagina al heeft, zoals `preview-1` of `snapshot-1`: dan faalt
 
 1. Reken de puzzel eerst met de hand door en schrijf de deductie op in `<naam>.md`.
 2. Kies een nodige clue en werk de alternatieve oplossing uit; kies een clue om om te draaien.
-3. Reken de denkstappen met `k = 2` na (spec §6.2) en schrijf ze op onder "Denkstappen (k = 2)" in `<naam>.md`.
-   Zet het kleinste aantal clues per stap waarmee de puzzel op te lossen is in `MIN_CLUES` in
-   `src/verifier/golden.test.ts`. Zakt de fixture als `makkelijk`, zet hem dan ook in `NOT_EASY` in
-   `src/verifier/golden-mutaties.test.ts`.
-4. Een nieuwe `makkelijk`-fixture die V-DIFFICULTY haalt, is **minimaal** (V-MINIMAL): ga van elke clue van een
-   verdachte met minstens twee clues en van elke globale clue na dat de puzzel zonder die clue niet meer met `k = 2`
-   op te lossen is. Zet de fixture in `EASY_GOLDEN` en zijn weglaatbare clues in `GOLDEN_OMITTABLE` in
+3. Reken de denkstappen met de `k` van de graad na (spec §6.2) en schrijf ze op onder "Denkstappen (k = 2)" of
+   "Denkstappen (k = 3)" in `<naam>.md`. Zet het kleinste aantal clues per stap waarmee de puzzel op te lossen is in
+   `MIN_CLUES` in `src/verifier/golden.test.ts`, en een `gemiddeld`-fixture ook in `MEDIUM` daar. Zakt de fixture als
+   `makkelijk`, zet hem dan ook in `NOT_EASY` in `src/verifier/golden-mutaties.test.ts`.
+4. Een nieuwe fixture die V-DIFFICULTY haalt, is **minimaal** (V-MINIMAL): ga van elke clue van een verdachte met
+   minstens twee clues en van elke globale clue na dat de puzzel zonder die clue niet meer met de `k` van de graad op
+   te lossen is. Zet de fixture in `ON_LEVEL_GOLDEN` en zijn weglaatbare clues in `GOLDEN_OMITTABLE` in
    `src/verifier/verify-minimal.test.ts`. Een negatief geval voor V-MINIMAL is een mutatie in de tests, geen
    golden fixture.
 5. Draai `npm test`: de tests in `src/verifier/golden.test.ts` lopen vanzelf over elke `*.puzzle.json` in deze map.

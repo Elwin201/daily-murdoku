@@ -90,7 +90,7 @@ test("UI-CHECK: een plaatsing met één persoon is niet volledig, wie het ook is
 // --- UI-CHECK: elke golden fixture ---------------------------------------------------------------
 
 test("UI-CHECK: de golden fixtures die de tests kennen zijn alle vier de fixtures van de map (de tests hieronder lopen over de hele map)", () => {
-  assert.deepEqual(NAMES, ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]);
+  assert.deepEqual(NAMES, ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4", "villa-6x6"]);
 });
 
 for (const name of NAMES) {

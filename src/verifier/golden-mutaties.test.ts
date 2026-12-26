@@ -58,8 +58,8 @@ function toSolution(placements: Record<string, [number, number]>): Solution {
 const CORE: Requirement[] = ["V-STRUCT", "V-SOLVABLE", "V-UNIQUE", "V-KILLER", "V-CLUE-TRUE"];
 
 /**
- * De golden fixtures die de denkstappen met hoogstens twee clues niet oplossen (spec §6.2, zie
- * de README bij de fixtures): zij zakken als `makkelijk` op V-LOGIC en V-DIFFICULTY (S-4).
+ * De golden fixtures met `makkelijk` die de denkstappen met hoogstens twee clues niet oplossen
+ * (spec §6.2, zie de README bij de fixtures): zij zakken op V-LOGIC en V-DIFFICULTY (S-4).
  */
 const NOT_EASY = ["atelier-6x6"];
 
@@ -173,9 +173,9 @@ for (const fixture of FIXTURES) {
     assert.equal(placementsKey(result.solution?.placements ?? {}), knownKey);
     assert.equal(result.killer, golden.killer);
     // Een clue die altijd waar is, streept in geen denkstap iets weg: het oordeel over V-LOGIC
-    // en V-DIFFICULTY is dat van de fixture zelf. Bij een makkelijke fixture is de clue daarom
-    // ook overbodig, als enige: de fixture zelf is minimaal. Zakt de fixture op V-DIFFICULTY,
-    // dan wordt V-MINIMAL niet beoordeeld (besluit V36).
+    // en V-DIFFICULTY is dat van de fixture zelf. Haalt de fixture zijn graad, dan is de clue
+    // daarom ook overbodig, als enige: de fixture zelf is minimaal. Zakt de fixture op
+    // V-DIFFICULTY, dan wordt V-MINIMAL niet beoordeeld (besluit V36).
     if (NOT_EASY.includes(name)) {
       assert.deepEqual(result.failed, ["V-LOGIC", "V-CLUE-INFORMATIVE", "V-DIFFICULTY"]);
       assert.deepEqual(result.notChecked, ["V-MINIMAL"]);
@@ -191,28 +191,26 @@ for (const fixture of FIXTURES) {
   });
 }
 
-// --- Bij gemiddeld en moeilijk beoordeelt de verifier de denkstap-eisen nog niet (S-4, besluit V36) ---
+// --- Bij moeilijk beoordeelt de verifier de denkstap-eisen nog niet (S-4, D-4, besluit V36) ---
 
-for (const difficulty of ["gemiddeld", "moeilijk"]) {
-  test(`S-4: golden tuinhuis-4x4 met difficulty "${difficulty}" geeft dezelfde oplossing en moordenaar als bij makkelijk, met V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked (D-1)`, () => {
-    const fixture = FIXTURES.find((candidate) => candidate.name === "tuinhuis-4x4") as RawFixture;
-    const base = verifyPuzzle(toPuzzle(fixture.puzzle));
-    // Als makkelijk haalt de fixture alle 12 eisen, ook V-MINIMAL.
-    assert.deepEqual(base.failed, []);
-    assert.deepEqual(base.notChecked, []);
-    assert.deepEqual(base.redundantClues, []);
+test('S-4: golden tuinhuis-4x4 met difficulty "moeilijk" geeft dezelfde oplossing en moordenaar als bij makkelijk, met V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked (D-1)', () => {
+  const fixture = FIXTURES.find((candidate) => candidate.name === "tuinhuis-4x4") as RawFixture;
+  const base = verifyPuzzle(toPuzzle(fixture.puzzle));
+  // Als makkelijk haalt de fixture alle 12 eisen, ook V-MINIMAL.
+  assert.deepEqual(base.failed, []);
+  assert.deepEqual(base.notChecked, []);
+  assert.deepEqual(base.redundantClues, []);
 
-    const raw = toRaw<RawPuzzle>(fixture.puzzle);
-    raw.difficulty = difficulty;
-    const result = verifyPuzzle(toPuzzle(raw));
-    // Alles is gelijk (aantal oplossingen, oplossing, moordenaar, getelde plaatsingen), behalve
-    // dat V-LOGIC, V-MINIMAL en V-DIFFICULTY van passed naar notChecked gaan.
-    assert.deepEqual(result, {
-      ...base,
-      passed: base.passed.filter((id) => id !== "V-LOGIC" && id !== "V-MINIMAL" && id !== "V-DIFFICULTY"),
-      notChecked: ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"],
-    });
-    assert.equal(result.solutionCount, 1);
-    assert.equal(result.killer, fixture.golden.killer);
+  const raw = toRaw<RawPuzzle>(fixture.puzzle);
+  raw.difficulty = "moeilijk";
+  const result = verifyPuzzle(toPuzzle(raw));
+  // Alles is gelijk (aantal oplossingen, oplossing, moordenaar, getelde plaatsingen), behalve
+  // dat V-LOGIC, V-MINIMAL en V-DIFFICULTY van passed naar notChecked gaan.
+  assert.deepEqual(result, {
+    ...base,
+    passed: base.passed.filter((id) => id !== "V-LOGIC" && id !== "V-MINIMAL" && id !== "V-DIFFICULTY"),
+    notChecked: ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"],
   });
-}
+  assert.equal(result.solutionCount, 1);
+  assert.equal(result.killer, fixture.golden.killer);
+});

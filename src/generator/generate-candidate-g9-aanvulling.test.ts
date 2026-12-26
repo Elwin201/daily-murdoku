@@ -67,6 +67,7 @@ test("G-9: de telling van de tests en clueMix van de property-test geven bij de 
     "feest-6x6": [7, 1, 7],
     "landhuis-6x6": [7, 1, 6],
     "tuinhuis-4x4": [4, 0, 4],
+    "villa-6x6": [8, 1, 8],
   };
   const fixtures = loadGoldenFixtures();
   assert.deepEqual(fixtures.map(({ name }) => name).sort(), Object.keys(byHand).sort());

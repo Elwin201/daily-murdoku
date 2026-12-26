@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parsePuzzle, type Puzzle } from "../model/puzzle.js";
+import { parsePuzzle, type Difficulty, type Puzzle } from "../model/puzzle.js";
 import type { Cell } from "../model/puzzle.js";
 import { loadGoldenFixtures, withClueNegated, withoutClue } from "./golden-fixtures.js";
 import { REQUIREMENTS, verifyPuzzle, type Requirement, type VerifyResult } from "./verify.js";
@@ -10,7 +10,8 @@ import { REQUIREMENTS, verifyPuzzle, type Requirement, type VerifyResult } from 
  * Het oordeel van `verifyPuzzle` over V-LOGIC en V-DIFFICULTY (S-4, D-3, D-5, besluiten V34
  * en V36), met de puzzels van de tester uit src/fixtures/denkstappen/uitkomsten.json. De
  * verwachte oordelen zijn de aantallen clues per denkstap uit dat bestand: een puzzel die
- * met 1 of 2 clues per stap opgelost wordt, is `makkelijk`; een die er 3 vraagt, niet.
+ * met 1 of 2 clues per stap opgelost wordt, is `makkelijk`; een die er 3 vraagt, niet. Het
+ * oordeel bij `gemiddeld` staat in verify-gemiddeld.test.ts.
  */
 
 interface Outcomes {
@@ -138,35 +139,33 @@ function easyVerdict(name: string, puzzle: Puzzle): VerifyResult {
   return verdict;
 }
 
-// --- V36: gemiddeld en moeilijk worden niet beoordeeld ---
+// --- V36: moeilijk wordt niet beoordeeld ---
 
-for (const difficulty of ["gemiddeld", "moeilijk"] as const) {
-  test(`S-4: bij difficulty "${difficulty}" staan V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked en oordeelt de verifier over de rest als bij makkelijk: tuinhuis, atelier (drie clues), k3puz, two en zero`, () => {
-    const samples: Array<[string, Puzzle]> = [
-      ...GOLDEN.filter((fixture) => ["tuinhuis-4x4", "atelier-6x6"].includes(fixture.name)).map((fixture): [string, Puzzle] => [fixture.name, fixture.puzzle]),
-      ...["k3puz", "two", "zero"].map((name): [string, Puzzle] => [name, design(name)]),
-    ];
-    for (const [name, base] of samples) {
-      const easy = easyVerdict(name, base);
-      const puzzle = structuredClone(base);
-      puzzle.difficulty = difficulty;
-      const result = verifyPuzzle(puzzle);
-      for (const id of ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"] as const) {
-        assert.ok(result.notChecked.includes(id), `${name}: ${id}`);
-        assert.ok(!result.passed.includes(id) && !result.failed.includes(id), `${name}: ${id}`);
-      }
-      // Niets anders verandert: hetzelfde aantal oplossingen, dezelfde oplossing en moordenaar en dezelfde oordelen.
-      assert.deepEqual(result.errors, easy.errors, name);
-      assert.equal(result.solutionCount, easy.solutionCount, name);
-      assert.deepEqual(result.solution, easy.solution, name);
-      assert.equal(result.killer, easy.killer, name);
-      assert.deepEqual(result.passed, without(easy.passed, STEPPED), name);
-      assert.deepEqual(result.failed, without(easy.failed, STEPPED), name);
-      assert.deepEqual(result.notChecked, [...without(easy.notChecked, STEPPED), ...STEPPED].sort((a, b) => REQUIREMENTS.indexOf(a) - REQUIREMENTS.indexOf(b)), name);
-      assert.deepEqual(result.redundantClues, [], name);
+test('S-4: bij difficulty "moeilijk" staan V-LOGIC, V-MINIMAL en V-DIFFICULTY bij notChecked en oordeelt de verifier over de rest als bij makkelijk: tuinhuis, atelier (drie clues), k3puz, two en zero', () => {
+  const samples: Array<[string, Puzzle]> = [
+    ...GOLDEN.filter((fixture) => ["tuinhuis-4x4", "atelier-6x6"].includes(fixture.name)).map((fixture): [string, Puzzle] => [fixture.name, fixture.puzzle]),
+    ...["k3puz", "two", "zero"].map((name): [string, Puzzle] => [name, design(name)]),
+  ];
+  for (const [name, base] of samples) {
+    const easy = easyVerdict(name, base);
+    const puzzle = structuredClone(base);
+    puzzle.difficulty = "moeilijk";
+    const result = verifyPuzzle(puzzle);
+    for (const id of ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"] as const) {
+      assert.ok(result.notChecked.includes(id), `${name}: ${id}`);
+      assert.ok(!result.passed.includes(id) && !result.failed.includes(id), `${name}: ${id}`);
     }
-  });
-}
+    // Niets anders verandert: hetzelfde aantal oplossingen, dezelfde oplossing en moordenaar en dezelfde oordelen.
+    assert.deepEqual(result.errors, easy.errors, name);
+    assert.equal(result.solutionCount, easy.solutionCount, name);
+    assert.deepEqual(result.solution, easy.solution, name);
+    assert.equal(result.killer, easy.killer, name);
+    assert.deepEqual(result.passed, without(easy.passed, STEPPED), name);
+    assert.deepEqual(result.failed, without(easy.failed, STEPPED), name);
+    assert.deepEqual(result.notChecked, [...without(easy.notChecked, STEPPED), ...STEPPED].sort((a, b) => REQUIREMENTS.indexOf(a) - REQUIREMENTS.indexOf(b)), name);
+    assert.deepEqual(result.redundantClues, [], name);
+  }
+});
 
 // --- S-1, V34: een ongeldige puzzel krijgt geen oordeel over V-LOGIC ---
 
@@ -212,31 +211,31 @@ test("D-1: een ongeldige difficulty is een V-DIFFICULTY-fout, geen fout in de de
 
 // --- V-MINIMAL en de mutanten ---
 
-test("V-MINIMAL: is bij makkelijk beoordeeld precies als V-DIFFICULTY gehaald is, en staat bij gemiddeld en moeilijk altijd bij notChecked, zonder overbodige clues (S-4, besluit V36)", () => {
-  // De 6×6-fixtures kosten bij elke aanroep een doorzoeking: alleen als makkelijk (het gedrag bij
-  // gemiddeld en moeilijk staat in de test hierboven). Elke makkelijke golden fixture is
-  // minimaal; atelier zakt op V-DIFFICULTY en wordt dus niet op V-MINIMAL beoordeeld.
+test("V-MINIMAL: is bij makkelijk en gemiddeld beoordeeld precies als V-DIFFICULTY gehaald is, en staat bij moeilijk altijd bij notChecked, zonder overbodige clues (S-4, besluiten V36 en V86)", () => {
+  // De 6×6-fixtures kosten bij elke aanroep een doorzoeking: alleen op hun eigen graad. Elke
+  // golden fixture die zijn graad haalt is minimaal; atelier zakt op V-DIFFICULTY en wordt dus
+  // niet op V-MINIMAL beoordeeld.
   for (const fixture of GOLDEN.filter((candidate) => candidate.puzzle.size > 4)) {
     const verdict = easyVerdict(fixture.name, fixture.puzzle);
     const expected = fixture.name === "atelier-6x6" ? verdict.notChecked : verdict.passed;
     assert.ok(expected.includes("V-MINIMAL"), fixture.name);
     assert.deepEqual(verdict.redundantClues, [], fixture.name);
   }
-  // Klein: tuinhuis, n2 en k2puz zijn makkelijk en minimaal; k3puz (drie clues), two (twee
-  // oplossingen) en zero (geen oplossing) halen V-DIFFICULTY niet.
+  // Klein: tuinhuis, n2 en k2puz zijn makkelijk en minimaal, k3puz (drie clues) is gemiddeld en
+  // minimaal; two (twee oplossingen) en zero (geen oplossing) halen V-DIFFICULTY nooit.
   const tuinhuis = GOLDEN.filter((fixture) => fixture.puzzle.size <= 4).map((fixture): [string, Puzzle] => [fixture.name, fixture.puzzle]);
   assert.deepEqual(
     tuinhuis.map(([name]) => name),
     ["tuinhuis-4x4"],
   );
   const small: Array<[string, Puzzle]> = [...tuinhuis, ...["n2", "k2puz", "k3puz", "two", "zero"].map((name): [string, Puzzle] => [name, design(name)])];
-  const minimal = ["tuinhuis-4x4", "n2", "k2puz"];
+  const minimal: Record<Difficulty, string[]> = { makkelijk: ["tuinhuis-4x4", "n2", "k2puz"], gemiddeld: ["k3puz"], moeilijk: [] };
   for (const [name, base] of small) {
     for (const difficulty of ["makkelijk", "gemiddeld", "moeilijk"] as const) {
       const puzzle = structuredClone(base);
       puzzle.difficulty = difficulty;
       const result = verifyPuzzle(puzzle);
-      const judged = difficulty === "makkelijk" && minimal.includes(name);
+      const judged = minimal[difficulty].includes(name);
       assert.ok((judged ? result.passed : result.notChecked).includes("V-MINIMAL"), `${name}, ${difficulty}`);
       assert.equal(result.passed.includes("V-DIFFICULTY"), judged, `${name}, ${difficulty}`);
       assert.deepEqual(result.redundantClues, [], `${name}, ${difficulty}`);
@@ -244,7 +243,7 @@ test("V-MINIMAL: is bij makkelijk beoordeeld precies als V-DIFFICULTY gehaald is
   }
 });
 
-test("V-LOGIC: de mutanten van de golden fixtures (nodige clue weg, clue omgedraaid) zakken als makkelijk op V-LOGIC en V-DIFFICULTY", () => {
+test("V-LOGIC: de mutanten van de golden fixtures (nodige clue weg, clue omgedraaid) zakken op hun graad op V-LOGIC en V-DIFFICULTY", () => {
   let count = 0;
   for (const fixture of GOLDEN) {
     for (const [label, mutant] of [
@@ -258,7 +257,7 @@ test("V-LOGIC: de mutanten van de golden fixtures (nodige clue weg, clue omgedra
       assert.ok(result.failed.includes("V-DIFFICULTY"), `${fixture.name} ${label}`);
     }
   }
-  assert.equal(count, 8);
+  assert.equal(count, 2 * GOLDEN.length);
 });
 
 // --- ALG ---

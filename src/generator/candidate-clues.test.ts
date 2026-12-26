@@ -147,14 +147,14 @@ function withClue(puzzle: Puzzle, clue: AnyClue, owner?: string): Puzzle {
  * 1. Goedgevormd en verraadt niets (V-CLUE-WELLFORMED, V-CLUE-NO-REVEAL): `validatePuzzle`.
  * 2. Waar in de oplossing (R-CLUE-1): `holds` en `holdsGlobal`.
  * 3. Informatief (V-CLUE-INFORMATIVE): `verifyPuzzle` op het bord met al die clues tegelijk.
- *    Met `gemiddeld` zet de verifier geen denkstappen (S-4); `uninformativeClues` hangt niet
+ *    Met `moeilijk` zet de verifier geen denkstappen (S-4); `uninformativeClues` hangt niet
  *    van de graad of van de andere clues af.
  * 4. Geen G-COUNT-ROOM met `k = 0` (G-6).
  */
 function oracle({ puzzle, solution }: GoldenFixture): { suspects: Map<string, SuspectClue[]>; globalClues: GlobalClue[] } {
   const isValid = (clue: AnyClue, owner?: string): boolean => validatePuzzle(withClue(puzzle, clue, owner)).length === 0;
   const probe = bareBoard(puzzle);
-  probe.difficulty = "gemiddeld";
+  probe.difficulty = "moeilijk";
   for (const person of probe.persons) {
     if (person.role === "suspect") {
       person.clues = suspectUniverse(puzzle).filter(
@@ -207,7 +207,7 @@ for (const fixture of GOLDEN) {
   test(`V-CLUE-WELLFORMED: ${fixture.name}: het bord met alle kandidaten als clues komt zonder fouten door de verifier, en V-CLUE-TRUE en V-CLUE-INFORMATIVE staan bij passed`, () => {
     const candidates = candidateClues(bareBoard(fixture.puzzle), fixture.solution);
     const puzzle = bareBoard(fixture.puzzle);
-    puzzle.difficulty = "gemiddeld";
+    puzzle.difficulty = "moeilijk";
     for (const person of puzzle.persons) {
       if (person.role === "suspect") {
         person.clues = cluesOf(candidates, person.name);
@@ -654,7 +654,7 @@ test("ALG: twee keer aanroepen geeft twee keer dezelfde lijst in dezelfde volgor
 
 test("ALG: candidateClues is snel genoeg voor 6×6: hoogstens 2 s per bord op de golden 6×6-fixtures, ook op atelier-6x6 zonder objecten, waar alle 518.400 plaatsingen volgens R-PLACE langskomen", (t) => {
   const boards = GOLDEN.filter((fixture) => fixture.puzzle.size === 6);
-  assert.equal(boards.length, 3);
+  assert.equal(boards.length, 4);
   assert.deepEqual(golden("atelier-6x6").puzzle.objects, []);
   for (const { name, puzzle, solution } of boards) {
     const start = performance.now();
