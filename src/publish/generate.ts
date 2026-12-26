@@ -98,7 +98,7 @@ export class PublicationError extends Error {
  * enzovoort (besluit V53). Een poging is afgekeurd als:
  * - de generator geen puzzel oplevert (besluit V54);
  * - de verifier een eis uit §5 afkeurt of niet beoordeelt;
- * - de puzzel niet door de publicatiepoort komt (`N = 6`, `makkelijk`, namen uit de lijsten);
+ * - de puzzel niet door de publicatiepoort komt (`N = 6`, `makkelijk` of `gemiddeld`, namen uit de lijsten);
  * - de deductie-solver de puzzel niet oplost, of een andere oplossing vindt dan de verifier (S-3);
  * - de oplossing van de generator niet de oplossing is die de verifier vindt.
  *

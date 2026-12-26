@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import type { ValidationError } from "../model/format.js";
 import { puzzleFormatErrors, type Puzzle } from "../model/puzzle.js";
 import { loadGoldenFixtures } from "./golden-fixtures.js";
-import { PUBLICATION_DIFFICULTY, PUBLICATION_SIZE, publicationErrors } from "./publication.js";
+import { PUBLICATION_DIFFICULTIES, PUBLICATION_SIZE, publicationErrors } from "./publication.js";
 import { REQUIREMENTS, verifyPuzzle } from "./verify.js";
 
 /*
- * De publicatiepoort van G-3: N = 6 (R-GRID-2, besluit V26), alleen `makkelijk` (D-1, besluit
- * V35) en namen uit de lijsten (R-NAME-2, besluit V29). De poorten vallen onder geen V-eis
- * (§7) en worden hier getest, niet met de structurele validatie.
+ * De publicatiepoort van G-3: N = 6 (R-GRID-2, besluit V26), alleen `makkelijk` en `gemiddeld`
+ * (D-1, besluiten V35 en V86) en namen uit de lijsten (R-NAME-2, besluit V29). De poorten
+ * vallen onder geen V-eis (§7) en worden hier getest, niet met de structurele validatie.
  *
  * De tests vertrekken van de golden fixtures (src/fixtures/golden/). In landhuis-6x6 verwijst
  * geen clue naar een persoonsnaam en noemen clues kamers alleen bij hun id; namen wijzigen
@@ -70,11 +70,16 @@ const ZWSP = "​";
 
 // --- De poort laat de publiceerbare fixtures door ---
 
-for (const name of ["landhuis-6x6", "feest-6x6", "atelier-6x6"]) {
-  test(`G-3: de golden fixture ${name} (6×6, makkelijk, namen uit de lijsten) komt door de publicatiepoort`, () => {
+for (const [name, difficulty] of [
+  ["landhuis-6x6", "makkelijk"],
+  ["feest-6x6", "makkelijk"],
+  ["atelier-6x6", "makkelijk"],
+  ["villa-6x6", "gemiddeld"],
+] as const) {
+  test(`G-3: de golden fixture ${name} (6×6, ${difficulty}, namen uit de lijsten) komt door de publicatiepoort`, () => {
     const puzzle = golden(name);
     assert.equal(puzzle.size, 6);
-    assert.equal(puzzle.difficulty, "makkelijk");
+    assert.equal(puzzle.difficulty, difficulty);
     assert.deepEqual(publicationErrors(puzzle), []);
   });
 }
@@ -132,28 +137,44 @@ for (const size of [2, 5, 7, 9]) {
   });
 }
 
-// --- D-1: alleen makkelijk ---
+// --- D-1: alleen makkelijk en gemiddeld ---
 
-test('D-1: de graad die v1 publiceert is "makkelijk"', () => {
-  assert.equal(PUBLICATION_DIFFICULTY, "makkelijk");
+test('D-1: de graden die v1 publiceert zijn "makkelijk" en "gemiddeld" (besluit V86)', () => {
+  assert.deepEqual([...PUBLICATION_DIFFICULTIES], ["makkelijk", "gemiddeld"]);
 });
 
-for (const difficulty of ["gemiddeld", "moeilijk"] as const) {
-  test(`D-1: een geldige puzzel met difficulty "${difficulty}" haalt bij de verifier geen fout, maar wordt in v1 niet gepubliceerd (besluit V35)`, () => {
+for (const difficulty of ["makkelijk", "gemiddeld"] as const) {
+  test(`D-1: een puzzel met N = 6, namen uit de lijsten en difficulty "${difficulty}" komt zonder fout door de publicatiepoort (G-3, besluit V86)`, () => {
     const puzzle = landhuis();
     puzzle.difficulty = difficulty;
-    const error = assertSingleGateError(publicationErrors(puzzle), "D-1");
-    assert.ok(error.message.includes(difficulty));
-
-    const verdict = verifyPuzzle(puzzle);
-    assert.deepEqual(verdict.errors, []);
-    assert.ok(!verdict.failed.includes("V-DIFFICULTY"));
+    assert.deepEqual(publicationErrors(puzzle), []);
   });
 }
+
+test("D-1: de poort staat los van V-DIFFICULTY: landhuis-6x6 als gemiddeld is te makkelijk voor de verifier, maar geeft bij de poort geen fout (D-5, G-3)", () => {
+  const puzzle = landhuis();
+  puzzle.difficulty = "gemiddeld";
+  assert.ok(verifyPuzzle(puzzle).failed.includes("V-DIFFICULTY"));
+  assert.deepEqual(publicationErrors(puzzle), []);
+});
+
+test('D-1: een geldige puzzel met difficulty "moeilijk" haalt bij de verifier geen fout, maar wordt in v1 niet gepubliceerd (besluiten V35 en V86)', () => {
+  const puzzle = landhuis();
+  puzzle.difficulty = "moeilijk";
+  const error = assertSingleGateError(publicationErrors(puzzle), "D-1");
+  assert.ok(error.message.includes('"moeilijk"'), error.message);
+  // De melding noemt de graden die wel mogen.
+  assert.ok(error.message.includes('"makkelijk"') && error.message.includes('"gemiddeld"'), error.message);
+
+  const verdict = verifyPuzzle(puzzle);
+  assert.deepEqual(verdict.errors, []);
+  assert.ok(!verdict.failed.includes("V-DIFFICULTY"));
+});
 
 const INVALID_DIFFICULTIES: Array<[label: string, value: unknown, inMessage: string]> = [
   ["ontbreekt", undefined, "ontbreekt"],
   ['is "Makkelijk"', "Makkelijk", '"Makkelijk"'],
+  ['is "Gemiddeld"', "Gemiddeld", '"Gemiddeld"'],
   ['is "makkelijk " (met een spatie)', "makkelijk ", '"makkelijk "'],
   ['is "easy"', "easy", '"easy"'],
   ['is ""', "", '""'],

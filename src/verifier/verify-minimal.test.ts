@@ -13,7 +13,7 @@ import { REQUIREMENTS, verifyPuzzle, type Requirement, type VerifyResult } from 
 
 /*
  * V-MINIMAL in de verifier (spec §5, S-4, besluiten V4, V25 en V36): een clue is overbodig als
- * de denkstappen van de graad (§6.2, bij `makkelijk` hoogstens twee clues per stap) de puzzel
+ * de denkstappen van de graad (§6.2, hier `makkelijk`: hoogstens twee clues per stap) de puzzel
  * zonder die clue nog volledig oplossen. De enige clue van een verdachte en de moordregel
  * vallen erbuiten; globale clues tellen mee. V-MINIMAL wordt alleen beoordeeld als
  * V-DIFFICULTY gehaald is.
@@ -21,6 +21,8 @@ import { REQUIREMENTS, verifyPuzzle, type Requirement, type VerifyResult } from 
  * De verifier zoekt per weggelaten clue niet opnieuw naar oplossingen (S-1). Dat doen deze
  * tests wel, als kruiscontrole: wat de verifier overbodig noemt, laat de puzzel uniek; en
  * bij de golden fixtures breekt elke weglating de uniciteit, los van de denkstappen.
+ *
+ * Overbodige clues bij `gemiddeld` staan in verify-gemiddeld.test.ts.
  *
  * De snelheid en de kruiscontrole op de drukke 6×6-puzzel staan in verify-minimal-busy.test.ts.
  */
@@ -38,8 +40,8 @@ function golden(name: string): GoldenFixture {
   return fixture;
 }
 
-/** De golden fixtures die als `makkelijk` slagen (zie de README bij de fixtures). */
-const EASY_GOLDEN = ["tuinhuis-4x4", "landhuis-6x6", "feest-6x6"];
+/** De golden fixtures die op hun graad slagen (zie de README bij de fixtures); villa-6x6 is `gemiddeld`. */
+const ON_LEVEL_GOLDEN = ["tuinhuis-4x4", "landhuis-6x6", "feest-6x6", "villa-6x6"];
 
 interface Outcomes {
   designs: Record<string, { puzzle: unknown }>;
@@ -171,11 +173,17 @@ const REDUNDANT: Array<{ name: string; puzzle: Puzzle; redundant: ClueRef[]; fai
     redundant: [personClue("Femke", 1)],
     failed: ["V-CLUE-INFORMATIVE", "V-MINIMAL"],
   },
+  {
+    name: "villa-6x6 (gemiddeld) met een nietszeggende clue",
+    puzzle: withMeaningless("villa-6x6"),
+    redundant: [personClue("Esther", 2)],
+    failed: ["V-CLUE-INFORMATIVE", "V-MINIMAL"],
+  },
 ];
 
 // --- Minimaal: de golden fixtures ---
 
-for (const name of EASY_GOLDEN) {
+for (const name of ON_LEVEL_GOLDEN) {
   test(`V-MINIMAL: golden ${name} is minimaal: V-MINIMAL staat bij passed, redundantClues is leeg en alle 12 eisen staan bij passed (S-4, besluit V36)`, () => {
     const result = verified(golden(name).puzzle);
     assert.deepEqual(result.redundantClues, []);
@@ -196,11 +204,12 @@ const GOLDEN_OMITTABLE: Record<string, ClueRef[]> = {
   "landhuis-6x6": [globalClue(0), globalClue(1)],
   "feest-6x6": [personClue("Ruben", 0), personClue("Ruben", 1), globalClue(0)],
   "atelier-6x6": [personClue("Daan", 0), personClue("Daan", 1), personClue("Karin", 0), personClue("Karin", 1)],
+  "villa-6x6": [personClue("Esther", 0), personClue("Esther", 1), personClue("Noor", 0), personClue("Noor", 1), globalClue(0)],
 };
 
-test("V-MINIMAL: voor elke golden fixture is vastgelegd welke clues mogen worden weggelaten, en elke makkelijke fixture staat in EASY_GOLDEN", () => {
+test("V-MINIMAL: voor elke golden fixture is vastgelegd welke clues mogen worden weggelaten, en elke fixture die zijn graad haalt staat in ON_LEVEL_GOLDEN", () => {
   assert.deepEqual(Object.keys(GOLDEN_OMITTABLE).sort(), GOLDEN.map((fixture) => fixture.name).sort());
-  assert.deepEqual([...EASY_GOLDEN, "atelier-6x6"].sort(), GOLDEN.map((fixture) => fixture.name).sort());
+  assert.deepEqual([...ON_LEVEL_GOLDEN, "atelier-6x6"].sort(), GOLDEN.map((fixture) => fixture.name).sort());
 });
 
 for (const name of Object.keys(GOLDEN_OMITTABLE)) {
@@ -303,9 +312,9 @@ test("V-MINIMAL: een clue die er dubbel staat is overbodig maar niet nietszeggen
   assert.ok(result.passed.includes("V-CLUE-INFORMATIVE"));
 });
 
-test("V-MINIMAL: V-MINIMAL en V-CLUE-INFORMATIVE rapporteren elk apart: een nietszeggende clue bij een makkelijke golden fixture staat in uninformativeClues én in redundantClues", () => {
+test("V-MINIMAL: V-MINIMAL en V-CLUE-INFORMATIVE rapporteren elk apart: een nietszeggende clue bij een golden fixture die zijn graad haalt staat in uninformativeClues én in redundantClues", () => {
   const cases = REDUNDANT.filter(({ failed }) => failed.includes("V-CLUE-INFORMATIVE"));
-  assert.equal(cases.length, EASY_GOLDEN.length);
+  assert.equal(cases.length, ON_LEVEL_GOLDEN.length);
   for (const { name, puzzle, redundant } of cases) {
     const result = verified(puzzle);
     assert.equal(redundant.length, 1, name);
@@ -386,9 +395,9 @@ for (const { name, puzzle } of REDUNDANT) {
 const NOT_JUDGED: Array<{ name: string; puzzle: () => Puzzle; difficultyIn: "failed" | "notChecked" }> = [
   { name: "golden atelier-6x6, die drie clues per denkstap vraagt", puzzle: () => golden("atelier-6x6").puzzle, difficultyIn: "failed" },
   {
-    name: 'golden tuinhuis-4x4 met difficulty "gemiddeld"',
+    name: 'golden tuinhuis-4x4 met difficulty "gemiddeld", die al met twee clues per denkstap op te lossen is (D-5)',
     puzzle: () => withDifficulty(golden("tuinhuis-4x4").puzzle, "gemiddeld"),
-    difficultyIn: "notChecked",
+    difficultyIn: "failed",
   },
   {
     name: 'golden tuinhuis-4x4 met difficulty "moeilijk"',

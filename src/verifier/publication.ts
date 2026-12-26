@@ -1,12 +1,12 @@
 import type { ValidationError } from "../model/format.js";
 import { PERSON_NAMES, ROOM_NAMES } from "../model/names.js";
-import { puzzleFormatErrors, type Puzzle } from "../model/puzzle.js";
+import { puzzleFormatErrors, type Difficulty, type Puzzle } from "../model/puzzle.js";
 
 /*
  * De publicatiepoort van de verifier (spec G-3). Bij publicatie controleert de verifier zelf
  * drie dingen en vertrouwt hij daarvoor niet op de generator: `N = 6` (R-GRID-2, besluit
- * V26), `difficulty` is `makkelijk` (D-1, besluit V35) en de namen komen uit de lijsten
- * (R-NAME-2, besluit V29).
+ * V26), `difficulty` is `makkelijk` of `gemiddeld` (D-1, besluiten V35 en V86) en de namen
+ * komen uit de lijsten (R-NAME-2, besluit V29).
  *
  * De poorten vallen onder geen V-eis (§7). Ze staan daarom los van `verifyPuzzle`: het
  * oordeel over de eisen uit §5 verandert er niet door. Net als de rest van de verifier
@@ -17,8 +17,8 @@ import { puzzleFormatErrors, type Puzzle } from "../model/puzzle.js";
 /** De rastergrootte die v1 publiceert (R-GRID-2, besluit V1). */
 export const PUBLICATION_SIZE = 6;
 
-/** De graad die v1 publiceert (D-1, besluit V35). */
-export const PUBLICATION_DIFFICULTY = "makkelijk";
+/** De graden die v1 publiceert (D-1, besluiten V35 en V86). */
+export const PUBLICATION_DIFFICULTIES: readonly Difficulty[] = ["makkelijk", "gemiddeld"];
 
 /**
  * De redenen waarom `puzzle` in v1 niet gepubliceerd mag worden (G-3). Een lege lijst
@@ -28,7 +28,7 @@ export const PUBLICATION_DIFFICULTY = "makkelijk";
  *
  * Meldt alle schendingen, in de volgorde van de velden in §6.5, en zonder `requirement`:
  * - R-GRID-2: één fout als `size` niet `PUBLICATION_SIZE` is;
- * - D-1: één fout als `difficulty` niet exact `PUBLICATION_DIFFICULTY` is, dus ook als hij
+ * - D-1: één fout als `difficulty` niet exact in `PUBLICATION_DIFFICULTIES` staat, dus ook als hij
  *   ontbreekt of geen waarde uit D-1 is (los van V-DIFFICULTY, besluit V34);
  * - R-NAME-2: één fout per kamer met een naam buiten de kamerlijst, in de volgorde van
  *   `rooms`, en daarna één per persoon met een naam buiten de namenlijst of met een ander
@@ -61,14 +61,14 @@ function difficultyErrors(puzzle: Puzzle): ValidationError[] {
   // Het formaat legt `difficulty` niet vast (§6.5, besluit V34): hij kan ontbreken of een
   // waarde hebben die het type niet toelaat.
   const difficulty: unknown = puzzle.difficulty;
-  if (difficulty === PUBLICATION_DIFFICULTY) {
+  if (PUBLICATION_DIFFICULTIES.some((published) => published === difficulty)) {
     return [];
   }
   const found = difficulty === undefined ? "ontbreekt" : `is ${JSON.stringify(difficulty)}`;
   return [
     {
       rule: "D-1",
-      message: `difficulty ${found}; bij publicatie is alleen ${JSON.stringify(PUBLICATION_DIFFICULTY)} toegestaan`,
+      message: `difficulty ${found}; bij publicatie is alleen ${PUBLICATION_DIFFICULTIES.map((published) => JSON.stringify(published)).join(" of ")} toegestaan`,
     },
   ];
 }

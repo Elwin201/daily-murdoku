@@ -48,7 +48,7 @@ function withoutDailyData(html: string): string {
 
 const isDailySeed = (seed: string): boolean => seed.startsWith("daily-murdoku:");
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
-const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4", "villa-6x6"];
 
 /** UI-FONTS: de fonts en hun licenties die elke build in de map fonts/ zet, gesorteerd. */
 const FONT_FILES = FONTS.flatMap(({ file, license }) => [file, license])

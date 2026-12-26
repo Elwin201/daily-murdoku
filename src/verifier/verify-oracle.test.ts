@@ -960,24 +960,25 @@ test("D-1: elke ongeldige difficulty (hoofdletter, leeg, spatie, getal, null, on
   }
 });
 
-test("D-1: makkelijk, gemiddeld en moeilijk zijn geldige waarden: de puzzel wordt doorzocht en V-DIFFICULTY staat niet bij failed; bij makkelijk is hij gehaald, bij gemiddeld en moeilijk niet beoordeeld (S-4)", () => {
+test("D-1: makkelijk, gemiddeld en moeilijk zijn geldige waarden: de puzzel wordt doorzocht; V-DIFFICULTY van deze makkelijke puzzel is bij makkelijk gehaald, bij gemiddeld niet (D-5) en bij moeilijk niet beoordeeld (S-4)", () => {
   for (const difficulty of ["makkelijk", "gemiddeld", "moeilijk"] as const) {
     const puzzle = uniq4();
     puzzle.difficulty = difficulty;
     const result = verifyPuzzle(puzzle);
     assert.deepEqual(result.errors, [], difficulty);
     assert.equal(result.solutionCount, 1, difficulty);
-    // UNIQ4 is met één clue per denkstap op te lossen, dus makkelijk (D-3, D-5).
-    const judged = difficulty === "makkelijk" ? result.passed : result.notChecked;
-    for (const id of ["V-LOGIC", "V-DIFFICULTY"] as const) {
-      assert.ok(judged.includes(id), `${difficulty}: ${id}`);
-    }
-    // Als makkelijk zakt UNIQ4 alleen op V-MINIMAL, door zijn overbodige clues. Bij gemiddeld en
+    // UNIQ4 is met één clue per denkstap op te lossen, dus makkelijk (D-3) en niet gemiddeld (D-5).
+    // Als makkelijk zakt hij alleen op V-MINIMAL, door zijn overbodige clues. Bij gemiddeld en
     // moeilijk is V-MINIMAL niet beoordeeld en worden die clues niet gemeld (besluit V36).
     if (difficulty === "makkelijk") {
       assert.deepEqual(result.failed, ["V-MINIMAL"], difficulty);
       assert.deepEqual(result.notChecked, [], difficulty);
       assert.deepEqual(result.redundantClues, UNIQ4_REDUNDANT, difficulty);
+    } else if (difficulty === "gemiddeld") {
+      assert.ok(result.passed.includes("V-LOGIC"), difficulty);
+      assert.deepEqual(result.failed, ["V-DIFFICULTY"], difficulty);
+      assert.deepEqual(result.notChecked, ["V-MINIMAL"], difficulty);
+      assert.deepEqual(result.redundantClues, [], difficulty);
     } else {
       assert.deepEqual(result.failed, [], difficulty);
       assert.deepEqual(result.notChecked, ["V-LOGIC", "V-MINIMAL", "V-DIFFICULTY"], difficulty);

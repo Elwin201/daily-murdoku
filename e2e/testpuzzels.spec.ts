@@ -33,7 +33,7 @@ async function boxOf(page: Page, selector: string): Promise<Box> {
 }
 
 test("UI-INDEX: de startpagina van de preview toont een link naar elke testpuzzel, met de titel als linktekst: eerst de golden fixtures op titel gesorteerd, dan de testseeds in hun volgorde (besluit V59)", async ({ page }) => {
-  expect(GOLDEN_NAMES).toEqual(expect.arrayContaining(["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]));
+  expect(GOLDEN_NAMES).toEqual(expect.arrayContaining(["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4", "villa-6x6"]));
   expect(TEST_SEEDS).toEqual(["snapshot:1", "snapshot:2", "snapshot:3", ...Array.from({ length: 10 }, (_, index) => `preview:${index + 1}`)]);
   const titles = [...GOLDEN_NAMES, ...TEST_SEEDS];
   await page.goto("/");

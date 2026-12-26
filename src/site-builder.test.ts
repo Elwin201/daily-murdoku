@@ -28,7 +28,7 @@ import { FONT_DIR, FONTS } from "./ui/fonts.js";
 const GOLDEN_DIR = fileURLToPath(new URL("../src/fixtures/golden/", import.meta.url));
 const MODEL_FIXTURES_DIR = fileURLToPath(new URL("../src/model/fixtures/", import.meta.url));
 const BUILD_SCRIPT = fileURLToPath(new URL("./build-site.js", import.meta.url));
-const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4"];
+const GOLDEN_NAMES = ["atelier-6x6", "feest-6x6", "landhuis-6x6", "tuinhuis-4x4", "villa-6x6"];
 const FONT_ASSETS_DIR = fileURLToPath(new URL("../assets/fonts/", import.meta.url));
 
 /** UI-FONTS: de fonts en hun licenties die elke build in de map fonts/ zet, gesorteerd. */
@@ -253,7 +253,7 @@ test("G-4: een productiebuild raakt de fixturemap niet aan: een ongeldige fixtur
 
 // --- Preview-build: een pagina per testpuzzel en een overzicht --------------------------
 
-test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6 en tuinhuis-4x4, en verder alleen de startpagina, de spelregels en de browsercode onder js/ (UI-RULES)", async (t) => {
+test("UI-PREVIEW: een preview-build heeft een pagina voor elk van atelier-6x6, feest-6x6, landhuis-6x6, tuinhuis-4x4 en villa-6x6, en verder alleen de startpagina, de spelregels en de browsercode onder js/ (UI-RULES)", async (t) => {
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR });
   const expected = ["index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(page)];

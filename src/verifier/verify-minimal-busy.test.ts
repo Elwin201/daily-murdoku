@@ -44,10 +44,10 @@ test("V-MINIMAL: busyPuzzle: elke overbodige clue weglaten laat de puzzel uniek,
     const label = JSON.stringify(ref);
     const reduced = withoutClue(BUSY, ref);
     assert.deepEqual(validatePuzzle(reduced), [], label);
-    // Als `gemiddeld`: de zoektocht van S-1 hangt niet van de graad af, maar de verifier slaat
+    // Als `moeilijk`: de zoektocht van S-1 hangt niet van de graad af, maar de verifier slaat
     // dan de denkstappen over (S-4), en dus ook V-MINIMAL van de verkleinde puzzel. Dat scheelt
     // ruim twee seconden per clue.
-    reduced.difficulty = "gemiddeld";
+    reduced.difficulty = "moeilijk";
     const result = verifyPuzzle(reduced);
     assert.equal(result.solutionCount, 1, label);
     assert.deepEqual(result.solution, full.solution, label);

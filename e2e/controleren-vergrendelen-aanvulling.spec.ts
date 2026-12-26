@@ -90,6 +90,7 @@ for (const [fixture, message] of [
   ["landhuis-6x6", "Opgelost. Lucas stond als enige met Lotte in de Bibliotheek: Lucas is de moordenaar."],
   ["tuinhuis-4x4", "Opgelost. Bram stond als enige met Emma in de Serre: Bram is de moordenaar."],
   ["atelier-6x6", "Opgelost. Anna stond als enige met Victor in de Slaapkamer: Anna is de moordenaar."],
+  ["villa-6x6", "Opgelost. Noor stond als enige met Anna in de Balzaal: Noor is de moordenaar."],
 ] as const) {
   test(`UI-CHECK: ${fixture}: alle personen met de hand op hun cel en "Controleer oplossing" geeft precies "${message}" (R-KILL-1, R-KILL-2, T-4)`, async ({ page }) => {
     await openTestPuzzle(page, fixture);

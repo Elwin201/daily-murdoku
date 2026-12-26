@@ -208,8 +208,8 @@ test("UI-BUILD: in een productiebuild is elke verwijzing, in HTML, CSS en browse
 test("UI-BUILD: in een preview-build is elke verwijzing relatief, ook op de pagina van elke golden fixture en van elke gegenereerde testpuzzel, en in de lijst met 'Geen puzzel' (V83, UI-PREVIEW)", async (t) => {
   const files = await built(t, "preview");
   const pages = [...files.keys()].filter((file) => file.startsWith("testpuzzels/"));
-  // 4 golden fixtures en 13 testseeds, waarvan één zonder puzzel.
-  assert.equal(pages.length, 4 + 12, pages.join(", "));
+  // 5 golden fixtures en 13 testseeds, waarvan één zonder puzzel.
+  assert.equal(pages.length, 5 + 12, pages.join(", "));
   assert.ok(files.get("index.html")?.includes("Geen puzzel"), "de startpagina toont de afgekeurde seed niet");
   const seen = { count: 0 };
   assert.deepEqual(problemsIn(files, seen), []);

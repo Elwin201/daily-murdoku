@@ -336,6 +336,46 @@ export const THREE_CLUES_SOLUTION: Solution = {
 };
 
 /**
+ * Precies vier clues tegelijk: een 4×4-puzzel op de vier kwadranten met één oplossing,
+ * moordenaar Bas. Personen: Anna (v), Bas (m), Daan (m), Iris (v, slachtoffer).
+ *
+ * Clues: Anna "stond precies één rij onder Bas" en "stond precies één kolom rechts van Iris";
+ * Bas "was niet alleen met Anna"; Daan "stond niet in de bovenste rij".
+ *
+ * De oplossing, met de hand. Anna staat onder Bas en Daan niet in rij 0, dus in rij 0 staat Bas
+ * of Iris.
+ * - Bas in rij 0: Anna staat in rij 1, dus Iris staat met Daan in de onderste helft, in één
+ *   kamer (R-KILL-1). In de hal staat Iris in kolom 0 met Daan in kolom 1, de kolom van Anna; of
+ *   Iris in kolom 1, dan Anna in kolom 2 en Bas in kolom 3: Bas is alleen met Anna in de bar. In
+ *   de garage is de kolom rechts van Iris die van Daan, of er is er geen.
+ * - Iris in rij 0, Bas en Anna in de rijen 2 en 3, Daan in rij 1: Daan staat dan bij Iris. Op
+ *   dezelfde manier blijft alleen over: Iris in kolom 1, Daan in 0, Anna in 2 en Bas in 3, en dan
+ *   is Bas alleen met Anna in de garage.
+ * - Iris in rij 0, Bas in rij 1, Anna in rij 2, Daan in rij 3: Bas staat bij Iris. Alleen Iris in
+ *   kolom 1, Bas in 0 en Anna in 2 kan, en Daan in kolom 3: Bas is dan niet alleen met Anna.
+ *
+ * Met k = 3 blijft het steken: er is een stap nodig met allebei de clues van Anna, die van Daan
+ * en de moordregel samen. Pas dan staan alle vier de personen in verschillende rijen en kolommen.
+ */
+export function fourCluesPuzzle(): Puzzle {
+  return puzzleFromMap(QUADRANTS, [
+    suspect("Anna", "v", [
+      { type: "C-OFFSET", direction: "onder", person: "Bas", k: 1 },
+      { type: "C-OFFSET", direction: "rechts", person: "Iris", k: 1 },
+    ]),
+    suspect("Bas", "m", [{ type: "C-ALONE-WITH", person: "Anna", negated: true }]),
+    suspect("Daan", "m", [{ type: "C-ROW", k: 0, negated: true }]),
+    victim("Iris", "v"),
+  ]);
+}
+
+/** De enige oplossing van `fourCluesPuzzle`; de moordenaar is Bas. */
+export const FOUR_CLUES_SOLUTION: Solution = {
+  formatVersion: 1,
+  placements: { Anna: [2, 2], Bas: [1, 0], Daan: [3, 3], Iris: [0, 1] },
+};
+
+/**
  * Precies twee oplossingen: `twoCluesPuzzle` zonder "Bas stond in de eerste kolom".
  *
  * Met de hand: Anna was alleen, dus de ene ander bij Iris is Bas, in rij 0. Bas [0,0] met Iris

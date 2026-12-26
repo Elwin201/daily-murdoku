@@ -186,7 +186,19 @@ test("R-NAME-2: een kandidaat met een kamer buiten de kamerlijst wordt bij elke 
   }
 });
 
-test("D-1: een kandidaat met difficulty gemiddeld wordt bij elke poging afgekeurd", () => {
+test("D-1: een kandidaat met difficulty moeilijk wordt bij elke poging afgekeurd", () => {
+  const hard = candidateOf("landhuis-6x6");
+  assert.ok(hard.ok);
+  hard.puzzle.difficulty = "moeilijk";
+  const { candidate } = scripted(hard);
+  const error = failureOf(() => generate("s", "makkelijk", { candidate, maxAttempts: 3 }));
+  assert.equal(error.rejected.length, 3);
+  for (const attempt of error.rejected) {
+    assert.ok(rulesOf(attempt).includes("D-1"), attempt.seed);
+  }
+});
+
+test("V-DIFFICULTY: een kandidaat met difficulty gemiddeld die de denkstappen met twee clues al oplossen, wordt bij elke poging afgekeurd (D-5)", () => {
   const medium = candidateOf("landhuis-6x6");
   assert.ok(medium.ok);
   medium.puzzle.difficulty = "gemiddeld";
@@ -194,7 +206,7 @@ test("D-1: een kandidaat met difficulty gemiddeld wordt bij elke poging afgekeur
   const error = failureOf(() => generate("s", "makkelijk", { candidate, maxAttempts: 3 }));
   assert.equal(error.rejected.length, 3);
   for (const attempt of error.rejected) {
-    assert.ok(rulesOf(attempt).includes("D-1"), attempt.seed);
+    assert.deepEqual(rulesOf(attempt), ["V-DIFFICULTY", "V-MINIMAL"], attempt.seed);
   }
 });
 

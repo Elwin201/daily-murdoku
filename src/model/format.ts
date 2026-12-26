@@ -8,7 +8,7 @@ export const FORMAT_VERSION = 1;
  *   `difficulty` (D-1) is geen formaatfout maar valt onder V-DIFFICULTY (besluit V34).
  *   Ontbreekt bij fouten in het formaat (G-4, G-5), bij fouten in een oplossing
  *   (R-PLACE) en bij de publicatiepoorten van G-3 (R-GRID-2 voor `N = 6`, D-1 voor
- *   alleen `makkelijk` en R-NAME-2): die vallen onder geen V-eis (§7).
+ *   alleen `makkelijk` en `gemiddeld`, en R-NAME-2): die vallen onder geen V-eis (§7).
  */
 export interface ValidationError {
   rule: string;

@@ -575,7 +575,7 @@ const MUTANTS = GOLDEN.flatMap((fixture) => [
 ]);
 
 test("V-LOGIC: de mutanten van de golden fixtures (nodige clue weg, clue omgedraaid) worden met maxClues 2 nooit opgelost", () => {
-  assert.equal(MUTANTS.length, 8);
+  assert.equal(MUTANTS.length, 2 * GOLDEN.length);
   for (const { label, puzzle } of MUTANTS) {
     assert.deepEqual(validatePuzzle(puzzle), [], label);
     const result = deduce(puzzle, 2);
@@ -610,9 +610,9 @@ test("S-4: bij een mutant zonder de nodige clue blijven de bekende en de alterna
 
 const LIMIT_MS = 5000;
 
-test("ALG: de denkstappen zijn snel genoeg voor 6×6: elke golden fixture met maxClues 2 en atelier-6x6 met maxClues 3 duurt hoogstens 5 seconden", { timeout: 60_000 }, (t) => {
+test("ALG: de denkstappen zijn snel genoeg voor 6×6: elke golden fixture met maxClues 2, en atelier-6x6 en villa-6x6 met maxClues 3, duurt hoogstens 5 seconden", { timeout: 60_000 }, (t) => {
   for (const fixture of GOLDEN) {
-    const ks = fixture.name === "atelier-6x6" ? [2, 3] : [2];
+    const ks = ["atelier-6x6", "villa-6x6"].includes(fixture.name) ? [2, 3] : [2];
     for (const k of ks) {
       const start = performance.now();
       deduce(fixture.puzzle, k);

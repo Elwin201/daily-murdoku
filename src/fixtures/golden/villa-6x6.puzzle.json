@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "gemiddeld",
+  "rooms": [
+    { "id": "balzaal", "name": "Balzaal" },
+    { "id": "eetkamer", "name": "Eetkamer" },
+    { "id": "hal", "name": "Hal" },
+    { "id": "washok", "name": "Washok" },
+    { "id": "serre", "name": "Serre" },
+    { "id": "biljartkamer", "name": "Biljartkamer" }
+  ],
+  "roomGrid": [
+    ["balzaal", "balzaal", "balzaal", "eetkamer", "eetkamer", "eetkamer"],
+    ["hal", "hal", "balzaal", "washok", "washok", "eetkamer"],
+    ["hal", "hal", "balzaal", "serre", "washok", "eetkamer"],
+    ["balzaal", "balzaal", "balzaal", "serre", "serre", "eetkamer"],
+    ["biljartkamer", "balzaal", "balzaal", "biljartkamer", "serre", "eetkamer"],
+    ["biljartkamer", "biljartkamer", "biljartkamer", "biljartkamer", "biljartkamer", "biljartkamer"]
+  ],
+  "objects": [
+    { "type": "chair", "cells": [[1, 0], [1, 1]] },
+    { "type": "sofa", "cells": [[1, 2], [2, 2]] },
+    { "type": "armchair", "cells": [[2, 0], [2, 1]] },
+    { "type": "cactus", "cells": [[2, 5]] },
+    { "type": "fireplace", "cells": [[4, 0]] }
+  ],
+  "persons": [
+    { "name": "Anna", "gender": "v", "role": "victim", "clues": [{ "type": "R-KILL-1" }] },
+    {
+      "name": "Esther",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ROOM", "room": "eetkamer" },
+        { "type": "C-DIR", "direction": "rechts", "person": "Lars", "negated": true }
+      ]
+    },
+    { "name": "Lars", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROW", "k": 1 }] },
+    {
+      "name": "Noor",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        { "type": "C-ON", "object": "sofa" },
+        { "type": "C-WITH-GENDER", "gender": "m", "negated": true }
+      ]
+    },
+    { "name": "Sem", "gender": "m", "role": "suspect", "clues": [{ "type": "C-ROOM-CORNER", "negated": true }] },
+    {
+      "name": "Thijs",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [{ "type": "C-ALONE-WITH", "person": "Esther", "negated": true }]
+    }
+  ],
+  "globalClues": [{ "type": "G-EMPTY-ROOM", "room": "washok", "negated": true }]
+}

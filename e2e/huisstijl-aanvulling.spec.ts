@@ -1,5 +1,5 @@
 import { expect, target, test, type Page } from "./fixtures.js";
-import { GOLDEN_NAMES, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
+import { GOLDEN_NAMES, golden, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
 /*
  * Aanvulling op e2e/huisstijl.spec.ts (story F8, UI-FONTS, besluit V43 en V71): die controleert
@@ -263,7 +263,9 @@ for (const [name, url] of LAYOUT_PUZZLES) {
 }
 
 for (const [name, url] of LAYOUT_PUZZLES) {
-  test(`UI-HEAD: ${name}: de titel in Fraunces past in de kop, zonder afgeknipte tekst, met de graad "Makkelijk" en de rastergrootte met het teken ×`, async ({ page }) => {
+  // De gegenereerde testpuzzel is makkelijk; een golden fixture heeft de graad uit zijn bestand.
+  const level = GOLDEN_NAMES.includes(name) && golden(name).difficulty === "gemiddeld" ? "Gemiddeld" : "Makkelijk";
+  test(`UI-HEAD: ${name}: de titel in Fraunces past in de kop, zonder afgeknipte tekst, met de graad "${level}" en de rastergrootte met het teken ×`, async ({ page }) => {
     await page.goto(url);
     await fontsReady(page);
     const head = await page.evaluate(() => {
@@ -284,7 +286,7 @@ for (const [name, url] of LAYOUT_PUZZLES) {
     expect(head.titleClipped).toBe(false);
     expect(head.titleInside).toBe(true);
     expect(head.metaInside).toBe(true);
-    expect(head.meta).toMatch(/^Makkelijk \d × \d$/);
+    expect(head.meta).toMatch(new RegExp(`^${level} \\d × \\d$`));
   });
 }
 
