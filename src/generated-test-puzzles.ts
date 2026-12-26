@@ -4,15 +4,16 @@ import { PublicationError, generate as publish, type Published, type RejectedAtt
 import { SNAPSHOT_SEEDS } from "./publish/snapshot-seeds.js";
 
 /*
- * De gegenereerde testpuzzels van een preview-build (spec UI-PREVIEW, besluit V58): de puzzels
- * die `generate(seed, "makkelijk")` maakt uit de testseeds. Ze zijn dus door de verifier en de
- * publicatiepoort gekomen (G-3). Alleen een preview-build maakt ze (site-builder.ts); een
- * productiebuild roept de generator niet aan (G-4).
+ * De gegenereerde testpuzzels van een preview-build (spec UI-PREVIEW, besluiten V58 en V86): de
+ * puzzels die `generate(seed, difficulty)` maakt uit de testseeds, met de graad die bij de seed
+ * hoort (`testSeedDifficulty`). Ze zijn dus door de verifier en de publicatiepoort gekomen
+ * (G-3). Alleen een preview-build maakt ze (site-builder.ts); een productiebuild roept de
+ * generator er niet voor aan (G-4).
  *
  * De golden fixtures, de andere testpuzzels, staan in test-puzzles.ts.
  */
 
-/** UI-PREVIEW: de testseeds naast die van de puzzelsnapshots. */
+/** UI-PREVIEW: de makkelijke testseeds naast die van de puzzelsnapshots. */
 export const PREVIEW_SEEDS: readonly string[] = [
   "preview:1",
   "preview:2",
@@ -26,12 +27,29 @@ export const PREVIEW_SEEDS: readonly string[] = [
   "preview:10",
 ];
 
+/** UI-PREVIEW: hiermee begint de seed van een gemiddelde testpuzzel (besluit V86). */
+const MEDIUM_SEED_PREFIX = "preview:gemiddeld:";
+
+/** UI-PREVIEW: de gemiddelde testseeds (besluit V86). De seeds van de gemiddelde puzzelsnapshots horen erbij. */
+export const MEDIUM_PREVIEW_SEEDS: readonly string[] = [
+  "preview:gemiddeld:1",
+  "preview:gemiddeld:2",
+  "preview:gemiddeld:3",
+  "preview:gemiddeld:4",
+  "preview:gemiddeld:5",
+  "preview:gemiddeld:6",
+  "preview:gemiddeld:7",
+  "preview:gemiddeld:8",
+  "preview:gemiddeld:9",
+  "preview:gemiddeld:10",
+];
+
 /**
  * UI-PREVIEW: de testseeds, in de volgorde van de lijst op de startpagina (UI-INDEX): eerst de
- * seeds van de puzzelsnapshots, in de volgorde van de generatortests, dan "preview:1" tot en
- * met "preview:10".
+ * seeds van de makkelijke puzzelsnapshots, in de volgorde van de generatortests, dan "preview:1"
+ * tot en met "preview:10" en dan "preview:gemiddeld:1" tot en met "preview:gemiddeld:10" (V86).
  */
-export const TEST_SEEDS: readonly string[] = [...SNAPSHOT_SEEDS, ...PREVIEW_SEEDS];
+export const TEST_SEEDS: readonly string[] = [...SNAPSHOT_SEEDS, ...PREVIEW_SEEDS, ...MEDIUM_PREVIEW_SEEDS];
 
 // G-2: zo begint de seed van een puzzel van de dag. Zo'n seed is nooit een testseed (V65).
 export { DAILY_SEED_PREFIX };
@@ -44,6 +62,11 @@ export { DAILY_SEED_PREFIX };
  */
 export function testSeedName(seed: string): string {
   return seed.replaceAll(":", "-");
+}
+
+/** UI-PREVIEW: de graad van de testpuzzel van `seed`: gemiddeld als de seed begint met "preview:gemiddeld:", anders makkelijk (besluit V86). */
+export function testSeedDifficulty(seed: string): Difficulty {
+  return seed.startsWith(MEDIUM_SEED_PREFIX) ? "gemiddeld" : "makkelijk";
 }
 
 /** De vorm van `generate` uit src/publish/generate.ts, zoals de build hem aanroept. */
@@ -62,7 +85,7 @@ export interface GeneratedTestPuzzle {
 }
 
 /**
- * UI-PREVIEW: maakt de testpuzzel van `seed` met `generate(seed, "makkelijk")`.
+ * UI-PREVIEW: maakt de testpuzzel van `seed` met `generate` en de graad van `testSeedDifficulty`.
  *
  * - Heeft `generate` na het maximum aantal pogingen geen goedgekeurde puzzel (een
  *   `PublicationError`, G-3), dan is dat geen fout: `published` is `undefined` en `rejected`
@@ -84,7 +107,7 @@ export function generateTestPuzzle(seed: string, generate: Generate = publish): 
   const start = performance.now();
   const elapsed = (): number => Math.round(performance.now() - start);
   try {
-    const published = generate(seed, "makkelijk");
+    const published = generate(seed, testSeedDifficulty(seed));
     return { seed, published, rejected: published.rejected, ms: elapsed() };
   } catch (cause) {
     if (cause instanceof PublicationError) {

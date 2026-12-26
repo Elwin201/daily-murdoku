@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DailyPuzzleError, dailyPuzzleLogLine } from "./daily-puzzles.js";
-import { TEST_SEEDS, testSeedName, type Generate } from "./generated-test-puzzles.js";
+import { TEST_SEEDS, testSeedDifficulty, testSeedName, type Generate } from "./generated-test-puzzles.js";
 import { serializePuzzle, type Puzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
 import { PublicationError, generate as realGenerate, type Published, type RejectedAttempt } from "./publish/generate.js";
@@ -218,7 +218,7 @@ test("UI-INDEX: in een preview-build staan de testpuzzels en de lijst er zoals v
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
   // Eerst de 30 puzzels van de dag, dan de testseeds: elk één keer.
-  assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, "makkelijk"]));
+  assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, testSeedDifficulty(seed)]));
 
   const index = read(outDir, "index.html");
   const generated = TEST_SEEDS.map((seed) => ({ seed, path: testPuzzlePath(testSeedName(seed)), rejected: [] }));
@@ -466,7 +466,7 @@ test("UI-PREVIEW: een preview-build roept generate eerst 30 keer aan voor de dag
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate, now: MOMENT });
   assert.deepEqual(calls.slice(0, 30), WINDOW.map((date) => [`daily-murdoku:${date}`, "makkelijk"]));
-  assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, "makkelijk"]));
+  assert.deepEqual(calls.slice(30), TEST_SEEDS.map((seed) => [seed, testSeedDifficulty(seed)]));
   assert.equal(calls.filter(([seed]) => seed.startsWith("daily-murdoku:")).length, 30);
   for (const file of [...filesIn(outDir), ...result.files]) {
     // De browsercode van de startpagina (js/ui/daily*.js) heet naar de puzzel van de dag, maar

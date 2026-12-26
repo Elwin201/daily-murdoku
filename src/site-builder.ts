@@ -48,7 +48,7 @@ export interface BuildOptions {
    * De testseeds waaruit een preview-build testpuzzels genereert (UI-PREVIEW, besluit V58), in
    * de volgorde van de lijst op de startpagina. Standaard `TEST_SEEDS`. Tests die niet over de
    * gegenereerde testpuzzels gaan, geven een lege lijst mee: de generator kost ongeveer een
-   * seconde per seed.
+   * seconde per makkelijke seed, en enkele seconden per gemiddelde.
    */
   testSeeds?: readonly string[];
   /**
@@ -187,8 +187,8 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  * - Een preview-build schrijft de startpagina met de lijst van de testpuzzels (UI-INDEX) en
  *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
  *   (alleen preview)". De testpuzzels zijn de golden fixtures uit `fixtureDir`
- *   (`loadTestPuzzles`) en daarna, per testseed, de puzzel uit `generate(seed, "makkelijk")`
- *   (`generateTestPuzzle`, besluit V58). Zo'n puzzel heeft zijn seed als titel (UI-HEAD) en
+ *   (`loadTestPuzzles`) en daarna, per testseed, de puzzel uit `generate(seed, difficulty)`, met
+ *   de graad van de seed (`generateTestPuzzle`, besluiten V58 en V86). Zo'n puzzel heeft zijn seed als titel (UI-HEAD) en
  *   staat op de pagina met de naam van `testSeedName`. Daarnaast kopieert de build ook de
  *   ES-modules van de browsercode van die pagina's uit `dist/` naar `BROWSER_MODULE_DIR`: het
  *   entrypunt `BROWSER_ENTRY` en alles wat het importeert (`browserModules`). Er is geen bundler.
