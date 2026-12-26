@@ -113,7 +113,7 @@ async function run(env: Record<string, string> = {}, overrides: Partial<LocalOpt
 
 const ALL = ["1-4", "2-4", "3-4", "4-4"];
 
-test("ALG: test:property:local draait vier shards tegelijk, elk met zijn eigen PROPERTY_SHARD, standaard 1000 seeds per N en een eigen rapportbestand, en geeft hun rapporten aan het rapport over de hele set", async () => {
+test("ALG: test:property:local draait vier shards tegelijk, elk met zijn eigen PROPERTY_SHARD, standaard 1000 makkelijke en 200 gemiddelde seeds per N en een eigen rapportbestand, en geeft hun rapporten aan het rapport over de hele set", async () => {
   const result = await run();
   assert.equal(result.code, 0, result.err.join("\n"));
   assert.deepEqual(Object.keys(result.shards).sort(), ALL);
@@ -122,6 +122,7 @@ test("ALG: test:property:local draait vier shards tegelijk, elk met zijn eigen P
   for (const [name, env] of Object.entries(result.shards)) {
     assert.equal(env.PROPERTY_SHARD, name.replace("-", "/"));
     assert.equal(env.PROPERTY_SEEDS, "1000", name);
+    assert.equal(env.PROPERTY_SEEDS_GEMIDDELD, "200", name);
     assert.ok(env.PROPERTY_REPORT, name);
     files.add(env.PROPERTY_REPORT);
   }
@@ -146,15 +147,16 @@ test("ALG: test:property:local zet voor elke regel van een shard het nummer van 
   assert.match(result.out.at(-1) ?? "", /^Property-test lokaal geslaagd in \d+ min \d+ s$/);
 });
 
-test("ALG: test:property:local geeft PROPERTY_SEEDS en een vaste FAST_CHECK_SEED door aan elke shard; een lege PROPERTY_SEEDS is 1000, net als bij npm run test:property", async () => {
-  const result = await run({ PROPERTY_SEEDS: "50", FAST_CHECK_SEED: "7" });
+test("ALG: test:property:local geeft PROPERTY_SEEDS, PROPERTY_SEEDS_GEMIDDELD en een vaste FAST_CHECK_SEED door aan elke shard; een lege PROPERTY_SEEDS is 1000 en een lege PROPERTY_SEEDS_GEMIDDELD 200, net als bij npm run test:property", async () => {
+  const result = await run({ PROPERTY_SEEDS: "50", PROPERTY_SEEDS_GEMIDDELD: "12", FAST_CHECK_SEED: "7" });
   assert.equal(result.code, 0, result.err.join("\n"));
   for (const env of Object.values(result.shards)) {
     assert.equal(env.PROPERTY_SEEDS, "50");
+    assert.equal(env.PROPERTY_SEEDS_GEMIDDELD, "12");
     assert.equal(env.FAST_CHECK_SEED, "7");
   }
-  const empty = await run({ PROPERTY_SEEDS: "" });
-  for (const env of Object.values(empty.shards)) assert.equal(env.PROPERTY_SEEDS, "1000");
+  const empty = await run({ PROPERTY_SEEDS: "", PROPERTY_SEEDS_GEMIDDELD: "" });
+  for (const env of Object.values(empty.shards)) assert.deepEqual([env.PROPERTY_SEEDS, env.PROPERTY_SEEDS_GEMIDDELD], ["1000", "200"]);
 });
 
 test("ALG: met FAST_CHECK_SEED=random krijgen alle shards dezelfde willekeurige fast-check-seed: anders zijn het niet de shards van één run", async () => {
