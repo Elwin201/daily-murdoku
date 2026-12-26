@@ -193,7 +193,8 @@ test("G-3: bordknoppen aan de rand (geen objecten, twee kamers, veel kamers, gro
     const seeds = seedsOf(`6c-rand-${name}`, 8);
     const { results, candidates } = candidatesOf(seeds, params);
     results.forEach((result, index) => {
-      assert.ok(result.ok || /^(R-CLUE-0|D-3|G-7|geen bord gevonden)/.test(result.reason), `${name} ${seeds[index]}: ${JSON.stringify(result)}`);
+      // Een poging zonder puzzel noemt de regel waar hij op vastliep, ook G-9 (besluiten V54 en V85).
+      assert.ok(result.ok || /^(R-CLUE-0|D-3|G-7|G-9|geen bord gevonden)/.test(result.reason), `${name} ${seeds[index]}: ${JSON.stringify(result)}`);
     });
     assert.ok(candidates.length >= 5, `${name}: ${candidates.length} van de ${seeds.length} seeds geven een kandidaat`);
     for (const { seed, puzzle, solution } of candidates) {
