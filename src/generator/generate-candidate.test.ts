@@ -368,8 +368,8 @@ test("D-3: lossen de toegestane clue-typen het bord niet op met denkstappen van 
   assert.match(result.reason, /D-3/);
 });
 
-test("D-1: in v1 maakt de generator alleen makkelijk: gemiddeld, moeilijk en een andere waarde geven een fout met regel-ID D-1", () => {
-  for (const difficulty of ["gemiddeld", "moeilijk", "Makkelijk", "", undefined]) {
+test("D-1: in v1 maakt de generator alleen makkelijk en gemiddeld: moeilijk en een andere waarde geven een fout met regel-ID D-1", () => {
+  for (const difficulty of ["moeilijk", "Makkelijk", "", undefined]) {
     assert.throws(
       () => generateCandidate("6c:1", difficulty as Difficulty),
       (error) => error instanceof GeneratorError && error.rule === "D-1" && error.message.startsWith("D-1: "),

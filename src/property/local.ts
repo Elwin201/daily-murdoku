@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 /*
  * De volle property-test op de eigen machine: `npm run test:property:local` (run-local.ts).
  *
- * In de pipeline draait de volle set bij elke push: de job
- * `property` in vier shards en daarna de job `property-report` over alle seeds. Deze runner
- * doet hetzelfde op één machine. Hij start de vier shards tegelijk, elk als eigen proces met
+ * In de pipeline draait de volle set bij elke push: de job `property`, verdeeld over shards op
+ * eigen runners, en daarna de job `property-report` over alle seeds. Deze runner controleert
+ * dezelfde seeds op één machine, in vier shards. Hij start ze tegelijk, elk als eigen proces met
  * `node --test` op de property-test (`PROPERTY_SHARD=1/4` tot en met `4/4`, elk met een eigen
  * `PROPERTY_REPORT`), en geeft daarna de rapporten van de shards aan `report.js`, net zoals de
- * job `property-report` dat met `PROPERTY_REPORT_1` tot en met `PROPERTY_REPORT_4` doet. Wat
+ * job `property-report` dat met `PROPERTY_REPORT_1`, `PROPERTY_REPORT_2`, enzovoort doet. Wat
  * de shards en het rapport controleren, staat in property.ts; hier staat alleen het draaien.
  *
  * Een rode shard breekt de andere niet af (zoals `fail-fast: false` in CI), en na een rode
@@ -21,14 +21,14 @@ import { fileURLToPath } from "node:url";
  * proces krijgt een grens aan zijn geheugen, zodat de vier samen onder 12 GB blijven.
  */
 
-/** Het aantal shards dat tegelijk draait: net als in CI, en één per kern van de machine. */
+/** Het aantal shards dat tegelijk draait: één per kern van de machine. In CI zijn het er meer, elk op een eigen runner. */
 export const LOCAL_SHARDS = 4;
 
 /** De grens aan de heap van één shard, in MB (`--max-old-space-size`): vier shards samen blijven zo onder 12 GB. */
 export const LOCAL_HEAP_MB = 2560;
 
-/** Het aantal seeds per `N` als `PROPERTY_SEEDS` ontbreekt of leeg is, net als bij `npm run test:property`. */
-const FULL_SEEDS = "1000";
+/** Het aantal seeds per `N` als de variabele ontbreekt of leeg is, net als bij `npm run test:property`. */
+const FULL_SEEDS = { PROPERTY_SEEDS: "1000", PROPERTY_SEEDS_GEMIDDELD: "200" } as const;
 
 export interface LocalOptions {
   shards: number;
@@ -84,7 +84,7 @@ function baseEnv(env: Readonly<Record<string, string | undefined>>): Record<stri
 export async function runLocal(options: LocalOptions): Promise<number> {
   const started = Date.now();
   const base = baseEnv(options.env);
-  const seeds = base.PROPERTY_SEEDS === undefined || base.PROPERTY_SEEDS === "" ? FULL_SEEDS : base.PROPERTY_SEEDS;
+  const seeds = Object.fromEntries(Object.entries(FULL_SEEDS).map(([name, full]) => [name, base[name] || full]));
   // De shards van één run delen hun fast-check-seed: "random" wordt hier één keer gekozen.
   const fastCheckSeed = base.FAST_CHECK_SEED === "random" ? String(Math.floor(Math.random() * 2 ** 31)) : base.FAST_CHECK_SEED;
   const nodeOptions = [base.NODE_OPTIONS, `--max-old-space-size=${options.heapMb}`].filter((part) => part !== undefined && part !== "").join(" ");
@@ -96,7 +96,7 @@ export async function runLocal(options: LocalOptions): Promise<number> {
       const report = join(dir, `property-report-${index + 1}.json`);
       const env = {
         ...base,
-        PROPERTY_SEEDS: seeds,
+        ...seeds,
         PROPERTY_SHARD: shard,
         PROPERTY_REPORT: report,
         NODE_OPTIONS: nodeOptions,

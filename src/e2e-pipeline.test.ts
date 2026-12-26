@@ -925,7 +925,7 @@ test("V75: de uitvoermap en de configuratiemap van de verkenning staan onder de 
 
 // --- De property-test (spec §7, rij "Property-based"; story 6e) -------------------------
 
-const SHARDS = [1, 2, 3, 4];
+const SHARDS = Array.from({ length: 16 }, (_, index) => index + 1);
 const PROPERTY_JOBS = ["property", "property-report"];
 const isPropertyTest = (step: Step): boolean => step.fields.run === "npm run test:property";
 const isPropertyReport = (step: Step): boolean => step.fields.run === "npm run property:report";
@@ -939,7 +939,10 @@ function setupSteps(name: string): number[] {
   return [checkout, node, install];
 }
 
-test("ALG: de job property draait de volle set van de property-test: 1000 seeds per N in vier shards, elk met een tijdslimiet van 30 minuten (story 6e)", () => {
+/** De runs met ook bij `gemiddeld` 1000 seeds per N: de geplande run en een handmatige start (§7, besluit V86). */
+const MEDIUM_SEEDS = `\${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '200' }}`;
+
+test("ALG: de job property draait de volle set van de property-test in zestien shards, elk met een tijdslimiet van 30 minuten: per N 1000 makkelijke seeds, en 200 gemiddelde bij een pull request en een push of 1000 in de geplande run en bij een handmatige start (§7, V86)", () => {
   const property = job("property");
   assert.equal(property.fields["timeout-minutes"], "30");
   assert.equal(property.maps.strategy?.matrix, `{ shard: [${SHARDS.join(", ")}] }`);
@@ -949,6 +952,7 @@ test("ALG: de job property draait de volle set van de property-test: 1000 seeds 
   assert.equal(property.steps.filter(isPropertyTest).length, 1);
   assert.deepEqual(property.steps[test]?.maps.env, {
     PROPERTY_SEEDS: "1000",
+    PROPERTY_SEEDS_GEMIDDELD: MEDIUM_SEEDS,
     PROPERTY_SHARD: `\${{ matrix.shard }}/${SHARDS.length}`,
     PROPERTY_REPORT: "property-report.json",
   });
@@ -963,14 +967,14 @@ test("ALG: in CI staat de fast-check-seed vast: geen job zet FAST_CHECK_SEED, du
   assert.doesNotMatch(WORKFLOW_CODE, /FAST_CHECK_SEED/);
 });
 
-test("ALG: npm run test:property draait zonder instelling 1000 seeds per N, en npm test draait de property-test mee zonder het aantal te zetten: de kleine set (story 6e)", () => {
+test("ALG: npm run test:property draait zonder instelling 1000 makkelijke en 200 gemiddelde seeds per N, en npm test draait de property-test mee zonder het aantal te zetten: de kleine set (story 6e)", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
   assert.equal(
     scripts["test:property"],
-    `tsc && PROPERTY_SEEDS=\${PROPERTY_SEEDS:-1000} node --test dist/property/generator-property.test.js`,
+    `tsc && PROPERTY_SEEDS=\${PROPERTY_SEEDS:-1000} PROPERTY_SEEDS_GEMIDDELD=\${PROPERTY_SEEDS_GEMIDDELD:-200} node --test dist/property/generator-property.test.js`,
   );
   assert.equal(scripts["property:report"], "tsc && node dist/property/report.js");
-  // `node --test dist/` draait ook dist/property/; zonder PROPERTY_SEEDS zijn dat 10 seeds per N (property.test.ts).
+  // `node --test dist/` draait ook dist/property/; zonder PROPERTY_SEEDS en PROPERTY_SEEDS_GEMIDDELD is dat de kleine set (property.test.ts).
   assert.equal(scripts.test, "tsc && node --test dist/");
   assert.ok(runs("quality").includes("npm test"));
   assert.doesNotMatch(JSON.stringify(job("quality")), /PROPERTY_/);
@@ -989,7 +993,7 @@ test("ALG: elke shard geeft zijn rapport door als output van de job property, na
   assert.equal(property.steps.filter((step) => step.fields.id === "report").length, 1);
 });
 
-test("ALG: de job property-report wacht op alle shards en maakt van hun vier rapporten het rapport over de hele set (story 6e)", () => {
+test("ALG: de job property-report wacht op alle shards en maakt van hun zestien rapporten het rapport over de hele set (story 6e)", () => {
   const report = job("property-report");
   assert.deepEqual(report.needs, ["property"]);
   assert.ok(Number(report.fields["timeout-minutes"]) > 0);

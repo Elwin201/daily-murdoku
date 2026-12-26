@@ -26,7 +26,7 @@ import {
   formatReport,
   mergeShardReports,
   missingClueTypes,
-  parseShardReport,
+  parseShardReports,
   percentile,
   propertyConfig,
   randomSeeds,
@@ -85,6 +85,7 @@ const withoutOneNeededClue: CandidateGenerator = (seed, difficulty, params) => {
 
 function report(size: number, fields: Partial<PropertyReport> = {}): PropertyReport {
   return {
+    difficulty: "makkelijk",
     size,
     seeds: 10,
     candidates: 10,
@@ -102,7 +103,17 @@ function report(size: number, fields: Partial<PropertyReport> = {}): PropertyRep
 }
 
 function shardReport(index: number, count: number, sizes: PropertyReport[], fields: Partial<ShardReport> = {}): ShardReport {
-  return { seeds: 20, fastCheckSeed: 7, shard: { index, count }, sizes, ...fields };
+  return { difficulty: "makkelijk", seeds: 20, fastCheckSeed: 7, shard: { index, count }, sizes, ...fields };
+}
+
+/** Hetzelfde rapport over gemiddelde puzzels. */
+function asMedium(shard: ShardReport): ShardReport {
+  return { ...shard, difficulty: "gemiddeld", sizes: shard.sizes.map((size) => ({ ...size, difficulty: "gemiddeld" })) };
+}
+
+/** Wat een shard in `PROPERTY_REPORT` schrijft: zijn rapport over makkelijk en over gemiddeld. */
+function shardJson(easy: ShardReport, medium: ShardReport = asMedium(easy)): string {
+  return JSON.stringify([easy, medium]);
 }
 
 // --- De willekeurige seeds en de shards -------------------------------------------------
@@ -136,7 +147,7 @@ test("ALG: de shards van een run controleren samen precies wat een run zonder sh
   const parts: ShardReport[] = [];
   for (const index of [1, 2, 3]) {
     const shard = { index, count: 3 };
-    parts.push({ seeds: 12, fastCheckSeed: 7, shard, sizes: [await checkProperty({ size: 4, seeds: 12, fastCheckSeed: 7, shard })] });
+    parts.push({ difficulty: "makkelijk", seeds: 12, fastCheckSeed: 7, shard, sizes: [await checkProperty({ size: 4, seeds: 12, fastCheckSeed: 7, shard })] });
   }
   const [merged] = mergeShardReports(parts).sizes;
   assert.ok(merged);
@@ -152,16 +163,16 @@ test("ALG: de shards van een run controleren samen precies wat een run zonder sh
 
 // --- De instellingen ----------------------------------------------------------------------
 
-test("ALG: zonder omgevingsvariabelen draait de property-test 10 seeds per N, in één shard, met de vaste fast-check-seed en zonder rapportbestand", () => {
-  assert.deepEqual(propertyConfig({}), { seeds: 10, shard: { index: 1, count: 1 }, fastCheckSeed: DEFAULT_FAST_CHECK_SEED });
-  assert.equal(DEFAULT_SEEDS, 10);
+test("ALG: zonder omgevingsvariabelen draait de property-test 10 makkelijke en 5 gemiddelde seeds per N, in één shard, met de vaste fast-check-seed en zonder rapportbestand", () => {
+  assert.deepEqual(propertyConfig({}), { seeds: { makkelijk: 10, gemiddeld: 5 }, shard: { index: 1, count: 1 }, fastCheckSeed: DEFAULT_FAST_CHECK_SEED });
+  assert.deepEqual(DEFAULT_SEEDS, { makkelijk: 10, gemiddeld: 5 });
   assert.ok(Number.isInteger(DEFAULT_FAST_CHECK_SEED));
 });
 
-test("ALG: PROPERTY_SEEDS, PROPERTY_SHARD, FAST_CHECK_SEED en PROPERTY_REPORT stellen de run in", () => {
+test("ALG: PROPERTY_SEEDS, PROPERTY_SEEDS_GEMIDDELD, PROPERTY_SHARD, FAST_CHECK_SEED en PROPERTY_REPORT stellen de run in", () => {
   assert.deepEqual(
-    propertyConfig({ PROPERTY_SEEDS: "1000", PROPERTY_SHARD: "3/4", FAST_CHECK_SEED: "-12", PROPERTY_REPORT: "rapport.json" }),
-    { seeds: 1000, shard: { index: 3, count: 4 }, fastCheckSeed: -12, reportFile: "rapport.json" },
+    propertyConfig({ PROPERTY_SEEDS: "1000", PROPERTY_SEEDS_GEMIDDELD: "200", PROPERTY_SHARD: "3/4", FAST_CHECK_SEED: "-12", PROPERTY_REPORT: "rapport.json" }),
+    { seeds: { makkelijk: 1000, gemiddeld: 200 }, shard: { index: 3, count: 4 }, fastCheckSeed: -12, reportFile: "rapport.json" },
   );
   assert.deepEqual(propertyConfig({ PROPERTY_SHARD: "4/4" }).shard, { index: 4, count: 4 });
 });
@@ -175,6 +186,7 @@ test("ALG: FAST_CHECK_SEED=random kiest lokaal een willekeurige fast-check-seed:
 test("ALG: een omgevingsvariabele die niet klopt geeft een RangeError met haar naam, ook een lege: de run valt nooit stil terug op minder seeds", () => {
   for (const [name, values] of [
     ["PROPERTY_SEEDS", ["", "0", "-5", "1.5", "duizend", "1e3", " 10"]],
+    ["PROPERTY_SEEDS_GEMIDDELD", ["", "0", "-5", "1.5", "tweehonderd"]],
     ["PROPERTY_SHARD", ["", "1", "0/4", "5/4", "1/0", "a/b", "1/4/2", "-1/4"]],
     ["FAST_CHECK_SEED", ["", "1.5", "seed", "Random"]],
     ["PROPERTY_REPORT", [""]],
@@ -409,7 +421,7 @@ test("G-9: de property-test vangt een kandidaatgenerator zonder de grenzen van G
   assert.ok(caught !== undefined, "geen van de 40 seeds gaf zonder grenzen een kandidaat die G-9 schendt");
   assert.match(caught.message, /^G-9: de kandidaat heeft /);
   assert.equal(caught.size, 4);
-  assert.match(caught.message, new RegExp(`seed ${JSON.stringify(caught.seed)} bij N = 4`));
+  assert.match(caught.message, new RegExp(`seed ${JSON.stringify(caught.seed)} bij N = 4 \\(makkelijk\\)`));
   // Met de echte generator haalt dezelfde seed alle eisen.
   checkSeeds([caught.seed], 4);
 });
@@ -432,7 +444,7 @@ test("G-9: checkSeeds telt voor het rapport over de kandidaten van een eerste po
   assert.deepEqual(report.typeCounts, typeCounts);
 });
 
-test("G-9: formatClueMixTable zet per N het aandeel C-ROW + C-COL en de verdeling van het aantal clue-typen per kandidaat in een tabel", () => {
+test("G-9: formatClueMixTable zet per graad en per N het aandeel C-ROW + C-COL en de verdeling van het aantal clue-typen per kandidaat in een tabel", () => {
   assert.deepEqual(
     formatClueMixTable([
       report(4, { candidates: 3, clues: 20, rowColClues: 3, typeCounts: { "4": 2, "3": 1 } }),
@@ -442,18 +454,18 @@ test("G-9: formatClueMixTable zet per N het aandeel C-ROW + C-COL en de verdelin
     [
       "Clue-variatie (G-9), alleen informatie:",
       "",
-      "| N | kandidaten | clues | C-ROW + C-COL | aandeel C-ROW + C-COL | verschillende clue-typen per kandidaat (typen: kandidaten) |",
-      "|---|---|---|---|---|---|",
-      "| 4 | 3 | 20 | 3 | 15.0% | 3: 1, 4: 2 |",
-      "| 6 | 0 | 0 | 0 | - | - |",
-      "| 5 | 12 | 99 | 10 | 10.1% | 4: 2, 5: 9, 10: 1 |",
+      "| graad | N | kandidaten | clues | C-ROW + C-COL | aandeel C-ROW + C-COL | verschillende clue-typen per kandidaat (typen: kandidaten) |",
+      "|---|---|---|---|---|---|---|",
+      "| makkelijk | 4 | 3 | 20 | 3 | 15.0% | 3: 1, 4: 2 |",
+      "| makkelijk | 6 | 0 | 0 | 0 | - | - |",
+      "| makkelijk | 5 | 12 | 99 | 10 | 10.1% | 4: 2, 5: 9, 10: 1 |",
     ],
   );
 });
 
 test("G-9: de tabel van de clue-variatie is alleen informatie: setProblems keurt een set niet af om veel C-ROW en C-COL of weinig clue-typen", () => {
   const poor = { clues: 80, rowColClues: 80, typeCounts: { "1": 10 } };
-  const set = { seeds: 10, fastCheckSeed: 7, sizes: [report(4, poor), report(5, poor), report(6, poor)] };
+  const set = { difficulty: "makkelijk" as const, seeds: 10, fastCheckSeed: 7, sizes: [report(4, poor), report(5, poor), report(6, poor)] };
   assert.deepEqual(setProblems(set), []);
 });
 
@@ -477,8 +489,8 @@ test("ALG: de property-test vangt een kandidaatgenerator die uit elke kandidaat 
     assert.equal(error.seed, firstFailing);
     assert.equal(error.size, 4);
     assert.match(error.message, /V-LOGIC: de verifier keurt deze eis af/);
-    assert.ok(error.message.includes(`seed ${JSON.stringify(firstFailing)} bij N = 4, fast-check-seed 77, shard 1/1 van 20 seeds`), error.message);
-    assert.ok(error.message.includes(`{ seed: ${JSON.stringify(firstFailing)}, size: 4 } in REGRESSION_SEEDS`), error.message);
+    assert.ok(error.message.includes(`seed ${JSON.stringify(firstFailing)} bij N = 4 (makkelijk), fast-check-seed 77, shard 1/1 van 20 seeds`), error.message);
+    assert.ok(error.message.includes(`{ seed: ${JSON.stringify(firstFailing)}, size: 4, difficulty: "makkelijk" } in REGRESSION_SEEDS`), error.message);
     assert.ok(error.cause instanceof Error);
     return true;
   });
@@ -532,7 +544,7 @@ test("ALG: een fout in de generator, de solver of de verifier zelf komt ook naar
     (error: unknown) =>
       error instanceof PropertyFailure &&
       error.seed === "a" &&
-      error.message.startsWith('kapot\n  seed "a" bij N = 4, een regressieseed\n') &&
+      error.message.startsWith('kapot\n  seed "a" bij N = 4 (makkelijk), een regressieseed\n') &&
       error.cause instanceof TypeError,
   );
 });
@@ -581,6 +593,98 @@ test("G-3: geeft de seed zelf geen kandidaat, dan telt de poging van generate me
   );
 });
 
+// --- Gemiddeld (D-6, story #144) -----------------------------------------------------------
+
+/** De eerste gemiddelde kandidaat van 4×4. */
+function mediumCandidate(): Candidate {
+  for (let index = 0; index < 50; index++) {
+    const seed = `6e:gemiddeld:${index}`;
+    const result = generateCandidate(seed, "gemiddeld", { size: 4 });
+    if (result.ok) {
+      return { seed, puzzle: result.puzzle, solution: result.solution };
+    }
+  }
+  throw new Error("geen gemiddelde kandidaat gevonden");
+}
+
+test("D-6: checkCandidate controleert een gemiddelde kandidaat met k = 3: S-3, L-6 en V-MINIMAL gaan over de denkstappen met drie clues", () => {
+  const { puzzle, solution } = mediumCandidate();
+  const solverKs = new Set<number>();
+  const verifierKs = new Set<number>();
+  const stats = checkCandidate(puzzle, solution, {
+    solve: (p, k) => {
+      solverKs.add(k);
+      return solve(p, k);
+    },
+    deduce: (p, k) => {
+      verifierKs.add(k);
+      return deduce(p, k);
+    },
+  });
+  assert.ok(stats.removedClues > 0);
+  assert.deepEqual([...solverKs].sort(), [2, 3]);
+  assert.deepEqual([...verifierKs], [3]);
+
+  const unsolved = (at: number) => (p: Puzzle, k: number) => (k === at ? { ...solve(p, k), solved: false } : solve(p, k));
+  assert.throws(() => checkCandidate(puzzle, solution, { solve: unsolved(3) }), /^Error: S-3: .* hoogstens 3 clues$/);
+  assert.throws(() => checkCandidate(puzzle, solution, { deduce: (p, k) => ({ ...deduce(p, k), solved: false }) }), /^Error: L-6: .* k = 3 /);
+});
+
+test("D-5: checkCandidate weigert een gemiddelde kandidaat die de denkstappen met twee clues al oplossen, volgens de verifier en volgens de deductie-solver", () => {
+  const easy = structuredClone(ANY.puzzle);
+  easy.difficulty = "gemiddeld";
+  assert.throws(() => checkCandidate(easy, ANY.solution), /V-DIFFICULTY: de verifier keurt deze eis af/);
+
+  // De verifier vindt de kandidaat goed, maar een deductie-solver die met k = 2 te veel kan niet (S-3).
+  const { puzzle, solution } = mediumCandidate();
+  assert.throws(() => checkCandidate(puzzle, solution, { solve: (p) => solve(p, 3) }), /^Error: D-5: de deductie-solver lost de gemiddelde puzzel al op/);
+});
+
+test("D-5: checkSeeds vraagt de generator om de graad van de run, weigert een kandidaat van een andere graad, en noemt de graad bij een fout", () => {
+  const asked: string[] = [];
+  const watching: CandidateGenerator = (seed, difficulty, params) => {
+    asked.push(difficulty);
+    return generateCandidate(seed, difficulty, params);
+  };
+  const { seed } = mediumCandidate();
+  const result = checkSeeds([seed], 4, { difficulty: "gemiddeld", candidate: watching });
+  assert.deepEqual(asked, ["gemiddeld"]);
+  assert.deepEqual([result.difficulty, result.seeds, result.candidates], ["gemiddeld", 1, 1]);
+
+  const alwaysEasy: CandidateGenerator = (other, _difficulty, params) => generateCandidate(other, "makkelijk", params);
+  assert.throws(
+    () => checkSeeds([ANY.seed], 4, { difficulty: "gemiddeld", candidate: alwaysEasy }),
+    (error: unknown) =>
+      error instanceof PropertyFailure &&
+      error.difficulty === "gemiddeld" &&
+      error.message.startsWith('D-5: de kandidaat heeft difficulty "makkelijk"') &&
+      error.message.includes(`{ seed: ${JSON.stringify(ANY.seed)}, size: 4, difficulty: "gemiddeld" } in REGRESSION_SEEDS`),
+  );
+});
+
+test("ALG: bij N = 6 maakt een run de kandidaat van de seed zelf één keer: generate krijgt hem als eerste poging en maakt alleen de kandidaten van afgeleide seeds", { timeout: 300_000 }, () => {
+  const made: string[] = [];
+  const counting: CandidateGenerator = (seed, difficulty, params) => {
+    made.push(seed);
+    return seed === "x" ? { ok: false, reason: "G-7: geen kandidaat in deze test" } : generateCandidate(seed, difficulty, params);
+  };
+  const result = checkSeeds(["x"], PUBLISHED_SIZE, { candidate: counting });
+  assert.deepEqual(made.slice(0, 2), ["x", "x:1"]);
+  assert.equal(new Set(made).size, made.length);
+  assert.deepEqual(result.attempts, { [made.length]: 1 });
+});
+
+test("ALG: setProblems geldt per graad: gemiddeld vraagt 70% opbrengst en een rapport voor N = 6, maar niet elk clue-type", () => {
+  const medium = (size: number, fields: Partial<PropertyReport> = {}): PropertyReport => report(size, { difficulty: "gemiddeld", ...fields });
+  const set = (sizes: PropertyReport[]) => ({ difficulty: "gemiddeld" as const, seeds: 10, fastCheckSeed: 7, sizes });
+  assert.deepEqual(setProblems(set([medium(4, { candidates: 7 }), medium(5), medium(6)])), []);
+  assert.deepEqual(setProblems(set([medium(4), medium(5), medium(6, { clueTypes: { ...report(6).clueTypes, "G-NO-EMPTY": 0 } })])), []);
+  assert.deepEqual(setProblems(set([medium(4, { candidates: 6 }), medium(5)])), [
+    "ALG: bij N = 4 (gemiddeld) geven 6 van de 10 seeds bij de eerste poging een kandidaat; dat is minder dan 70%",
+    "ALG: er is geen rapport voor N = 6 (gemiddeld)",
+  ]);
+});
+
 // --- Het rapport over de hele set ------------------------------------------------------------
 
 test("ALG: yieldProblem meldt een opbrengst onder 80%: 8 van de 10 seeds is genoeg, 7 van de 10 niet", () => {
@@ -588,16 +692,16 @@ test("ALG: yieldProblem meldt een opbrengst onder 80%: 8 van de 10 seeds is geno
   assert.equal(yieldProblem(report(6, { seeds: 1000, candidates: 800 })), undefined);
   assert.equal(
     yieldProblem(report(6, { seeds: 10, candidates: 7 })),
-    "ALG: bij N = 6 geven 7 van de 10 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+    "ALG: bij N = 6 (makkelijk) geven 7 van de 10 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
   );
-  assert.match(yieldProblem(report(4, { seeds: 1000, candidates: 799 })) ?? "", /^ALG: bij N = 4 geven 799 van de 1000 seeds/);
+  assert.match(yieldProblem(report(4, { seeds: 1000, candidates: 799 })) ?? "", /^ALG: bij N = 4 \(makkelijk\) geven 799 van de 1000 seeds/);
 });
 
 test("ALG: een run controleert de opbrengst zelf alleen als hij de hele set is (één shard); bij meer shards maakt een zwakke shard de run niet rood, want de opbrengst telt over alle shards samen, per N, en dat controleert setProblems (property:report)", () => {
   const full = (size: number): PropertyReport => report(size, { seeds: 250, candidates: 250 });
   const weak = (size: number): PropertyReport => (size === 6 ? report(size, { seeds: 250, candidates: 199 }) : full(size));
   const sizes = (part: (size: number) => PropertyReport): PropertyReport[] => [part(4), part(5), part(6)];
-  const low = "ALG: bij N = 6 geven 199 van de 250 seeds bij de eerste poging een kandidaat; dat is minder dan 80%";
+  const low = "ALG: bij N = 6 (makkelijk) geven 199 van de 250 seeds bij de eerste poging een kandidaat; dat is minder dan 80%";
 
   // Eén shard is de hele set (npm test, en npm run test:property zonder PROPERTY_SHARD): de run controleert de opbrengst zelf.
   assert.deepEqual(runYieldProblems({ index: 1, count: 1 }, sizes(full)), []);
@@ -616,7 +720,7 @@ test("ALG: een run controleert de opbrengst zelf alleen als hij de hele set is (
   assert.deepEqual(setProblems(set([weak, full, full, full])), []);
   // Vier zwakke shards: geen shard meldt het zelf, het rapport over de hele set wel (796 van de 1000).
   assert.deepEqual(setProblems(set([weak, weak, weak, weak])), [
-    "ALG: bij N = 6 geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+    "ALG: bij N = 6 (makkelijk) geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
   ]);
 });
 
@@ -630,21 +734,21 @@ test("D-3: missingClueTypes noemt elk clue-type uit §4.2 dat in geen kandidaat 
 
 test("D-3: setProblems eist elk clue-type in de kandidaten van N = 6, de rastergrootte die gepubliceerd wordt, en niet bij N = 4 of 5", () => {
   const { "G-NO-EMPTY": _none, ...withoutNoEmpty } = report(6).clueTypes;
-  const set = (sizes: PropertyReport[]) => ({ seeds: 10, fastCheckSeed: 7, sizes });
+  const set = (sizes: PropertyReport[]) => ({ difficulty: "makkelijk" as const, seeds: 10, fastCheckSeed: 7, sizes });
   assert.deepEqual(setProblems(set([report(4), report(5), report(6)])), []);
   // Bij N = 4 kan G-NO-EMPTY niet waar zijn op een bord met vier of meer kamers: daar is het geen eis.
   assert.deepEqual(setProblems(set([report(4, { clueTypes: withoutNoEmpty }), report(5, { clueTypes: {} }), report(6)])), []);
   assert.deepEqual(setProblems(set([report(4), report(5), report(6, { clueTypes: withoutNoEmpty })])), [
-    "D-3: in de 10 kandidaten van N = 6 komt niet elk clue-type uit §4.2 voor; er ontbreekt: G-NO-EMPTY",
+    "D-3: in de 10 kandidaten van N = 6 (makkelijk) komt niet elk clue-type uit §4.2 voor; er ontbreekt: G-NO-EMPTY",
   ]);
-  assert.deepEqual(setProblems(set([report(4), report(5)])), ["D-3: er is geen rapport voor N = 6"]);
+  assert.deepEqual(setProblems(set([report(4), report(5)])), ["ALG: er is geen rapport voor N = 6 (makkelijk)"]);
 });
 
 test("ALG: setProblems meldt een rastergrootte waarbij niet elke seed van de set is gecontroleerd, en een te lage opbrengst bij elke N", () => {
-  const set = { seeds: 10, fastCheckSeed: 7, sizes: [report(4, { seeds: 9, candidates: 9 }), report(5, { candidates: 7 }), report(6)] };
+  const set = { difficulty: "makkelijk" as const, seeds: 10, fastCheckSeed: 7, sizes: [report(4, { seeds: 9, candidates: 9 }), report(5, { candidates: 7 }), report(6)] };
   assert.deepEqual(setProblems(set), [
-    "ALG: bij N = 4 zijn 9 van de 10 seeds gecontroleerd",
-    "ALG: bij N = 5 geven 7 van de 10 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+    "ALG: bij N = 4 (makkelijk) zijn 9 van de 10 seeds gecontroleerd",
+    "ALG: bij N = 5 (makkelijk) geven 7 van de 10 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
   ]);
 });
 
@@ -674,6 +778,7 @@ test("ALG: mergeShardReports telt de rapporten van de shards per rastergrootte o
     assert.deepEqual(
       { ...four, verifyMs: [...four.verifyMs].sort() },
       {
+        difficulty: "makkelijk",
         size: 4,
         seeds: 20,
         candidates: 19,
@@ -705,16 +810,27 @@ test("ALG: mergeShardReports weigert rapporten die niet samen één run zijn: ee
   assert.throws(() => mergeShardReports([shardReport(1, 2, sizes), shardReport(2, 2, sizes), shardReport(2, 2, sizes)]), /shards 1, 2, 2/);
   assert.throws(() => mergeShardReports([shardReport(1, 2, sizes), shardReport(2, 2, sizes, { fastCheckSeed: 8 })]), /niet van dezelfde run/);
   assert.throws(() => mergeShardReports([shardReport(1, 2, sizes), shardReport(2, 2, sizes, { seeds: 21 })]), /niet van dezelfde run/);
+  assert.throws(() => mergeShardReports([shardReport(1, 2, sizes), asMedium(shardReport(2, 2, sizes))]), /niet van dezelfde run/);
   assert.throws(() => mergeShardReports([shardReport(1, 2, sizes), shardReport(2, 3, sizes)]), /niet van dezelfde run/);
   assert.throws(() => mergeShardReports([shardReport(1, 2, sizes), shardReport(2, 2, [report(4)])]), /shard 2 heeft niet dezelfde rastergroottes/);
   assert.deepEqual(mergeShardReports([shardReport(1, 1, sizes)]).sizes, sizes);
 });
 
-test("ALG: parseShardReport leest het rapport van een shard terug uit JSON, en weigert tekst die geen rapport is, ook een lege", () => {
+test("ALG: parseShardReports leest de rapporten van een shard terug uit JSON, één per graad, en weigert tekst die dat niet is, ook een lege en een zonder een van de graden", () => {
   const shard = shardReport(2, 4, [report(4), report(6, { generateMs: [1.5], attempts: { "1": 10 } })]);
-  assert.deepEqual(parseShardReport("PROPERTY_REPORT_2", JSON.stringify(shard)), shard);
-  for (const text of ["", "geen json", "null", "[]", "{}", JSON.stringify({ ...shard, sizes: [{ size: 4 }] }), JSON.stringify({ ...shard, shard: "2/4" }), JSON.stringify({ ...shard, sizes: [{ ...report(4), typeCounts: undefined }] }), JSON.stringify({ ...shard, sizes: [{ ...report(4), rowColClues: -1 }] })]) {
-    assert.throws(() => parseShardReport("PROPERTY_REPORT_2", text), /^Error: PROPERTY_REPORT_2 is geen /, text);
+  assert.deepEqual(parseShardReports("PROPERTY_REPORT_2", shardJson(shard)), [shard, asMedium(shard)]);
+  const broken = [
+    { ...shard, sizes: [{ size: 4 }] },
+    { ...shard, shard: "2/4" },
+    { ...shard, sizes: [{ ...report(4), typeCounts: undefined }] },
+    { ...shard, sizes: [{ ...report(4), rowColClues: -1 }] },
+    // Een rapport van een andere graad.
+    { ...shard, difficulty: "gemiddeld" },
+    { ...shard, sizes: asMedium(shard).sizes },
+  ].map((easy) => JSON.stringify([easy, asMedium(shard)]));
+  const incomplete = [[shard], [asMedium(shard)], [asMedium(shard), shard], [shard, shard], [shard, asMedium(shard), shard], shard].map((value) => JSON.stringify(value));
+  for (const text of ["", "geen json", "null", "[]", "{}", ...broken, ...incomplete]) {
+    assert.throws(() => parseShardReports("PROPERTY_REPORT_2", text), /^Error: PROPERTY_REPORT_2 is geen /, text);
   }
 });
 
@@ -735,7 +851,7 @@ test("ALG: formatReport noemt de opbrengst, p50, p99 en max van generate en veri
     report(6, { seeds: 1000, candidates: 996, verifyMs: [300, 100, 200], generateMs: [400.4, 600, 500], attempts: { "2": 4, "1": 996 } }),
   );
   assert.deepEqual(lines.slice(0, 4), [
-    "N = 6: 1000 seeds, waarvan 996 (99.6%) bij de eerste poging een kandidaat geven",
+    "N = 6 (makkelijk): 1000 seeds, waarvan 996 (99.6%) bij de eerste poging een kandidaat geven",
     "  verifyPuzzle per kandidaat: p50 200 ms, p99 300 ms, max 300 ms (3 metingen)",
     "  generate per seed: p50 500 ms, p99 600 ms, max 600 ms (3 metingen)",
     "  aantal pogingen van generate (pogingen: seeds): 1: 996, 2: 4",
@@ -758,42 +874,46 @@ function runReport(env: Record<string, string>): { status: number | null; stdout
 test("ALG: npm run property:report voegt de rapporten van de shards samen, schrijft het rapport over de hele set en slaagt als alles klopt", () => {
   const sizes = (generateMs: number[]): PropertyReport[] => [report(4), report(5), report(6, { generateMs, attempts: { "1": 10 } })];
   const result = runReport({
-    PROPERTY_REPORT_2: JSON.stringify(shardReport(2, 2, sizes([300]))),
-    PROPERTY_REPORT_1: JSON.stringify(shardReport(1, 2, sizes([100, 200]))),
+    PROPERTY_REPORT_2: shardJson(shardReport(2, 2, sizes([300]))),
+    PROPERTY_REPORT_1: shardJson(shardReport(1, 2, sizes([100, 200]))),
     // Een andere variabele is geen rapport.
     PROPERTY_REPORT: "rapport.json",
   });
   assert.equal(result.stderr, "");
   assert.equal(result.status, 0);
   const lines = result.stdout.split("\n");
-  assert.equal(lines[0], "Property-test: 20 seeds per N in 2 shards, fast-check-seed 7");
-  assert.ok(lines.includes("N = 6: 20 seeds, waarvan 20 (100.0%) bij de eerste poging een kandidaat geven"), result.stdout);
+  assert.equal(lines[0], "Property-test makkelijk: 20 seeds per N in 2 shards, fast-check-seed 7");
+  assert.ok(lines.includes("N = 6 (makkelijk): 20 seeds, waarvan 20 (100.0%) bij de eerste poging een kandidaat geven"), result.stdout);
   assert.ok(lines.includes("  generate per seed: p50 200 ms, p99 300 ms, max 300 ms (3 metingen)"), result.stdout);
   assert.ok(lines.includes("  aantal pogingen van generate (pogingen: seeds): 1: 20"), result.stdout);
-  assert.ok(lines.includes("N = 4: 20 seeds, waarvan 20 (100.0%) bij de eerste poging een kandidaat geven"), result.stdout);
-  // G-9: de tabel van de clue-variatie over alle shards samen, per N.
+  assert.ok(lines.includes("N = 4 (makkelijk): 20 seeds, waarvan 20 (100.0%) bij de eerste poging een kandidaat geven"), result.stdout);
+  assert.ok(lines.includes("Property-test gemiddeld: 20 seeds per N in 2 shards, fast-check-seed 7"), result.stdout);
+  assert.ok(lines.includes("N = 6 (gemiddeld): 20 seeds, waarvan 20 (100.0%) bij de eerste poging een kandidaat geven"), result.stdout);
+  // G-9: één tabel van de clue-variatie over alle shards samen, per graad en per N.
+  assert.ok(lines.includes("| gemiddeld | 6 | 20 | 160 | 20 | 12.5% | 5: 12, 6: 8 |"), result.stdout);
   assert.ok(lines.includes("Clue-variatie (G-9), alleen informatie:"), result.stdout);
-  assert.ok(lines.includes("| 4 | 20 | 160 | 20 | 12.5% | 5: 12, 6: 8 |"), result.stdout);
-  assert.ok(lines.includes("| 6 | 20 | 160 | 20 | 12.5% | 5: 12, 6: 8 |"), result.stdout);
+  assert.ok(lines.includes("| makkelijk | 4 | 20 | 160 | 20 | 12.5% | 5: 12, 6: 8 |"), result.stdout);
+  assert.ok(lines.includes("| makkelijk | 6 | 20 | 160 | 20 | 12.5% | 5: 12, 6: 8 |"), result.stdout);
 });
 
 test("D-3: npm run property:report faalt met code 1 als een clue-type uit §4.2 in geen kandidaat van N = 6 voorkomt, en noemt het type", () => {
   const { "G-NO-EMPTY": _none, ...withoutNoEmpty } = report(6).clueTypes;
+  const complete = shardReport(1, 1, [report(4), report(5), report(6)], { seeds: 10 });
   const result = runReport({
-    PROPERTY_REPORT_1: JSON.stringify(shardReport(1, 1, [report(4), report(5), report(6, { clueTypes: withoutNoEmpty })], { seeds: 10 })),
+    PROPERTY_REPORT_1: shardJson(shardReport(1, 1, [report(4), report(5), report(6, { clueTypes: withoutNoEmpty })], { seeds: 10 }), asMedium(complete)),
   });
   assert.equal(result.status, 1);
   assert.equal(result.stderr.trim().split("\n").length, 2, result.stderr);
-  assert.match(result.stderr, /D-3: in de 10 kandidaten van N = 6 komt niet elk clue-type uit §4\.2 voor; er ontbreekt: G-NO-EMPTY/);
+  assert.match(result.stderr, /D-3: in de 10 kandidaten van N = 6 \(makkelijk\) komt niet elk clue-type uit §4\.2 voor; er ontbreekt: G-NO-EMPTY/);
 });
 
 test("ALG: npm run property:report faalt met code 1 als een rapport ontbreekt, leeg is of de opbrengst te laag is", () => {
   const sizes = [report(4), report(5), report(6)];
-  const missing = runReport({ PROPERTY_REPORT_1: JSON.stringify(shardReport(1, 4, sizes)), PROPERTY_REPORT_2: JSON.stringify(shardReport(2, 4, sizes)) });
+  const missing = runReport({ PROPERTY_REPORT_1: shardJson(shardReport(1, 4, sizes)), PROPERTY_REPORT_2: shardJson(shardReport(2, 4, sizes)) });
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /shards 1, 2, maar de run heeft de shards 1 tot en met 4/);
 
-  const empty = runReport({ PROPERTY_REPORT_1: JSON.stringify(shardReport(1, 2, sizes)), PROPERTY_REPORT_2: "" });
+  const empty = runReport({ PROPERTY_REPORT_1: shardJson(shardReport(1, 2, sizes)), PROPERTY_REPORT_2: "" });
   assert.equal(empty.status, 1);
   assert.match(empty.stderr, /PROPERTY_REPORT_2 is geen JSON/);
 
@@ -801,8 +921,16 @@ test("ALG: npm run property:report faalt met code 1 als een rapport ontbreekt, l
   assert.equal(none.status, 1);
   assert.match(none.stderr, /er is geen rapport om samen te voegen/);
 
-  const low = runReport({ PROPERTY_REPORT_1: JSON.stringify(shardReport(1, 1, [report(4), report(5, { seeds: 20, candidates: 15 }), report(6, { seeds: 20, candidates: 20 }), ], { seeds: 20 })) });
+  // Ook als alleen gemiddeld niet klopt; de twee graden mogen een ander aantal seeds hebben.
+  const easy = shardReport(1, 1, sizes, { seeds: 10 });
+  assert.equal(runReport({ PROPERTY_REPORT_1: shardJson(easy) }).status, 0);
+  const lowMedium = runReport({ PROPERTY_REPORT_1: shardJson(easy, asMedium(shardReport(1, 1, [report(4), report(5), report(6)], { seeds: 11 }))) });
+  assert.equal(lowMedium.status, 1);
+  assert.match(lowMedium.stderr, /ALG: bij N = 4 \(gemiddeld\) zijn 10 van de 11 seeds gecontroleerd/);
+  assert.doesNotMatch(lowMedium.stderr, /makkelijk/);
+
+  const low = runReport({ PROPERTY_REPORT_1: shardJson(shardReport(1, 1, [report(4), report(5, { seeds: 20, candidates: 15 }), report(6, { seeds: 20, candidates: 20 }), ], { seeds: 20 })) });
   assert.equal(low.status, 1);
-  assert.match(low.stderr, /ALG: bij N = 4 zijn 10 van de 20 seeds gecontroleerd/);
-  assert.match(low.stderr, /ALG: bij N = 5 geven 15 van de 20 seeds bij de eerste poging een kandidaat/);
+  assert.match(low.stderr, /ALG: bij N = 4 \(makkelijk\) zijn 10 van de 20 seeds gecontroleerd/);
+  assert.match(low.stderr, /ALG: bij N = 5 \(makkelijk\) geven 15 van de 20 seeds bij de eerste poging een kandidaat/);
 });

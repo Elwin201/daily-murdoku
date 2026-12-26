@@ -7,7 +7,7 @@ import { parsePuzzle, serializePuzzle, type Difficulty, type Puzzle } from "../m
 import { parseSolution, serializeSolution, type Solution } from "../model/solution.js";
 import { loadGoldenFixtures, withoutClue, type GoldenFixture } from "../verifier/golden-fixtures.js";
 import { generate, PublicationError, type GenerateOptions, type RejectedAttempt } from "./generate.js";
-import { SNAPSHOT_SEEDS, snapshotName } from "./snapshot-seeds.js";
+import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS, snapshotName } from "./snapshot-seeds.js";
 
 /*
  * Aanvulling op generate.test.ts voor story 6d (G-3, S-3, V53, V54, V65): gevallen die de
@@ -142,8 +142,8 @@ test("ALG: twee aanroepen delen geen rejected-lijst, en een bevroren options-obj
   assert.deepEqual(Object.keys(options).sort(), ["candidate", "maxAttempts"]);
 });
 
-test("D-1: een andere graad dan makkelijk, ook met een andere schrijfwijze, geeft D-1 zonder poging", () => {
-  for (const difficulty of ["extreem", "Makkelijk", "", "makkelijk "]) {
+test("D-1: een andere graad dan makkelijk of gemiddeld, ook met een andere schrijfwijze, geeft D-1 zonder poging", () => {
+  for (const difficulty of ["extreem", "Makkelijk", "", "makkelijk ", "Gemiddeld"]) {
     const { seeds, candidate } = scripted(candidateOf("tuinhuis-4x4"));
     assert.throws(
       () => generate("s", difficulty as Difficulty, { candidate }),
@@ -424,7 +424,7 @@ test("G-1: generate gebruikt geen Math.random en geen klok: met een gooiende Mat
 test("UI-PREVIEW: de snapshotmap bevat precies een puzzel- en een oplossingsbestand per snapshotseed, plus de README, en niets anders", () => {
   const expected = [
     "README.md",
-    ...SNAPSHOT_SEEDS.flatMap((seed) => [`${snapshotName(seed)}.puzzle.json`, `${snapshotName(seed)}.solution.json`]),
+    ...[...SNAPSHOT_SEEDS, ...MEDIUM_SNAPSHOT_SEEDS].flatMap((seed) => [`${snapshotName(seed)}.puzzle.json`, `${snapshotName(seed)}.solution.json`]),
   ].sort();
   assert.deepEqual(readdirSync(SNAPSHOT_DIR).sort(), expected);
   assert.ok(SNAPSHOT_SEEDS.length >= 3);
@@ -436,15 +436,16 @@ test("UI-PREVIEW: de snapshotmap bevat precies een puzzel- en een oplossingsbest
 });
 
 test("G-4: elke snapshot is een geldig formaatbestand: de puzzel bevat geen oplossing, en de oplossing plaatst elke persoon één keer", () => {
-  const puzzles = SNAPSHOT_SEEDS.map((seed) => readSnapshot(seed, ".puzzle.json"));
-  for (const [index, seed] of SNAPSHOT_SEEDS.entries()) {
+  const seeds: readonly string[] = [...SNAPSHOT_SEEDS, ...MEDIUM_SNAPSHOT_SEEDS];
+  const puzzles = seeds.map((seed) => readSnapshot(seed, ".puzzle.json"));
+  for (const [index, seed] of seeds.entries()) {
     const puzzleJson = puzzles[index]!;
     const parsedPuzzle = parsePuzzle(puzzleJson);
     assert.ok(parsedPuzzle.ok, seed);
     assert.equal(puzzleJson.includes('"placements"'), false, seed);
     assert.equal(puzzleJson.includes('"solution"'), false, seed);
     assert.equal(parsedPuzzle.value.size, 6, seed);
-    assert.equal(parsedPuzzle.value.difficulty, "makkelijk", seed);
+    assert.equal(parsedPuzzle.value.difficulty, index < SNAPSHOT_SEEDS.length ? "makkelijk" : "gemiddeld", seed);
 
     const parsedSolution = parseSolution(readSnapshot(seed, ".solution.json"));
     assert.ok(parsedSolution.ok, seed);
@@ -461,7 +462,7 @@ test("G-4: elke snapshot is een geldig formaatbestand: de puzzel bevat geen oplo
 
 test("UI-PREVIEW: een snapshot staat niet in de map van de golden fixtures", () => {
   const golden = readdirSync(new URL("../../src/fixtures/golden/", import.meta.url));
-  for (const seed of SNAPSHOT_SEEDS) {
+  for (const seed of [...SNAPSHOT_SEEDS, ...MEDIUM_SNAPSHOT_SEEDS]) {
     assert.equal(
       golden.some((file) => file.startsWith(snapshotName(seed))),
       false,
