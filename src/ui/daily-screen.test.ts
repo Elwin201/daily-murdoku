@@ -9,6 +9,7 @@ import {
   RULES_HREF_FROM_START,
   SITE_NAME,
   dailyDocumentTitle,
+  dailyLinks,
   renderDailyScreen,
   renderNoDailyPuzzle,
   renderNoScriptScreen,
@@ -74,7 +75,7 @@ test("UI-RULES: het speelscherm op de startpagina linkt in de kop naar de spelre
   const html = renderDailyScreen(TITLE, golden("landhuis-6x6"));
   assert.equal(RULES_HREF_FROM_START, "spelregels/");
   const found = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]);
-  assert.deepEqual(found, [["spelregels/", "Spelregels"]]);
+  assert.deepEqual(found, [["./", "Makkelijk"], ["gemiddeld/", "Gemiddeld"], ["spelregels/", "Spelregels"]]);
   const header = /<header class="page-head">[\s\S]*?<\/header>/.exec(html)?.[0] ?? "";
   assert.ok(header.includes('<a href="spelregels/">Spelregels</a>'));
 });
@@ -143,7 +144,7 @@ for (const [name, render] of [
   test(`UI-RULES: ${name} linkt de startpagina in de kop naar de spelregels, met hetzelfde adres en dezelfde opmaak als op het speelscherm van de dag`, () => {
     const html = render();
     const found = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]);
-    assert.deepEqual(found, [[RULES_HREF_FROM_START, "Spelregels"]]);
+    assert.deepEqual(found, [["./", "Makkelijk"], ["gemiddeld/", "Gemiddeld"], [RULES_HREF_FROM_START, "Spelregels"]]);
     assert.equal(rulesLinkParagraph(html), rulesLinkParagraph(renderDailyScreen(TITLE, golden("landhuis-6x6"))));
     // De link staat buiten <noscript>: hij is er ook met JavaScript aan, tot de browser het scherm vervangt.
     assert.ok(!texts(html, "noscript").some((text) => text.includes("<a")), "de link staat in een noscript");
@@ -161,15 +162,31 @@ test("ALG: renderDailyScreen wijzigt de puzzel niet en geeft twee keer hetzelfde
 // --- De pagina van de gemiddelde puzzel, één map diep (story #147) ------------------------------
 
 test('UI-HEAD: het speelscherm van de gemiddelde puzzel heeft dezelfde titel, met de graad "Gemiddeld" en "6 × 6", zonder knoppen van de preview (UI-DAILY, UI-PREVIEW, besluit V86)', () => {
-  const html = renderDailyScreen(TITLE, golden("villa-6x6"), "../spelregels/");
+  const html = renderDailyScreen(TITLE, golden("villa-6x6"), dailyLinks("gemiddeld"));
   assert.deepEqual(texts(html, "h1"), [TITLE]);
   assert.match(html, /<span class="puzzle-difficulty">Gemiddeld<\/span>/);
   assert.match(html, /<span class="puzzle-size">6 × 6<\/span>/);
   assert.doesNotMatch(html, /Toon oplossing|Begin opnieuw/);
 });
 
-test("UI-RULES: elk scherm van de puzzel van de dag linkt naar het adres van de spelregels dat het krijgt, zodat de link ook klopt op een pagina in een submap (UI-BUILD, UI-DAILY)", () => {
-  for (const html of [renderDailyScreen(TITLE, golden("villa-6x6"), "../spelregels/"), renderNoDailyPuzzle("../spelregels/"), renderNoScriptScreen("../spelregels/")]) {
-    assert.deepEqual([...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((match) => match[1]), ["../spelregels/"]);
+test("UI-RULES: elk scherm van de gemiddelde puzzel linkt naar de adressen van zijn eigen map: de graadkiezer en de spelregels (UI-LEVEL, UI-BUILD, UI-DAILY)", () => {
+  for (const html of [renderDailyScreen(TITLE, golden("villa-6x6"), dailyLinks("gemiddeld")), renderNoDailyPuzzle(dailyLinks("gemiddeld")), renderNoScriptScreen(dailyLinks("gemiddeld"))]) {
+    assert.deepEqual([...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((match) => match[1]), ["../", "./", "../spelregels/"]);
   }
 });
+
+// --- De graadkiezer (story #148) ----------------------------------------------------------------
+
+for (const [level, screens] of [
+  ["makkelijk", [renderDailyScreen(TITLE, golden("landhuis-6x6")), renderNoDailyPuzzle(), renderNoScriptScreen()]],
+  ["gemiddeld", [renderDailyScreen(TITLE, golden("villa-6x6"), dailyLinks("gemiddeld")), renderNoDailyPuzzle(dailyLinks("gemiddeld")), renderNoScriptScreen(dailyLinks("gemiddeld"))]],
+] as const) {
+  test(`UI-LEVEL: op elk scherm van ${level} staat de graadkiezer direct boven de kop (h1), en op het speelscherm direct onder de sitenaam (UI-DAILY)`, () => {
+    const nav = dailyLinks(level).levelPicker;
+    assert.match(nav, /^<nav class="level-picker" aria-label="Graad">\n(<a [^>]*>(Makkelijk|Gemiddeld)<\/a>\n){2}<\/nav>$/);
+    const [play = "", ...withoutPuzzle] = screens;
+    assert.ok(play.includes(`<p class="site-name">${SITE_NAME}</p>\n${nav}\n<h1 class="puzzle-title">${TITLE}</h1>`));
+    for (const html of withoutPuzzle) assert.ok(html.includes(`<header class="page-head">\n${nav}\n<h1 class="puzzle-title">${SITE_NAME}</h1>`));
+    for (const html of screens) assert.equal(html.split("<nav").length - 1, 1);
+  });
+}

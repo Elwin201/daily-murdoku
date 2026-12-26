@@ -814,13 +814,13 @@ test("UI-KEYS: op de startpagina is het bord één tabstop en verplaatsen de pij
 // --- UI-RULES, UI-KEYS, UI-DAILY: de link naar de spelregels op de startpagina zonder puzzel -----
 
 /**
- * UI-RULES, UI-KEYS, UI-DAILY (besluit V76 en besluit van de mens bij F6b): in de kop staat precies
- * één link, "Spelregels", naast of onder de h1, zonder overlap; de sitenaam is geen link. Met
- * Tab is hij te bereiken en met Enter open je de spelregels.
+ * UI-RULES, UI-KEYS, UI-DAILY (besluit V76 en besluit van de mens bij F6b): in de kop staat naast de
+ * links van de graadkiezer (UI-LEVEL) precies één link, "Spelregels", naast of onder de h1, zonder
+ * overlap; de sitenaam is geen link. Met Tab is hij te bereiken en met Enter open je de spelregels.
  */
-async function expectOnlyRulesLinkInHeader(page: Page): Promise<void> {
+async function expectRulesLinkInHeader(page: Page): Promise<void> {
   const header = page.getByRole("banner");
-  await expect(header.getByRole("link")).toHaveCount(1);
+  await expect(header.getByRole("link")).toHaveText(["Makkelijk", "Gemiddeld", "Spelregels"]);
   const rules = header.getByRole("link", { name: "Spelregels", exact: true });
   await expect(rules).toBeVisible();
   await expect(page.getByRole("link", { name: SITE_NAME })).toHaveCount(0);
@@ -833,19 +833,19 @@ async function expectOnlyRulesLinkInHeader(page: Page): Promise<void> {
   const apart = linkBox.y >= headingBox.y + headingBox.height || linkBox.x >= headingBox.x + headingBox.width || linkBox.x + linkBox.width <= headingBox.x;
   expect(apart, "de link overlapt de kop").toBe(true);
 
-  // Toetsenbord: de link is de eerste tabstop van de pagina en Enter opent de spelregels.
-  await page.keyboard.press("Tab");
+  // Toetsenbord: de link is de eerste tabstop na de graadkiezer en Enter opent de spelregels.
+  for (let presses = 0; presses < 3; presses++) await page.keyboard.press("Tab");
   await expect(rules).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/spelregels\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spelregels");
 }
 
-test("UI-RULES: buiten het venster staat in de kop precies één link, 'Spelregels', naast of onder de kop, de sitenaam is geen link en de link is met Tab en Enter te gebruiken", async ({ page }) => {
+test("UI-RULES: buiten het venster staat in de kop naast de graadkiezer precies één link, 'Spelregels', naast of onder de kop, de sitenaam is geen link en de link is met Tab en Enter te gebruiken", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2100-01-01T12:00:00Z"));
   await page.goto("/");
   await expect(page.getByText("Er is nog geen puzzel voor vandaag.", { exact: true })).toBeVisible();
-  await expectOnlyRulesLinkInHeader(page);
+  await expectRulesLinkInHeader(page);
 });
 
 test("UI-RULES: buiten het venster staat de link boven de melding 'Er is nog geen puzzel voor vandaag.' en geen enkel verzoek van de pagina gaat naar een andere herkomst", async ({ page }) => {
@@ -866,9 +866,9 @@ test("UI-RULES: buiten het venster staat de link boven de melding 'Er is nog gee
 test.describe("zonder JavaScript (de link naar de spelregels)", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("UI-RULES: zonder JavaScript staat in de kop precies één link, 'Spelregels', naast of onder de kop, de sitenaam is geen link en de link is met Tab en Enter te gebruiken", async ({ page }) => {
+  test("UI-RULES: zonder JavaScript staat in de kop naast de graadkiezer precies één link, 'Spelregels', naast of onder de kop, de sitenaam is geen link en de link is met Tab en Enter te gebruiken", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByText("Zet JavaScript aan om de puzzel te spelen.", { exact: true })).toBeVisible();
-    await expectOnlyRulesLinkInHeader(page);
+    await expectRulesLinkInHeader(page);
   });
 });

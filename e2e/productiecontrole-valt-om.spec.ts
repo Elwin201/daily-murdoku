@@ -22,7 +22,7 @@ import { expect, test } from "./fixtures.js";
  * volledige suite, niet bij de productiecontrole.
  *
  * De productiebuild en de preview-build worden met een vervangende generator gebouwd (elke
- * dagseed geeft dezelfde fixture): het gaat hier om de pagina's en de verwijzingen, niet om
+ * dagseed van een graad geeft dezelfde fixture): het gaat hier om de pagina's en de verwijzingen, niet om
  * de puzzels, en het kost geen tijd.
  */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -40,11 +40,15 @@ const TYPES: Record<string, string> = {
 const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 
 const TITLE_START = "de startpagina laadt";
+const TITLE_MEDIUM_PAGE = "de pagina van de gemiddelde puzzel laadt";
 const TITLE_RULES_PAGE = "de pagina met de spelregels laadt";
 const TITLE_LINK = "de link naar de spelregels";
-const TITLE_DAILY = "de startpagina toont de puzzel van de dag";
+const TITLE_LEVEL = 'de link "Gemiddeld" van de graadkiezer';
+const TITLE_DAILY = "de startpagina toont de makkelijke puzzel van de dag";
+const TITLE_MEDIUM_DAILY = "gemiddeld/ toont de gemiddelde puzzel van de dag";
 const TITLE_NO_TESTPUZZLE = "een testpuzzel bestaat niet op productie";
-const TITLE_CHECK = "de controle van de puzzel van de dag werkt";
+const TITLE_CHECK = "de controle van de makkelijke puzzel van de dag werkt";
+const TITLE_MEDIUM_CHECK = "de controle van de gemiddelde puzzel van de dag werkt";
 
 /** Bouwt een site met de gebouwde modules uit dist/ (dat bestaat: de volledige suite bouwt eerst met `npm run build:preview`). */
 const BUILD_SCRIPT = `
@@ -52,8 +56,11 @@ import { buildSite } from ${JSON.stringify(join(ROOT, "dist/site-builder.js"))};
 import { loadTestPuzzles } from ${JSON.stringify(join(ROOT, "dist/test-puzzles.js"))};
 const [outDir, vercelEnv] = process.argv.slice(1);
 const fixtureDir = ${JSON.stringify(join(ROOT, "src/fixtures/golden/"))};
-const landhuis = (await loadTestPuzzles(fixtureDir)).find(({ title }) => title === "landhuis-6x6");
-const generate = () => ({ puzzle: landhuis.puzzle, solution: landhuis.solution, attempt: 1, rejected: [] });
+const goldens = await loadTestPuzzles(fixtureDir);
+const generate = (_seed, difficulty) => {
+  const { puzzle, solution } = goldens.find(({ title }) => title === (difficulty === "gemiddeld" ? "villa-6x6" : "landhuis-6x6"));
+  return { puzzle, solution, attempt: 1, rejected: [] };
+};
 await buildSite({ vercelEnv: vercelEnv === "" ? undefined : vercelEnv, outDir, fixtureDir, testSeeds: [], generate, now: new Date() });
 `;
 
@@ -212,6 +219,12 @@ const baseOf = (fake: Fake): string => `${fake.origin}${PREFIX}`;
 /** Zet `html` voor `</body>` van een pagina. */
 const inject = (html: string, extra: string): string => html.replace("</body>", `${extra}</body>`);
 
+/** Verandert alleen de pagina van de gemiddelde puzzel. */
+const onMedium =
+  (change: (html: string, other: string) => string): Rewrite =>
+  (path, body, other) =>
+    path === `${PREFIX}gemiddeld/` ? change(body, other) : body;
+
 /** De uitvoer meldt dat precies één test faalde en welke. */
 function expectOnlyFailure(result: Result, title: string): void {
   expect(result.code, result.output).not.toBe(0);
@@ -254,9 +267,9 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
     expect(process.env[NESTED]).toBeUndefined();
   });
 
-  test("UI-BUILD: de productiecontrole slaagt tegen een ongewijzigde productiebuild onder /daily-murdoku/, met al haar tests, en stuurt nooit een geheim of een header van Vercel mee", async () => {
+  test("UI-BUILD: de productiecontrole slaagt tegen een ongewijzigde productiebuild onder /daily-murdoku/, met al haar tests (hoogstens tien, §7), en stuurt nooit een geheim of een header van Vercel mee", async () => {
     const { result, fake } = await against(undefined);
-    expect(result.output).toMatch(/\b6 passed\b/);
+    expect(result.output).toMatch(/\b10 passed\b/);
     expect(result.output).not.toMatch(/\bfailed\b|\bskipped\b|did not run/);
     expect(result.code, result.output).toBe(0);
     expect(fake.requests.length).toBeGreaterThan(10);
@@ -275,7 +288,7 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
     const { result } = await against(undefined, undefined, undefined, preview);
     expect(result.code, result.output).not.toBe(0);
     expect(result.output).toMatch(/\b2 failed\b/);
-    expect(result.output).toMatch(/\b4 passed\b/);
+    expect(result.output).toMatch(/\b8 passed\b/);
     // De pagina's van de preview laden goed: alleen wat een preview van productie onderscheidt, faalt.
     expect(result.output).toContain(TITLE_DAILY);
     expect(result.output).toContain(TITLE_NO_TESTPUZZLE);
@@ -356,6 +369,58 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
       path.endsWith(".js") ? body.replaceAll("Plaats eerst alle ", "Plaats nog alle ") : body,
     );
     expectOnlyFailure(result, TITLE_CHECK);
+    expect(result.output).toContain("Plaats eerst alle zes personen.");
+  });
+
+  // --- De pagina van de gemiddelde puzzel en de graadkiezer (UI-LEVEL, besluit V86) ---------------
+
+  test("UI-LEVEL: de productiecontrole faalt als de link \"Gemiddeld\" op de startpagina een absoluut pad is", async () => {
+    const { result, fake } = await against(TITLE_LEVEL, undefined, (path, body) => (path === PREFIX ? body.replace('href="gemiddeld/"', 'href="/gemiddeld/"') : body));
+    expectOnlyFailure(result, TITLE_LEVEL);
+    // De link op de pagina is echt veranderd: zonder die verandering zou de controle slagen.
+    expect(fake.requests.some(({ path }) => path === "/gemiddeld/")).toBe(true);
+  });
+
+  test("UI-DAILY: de productiecontrole faalt op vier tests als gemiddeld/ op productie niet bestaat (404), en de andere zes slagen", async () => {
+    const { result } = await against(undefined, (path) => (path === `${PREFIX}gemiddeld/` ? { status: 404, body: "<!doctype html><title>404</title>" } : undefined));
+    expect(result.code, result.output).not.toBe(0);
+    expect(result.output).toMatch(/\b4 failed\b/);
+    expect(result.output).toMatch(/\b6 passed\b/);
+    for (const title of [TITLE_MEDIUM_PAGE, TITLE_LEVEL, TITLE_MEDIUM_DAILY, TITLE_MEDIUM_CHECK]) expect(result.output).toContain(title);
+  });
+
+  const LOAD_PROBLEMS: Array<[what: string, html: (other: string) => string, problem: RegExp]> = [
+    ["een fout in de pagina geeft (pageerror)", () => '<script>throw new Error("kapot op gemiddeld");</script>', /pageerror: kapot op gemiddeld/],
+    ["een bestand laadt dat 404 geeft", () => '<img alt="" src="weg.gif">', /status 404: .*\/gemiddeld\/weg\.gif/],
+    ["een verzoek doet naar een andere herkomst", (other) => `<img alt="" src="${other}/extern.gif">`, /andere herkomst: .*\/extern\.gif/],
+  ];
+  for (const [what, html, problem] of LOAD_PROBLEMS) {
+    test(`UI-FONTS: de productiecontrole faalt als gemiddeld/ ${what}`, async () => {
+      const { result } = await against(TITLE_MEDIUM_PAGE, undefined, onMedium((body, other) => inject(body, html(other))));
+      expectOnlyFailure(result, TITLE_MEDIUM_PAGE);
+      expect(result.output).toMatch(problem);
+    });
+  }
+
+  test("UI-DAILY: de productiecontrole faalt als gemiddeld/ een makkelijke puzzel toont", async () => {
+    const { result } = await against(TITLE_MEDIUM_DAILY, undefined, onMedium((body) => body.replaceAll('"difficulty":"gemiddeld"', '"difficulty":"makkelijk"')));
+    expectOnlyFailure(result, TITLE_MEDIUM_DAILY);
+    expect(result.output).toContain('Expected: "Gemiddeld"');
+  });
+
+  for (const button of ["Toon oplossing (alleen preview)", "Begin opnieuw (alleen preview)"]) {
+    test(`UI-PREVIEW: de productiecontrole faalt als op gemiddeld/ de knop "${button}" staat (G-4)`, async () => {
+      const { result } = await against(TITLE_MEDIUM_DAILY, undefined, onMedium((body) => inject(body, `<button type="button">${button}</button>`)));
+      expectOnlyFailure(result, TITLE_MEDIUM_DAILY);
+      expect(result.output).toContain(button);
+    });
+  }
+
+  test("UI-CHECK: de productiecontrole faalt als de controle op gemiddeld/ een onvolledige plaatsing niet afwijst met de melding over alle zes personen", async () => {
+    const { result } = await against(TITLE_MEDIUM_CHECK, undefined, (path, body) =>
+      path.endsWith(".js") ? body.replaceAll("Plaats eerst alle ", "Plaats nog alle ") : body,
+    );
+    expectOnlyFailure(result, TITLE_MEDIUM_CHECK);
     expect(result.output).toContain("Plaats eerst alle zes personen.");
   });
 });

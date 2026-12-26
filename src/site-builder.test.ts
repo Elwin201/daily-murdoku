@@ -313,9 +313,10 @@ test("UI-INDEX: de startpagina van een preview-build linkt naar elke testpuzzel,
   for (const name of ["z-laatst", "a-klein", "B-groot", "midden 6x6"]) copyGolden(fixtureDir, "tuinhuis-4x4", name);
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir });
-  const [rules, ...links] = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
-  // Eerst de link naar de spelregels in de kop (UI-RULES), dan de lijst.
-  assert.deepEqual(rules, ["spelregels/", "Spelregels"]);
+  const all = [...read(outDir, "index.html").matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1] ?? "", match[2] ?? ""]);
+  // Eerst de graadkiezer (UI-LEVEL) en de link naar de spelregels in de kop (UI-RULES), dan de lijst.
+  assert.deepEqual(all.slice(0, 3), [["./", "Makkelijk"], ["gemiddeld/", "Gemiddeld"], ["spelregels/", "Spelregels"]]);
+  const links = all.slice(3);
   // Gesorteerd volgens de UTF-16-code-eenheden: hoofdletters voor kleine letters.
   assert.deepEqual(links.map(([, text]) => text), ["B-groot", "a-klein", "midden 6x6", "z-laatst"]);
   for (const [href, text] of links) {
@@ -324,11 +325,15 @@ test("UI-INDEX: de startpagina van een preview-build linkt naar elke testpuzzel,
   }
 });
 
-test("UI-INDEX: de startpagina van een productiebuild toont geen lijst en geen link, behalve die naar de spelregels (UI-RULES)", async (t) => {
+test("UI-INDEX: de startpagina van een productiebuild toont geen lijst en geen link, behalve die van de graadkiezer (UI-LEVEL) en die naar de spelregels (UI-RULES)", async (t) => {
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR });
   const index = read(outDir, "index.html");
-  assert.deepEqual([...index.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map((match) => match[0]), ['<a href="spelregels/">Spelregels</a>']);
+  assert.deepEqual([...index.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map((match) => match[0]), [
+    '<a href="./" aria-current="page">Makkelijk</a>',
+    '<a href="gemiddeld/">Gemiddeld</a>',
+    '<a href="spelregels/">Spelregels</a>',
+  ]);
   assert.doesNotMatch(index, /<ul|<li|testpuzzel/i);
 });
 
@@ -621,11 +626,11 @@ test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke makkel
   const seedPage = (seed: string): string => page(testSeedName(seed));
   assert.equal(seedPage("preview:1"), "testpuzzels/preview-1.html");
 
-  // De lijst: eerst de golden fixtures, dan de testseeds, elk met een link naar zijn pagina.
+  // Na de graadkiezer (UI-LEVEL) en de link naar de spelregels de lijst: eerst de golden fixtures, dan de testseeds, elk met een link naar zijn pagina.
   const index = read(outDir, "index.html");
   assert.deepEqual(
-    [...index.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]),
-    [["spelregels/", "Spelregels"], ...GOLDEN_NAMES.map((name) => [page(name), name]), ...TEST_SEEDS.map((seed) => [seedPage(seed), seed])],
+    [...index.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]),
+    [["./", "Makkelijk"], ["gemiddeld/", "Gemiddeld"], ["spelregels/", "Spelregels"], ...GOLDEN_NAMES.map((name) => [page(name), name]), ...TEST_SEEDS.map((seed) => [seedPage(seed), seed])],
   );
   assert.doesNotMatch(index, /Geen puzzel/);
 

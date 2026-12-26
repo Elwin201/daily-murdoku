@@ -104,7 +104,11 @@ for (const [vercelEnv, kind] of BUILDS) {
     const outDir = tempDir(t);
     await buildSite({ vercelEnv, outDir, fixtureDir: GOLDEN_DIR, generate: stub().generate, now: MOMENT });
     const html = read(outDir, MEDIUM_PAGE_PATH);
-    assert.deepEqual([...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((match) => match[0]), ['<a href="../spelregels/">Spelregels</a>']);
+    assert.deepEqual([...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((match) => match[0]), [
+      '<a href="../">Makkelijk</a>',
+      '<a href="./" aria-current="page">Gemiddeld</a>',
+      '<a href="../spelregels/">Spelregels</a>',
+    ]);
     assert.doesNotMatch(html, /<ul|<li|<section|testpuzzels\/|Testpuzzels|Toon oplossing|Begin opnieuw|<button/);
   });
 
@@ -167,13 +171,18 @@ test("G-4: op gemiddeld/ staat naast de puzzels niets dat van de puzzels afhangt
   assert.equal([...html.matchAll(/<script\b/g)].length, 2);
 });
 
-test('UI-DAILY: gemiddeld/ is de startpagina één map dieper: zonder JavaScript kop en documenttitel "Daily Murdoku" en "Zet JavaScript aan om de puzzel te spelen.", met relatieve adressen (UI-RULES, UI-BUILD, UI-FONTS)', () => {
+test('UI-DAILY: gemiddeld/ is de startpagina één map dieper: zonder JavaScript kop en documenttitel "Daily Murdoku" en "Zet JavaScript aan om de puzzel te spelen.", met relatieve adressen en de eigen graad in de graadkiezer (UI-RULES, UI-BUILD, UI-FONTS, UI-LEVEL)', () => {
   const html = renderMediumPage();
   assert.match(html, /<title>Daily Murdoku<\/title>/);
   assert.match(html, /<h1 class="puzzle-title">Daily Murdoku<\/h1>/);
   assert.match(html, /<noscript><p class="daily-note">Zet JavaScript aan om de puzzel te spelen\.<\/p><\/noscript>/);
   assert.ok(html.includes('<script type="module" src="../js/ui/daily.js"></script>'));
   // Met de adressen vanaf de root is het precies de startpagina van productie: die verandert niet.
-  const fromRoot = html.replaceAll("../fonts/", "fonts/").replace('href="../spelregels/"', 'href="spelregels/"').replace('src="../js/', 'src="js/');
+  const fromRoot = html
+    .replaceAll("../fonts/", "fonts/")
+    .replace('href="../spelregels/"', 'href="spelregels/"').replace('src="../js/', 'src="js/')
+    // De graadkiezer kiest hier de andere graad (UI-LEVEL).
+    .replace('<a href="../">Makkelijk</a>', '<a href="./" aria-current="page">Makkelijk</a>')
+    .replace('<a href="./" aria-current="page">Gemiddeld</a>', '<a href="gemiddeld/">Gemiddeld</a>');
   assert.equal(fromRoot, renderPage());
 });

@@ -116,12 +116,13 @@ const seedPage = (seed: string): string => SEED_PAGES[seed] ?? assert.fail(`geen
 
 /**
  * De links van de lijst met testpuzzels op de startpagina, als [href, tekst]. Daarvóór staat in
- * de kop altijd de link naar de spelregels (UI-RULES); die hoort niet bij de lijst.
+ * de kop altijd de graadkiezer (UI-LEVEL) en de link naar de spelregels (UI-RULES); die horen niet
+ * bij de lijst.
  */
 function links(html: string): Array<[href: string, text: string]> {
-  const [rules, ...list] = [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((match): [string, string] => [match[1] ?? "", match[2] ?? ""]);
-  assert.deepEqual(rules, ["spelregels/", "Spelregels"], "de startpagina linkt niet eerst naar de spelregels");
-  return list;
+  const all = [...html.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((match): [string, string] => [match[1] ?? "", match[2] ?? ""]);
+  assert.deepEqual(all.slice(0, 3), [["./", "Makkelijk"], ["gemiddeld/", "Gemiddeld"], ["spelregels/", "Spelregels"]], "de startpagina begint niet met de graadkiezer en de link naar de spelregels");
+  return all.slice(3);
 }
 
 /** De tekst in het ene `<script type="application/json">` met dit id. */

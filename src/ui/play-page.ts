@@ -30,7 +30,7 @@ export const CLEAR_BOARD_TEXT = "Wis het bord";
 export const HINT_TEXT = "Geef een hint";
 
 /** UI-HEAD: de graad in woorden (D-1). */
-const DIFFICULTY_TEXT: Record<Difficulty, string> = {
+export const DIFFICULTY_TEXT: Record<Difficulty, string> = {
   makkelijk: "Makkelijk",
   gemiddeld: "Gemiddeld",
   moeilijk: "Moeilijk",
@@ -50,6 +50,8 @@ export interface PlayHeaderOptions {
   rulesHref: string;
   /** UI-DAILY: de sitenaam als gewone tekstregel boven de kop; `undefined` zonder die regel. */
   siteName?: string;
+  /** UI-LEVEL: de graadkiezer als HTML, direct boven de kop en onder de sitenaam; `undefined` zonder graadkiezer. */
+  levelPicker?: string;
 }
 
 /**
@@ -71,15 +73,16 @@ export function difficultyText({ difficulty }: Puzzle): string {
  * graad in woorden (`.puzzle-difficulty`: "Makkelijk", "Gemiddeld" of "Moeilijk", uit
  * `difficulty`, D-1), de rastergrootte (`.puzzle-size`: "6 × 6") en de link naar de spelregels
  * (UI-RULES). Met `siteName` staat die naam erboven als gewone tekstregel (`p.site-name`, geen
- * kop; UI-DAILY).
+ * kop; UI-DAILY), en met `levelPicker` staat de graadkiezer daartussen (UI-LEVEL).
  *
  * De puzzel moet door `validatePuzzle` zijn gekomen. Is `difficulty` toch geen waarde uit D-1,
  * dan gooit de functie de fout van `difficultyText`.
  */
-export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, siteName }: PlayHeaderOptions): string {
+export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, siteName, levelPicker }: PlayHeaderOptions): string {
   return [
     '<header class="page-head">',
     ...(siteName === undefined ? [] : [`<p class="site-name">${escapeHtml(siteName)}</p>`]),
+    ...(levelPicker === undefined ? [] : [levelPicker]),
     `<h1 class="puzzle-title">${escapeHtml(title)}</h1>`,
     '<p class="puzzle-meta">',
     `<span class="puzzle-difficulty">${difficultyText(puzzle)}</span>`,
