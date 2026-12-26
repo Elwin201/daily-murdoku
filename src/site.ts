@@ -5,7 +5,7 @@ import type { RejectedAttempt } from "./publish/generate.js";
 import { RULES_HREF_FROM_PUZZLE } from "./rules-page.js";
 import { BOARD_CSS, FOCUS_COLOR, FOCUS_WIDTH_PX } from "./ui/board-css.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
-import { RULES_HREF_FROM_START, SITE_NAME, renderNoScriptScreen } from "./ui/daily-screen.js";
+import { DAILY_DIR, DAILY_TO_ROOT, type DailyLevel, SITE_NAME, dailyLinks, renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 import { escapeHtml } from "./ui/html.js";
@@ -35,12 +35,18 @@ const LINK = "#7A2622";
 
 /**
  * De stijl die alleen de startpagina heeft, naast die van het speelscherm (`PAGE_CSS`): de
- * sitenaam boven de kop van de puzzel van de dag en de tekst zonder puzzel (UI-DAILY), en op een
- * preview-build de lijst met testpuzzels onder het speelscherm (UI-INDEX).
+ * sitenaam boven de kop van de puzzel van de dag, de graadkiezer (UI-LEVEL) en de tekst zonder
+ * puzzel (UI-DAILY), en op een preview-build de lijst met testpuzzels onder het speelscherm
+ * (UI-INDEX).
  */
 const START_CSS: string = [
   // UI-DAILY: de sitenaam is een gewone tekstregel boven de titel, over de hele breedte van de kop.
   ".site-name{flex:1 0 100%;margin:0;font-size:15px;font-weight:600;letter-spacing:.04em;line-height:1.3}",
+  // UI-LEVEL: twee tabbladen op een eigen regel boven de titel, elk minstens 44 pixels hoog. De
+  // graad van de pagina is gevuld en ook zonder kleur te herkennen: vet en niet onderstreept (UI-A11Y).
+  ".level-picker{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:10px}",
+  `.level-picker a{box-sizing:border-box;min-height:44px;padding:11px 18px;border:1.5px solid ${INK};border-radius:6px;color:${INK};font-size:15px;font-weight:500;line-height:19px}`,
+  `.level-picker a[aria-current="page"]{color:${PAPER};background-color:${INK};font-weight:700;text-decoration:none}`,
   ".daily-note{max-width:1180px;margin:0 auto;font-size:16px;line-height:1.5}",
   `.test-puzzles{max-width:1180px;margin:48px auto 0;padding-top:18px;border-top:2px solid ${INK}}`,
   `.test-puzzles h2{margin:0 0 8px;font-family:${SERIF_FONT};font-size:26px;font-weight:500;line-height:1.2}`,
@@ -71,10 +77,11 @@ function dailyPuzzlesLine(daily: readonly DailyPuzzle[]): string {
  * spelen." (`renderNoScriptScreen`), in `div.daily-screen`. Daarna komt `extra`: op een
  * preview-build de lijst met testpuzzels, onder het speelscherm (UI-INDEX). Dan de puzzels van
  * de dag als gegevens (`daily`) en het entrypunt van de browsercode van de startpagina
- * (`DAILY_ENTRY`). `toRoot` is het relatieve pad van de map van de pagina naar de root van de
- * site: leeg voor de startpagina, "../" voor gemiddeld/ (UI-BUILD).
+ * (`DAILY_ENTRY`). `level` is de graad van de pagina: hij bepaalt de links in de kop
+ * (`dailyLinks`) en het relatieve pad naar de root van de site (UI-LEVEL, UI-BUILD).
  */
-function startPage(extra: string, daily: readonly DailyPuzzle[], toRoot: "" | "../" = ""): string {
+function startPage(extra: string, daily: readonly DailyPuzzle[], level: DailyLevel = "makkelijk"): string {
+  const toRoot = DAILY_TO_ROOT[level];
   return `<!DOCTYPE html>
 <html lang="nl">
   <head>
@@ -92,7 +99,7 @@ ${START_CSS}
   </head>
   <body>
     <div class="daily-screen">
-${renderNoScriptScreen(`${toRoot}${RULES_HREF_FROM_START}`)}
+${renderNoScriptScreen(dailyLinks(level))}
     </div>
 ${extra}${dailyPuzzlesLine(daily)}    <script type="module" src="${toRoot}${BROWSER_MODULE_DIR}/${DAILY_ENTRY}"></script>
   </body>
@@ -110,7 +117,7 @@ export function renderPage(daily: readonly DailyPuzzle[] = []): string {
 }
 
 /** UI-DAILY: waar de pagina van de gemiddelde puzzel van de dag in de build staat (besluit V86). */
-export const MEDIUM_PAGE_PATH = "gemiddeld/index.html";
+export const MEDIUM_PAGE_PATH = `${DAILY_DIR.gemiddeld}index.html`;
 
 /**
  * UI-DAILY: de pagina van de gemiddelde puzzel van de dag, in elke build dezelfde: de startpagina
@@ -118,7 +125,7 @@ export const MEDIUM_PAGE_PATH = "gemiddeld/index.html";
  * met testpuzzels (UI-INDEX).
  */
 export function renderMediumPage(daily: readonly DailyPuzzle[] = []): string {
-  return startPage("", daily, "../");
+  return startPage("", daily, "gemiddeld");
 }
 
 /**

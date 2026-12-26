@@ -1,6 +1,6 @@
 import { parsePuzzle } from "../model/puzzle.js";
 import { dailyTitle, todaysDailyDate } from "./daily-date.js";
-import { dailyDocumentTitle, renderDailyScreen, renderNoDailyPuzzle } from "./daily-screen.js";
+import { type DailyLinks, dailyDocumentTitle, renderDailyScreen, renderNoDailyPuzzle } from "./daily-screen.js";
 import { element, startPlay } from "./play-session.js";
 import { dailyProgressKey } from "./saved-progress.js";
 
@@ -27,22 +27,25 @@ import { dailyProgressKey } from "./saved-progress.js";
  */
 
 const screen = element(".daily-screen");
-// UI-RULES: het adres van de spelregels zoals de build het voor deze pagina schreef: vanaf
-// gemiddeld/ is het een ander dan vanaf de startpagina (UI-BUILD).
-const rulesHref = element(".daily-screen .page-links a").getAttribute("href") ?? "";
+// UI-RULES, UI-LEVEL: het adres van de spelregels en de graadkiezer zoals de build ze voor deze
+// pagina schreef: op gemiddeld/ zijn ze anders dan op de startpagina (UI-BUILD).
+const links: DailyLinks = {
+  rulesHref: element(".daily-screen .page-links a").getAttribute("href") ?? "",
+  levelPicker: element(".daily-screen .level-picker").outerHTML,
+};
 const data = document.getElementById("daily-puzzles")?.textContent;
 const puzzles: Record<string, unknown> = data === undefined || data === null ? {} : (JSON.parse(data) as Record<string, unknown>);
 const date = todaysDailyDate(new Date(), Object.keys(puzzles));
 
 if (date === undefined) {
-  screen.innerHTML = renderNoDailyPuzzle(rulesHref);
+  screen.innerHTML = renderNoDailyPuzzle(links);
 } else {
   const parsed = parsePuzzle(JSON.stringify(puzzles[date]));
   if (!parsed.ok) {
     throw new Error(`de puzzel van ${date} is niet in te lezen: ${parsed.errors.map((error) => `${error.rule}: ${error.message}`).join("; ")}`);
   }
   const title = dailyTitle(date);
-  screen.innerHTML = renderDailyScreen(title, parsed.value, rulesHref);
+  screen.innerHTML = renderDailyScreen(title, parsed.value, links);
   document.title = dailyDocumentTitle(title, parsed.value);
   startPlay(parsed.value, dailyProgressKey(title, parsed.value.difficulty));
 }
