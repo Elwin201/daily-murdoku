@@ -1,0 +1,220 @@
+{
+  "formatVersion": 1,
+  "size": 6,
+  "difficulty": "makkelijk",
+  "rooms": [
+    {
+      "id": "speelkamer",
+      "name": "Speelkamer"
+    },
+    {
+      "id": "balzaal",
+      "name": "Balzaal"
+    },
+    {
+      "id": "biljartkamer",
+      "name": "Biljartkamer"
+    },
+    {
+      "id": "washok",
+      "name": "Washok"
+    },
+    {
+      "id": "serre",
+      "name": "Serre"
+    },
+    {
+      "id": "bibliotheek",
+      "name": "Bibliotheek"
+    }
+  ],
+  "roomGrid": [
+    [
+      "speelkamer",
+      "speelkamer",
+      "speelkamer",
+      "speelkamer",
+      "speelkamer",
+      "speelkamer"
+    ],
+    [
+      "balzaal",
+      "balzaal",
+      "speelkamer",
+      "biljartkamer",
+      "biljartkamer",
+      "washok"
+    ],
+    [
+      "balzaal",
+      "biljartkamer",
+      "biljartkamer",
+      "biljartkamer",
+      "washok",
+      "washok"
+    ],
+    [
+      "balzaal",
+      "biljartkamer",
+      "serre",
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek"
+    ],
+    [
+      "balzaal",
+      "serre",
+      "serre",
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek"
+    ],
+    [
+      "balzaal",
+      "serre",
+      "serre",
+      "bibliotheek",
+      "bibliotheek",
+      "bibliotheek"
+    ]
+  ],
+  "objects": [
+    {
+      "type": "plant",
+      "cells": [
+        [
+          0,
+          4
+        ]
+      ]
+    },
+    {
+      "type": "armchair",
+      "cells": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "cells": [
+        [
+          1,
+          5
+        ]
+      ]
+    },
+    {
+      "type": "chair",
+      "cells": [
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          4
+        ]
+      ]
+    }
+  ],
+  "persons": [
+    {
+      "name": "Femke",
+      "gender": "v",
+      "role": "victim",
+      "clues": [
+        {
+          "type": "R-KILL-1"
+        }
+      ]
+    },
+    {
+      "name": "Frank",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-BESIDE",
+          "object": "chair"
+        },
+        {
+          "type": "C-DIR",
+          "direction": "onder",
+          "person": "Julia"
+        }
+      ]
+    },
+    {
+      "name": "Julia",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-BESIDE",
+          "negated": true,
+          "object": "armchair"
+        }
+      ]
+    },
+    {
+      "name": "Lars",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-DIR",
+          "negated": true,
+          "direction": "links",
+          "person": "Femke"
+        }
+      ]
+    },
+    {
+      "name": "Lisa",
+      "gender": "v",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM",
+          "negated": true,
+          "room": "washok"
+        },
+        {
+          "type": "C-DIR",
+          "direction": "boven",
+          "person": "Julia"
+        },
+        {
+          "type": "C-DIR",
+          "direction": "rechts",
+          "person": "Frank"
+        }
+      ]
+    },
+    {
+      "name": "Wouter",
+      "gender": "m",
+      "role": "suspect",
+      "clues": [
+        {
+          "type": "C-ROOM",
+          "room": "speelkamer"
+        },
+        {
+          "type": "C-DIR",
+          "negated": true,
+          "direction": "links",
+          "person": "Frank"
+        }
+      ]
+    }
+  ],
+  "globalClues": []
+}

@@ -44,7 +44,7 @@ function seedsOf(prefix: string, count: number): string[] {
 const BY_SIZE = [
   { size: 4, seeds: seedsOf("6c-aanv-4", 40) },
   { size: 5, seeds: seedsOf("6c-aanv-5", 12) },
-  { size: 6, seeds: seedsOf("6c-aanv-6", 6) },
+  { size: 6, seeds: seedsOf("6c-aanv-6", 10) },
 ].map(({ size, seeds }) => ({ size, seeds, ...candidatesOf(seeds, { size }) }));
 
 /** Elke clue van een verdachte en elke globale clue van de puzzel, met zijn plek. */
@@ -213,16 +213,19 @@ test("G-3: bordknoppen aan de rand (geen objecten, twee kamers, veel kamers, gro
 });
 
 test("G-3: kandidaten met een beperkte keuze aan clue-typen halen alle twaalf eisen en gebruiken alleen die typen", { timeout: 300_000 }, () => {
-  const sets: ReadonlyArray<NonNullable<CandidateParams["clueTypes"]>> = [
-    ["C-ROOM", "C-ROW", "C-COL"],
-    ["C-ROOM-CORNER", "C-WITH", "C-ALONE-WITH", "C-ROOM"],
-    ["C-DIR", "C-OFFSET", "C-ROOM"],
-    ["C-WITH-GENDER", "C-ON", "C-BESIDE", "C-ROOM", "C-ROW"],
-    ["C-ROW", "C-COL", "G-EMPTY-ROOM", "G-COUNT-ROOM", "G-NO-EMPTY"],
+  // Bij twee sets laat G-9 met de standaardgrenzen (bijna) geen kandidaat toe; daar ruimt de test die grens (D-4).
+  const sets: ReadonlyArray<{ clueTypes: NonNullable<CandidateParams["clueTypes"]>; mix?: CandidateParams }> = [
+    { clueTypes: ["C-ROOM", "C-ROW", "C-COL"] },
+    // Een minimale puzzel met deze typen gebruikt er meestal maar twee.
+    { clueTypes: ["C-ROOM-CORNER", "C-WITH", "C-ALONE-WITH", "C-ROOM"], mix: { minClueTypes: 2 } },
+    { clueTypes: ["C-DIR", "C-OFFSET", "C-ROOM"] },
+    { clueTypes: ["C-WITH-GENDER", "C-ON", "C-BESIDE", "C-ROOM", "C-ROW"] },
+    // Globale clues alleen leggen geen cel vast: dan zijn er meer dan 2 clues van het type C-ROW of C-COL nodig.
+    { clueTypes: ["C-ROW", "C-COL", "G-EMPTY-ROOM", "G-COUNT-ROOM", "G-NO-EMPTY"], mix: { maxRowColClues: 4 } },
   ];
-  for (const clueTypes of sets) {
+  for (const { clueTypes, mix } of sets) {
     const seeds = seedsOf(`6c-typen-${clueTypes.join("+")}`, 10);
-    const { candidates } = candidatesOf(seeds, { size: 4, clueTypes });
+    const { candidates } = candidatesOf(seeds, { size: 4, clueTypes, ...mix });
     // Zonder kandidaat controleert de lus hieronder niets.
     assert.ok(candidates.length >= 1, `geen kandidaat met ${clueTypes.join(", ")}`);
     for (const { seed, puzzle, solution } of candidates) {

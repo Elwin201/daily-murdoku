@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { failingClues } from "../clues/failing-clues.js";
 import { CANDIDATE_CLUE_TYPES } from "../generator/candidate-clues.js";
 import { generateCandidate } from "../generator/generate-candidate.js";
+import type { GlobalClue, SuspectClue } from "../model/clue.js";
 import type { Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { solve } from "../solver/solve.js";
@@ -19,6 +20,9 @@ import {
   checkCandidate,
   checkProperty,
   checkSeeds,
+  clueMix,
+  clueMixProblem,
+  formatClueMixTable,
   formatReport,
   mergeShardReports,
   missingClueTypes,
@@ -85,6 +89,9 @@ function report(size: number, fields: Partial<PropertyReport> = {}): PropertyRep
     seeds: 10,
     candidates: 10,
     clueTypes: Object.fromEntries(CANDIDATE_CLUE_TYPES.map((type) => [type, 1])),
+    clues: 80,
+    rowColClues: 10,
+    typeCounts: { "5": 6, "6": 4 },
     removedClues: 80,
     flippedClues: 78,
     verifyMs: [1, 2, 3],
@@ -333,6 +340,123 @@ test("R-CLUE-4: checkCandidate weigert een kandidaat als een omgedraaide clue de
   );
 });
 
+// --- G-9: de soorten clues van een kandidaat ---------------------------------------------------
+
+/** `puzzle` met deze clues: per verdachte op volgorde één lijst, en de globale clues. Het slachtoffer houdt R-KILL-1. */
+function withCluesOf(puzzle: Puzzle, suspects: SuspectClue[][], global: GlobalClue[] = []): Puzzle {
+  const copy = structuredClone(puzzle);
+  let index = 0;
+  for (const person of copy.persons) {
+    if (person.role === "suspect") {
+      person.clues = suspects[index] ?? [];
+      index += 1;
+    }
+  }
+  copy.globalClues = global;
+  return copy;
+}
+
+test("G-9: clueMix telt de clues van verdachten en de globale clues, zonder R-KILL-1; C-ROW en C-COL tellen positief en ontkend, en de ontkende vorm is hetzelfde type", () => {
+  const puzzle = withCluesOf(
+    ANY.puzzle,
+    [
+      [{ type: "C-ROW", k: 0 }, { type: "C-ROW", k: 1, negated: true }],
+      [{ type: "C-COL", k: 2, negated: true }, { type: "C-ALONE" }],
+      [{ type: "C-ALONE", negated: true }],
+    ],
+    [{ type: "G-NO-EMPTY" }],
+  );
+  assert.equal(puzzle.persons.filter((person) => person.role === "suspect").length, 3);
+  assert.deepEqual(clueMix(puzzle), { clues: 6, rowColClues: 3, types: 4 });
+  // De moordregel van het slachtoffer staat er wel, maar telt niet mee.
+  assert.ok(puzzle.persons.some((person) => person.clues.some((clue) => clue.type === "R-KILL-1")));
+});
+
+test("G-9: clueMixProblem meldt meer dan 2 clues van het type C-ROW of C-COL, en minder dan N − 1 verschillende clue-typen; een kandidaat van de generator haalt beide", () => {
+  assert.equal(clueMixProblem(ANY.puzzle), undefined);
+  const base: SuspectClue[][] = [[{ type: "C-ROOM-CORNER" }], [{ type: "C-ALONE" }], [{ type: "C-WITH-GENDER", gender: "v" }]];
+  // Precies 2 mag, ook met één ontkend; 3 niet.
+  const two = withCluesOf(ANY.puzzle, [[{ type: "C-ROW", k: 0 }, { type: "C-COL", k: 1, negated: true }], ...base.slice(1)]);
+  assert.equal(clueMixProblem(two), undefined);
+  const three = withCluesOf(ANY.puzzle, [[{ type: "C-ROW", k: 0 }, { type: "C-COL", k: 1, negated: true }], [{ type: "C-ROW", k: 3, negated: true }], base[2] ?? []]);
+  assert.equal(clueMixProblem(three), "G-9: de kandidaat heeft 3 clues van het type C-ROW of C-COL, en G-9 staat er hoogstens 2 toe");
+  // Bij N = 4 zijn 3 typen genoeg, ook als er een globale bij zit; 2 niet.
+  assert.equal(clueMixProblem(withCluesOf(ANY.puzzle, base)), undefined);
+  assert.equal(clueMixProblem(withCluesOf(ANY.puzzle, [base[0] ?? [], base[1] ?? [], [{ type: "C-ALONE", negated: true }]], [{ type: "G-NO-EMPTY" }])), undefined);
+  assert.equal(
+    clueMixProblem(withCluesOf(ANY.puzzle, [base[0] ?? [], base[1] ?? [], [{ type: "C-ALONE", negated: true }]])),
+    "G-9: de kandidaat heeft 2 verschillende clue-typen, en G-9 vraagt er bij N = 4 minstens 3",
+  );
+  // Beide tegelijk.
+  assert.match(
+    clueMixProblem(withCluesOf(ANY.puzzle, [[{ type: "C-ROW", k: 0 }], [{ type: "C-ROW", k: 1 }], [{ type: "C-ROW", k: 2 }]])) ?? "",
+    /^G-9: de kandidaat heeft 3 clues van het type C-ROW of C-COL, .*; en 1 verschillende clue-typen, .* minstens 3$/,
+  );
+});
+
+test("G-9: de property-test vangt een kandidaatgenerator zonder de grenzen van G-9: hij faalt met G-9 en noemt de seed en N (mutant)", () => {
+  const unlimited: CandidateGenerator = (seed, difficulty, params) =>
+    generateCandidate(seed, difficulty, { ...params, maxRowColClues: 15, minClueTypes: 0 });
+  let caught: PropertyFailure | undefined;
+  for (let index = 1; index <= 40 && caught === undefined; index++) {
+    try {
+      checkSeeds([`g9-mutant:${index}`], 4, { candidate: unlimited });
+    } catch (error) {
+      assert.ok(error instanceof PropertyFailure, String(error));
+      caught = error;
+    }
+  }
+  assert.ok(caught !== undefined, "geen van de 40 seeds gaf zonder grenzen een kandidaat die G-9 schendt");
+  assert.match(caught.message, /^G-9: de kandidaat heeft /);
+  assert.equal(caught.size, 4);
+  assert.match(caught.message, new RegExp(`seed ${JSON.stringify(caught.seed)} bij N = 4`));
+  // Met de echte generator haalt dezelfde seed alle eisen.
+  checkSeeds([caught.seed], 4);
+});
+
+test("G-9: checkSeeds telt voor het rapport over de kandidaten van een eerste poging de clues, de clues van het type C-ROW of C-COL en per aantal clue-typen het aantal kandidaten", () => {
+  const seeds = ["g9-rapport:1", "g9-rapport:2", "g9-rapport:3", "g9-rapport:4"];
+  const report = checkSeeds(seeds, 4);
+  const mixes = seeds.flatMap((seed) => {
+    const result = generateCandidate(seed, "makkelijk", { size: 4 });
+    return result.ok ? [clueMix(result.puzzle)] : [];
+  });
+  assert.equal(report.candidates, mixes.length);
+  assert.ok(mixes.length > 0);
+  assert.equal(report.clues, mixes.reduce((sum, mix) => sum + mix.clues, 0));
+  assert.equal(report.rowColClues, mixes.reduce((sum, mix) => sum + mix.rowColClues, 0));
+  const typeCounts: Record<string, number> = {};
+  for (const { types } of mixes) {
+    typeCounts[types] = (typeCounts[types] ?? 0) + 1;
+  }
+  assert.deepEqual(report.typeCounts, typeCounts);
+});
+
+test("G-9: formatClueMixTable zet per N het aandeel C-ROW + C-COL en de verdeling van het aantal clue-typen per kandidaat in een tabel", () => {
+  assert.deepEqual(
+    formatClueMixTable([
+      report(4, { candidates: 3, clues: 20, rowColClues: 3, typeCounts: { "4": 2, "3": 1 } }),
+      report(6, { candidates: 0, clues: 0, rowColClues: 0, typeCounts: {} }),
+      report(5, { candidates: 12, clues: 99, rowColClues: 10, typeCounts: { "10": 1, "4": 2, "5": 9 } }),
+    ]),
+    [
+      "Clue-variatie (G-9), alleen informatie:",
+      "",
+      "| N | kandidaten | clues | C-ROW + C-COL | aandeel C-ROW + C-COL | verschillende clue-typen per kandidaat (typen: kandidaten) |",
+      "|---|---|---|---|---|---|",
+      "| 4 | 3 | 20 | 3 | 15.0% | 3: 1, 4: 2 |",
+      "| 6 | 0 | 0 | 0 | - | - |",
+      "| 5 | 12 | 99 | 10 | 10.1% | 4: 2, 5: 9, 10: 1 |",
+    ],
+  );
+});
+
+test("G-9: de tabel van de clue-variatie is alleen informatie: setProblems keurt een set niet af om veel C-ROW en C-COL of weinig clue-typen", () => {
+  const poor = { clues: 80, rowColClues: 80, typeCounts: { "1": 10 } };
+  const set = { seeds: 10, fastCheckSeed: 7, sizes: [report(4, poor), report(5, poor), report(6, poor)] };
+  assert.deepEqual(setProblems(set), []);
+});
+
 // --- De seeds van een run -----------------------------------------------------------------
 
 test("ALG: de property-test vangt een kandidaatgenerator die uit elke kandidaat één nodige clue weghaalt: hij faalt en noemt de seed, N en de fast-check-seed", async () => {
@@ -526,11 +650,11 @@ test("ALG: setProblems meldt een rastergrootte waarbij niet elke seed van de set
 
 test("ALG: mergeShardReports telt de rapporten van de shards per rastergrootte op en voegt de tijden samen", () => {
   const first = shardReport(1, 2, [
-    report(4, { seeds: 10, candidates: 9, clueTypes: { "C-ROOM": 3 }, removedClues: 5, flippedClues: 4, verifyMs: [1, 2] }),
+    report(4, { seeds: 10, candidates: 9, clueTypes: { "C-ROOM": 3 }, clues: 50, rowColClues: 7, typeCounts: { "3": 4, "4": 5 }, removedClues: 5, flippedClues: 4, verifyMs: [1, 2] }),
     report(6, { clueTypes: { "C-ROOM": 1 }, generateMs: [10, 20], attempts: { "1": 9, "2": 1 } }),
   ]);
   const second = shardReport(2, 2, [
-    report(4, { seeds: 10, candidates: 10, clueTypes: { "C-ROOM": 2, "C-ON": 1 }, removedClues: 7, flippedClues: 6, verifyMs: [3] }),
+    report(4, { seeds: 10, candidates: 10, clueTypes: { "C-ROOM": 2, "C-ON": 1 }, clues: 60, rowColClues: 9, typeCounts: { "4": 3, "5": 7 }, removedClues: 7, flippedClues: 6, verifyMs: [3] }),
     report(6, { clueTypes: { "C-ON": 4 }, generateMs: [30], attempts: { "1": 8, "3": 2 } }),
   ]);
   // De volgorde van de rapporten maakt niet uit.
@@ -549,9 +673,23 @@ test("ALG: mergeShardReports telt de rapporten van de shards per rastergrootte o
     assert.ok(four && six);
     assert.deepEqual(
       { ...four, verifyMs: [...four.verifyMs].sort() },
-      { size: 4, seeds: 20, candidates: 19, clueTypes: { "C-ROOM": 5, "C-ON": 1 }, removedClues: 12, flippedClues: 10, verifyMs: [1, 2, 3], generateMs: [], attempts: {} },
+      {
+        size: 4,
+        seeds: 20,
+        candidates: 19,
+        clueTypes: { "C-ROOM": 5, "C-ON": 1 },
+        clues: 110,
+        rowColClues: 16,
+        typeCounts: { "3": 4, "4": 8, "5": 7 },
+        removedClues: 12,
+        flippedClues: 10,
+        verifyMs: [1, 2, 3],
+        generateMs: [],
+        attempts: {},
+      },
     );
     assert.deepEqual(six.clueTypes, { "C-ROOM": 1, "C-ON": 4 });
+    assert.deepEqual([six.clues, six.rowColClues, six.typeCounts], [160, 20, { "5": 12, "6": 8 }]);
     assert.deepEqual([...six.generateMs].sort(), [10, 20, 30]);
     assert.deepEqual(six.attempts, { "1": 17, "2": 1, "3": 2 });
   }
@@ -575,7 +713,7 @@ test("ALG: mergeShardReports weigert rapporten die niet samen één run zijn: ee
 test("ALG: parseShardReport leest het rapport van een shard terug uit JSON, en weigert tekst die geen rapport is, ook een lege", () => {
   const shard = shardReport(2, 4, [report(4), report(6, { generateMs: [1.5], attempts: { "1": 10 } })]);
   assert.deepEqual(parseShardReport("PROPERTY_REPORT_2", JSON.stringify(shard)), shard);
-  for (const text of ["", "geen json", "null", "[]", "{}", JSON.stringify({ ...shard, sizes: [{ size: 4 }] }), JSON.stringify({ ...shard, shard: "2/4" })]) {
+  for (const text of ["", "geen json", "null", "[]", "{}", JSON.stringify({ ...shard, sizes: [{ size: 4 }] }), JSON.stringify({ ...shard, shard: "2/4" }), JSON.stringify({ ...shard, sizes: [{ ...report(4), typeCounts: undefined }] }), JSON.stringify({ ...shard, sizes: [{ ...report(4), rowColClues: -1 }] })]) {
     assert.throws(() => parseShardReport("PROPERTY_REPORT_2", text), /^Error: PROPERTY_REPORT_2 is geen /, text);
   }
 });
@@ -633,6 +771,10 @@ test("ALG: npm run property:report voegt de rapporten van de shards samen, schri
   assert.ok(lines.includes("  generate per seed: p50 200 ms, p99 300 ms, max 300 ms (3 metingen)"), result.stdout);
   assert.ok(lines.includes("  aantal pogingen van generate (pogingen: seeds): 1: 20"), result.stdout);
   assert.ok(lines.includes("N = 4: 20 seeds, waarvan 20 (100.0%) bij de eerste poging een kandidaat geven"), result.stdout);
+  // G-9: de tabel van de clue-variatie over alle shards samen, per N.
+  assert.ok(lines.includes("Clue-variatie (G-9), alleen informatie:"), result.stdout);
+  assert.ok(lines.includes("| 4 | 20 | 160 | 20 | 12.5% | 5: 12, 6: 8 |"), result.stdout);
+  assert.ok(lines.includes("| 6 | 20 | 160 | 20 | 12.5% | 5: 12, 6: 8 |"), result.stdout);
 });
 
 test("D-3: npm run property:report faalt met code 1 als een clue-type uit §4.2 in geen kandidaat van N = 6 voorkomt, en noemt het type", () => {

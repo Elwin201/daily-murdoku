@@ -2,7 +2,7 @@ import type { GlobalClue, SuspectClue } from "../model/clue.js";
 import type { Difficulty, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { solve, type SolveResult } from "../solver/solve.js";
-import { allowedTypes, candidateClues, type CandidateClueParams } from "./candidate-clues.js";
+import { CANDIDATE_CLUE_TYPES, allowedTypes, candidateClues, type CandidateClueParams } from "./candidate-clues.js";
 import { generateBoard, NoBoardError, type GeneratedBoard } from "./generate-board.js";
 import { GeneratorError, type GeneratorParams } from "./params.js";
 import { createRandom, type Random } from "./random.js";
@@ -18,8 +18,14 @@ import { createRandom, type Random } from "./random.js";
  *    een willekeurige clue bij. Hij blijft alleen als de denkstappen er verder mee komen.
  * 3. Eén ronde in willekeurige volgorde: elke clue zonder welke de puzzel nog op te lossen
  *    is, gaat weg (V-MINIMAL). Dat geldt ook voor de enige clue van een verdachte (G-7).
- * 4. Heeft daarna elke verdachte nog een clue, dan is dat de kandidaat. Anders begint stap 1
- *    opnieuw met nieuwe keuzes, tot `MAX_SELECTIONS` keer.
+ * 4. Heeft daarna elke verdachte nog een clue en voldoet de keuze aan G-9, dan is dat de
+ *    kandidaat. Anders begint stap 1 opnieuw met nieuwe keuzes, tot `MAX_SELECTIONS` keer.
+ *
+ * G-9 (besluit V85) stuurt stap 1 en 2: een clue die de grens van C-ROW en C-COL samen zou
+ * overschrijden, wordt niet getrokken, en typen die nog niet gekozen zijn gaan voor. Stap 3
+ * haalt alleen clues weg, dus de grens blijft gelden; het aantal typen kan wel dalen, en
+ * daarom telt stap 4 het na. G-9 maakt zo nooit een clue overbodig of nodig: V-MINIMAL, D-3
+ * en G-7 gaan voor.
  *
  * Of een puzzel op te lossen is, vraagt de generator aan de deductie-solver (src/solver/). De
  * verifier gebruikt hij niet (S-2): of een kandidaat gepubliceerd wordt, beslist een latere
@@ -31,17 +37,50 @@ const EASY_MAX_CLUES = 2;
 
 /**
  * Het maximum aantal keren dat de generator bij één bord clues kiest (stap 1 tot en met 4).
- * Ongeveer de helft van de keuzes laat een verdachte zonder clue die nodig is (G-7); na tien
- * keuzes blijft minder dan 1 op de 100 borden zonder kandidaat.
+ * Ongeveer de helft van de keuzes laat een verdachte zonder clue die nodig is (G-7) of haalt
+ * G-9 niet; na tien keuzes blijft minder dan 1 op de 100 borden zonder kandidaat.
  */
 const MAX_SELECTIONS = 10;
 
+/** G-9 (a): standaard hoogstens zoveel clues van het type C-ROW of C-COL samen in een puzzel. */
+export const DEFAULT_MAX_ROW_COL_CLUES = 2;
+
+/**
+ * Het gewicht van een vorm bij het trekken (`draw`). C-OFFSET weegt minder: anders neemt hij
+ * de plaats in van de C-ROW- en C-COL-clues die G-9 tegenhoudt. Dit is een bouwkeuze, geen
+ * regel (besluit V85).
+ */
+const FORM_WEIGHT = 10;
+const OFFSET_FORM_WEIGHT = 3;
+
 /** De knoppen van een kandidaat (D-4): die van het bord en de clue-typen waaruit de generator kiest. */
-export type CandidateParams = Partial<GeneratorParams> & CandidateClueParams;
+export type CandidateParams = Partial<GeneratorParams> & CandidateClueParams & ClueMixParams;
+
+/** De knoppen van G-9 (D-4): de grenzen voor de soorten clues in een kandidaat. */
+export interface ClueMixParams {
+  /**
+   * G-9 (a): het grootste aantal clues van het type C-ROW of C-COL samen, positief en ontkend
+   * meegeteld. Een geheel getal van 0 of meer; standaard `DEFAULT_MAX_ROW_COL_CLUES`.
+   */
+  maxRowColClues?: number | undefined;
+  /**
+   * G-9 (b): het kleinste aantal verschillende clue-typen; de positieve en de ontkende vorm
+   * zijn één type, globale clues tellen mee en R-KILL-1 niet. Een geheel getal van 0 tot en
+   * met het aantal verschillende typen in `clueTypes`. Standaard `N − 1`, of minder als
+   * `clueTypes` minder typen toestaat: dan het aantal toegestane typen.
+   */
+  minClueTypes?: number | undefined;
+}
+
+/** De grenzen van G-9 voor één aanroep. */
+interface ClueMix {
+  maxRowCol: number;
+  minTypes: number;
+}
 
 /**
  * Een kandidaat met zijn oplossing, of de reden waarom deze seed er geen geeft. De reden
- * begint met het regel-ID waar het op vastliep (`R-CLUE-0`, `D-3` of `G-7`), of is de melding
+ * begint met het regel-ID waar het op vastliep (`R-CLUE-0`, `D-3`, `G-7` of `G-9`), of is de melding
  * van generateBoard als er geen bord is.
  */
 export type CandidateResult = { ok: true; puzzle: Puzzle; solution: Solution } | { ok: false; reason: string };
@@ -61,20 +100,25 @@ type Choice = { person: string; clue: SuspectClue } | { person: undefined; clue:
  *   verdachte (G-7);
  * - heeft alleen clues uit `candidateClues`: goedgevormd, waar, informatief, zonder de
  *   moordenaar te verraden en zonder G-COUNT-ROOM met `k = 0` (G-6);
- * - geeft elke verdachte minstens één clue, in de volgorde van `candidateClues` (R-CLUE-0).
+ * - geeft elke verdachte minstens één clue, in de volgorde van `candidateClues` (R-CLUE-0);
+ * - voldoet aan G-9 met de grenzen van `params` (zie `ClueMixParams`).
  *
  * Geeft de seed geen kandidaat, dan is de uitkomst `{ ok: false, reason }`, zonder exceptie:
  * - generateBoard vond geen bord (`NoBoardError`);
  * - `R-CLUE-0`: een verdachte heeft geen enkele kandidaatclue;
  * - `D-3`: met de kandidaatclues vond de generator geen puzzel die op te lossen is;
+ * - `G-9`: geen enkele keuze voldeed aan G-9, al liet een keuze elke verdachte een clue die
+ *   nodig is, of de grens van C-ROW en C-COL liet geen keuze toe die de puzzel oplost;
  * - `G-7`: bij elke keuze bleef er een verdachte over zonder clue die nodig is.
  *
- * `params` overschrijft knoppen van het bord (zie `generateBoard`) en de clue-typen (zie
- * `candidateClues`). Een fout van de aanroeper geeft wel een exceptie:
+ * `params` overschrijft knoppen van het bord (zie `generateBoard`), de clue-typen (zie
+ * `candidateClues`) en de grenzen van G-9 (zie `ClueMixParams`). Een fout van de aanroeper
+ * geeft wel een exceptie, ook als er straks geen bord is:
  * - `difficulty` is niet `makkelijk`: een `GeneratorError` met regel-ID `D-1`. In v1 maakt de
  *   generator alleen makkelijke puzzels;
  * - `size` buiten 4 tot en met 6: een `GeneratorError` met regel-ID `R-GRID-2`;
- * - een andere ongeldige knop of een onbekend clue-type: een `RangeError`.
+ * - een andere ongeldige knop, een onbekend clue-type of een ongeldige grens van G-9: een
+ *   `RangeError`.
  *
  * De kosten zitten in `candidateClues` (alle plaatsingen op het bord) en in ongeveer honderd
  * aanroepen van de solver: samen een paar tienden van een seconde bij `N = 6`.
@@ -86,11 +130,10 @@ export function generateCandidate(seed: string, difficulty: Difficulty, params: 
       `difficulty is ${JSON.stringify(difficulty)}; de generator maakt in v1 alleen "makkelijk"`,
     );
   }
-  const { clueTypes, ...boardParams } = params;
-  if (clueTypes !== undefined) {
-    // Een onbekend clue-type is een fout van de aanroeper, ook als er straks geen bord is.
-    allowedTypes(clueTypes);
-  }
+  const { clueTypes, maxRowColClues = DEFAULT_MAX_ROW_COL_CLUES, minClueTypes, ...boardParams } = params;
+  // Een onbekend clue-type of een ongeldige grens is een fout van de aanroeper, ook als er straks geen bord is.
+  const typeCount = allowedTypes(clueTypes ?? CANDIDATE_CLUE_TYPES).size;
+  checkClueMixParams(maxRowColClues, minClueTypes, typeCount);
 
   let board: GeneratedBoard;
   try {
@@ -103,6 +146,10 @@ export function generateCandidate(seed: string, difficulty: Difficulty, params: 
     throw error;
   }
 
+  const mix: ClueMix = {
+    maxRowCol: maxRowColClues,
+    minTypes: minClueTypes ?? Math.min(board.puzzle.size - 1, typeCount),
+  };
   const candidates = candidateClues(board.puzzle, board.solution, { clueTypes });
   const suspects = candidates.suspects.map(({ person, clues }) => clues.map((clue): Choice => ({ person, clue })));
   const global = candidates.globalClues.map((clue): Choice => ({ person: undefined, clue }));
@@ -125,24 +172,66 @@ export function generateCandidate(seed: string, difficulty: Difficulty, params: 
 
   // Een eigen reeks voor de clues: de reeks van `seed` zelf heeft het bord al gemaakt.
   const random = createRandom(`${seed}/clues`);
+  // Het aantal keuzes dat op G-9 strandde; de andere strandden op G-7.
+  let failedOnMix = 0;
   for (let selection = 0; selection < MAX_SELECTIONS; selection++) {
-    const grown = grow(random, suspects, global, solveWith);
-    if (grown === undefined) {
+    const grown = grow(random, suspects, global, solveWith, mix);
+    if (grown === "exhausted") {
       return {
         ok: false,
         reason: "D-3: met de kandidaatclues is geen puzzel gevonden die op te lossen is met denkstappen van hoogstens twee clues",
       };
     }
+    if (grown === "blocked") {
+      failedOnMix += 1;
+      continue;
+    }
     const needed = withoutRedundant(random, grown, solveWith);
     // G-7: een verdachte zonder clue heeft alleen clues die overbodig zijn. Kies opnieuw.
-    if (suspects.every((choices) => choices.some((choice) => needed.has(choice)))) {
-      return { ok: true, puzzle: puzzleWith(needed), solution: board.solution };
+    if (!suspects.every((choices) => choices.some((choice) => needed.has(choice)))) {
+      continue;
     }
+    // G-9 (b): minimaliseren kan typen hebben weggehaald. Kies opnieuw.
+    if (typesOf(needed) < mix.minTypes) {
+      failedOnMix += 1;
+      continue;
+    }
+    return { ok: true, puzzle: puzzleWith(needed), solution: board.solution };
+  }
+  if (failedOnMix > 0) {
+    return {
+      ok: false,
+      reason:
+        `G-9: bij ${MAX_SELECTIONS} keuzes van clues voldeed geen enkele aan G-9: hoogstens ${mix.maxRowCol} ` +
+        `clues van het type C-ROW of C-COL en minstens ${mix.minTypes} verschillende clue-typen`,
+    };
   }
   return {
     ok: false,
     reason: `G-7: bij ${MAX_SELECTIONS} keuzes van clues bleef er steeds een verdachte over zonder clue die nodig is`,
   };
+}
+
+/**
+ * Controleert de grenzen van G-9: `maxRowColClues` is een geheel getal van 0 of meer, en
+ * `minClueTypes`, als hij is opgegeven, een geheel getal van 0 tot en met `typeCount`, het
+ * aantal toegestane clue-typen. Anders een `RangeError`.
+ */
+function checkClueMixParams(maxRowColClues: unknown, minClueTypes: unknown, typeCount: number): void {
+  if (!Number.isInteger(maxRowColClues) || (maxRowColClues as number) < 0) {
+    throw new RangeError(`maxRowColClues moet een geheel getal van 0 of meer zijn, maar is ${String(maxRowColClues)}`);
+  }
+  if (minClueTypes === undefined) {
+    return;
+  }
+  if (!Number.isInteger(minClueTypes) || (minClueTypes as number) < 0) {
+    throw new RangeError(`minClueTypes moet een geheel getal van 0 of meer zijn, maar is ${String(minClueTypes)}`);
+  }
+  if ((minClueTypes as number) > typeCount) {
+    throw new RangeError(
+      `minClueTypes is ${String(minClueTypes)}, maar clueTypes staat maar ${typeCount} verschillende clue-typen toe`,
+    );
+  }
 }
 
 /** Het bord met de gekozen clues: elke verdachte zijn eigen clues, en de globale clues. */
@@ -168,14 +257,47 @@ function formOf({ clue }: Choice): string {
   return "negated" in clue && clue.negated === true ? `${clue.type} ontkend` : clue.type;
 }
 
+/** Is de clue van het type C-ROW of C-COL, positief of ontkend (G-9 (a))? */
+function isRowCol({ clue }: Choice): boolean {
+  return clue.type === "C-ROW" || clue.type === "C-COL";
+}
+
+/** Het aantal verschillende clue-typen van een keuze (G-9 (b)); de ontkende vorm is hetzelfde type. */
+function typesOf(chosen: ReadonlySet<Choice>): number {
+  return new Set([...chosen].map(({ clue }) => clue.type)).size;
+}
+
+/** Mag `choice` bij `chosen` zonder de grens van C-ROW en C-COL samen te overschrijden (G-9 (a))? */
+function fits(chosen: ReadonlySet<Choice>, choice: Choice, mix: ClueMix): boolean {
+  return !isRowCol(choice) || [...chosen].filter(isRowCol).length < mix.maxRowCol;
+}
+
 /**
- * Haalt een willekeurige clue uit `choices`: eerst een willekeurige vorm (type, positief of
- * ontkend), dan een willekeurige clue van die vorm. Zo komt elk clue-type even vaak aan bod,
- * ook een type met weinig clues: er zijn veel meer ontkende C-OFFSET-clues dan C-ROOM-clues.
+ * Haalt een willekeurige clue uit `choices` die bij `chosen` past (`fits`), of `undefined` als
+ * er geen past. Een clue van een type dat nog niet in `chosen` zit, gaat voor (G-9 (b)).
+ * Daaruit eerst een willekeurige vorm (type, positief of ontkend), dan een willekeurige clue
+ * van die vorm. Zo komt elk clue-type ongeveer even vaak aan bod, ook een type met weinig
+ * clues: er zijn veel meer ontkende C-OFFSET-clues dan C-ROOM-clues. Alleen C-OFFSET weegt
+ * minder (`OFFSET_FORM_WEIGHT`).
  */
-function draw(random: Random, choices: Choice[]): Choice {
-  const form = random.pick([...new Set(choices.map(formOf))]);
-  const choice = random.pick(choices.filter((candidate) => formOf(candidate) === form));
+function draw(random: Random, choices: Choice[], chosen: ReadonlySet<Choice>, mix: ClueMix): Choice | undefined {
+  const fitting = choices.filter((choice) => fits(chosen, choice, mix));
+  const usedTypes = new Set([...chosen].map(({ clue }) => clue.type));
+  const fresh = fitting.filter(({ clue }) => !usedTypes.has(clue.type));
+  const pool = fresh.length > 0 ? fresh : fitting;
+  const forms = [...new Set(pool.map(formOf))];
+  if (forms.length === 0) {
+    return undefined;
+  }
+  const weights = forms.map((form) => (form.startsWith("C-OFFSET") ? OFFSET_FORM_WEIGHT : FORM_WEIGHT));
+  let ticket = random.int(weights.reduce((sum, weight) => sum + weight, 0));
+  let index = 0;
+  while (ticket >= (weights[index] ?? 0)) {
+    ticket -= weights[index] ?? 0;
+    index += 1;
+  }
+  const form = forms[index];
+  const choice = random.pick(pool.filter((candidate) => formOf(candidate) === form));
   choices.splice(choices.indexOf(choice), 1);
   return choice;
 }
@@ -186,29 +308,45 @@ function cellsLeft(result: SolveResult): number {
 }
 
 /**
- * Stap 1 en 2: een keuze van clues waarmee de puzzel op te lossen is, of `undefined` als de
- * clues opraken voor het zover is. Elke verdachte begint met één clue (R-CLUE-0). Daarna komt
- * er telkens een clue bij van een willekeurige verdachte of een globale clue. Hij blijft
- * alleen als de denkstappen er minder mogelijke cellen mee overlaten: meer clues strepen
- * nooit minder weg (L-6), dus een clue die nu niets toevoegt, is hier niet nodig.
+ * Stap 1 en 2: een keuze van clues waarmee de puzzel op te lossen is. Elke verdachte begint
+ * met één clue (R-CLUE-0). Daarna komt er telkens een clue bij van een willekeurige verdachte
+ * of een globale clue. Hij blijft alleen als de denkstappen er minder mogelijke cellen mee
+ * overlaten: meer clues strepen nooit minder weg (L-6), dus een clue die nu niets toevoegt,
+ * is hier niet nodig. Elke getrokken clue past binnen de grens van C-ROW en C-COL (G-9 (a)).
+ *
+ * Raken de clues op voor de puzzel is opgelost, dan is de uitkomst `"exhausted"` als elke
+ * clue getrokken is, en `"blocked"` als er alleen nog clues over zijn die de grens van G-9
+ * tegenhoudt. Ook een verdachte die al bij stap 1 geen clue binnen die grens heeft, geeft
+ * `"blocked"`.
  */
 function grow(
   random: Random,
   suspects: readonly Choice[][],
   global: readonly Choice[],
   solveWith: (chosen: ReadonlySet<Choice>) => SolveResult,
-): Set<Choice> | undefined {
+  mix: ClueMix,
+): Set<Choice> | "exhausted" | "blocked" {
   // Wat er per verdachte en globaal nog te kiezen valt.
   const leftOfSuspects = suspects.map((choices) => [...choices]);
   const left = [...leftOfSuspects, [...global]];
-  const chosen = new Set(leftOfSuspects.map((choices) => draw(random, choices)));
+  const chosen = new Set<Choice>();
+  for (const choices of leftOfSuspects) {
+    const first = draw(random, choices, chosen, mix);
+    if (first === undefined) {
+      return "blocked";
+    }
+    chosen.add(first);
+  }
   let state = solveWith(chosen);
   while (!state.solved) {
-    const open = left.filter((choices) => choices.length > 0);
+    const open = left.filter((choices) => choices.some((choice) => fits(chosen, choice, mix)));
     if (open.length === 0) {
-      return undefined;
+      return left.some((choices) => choices.length > 0) ? "blocked" : "exhausted";
     }
-    const extra = draw(random, random.pick(open));
+    const extra = draw(random, random.pick(open), chosen, mix);
+    if (extra === undefined) {
+      throw new Error("draw vond geen clue in een lijst met een clue die past");
+    }
     const next = solveWith(new Set([...chosen, extra]));
     if (cellsLeft(next) < cellsLeft(state)) {
       chosen.add(extra);
