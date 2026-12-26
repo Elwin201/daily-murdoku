@@ -5,12 +5,13 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
-import { serializePuzzle } from "./model/puzzle.js";
-import { serializeSolution } from "./model/solution.js";
+import { MEDIUM_PREVIEW_SEEDS, PREVIEW_SEEDS, TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
+import { parsePuzzle, serializePuzzle } from "./model/puzzle.js";
+import { parseSolution, serializeSolution } from "./model/solution.js";
 import { generate } from "./publish/generate.js";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
-import { SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
+import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
+import { checkPlacement } from "./ui/check-placement.js";
 import { DAILY_ENTRY, renderPage, renderPreviewStartPage, renderPuzzlePage } from "./site.js";
 import { browserModules, buildKind, buildSite as buildSiteWithTestSeeds, type BuildOptions, type BuildResult } from "./site-builder.js";
 import { loadTestPuzzles } from "./test-puzzles.js";
@@ -468,8 +469,9 @@ function runBuildScript(vercelEnv: string | undefined, outDir: string) {
   const env: NodeJS.ProcessEnv = { ...process.env };
   delete env.VERCEL_ENV;
   if (vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
-  // Een preview-build genereert ook een testpuzzel per testseed (besluit V58): dat kost tijd.
-  return spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 300_000 });
+  // Een preview-build genereert ook een testpuzzel per testseed (besluiten V58 en V86): dat kost
+  // tijd, in CI met de gemiddelde seeds erbij enkele minuten.
+  return spawnSync(process.execPath, [BUILD_SCRIPT, "--out", outDir], { encoding: "utf8", env, timeout: 600_000 });
 }
 
 /**
@@ -493,7 +495,8 @@ function runBuildScriptAsync(vercelEnv: string | undefined, outDir: string, extr
 
 /**
  * Eén preview-build van het script, met de echte generator, gedeeld door de tests hieronder: de
- * generator kost ongeveer een seconde per testseed, in CI meer. De tests lezen de build alleen.
+ * generator kost ongeveer een seconde per makkelijke testseed en enkele seconden per gemiddelde, in
+ * CI meer. De tests lezen de build alleen.
  */
 let scriptPreview: { outDir: string; run: ReturnType<typeof runBuildScript> } | undefined;
 function previewBuildByScript(): { outDir: string; stdout: string } {
@@ -571,7 +574,7 @@ test("ALG: node dist/build-site.js logt in een preview-build per puzzel van de d
   assertDailyLog(stdout, dailyDatesOn(read(outDir, "index.html")));
 });
 
-test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testseed de pagina van generate(seed, "makkelijk"), met de seed als titel, en logt per seed de poging en de tijd in milliseconden (UI-PREVIEW, UI-HEAD, UI-INDEX)', () => {
+test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke makkelijke testseed de pagina van generate(seed, "makkelijk"), met de seed als titel, en logt per testseed de poging en de tijd in milliseconden (UI-PREVIEW, UI-HEAD, UI-INDEX)', () => {
   const { outDir, stdout } = previewBuildByScript();
   const seedPage = (seed: string): string => page(testSeedName(seed));
   assert.equal(seedPage("preview:1"), "testpuzzels/preview-1.html");
@@ -586,8 +589,8 @@ test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testse
 
   const logged = stdout.split("\n").filter((line) => line.startsWith("Testseed "));
   assert.equal(logged.length, TEST_SEEDS.length, stdout);
-  assert.equal(TEST_SEEDS.length, 13);
-  for (const [position, seed] of TEST_SEEDS.entries()) {
+  assert.equal(TEST_SEEDS.length, 23);
+  for (const [position, seed] of [...SNAPSHOT_SEEDS, ...PREVIEW_SEEDS].entries()) {
     // De echte generator, nog een keer: dezelfde seed geeft dezelfde puzzel (G-1).
     const { puzzle, solution, attempt } = generate(seed, "makkelijk");
     const html = read(outDir, seedPage(seed));
@@ -606,6 +609,47 @@ test('G-1: node dist/build-site.js maakt met VERCEL_ENV=preview voor elke testse
   }
 });
 
+// Dat de build voor deze seeds precies generate(seed, "gemiddeld") aanroept, bewijst
+// site-builder-gegenereerd.test.ts. De echte generator draait hier niet nog een keer: dat kost bij
+// de tien gemiddelde seeds in CI ongeveer twee minuten. De snapshottest hieronder vergelijkt
+// "preview:gemiddeld:1" wel bytegelijk.
+test('UI-HEAD: node dist/build-site.js maakt met VERCEL_ENV=preview voor "preview:gemiddeld:1" tot en met "preview:gemiddeld:10" een pagina met een gemiddelde puzzel van 6 × 6, met de seed als titel en de graad "Gemiddeld", en logt per seed de poging en de tijd (UI-PREVIEW, besluit V86)', () => {
+  const { outDir, stdout } = previewBuildByScript();
+  const logged = stdout.split("\n").filter((line) => line.startsWith("Testseed ")).slice(-MEDIUM_PREVIEW_SEEDS.length);
+  assert.equal(MEDIUM_PREVIEW_SEEDS.length, 10);
+  const puzzles = new Set<string>();
+  for (const [position, seed] of MEDIUM_PREVIEW_SEEDS.entries()) {
+    const html = read(outDir, page(testSeedName(seed)));
+    const data = (id: string): string => new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`).exec(html)?.[1] ?? assert.fail(`${seed}: geen ${id}`);
+    const puzzle = parsePuzzle(data("puzzle-data"));
+    const solution = parseSolution(data("solution-data"));
+    assert.ok(puzzle.ok && solution.ok, seed);
+    assert.equal(puzzle.value.difficulty, "gemiddeld", seed);
+    assert.equal(html, renderPuzzlePage(seed, puzzle.value, solution.value), seed);
+    assert.ok(html.includes(`<h1 class="puzzle-title">${seed}</h1>`), seed);
+    assert.ok(html.includes('<span class="puzzle-difficulty">Gemiddeld</span>') && html.includes('<span class="puzzle-size">6 × 6</span>'), seed);
+    assert.match(logged[position] ?? "", new RegExp(`^Testseed "${seed}": poging [1-9]\\d*, \\d+ ms$`));
+    puzzles.add(data("puzzle-data"));
+  }
+  assert.equal(puzzles.size, MEDIUM_PREVIEW_SEEDS.length, "twee gemiddelde testseeds geven dezelfde puzzel");
+});
+
+test('UI-PREVIEW: in de preview-build van het script is de oplossing op de pagina van elke gegenereerde testpuzzel, ook van "preview:gemiddeld:1" tot en met "preview:gemiddeld:10", een oplossing van de puzzel op diezelfde pagina: de controle van het speelscherm meldt "Opgelost." (G-4, UI-CHECK, besluit V86)', () => {
+  const { outDir } = previewBuildByScript();
+  for (const seed of TEST_SEEDS) {
+    const html = read(outDir, page(testSeedName(seed)));
+    const data = (id: string): string => new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`).exec(html)?.[1] ?? assert.fail(`${seed}: geen ${id}`);
+    const puzzle = parsePuzzle(data("puzzle-data"));
+    const solution = parseSolution(data("solution-data"));
+    assert.ok(puzzle.ok && solution.ok, seed);
+    const placements = new Map(Object.entries(solution.value.placements));
+    assert.equal(placements.size, puzzle.value.size, seed);
+    const result = checkPlacement(puzzle.value, placements);
+    assert.equal(result.solved, true, `${seed}: ${result.message}`);
+    assert.match(result.message, /^Opgelost\. /, seed);
+  }
+});
+
 test("UI-RULES: in de preview-build van het script wijst de link Spelregels van elke testpuzzelpagina, golden fixture of gegenereerd, naar de pagina met de spelregels in de build", () => {
   const { outDir } = previewBuildByScript();
   const puzzlePages = pagesIn(outDir).filter((file) => file.startsWith("testpuzzels/"));
@@ -619,7 +663,8 @@ const SNAPSHOT_DIR = fileURLToPath(new URL("../src/fixtures/snapshots/", import.
 test("G-1: de pagina van een snapshotseed in de preview-build toont bytegelijk de puzzel en de oplossing van de vaste snapshot van de generatortests (UI-PREVIEW, §7 Determinisme)", () => {
   const { outDir } = previewBuildByScript();
   assert.ok(SNAPSHOT_SEEDS.length >= 3);
-  for (const seed of SNAPSHOT_SEEDS) {
+  assert.ok(MEDIUM_SNAPSHOT_SEEDS.length >= 1);
+  for (const seed of [...SNAPSHOT_SEEDS, ...MEDIUM_SNAPSHOT_SEEDS]) {
     const html = read(outDir, page(testSeedName(seed)));
     for (const [id, suffix] of [["puzzle-data", ".puzzle.json"], ["solution-data", ".solution.json"]] as const) {
       const snapshot = readFileSync(join(SNAPSHOT_DIR, `${snapshotName(seed)}${suffix}`), "utf8").trimEnd();
@@ -641,7 +686,7 @@ test("UI-BUILD: de browsercode van een preview-build kent de testseeds, de gener
   const modules = filesIn(outDir).filter((file) => file.startsWith("js/"));
   assert.ok(modules.length > 0);
   for (const file of modules) {
-    assert.doesNotMatch(read(outDir, file), /preview:\d|snapshot:\d|PublicationError|generateTestPuzzle|TEST_SEEDS/, file);
+    assert.doesNotMatch(read(outDir, file), /preview:\d|preview:gemiddeld|snapshot:\d|PublicationError|generateTestPuzzle|TEST_SEEDS/, file);
   }
 });
 

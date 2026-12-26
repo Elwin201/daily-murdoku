@@ -1,3 +1,4 @@
+import { testSeedDifficulty } from "../src/generated-test-puzzles.js";
 import { expect, target, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
@@ -25,10 +26,11 @@ async function fontsReady(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
-/** De puzzels waarop de indeling wordt gemeten: elke golden fixture en de eerste gegenereerde testpuzzel. */
+/** De puzzels waarop de indeling wordt gemeten: elke golden fixture, de eerste gegenereerde testpuzzel en de gemiddelde met de langste titel. */
 const LAYOUT_PUZZLES: Array<[name: string, url: string]> = [
   ...GOLDEN_NAMES.map((name): [string, string] => [name, testPuzzleUrl(name)]),
   ["preview:1", testSeedUrl("preview:1")],
+  ["preview:gemiddeld:10", testSeedUrl("preview:gemiddeld:10")],
 ];
 
 // --- UI-FONTS: wat de browser echt krijgt ------------------------------------------------------
@@ -263,8 +265,9 @@ for (const [name, url] of LAYOUT_PUZZLES) {
 }
 
 for (const [name, url] of LAYOUT_PUZZLES) {
-  // De gegenereerde testpuzzel is makkelijk; een golden fixture heeft de graad uit zijn bestand.
-  const level = GOLDEN_NAMES.includes(name) && golden(name).difficulty === "gemiddeld" ? "Gemiddeld" : "Makkelijk";
+  // Een golden fixture heeft de graad uit zijn bestand; bij een testseed volgt die uit de seed (besluit V86).
+  const difficulty = GOLDEN_NAMES.includes(name) ? golden(name).difficulty : testSeedDifficulty(name);
+  const level = difficulty === "gemiddeld" ? "Gemiddeld" : "Makkelijk";
   test(`UI-HEAD: ${name}: de titel in Fraunces past in de kop, zonder afgeknipte tekst, met de graad "${level}" en de rastergrootte met het teken ×`, async ({ page }) => {
     await page.goto(url);
     await fontsReady(page);

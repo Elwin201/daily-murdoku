@@ -1,11 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DAILY_SEED_PREFIX, PREVIEW_SEEDS, TEST_SEEDS, generateTestPuzzle, testSeedName } from "./generated-test-puzzles.js";
+import {
+  DAILY_SEED_PREFIX,
+  MEDIUM_PREVIEW_SEEDS,
+  PREVIEW_SEEDS,
+  TEST_SEEDS,
+  generateTestPuzzle,
+  testSeedDifficulty,
+  testSeedName,
+} from "./generated-test-puzzles.js";
 import { parsePuzzle } from "./model/puzzle.js";
 import { parseSolution } from "./model/solution.js";
 import { PublicationError, type Published, type RejectedAttempt } from "./publish/generate.js";
-import { SNAPSHOT_SEEDS } from "./publish/snapshot-seeds.js";
+import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS } from "./publish/snapshot-seeds.js";
 
 /*
  * De gegenereerde testpuzzels van een preview-build (spec UI-PREVIEW, besluit V58): welke
@@ -30,7 +38,7 @@ const REJECTED: RejectedAttempt[] = [
 
 // --- De testseeds ------------------------------------------------------------------------
 
-test('UI-PREVIEW: de testseeds zijn de seeds van de puzzelsnapshots, in de volgorde van de generatortests, en dan "preview:1" tot en met "preview:10" (besluit V58, UI-INDEX)', () => {
+test('UI-PREVIEW: de testseeds zijn de seeds van de makkelijke puzzelsnapshots, in de volgorde van de generatortests, dan "preview:1" tot en met "preview:10" en dan "preview:gemiddeld:1" tot en met "preview:gemiddeld:10" (besluiten V58 en V86, UI-INDEX)', () => {
   assert.deepEqual(PREVIEW_SEEDS, [
     "preview:1",
     "preview:2",
@@ -43,9 +51,37 @@ test('UI-PREVIEW: de testseeds zijn de seeds van de puzzelsnapshots, in de volgo
     "preview:9",
     "preview:10",
   ]);
-  assert.deepEqual(TEST_SEEDS, [...SNAPSHOT_SEEDS, ...PREVIEW_SEEDS]);
+  assert.deepEqual(MEDIUM_PREVIEW_SEEDS, [
+    "preview:gemiddeld:1",
+    "preview:gemiddeld:2",
+    "preview:gemiddeld:3",
+    "preview:gemiddeld:4",
+    "preview:gemiddeld:5",
+    "preview:gemiddeld:6",
+    "preview:gemiddeld:7",
+    "preview:gemiddeld:8",
+    "preview:gemiddeld:9",
+    "preview:gemiddeld:10",
+  ]);
+  assert.deepEqual(TEST_SEEDS, [...SNAPSHOT_SEEDS, ...PREVIEW_SEEDS, ...MEDIUM_PREVIEW_SEEDS]);
   assert.deepEqual(TEST_SEEDS.slice(0, 3), ["snapshot:1", "snapshot:2", "snapshot:3"]);
   assert.equal(new Set(TEST_SEEDS).size, TEST_SEEDS.length, "een testseed staat er twee keer in");
+});
+
+test("UI-INDEX: de seed van een gemiddelde puzzelsnapshot is een van de gemiddelde testseeds en staat dus maar één keer in de lijst (UI-PREVIEW, besluit V86)", () => {
+  assert.ok(MEDIUM_SNAPSHOT_SEEDS.length > 0);
+  for (const seed of MEDIUM_SNAPSHOT_SEEDS) {
+    assert.ok(MEDIUM_PREVIEW_SEEDS.includes(seed), seed);
+    assert.equal(TEST_SEEDS.filter((other) => other === seed).length, 1, seed);
+  }
+});
+
+test('UI-PREVIEW: alleen een testseed die begint met "preview:gemiddeld:" is gemiddeld, elke andere is makkelijk (besluit V86)', () => {
+  for (const seed of MEDIUM_PREVIEW_SEEDS) assert.equal(testSeedDifficulty(seed), "gemiddeld", seed);
+  for (const seed of [...SNAPSHOT_SEEDS, ...PREVIEW_SEEDS]) assert.equal(testSeedDifficulty(seed), "makkelijk", seed);
+  for (const seed of ["preview:gemiddeld", "Preview:gemiddeld:1", "snapshot:gemiddeld:1", " preview:gemiddeld:1", "preview:gemiddeldst:1"]) {
+    assert.equal(testSeedDifficulty(seed), "makkelijk", seed);
+  }
 });
 
 test('UI-PREVIEW: geen enkele testseed begint met "daily-murdoku:": een seed van G-2 is nooit een testseed (besluit V65)', () => {
@@ -82,6 +118,8 @@ test('UI-PREVIEW: de pagina van een testseed heet naar de seed, met een streepje
   assert.equal(testSeedName("preview:1"), "preview-1");
   assert.equal(testSeedName("preview:10"), "preview-10");
   assert.equal(testSeedName("snapshot:3"), "snapshot-3");
+  assert.equal(testSeedName("preview:gemiddeld:1"), "preview-gemiddeld-1");
+  assert.equal(testSeedName("preview:gemiddeld:10"), "preview-gemiddeld-10");
   assert.equal(testSeedName("a:b:c"), "a-b-c");
   assert.equal(testSeedName("zonder"), "zonder");
 });
@@ -97,19 +135,21 @@ test("UI-PREVIEW: elke testseed heeft een eigen paginanaam, zonder dubbele punt,
 
 // --- Wat de build van generate overneemt -------------------------------------------------
 
-test('G-3: generateTestPuzzle roept generate één keer aan, met de seed en "makkelijk", en geeft de goedgekeurde puzzel, zijn oplossing en de poging door (UI-PREVIEW, D-1)', () => {
-  const calls: unknown[][] = [];
-  const earlier: RejectedAttempt[] = [{ seed: "preview:7", candidate: true, reasons: [{ rule: "V-MINIMAL", message: "afgekeurd" }] }];
-  const result = published(2, earlier);
-  const generated = generateTestPuzzle("preview:7", (...args) => {
-    calls.push(args);
-    return result;
+for (const [seed, difficulty] of [["preview:7", "makkelijk"], ["preview:gemiddeld:7", "gemiddeld"]] as const) {
+  test(`G-3: generateTestPuzzle roept generate voor ${JSON.stringify(seed)} één keer aan, met de seed en ${JSON.stringify(difficulty)}, en geeft de goedgekeurde puzzel, zijn oplossing en de poging door (UI-PREVIEW, D-1)`, () => {
+    const calls: unknown[][] = [];
+    const earlier: RejectedAttempt[] = [{ seed, candidate: true, reasons: [{ rule: "V-MINIMAL", message: "afgekeurd" }] }];
+    const result = published(2, earlier);
+    const generated = generateTestPuzzle(seed, (...args) => {
+      calls.push(args);
+      return result;
+    });
+    assert.deepEqual(calls, [[seed, difficulty]]);
+    assert.equal(generated.seed, seed);
+    assert.equal(generated.published, result);
+    assert.deepEqual(generated.rejected, earlier);
   });
-  assert.deepEqual(calls, [["preview:7", "makkelijk"]]);
-  assert.equal(generated.seed, "preview:7");
-  assert.equal(generated.published, result);
-  assert.deepEqual(generated.rejected, earlier);
-});
+}
 
 test("G-3: heeft generate na het maximum aantal pogingen geen goedgekeurde puzzel, dan is er geen puzzel en zijn de afgekeurde pogingen bekend, ook een poging zonder puzzel (besluiten V54 en V60)", () => {
   const generated = generateTestPuzzle("preview:3", (seed) => {
