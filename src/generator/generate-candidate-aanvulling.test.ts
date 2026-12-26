@@ -40,12 +40,18 @@ function seedsOf(prefix: string, count: number): string[] {
   return Array.from({ length: count }, (_, index) => `${prefix}:${index + 1}`);
 }
 
+/**
+ * Het aantal seeds per rastergrootte. Bij 40 seeds mag de opbrengsttest hieronder 4 seeds zonder
+ * kandidaat hebben: een opbrengst van rond de 97% (gemeten op 200 seeds per rastergrootte) valt
+ * dan niet door toeval onder de grens van 90%, en een echte daling wel.
+ */
+const SEEDS_PER_SIZE = 40;
+
 /** Per rastergrootte een eigen reeks seeds, anders dan die van generate-candidate.test.ts. */
-const BY_SIZE = [
-  { size: 4, seeds: seedsOf("6c-aanv-4", 40) },
-  { size: 5, seeds: seedsOf("6c-aanv-5", 12) },
-  { size: 6, seeds: seedsOf("6c-aanv-6", 10) },
-].map(({ size, seeds }) => ({ size, seeds, ...candidatesOf(seeds, { size }) }));
+const BY_SIZE = [4, 5, 6].map((size) => {
+  const seeds = seedsOf(`6c-aanv-${size}`, SEEDS_PER_SIZE);
+  return { size, seeds, ...candidatesOf(seeds, { size }) };
+});
 
 /** Elke clue van een verdachte en elke globale clue van de puzzel, met zijn plek. */
 function clueRefs(puzzle: Puzzle): Array<{ ref: ClueRef; clue: Clue }> {
