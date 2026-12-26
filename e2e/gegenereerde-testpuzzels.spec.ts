@@ -1,5 +1,7 @@
-import { TEST_SEEDS } from "../src/generated-test-puzzles.js";
-import { serializePuzzle, type Cell } from "../src/model/puzzle.js";
+import { readFileSync } from "node:fs";
+import { MEDIUM_PREVIEW_SEEDS, TEST_SEEDS } from "../src/generated-test-puzzles.js";
+import { parsePuzzle, serializePuzzle, type Cell } from "../src/model/puzzle.js";
+import { parseSolution } from "../src/model/solution.js";
 import { generate, type Published } from "../src/publish/generate.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { testSeedUrl } from "./testpuzzels.js";
@@ -7,13 +9,16 @@ import { testSeedUrl } from "./testpuzzels.js";
 /*
  * De gegenereerde testpuzzels op de preview (story F2d; spec UI-PREVIEW, UI-INDEX, UI-HEAD,
  * G-1, G-4; besluit V58): naast de golden fixtures heeft de preview een pagina per testseed,
- * met de puzzel die `generate(seed, "makkelijk")` uit die seed maakt. De titel is de seed; de
+ * met de puzzel die `generate(seed, "makkelijk")` uit die seed maakt, of, bij een seed die begint
+ * met "preview:gemiddeld:", `generate(seed, "gemiddeld")` (besluit V86). De titel is de seed; de
  * pagina staat onder de naam van de seed met een streepje in plaats van een dubbele punt
  * ("preview:1" op /testpuzzels/preview-1.html).
  *
  * De tests maken de puzzel van "preview:1" zelf nog een keer met de generator en vergelijken
  * die met wat de geteste site toont. In CI is dat een preview-build van dezelfde commit (besluit V82):
- * de build daar en de test hier komen dus uit dezelfde seed op dezelfde puzzel uit (G-1).
+ * de build daar en de test hier komen dus uit dezelfde seed op dezelfde puzzel uit (G-1). Van
+ * "preview:gemiddeld:1" lezen ze de vaste snapshot (src/fixtures/snapshots/): een gemiddelde
+ * puzzel maken duurt te lang voor een test in de browser.
  *
  * "Controleer oplossing" (UI-CHECK) bestaat nog niet (story F4): dat een met de hand
  * geplaatste oplossing als "Opgelost." wordt gemeld, is hier dus nog niet te testen.
@@ -21,12 +26,23 @@ import { testSeedUrl } from "./testpuzzels.js";
 const SEED = "preview:1";
 const SHOW_SOLUTION = "Toon oplossing (alleen preview)";
 const NOT_PLACED = "Nog niet geplaatst";
+const MEDIUM_SEED = "preview:gemiddeld:1";
+const START_AGAIN = "Begin opnieuw (alleen preview)";
 
 /** De puzzel en de oplossing van "preview:1", één keer per worker gemaakt. */
 let made: Published | undefined;
 function preview1(): Published {
   made ??= generate(SEED, "makkelijk");
   return made;
+}
+
+/** De puzzel en de oplossing van "preview:gemiddeld:1", uit de vaste snapshot van de generatortests. */
+function mediumSnapshot(): Pick<Published, "puzzle" | "solution"> {
+  const read = (suffix: string): string => readFileSync(new URL(`../src/fixtures/snapshots/preview-gemiddeld-1${suffix}`, import.meta.url), "utf8");
+  const puzzle = parsePuzzle(read(".puzzle.json"));
+  const solution = parseSolution(read(".solution.json"));
+  if (!puzzle.ok || !solution.ok) throw new Error(`de snapshot van ${MEDIUM_SEED} is niet in te lezen`);
+  return { puzzle: puzzle.value, solution: solution.value };
 }
 
 /** UI-COORD: hoe cel `[r, c]` voor de speler heet. */
@@ -58,7 +74,7 @@ async function open(page: Page, seed: string): Promise<void> {
 }
 
 /** Verwacht dat elke persoon op zijn cel uit de oplossing staat, en dat zijn kaart die cel toont. */
-async function expectSolved(page: Page, { puzzle, solution }: Published): Promise<void> {
+async function expectSolved(page: Page, { puzzle, solution }: Pick<Published, "puzzle" | "solution">): Promise<void> {
   await expect(page.locator(".board .chip")).toHaveCount(puzzle.size);
   for (const { name } of puzzle.persons) {
     const at = solution.placements[name];
@@ -120,12 +136,39 @@ test('UI-PLACE: de gegenereerde testpuzzel "preview:1" is met de hand te spelen:
   await expectSolved(page, published);
 });
 
-test('UI-PREVIEW: elke testseed heeft op de preview een pagina met de seed als titel, een bord van 6 × 6 en precies één knop "Toon oplossing (alleen preview)", die alle zes personen op het bord zet', async ({ page }) => {
-  expect(TEST_SEEDS).toHaveLength(13);
+test('UI-PREVIEW: de link van "preview:gemiddeld:1" op de startpagina van de preview opent een pagina met de seed als titel, de graad "Gemiddeld" en "6 × 6"; "Toon oplossing (alleen preview)" zet de oplossing op het bord en "Begin opnieuw (alleen preview)" haalt haar weer weg (UI-HEAD, UI-INDEX, UI-RESTART, besluit V86)', async ({ page }) => {
+  const published = mediumSnapshot();
+  await page.goto("/");
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => candidate.request().isNavigationRequest()),
+    page.getByRole("link", { name: MEDIUM_SEED, exact: true }).click(),
+  ]);
+  expect(response.status()).toBe(200);
+  expect(new URL(page.url()).pathname).toBe("/testpuzzels/preview-gemiddeld-1.html");
+
+  await expect(page).toHaveTitle(`${MEDIUM_SEED} · Daily Murdoku`);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("heading", { level: 1, name: MEDIUM_SEED, exact: true })).toBeVisible();
+  for (const text of ["Gemiddeld", "6 × 6"]) await expect(header.getByText(text, { exact: true })).toBeVisible();
+  expect(await page.locator("#puzzle-data").textContent()).toBe(serializePuzzle(published.puzzle));
+
+  await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
+  await expectSolved(page, published);
+
+  await page.getByRole("button", { name: START_AGAIN, exact: true }).click();
+  await expect(page.locator(".board .chip")).toHaveCount(0);
+  await expect(page.getByText(NOT_PLACED)).toHaveCount(6);
+});
+
+test('UI-PREVIEW: elke testseed heeft op de preview een pagina met de seed als titel, een bord van 6 × 6, de graad van zijn seed (UI-HEAD), precies één knop "Begin opnieuw (alleen preview)" en precies één knop "Toon oplossing (alleen preview)", die alle zes personen op het bord zet', async ({ page }) => {
+  expect(TEST_SEEDS).toHaveLength(23);
   for (const seed of TEST_SEEDS) {
     await open(page, seed);
     await expect(page.getByRole("heading", { level: 1 }), seed).toHaveText(seed);
+    const level = MEDIUM_PREVIEW_SEEDS.includes(seed) ? "Gemiddeld" : "Makkelijk";
+    await expect(page.getByRole("banner").getByText(level, { exact: true }), seed).toBeVisible();
     await expect(page.locator(".board").getByRole("button"), seed).toHaveCount(36);
+    await expect(page.getByRole("button", { name: START_AGAIN, exact: true }), seed).toHaveCount(1);
     await expect(page.getByRole("button", { name: SHOW_SOLUTION, exact: true }), seed).toHaveCount(1);
     await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
     await expect(page.locator(".board .chip"), seed).toHaveCount(6);
