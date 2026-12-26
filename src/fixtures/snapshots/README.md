@@ -13,7 +13,8 @@ Per seed staan hier twee bestanden. De naam is de seed met `-` in plaats van `:`
 
 De seeds staan in `src/publish/snapshot-seeds.ts`: `SNAPSHOT_SEEDS` voor `makkelijk` en `MEDIUM_SNAPSHOT_SEEDS` voor
 `gemiddeld` (besluit V86). Het zijn **testseeds** (UI-PREVIEW). Een preview-build toont de puzzels van
-`SNAPSHOT_SEEDS`, in de volgorde van die lijst (UI-INDEX). Een seed die begint met
+`SNAPSHOT_SEEDS`, in de volgorde van die lijst, en die van `MEDIUM_SNAPSHOT_SEEDS` op hun plek in de reeks
+`preview:gemiddeld:1` tot en met `preview:gemiddeld:10` (UI-INDEX). Een seed die begint met
 `"daily-murdoku:"` hoort er nooit bij (besluit V65): zo komt de oplossing van een echte puzzel van de dag nooit in de
 repo of op een site (G-4).
 

@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TEST_SEEDS, type Generate } from "./generated-test-puzzles.js";
+import { MEDIUM_PREVIEW_SEEDS, TEST_SEEDS, type Generate } from "./generated-test-puzzles.js";
 import { serializePuzzle } from "./model/puzzle.js";
 import { serializeSolution } from "./model/solution.js";
 import { PublicationError, type Published, type RejectedAttempt } from "./publish/generate.js";
@@ -17,8 +17,9 @@ import { FONT_DIR, FONTS } from "./ui/fonts.js";
 /*
  * De gegenereerde testpuzzels in de build (story F2d; spec UI-PREVIEW, UI-INDEX, UI-HEAD,
  * UI-BUILD, G-1, G-3, G-4; besluiten V58, V59, V60 en V65). Een preview-build maakt naast de
- * golden fixtures een pagina per testseed, uit `generate(seed, "makkelijk")`; een
- * productiebuild roept `generate` niet aan.
+ * golden fixtures een pagina per testseed, uit `generate(seed, "makkelijk")` of, bij een seed die
+ * begint met "preview:gemiddeld:", uit `generate(seed, "gemiddeld")` (story #146, besluit V86);
+ * een productiebuild roept `generate` niet aan.
  *
  * De tests geven de build een vervangende `generate` mee: die kost geen tijd en kan een
  * afkeuring of een bug nadoen. De echte generator draait één keer, via het script, in
@@ -75,7 +76,20 @@ const SEED_PAGES: Record<string, string> = {
   "preview:8": "testpuzzels/preview-8.html",
   "preview:9": "testpuzzels/preview-9.html",
   "preview:10": "testpuzzels/preview-10.html",
+  "preview:gemiddeld:1": "testpuzzels/preview-gemiddeld-1.html",
+  "preview:gemiddeld:2": "testpuzzels/preview-gemiddeld-2.html",
+  "preview:gemiddeld:3": "testpuzzels/preview-gemiddeld-3.html",
+  "preview:gemiddeld:4": "testpuzzels/preview-gemiddeld-4.html",
+  "preview:gemiddeld:5": "testpuzzels/preview-gemiddeld-5.html",
+  "preview:gemiddeld:6": "testpuzzels/preview-gemiddeld-6.html",
+  "preview:gemiddeld:7": "testpuzzels/preview-gemiddeld-7.html",
+  "preview:gemiddeld:8": "testpuzzels/preview-gemiddeld-8.html",
+  "preview:gemiddeld:9": "testpuzzels/preview-gemiddeld-9.html",
+  "preview:gemiddeld:10": "testpuzzels/preview-gemiddeld-10.html",
 };
+
+/** UI-PREVIEW: de aanroepen van `generate` voor deze seeds: de graad volgt uit het begin van de seed (besluit V86). */
+const callsFor = (seeds: readonly string[]): Array<[string, string]> => seeds.map((seed) => [seed, seed.startsWith("preview:gemiddeld:") ? "gemiddeld" : "makkelijk"]);
 
 function tempDir(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), "daily-murdoku-gegenereerd-"));
@@ -167,14 +181,15 @@ const REJECTED: RejectedAttempt[] = [
 
 // --- Preview-build: een pagina per testseed ----------------------------------------------
 
-test('UI-PREVIEW: een preview-build heeft naast de golden fixtures een pagina per testseed, met de puzzel en de oplossing uit generate(seed, "makkelijk") en de seed als titel (UI-HEAD, besluit V58)', async (t) => {
+test('UI-PREVIEW: een preview-build heeft naast de golden fixtures een pagina per testseed, met de puzzel en de oplossing uit generate(seed, "makkelijk") of, bij "preview:gemiddeld:1" tot en met "preview:gemiddeld:10", generate(seed, "gemiddeld"), en de seed als titel (UI-HEAD, besluiten V58 en V86)', async (t) => {
   const { generate: fake, calls, published } = await stub();
   const outDir = tempDir(t);
   const result = await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
 
-  // Elke testseed één keer, in de volgorde van de testseeds, en alleen als "makkelijk" (D-1).
-  assert.deepEqual(calls, TEST_SEEDS.map((seed) => [seed, "makkelijk"]));
-  assert.equal(TEST_SEEDS.length, 13);
+  // Elke testseed één keer, in de volgorde van de testseeds, met zijn eigen graad (D-1).
+  assert.deepEqual(calls, callsFor(TEST_SEEDS));
+  assert.equal(calls.filter(([, difficulty]) => difficulty === "gemiddeld").length, 10);
+  assert.equal(TEST_SEEDS.length, 23);
 
   assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage), ...TEST_SEEDS.map(seedPage)].sort());
   assert.deepEqual([...result.files].sort(), filesIn(outDir));
@@ -184,6 +199,8 @@ test('UI-PREVIEW: een preview-build heeft naast de golden fixtures een pagina pe
     assert.equal(html, renderPuzzlePage(seed, puzzle, solution), seed);
     assert.ok(html.includes(`<h1 class="puzzle-title">${seed}</h1>`), seed);
     assert.equal(jsonData(html, "puzzle-data"), serializePuzzle(puzzle).replaceAll("<", "\\u003c"), seed);
+    // UI-RESTART: ook "Begin opnieuw (alleen preview)".
+    assert.equal(html.match(/<button type="button" class="restart-puzzle">Begin opnieuw \(alleen preview\)<\/button>/g)?.length, 1, seed);
     // "Toon oplossing (alleen preview)" staat ook bij een gegenereerde testpuzzel (G-4, besluit V58).
     assert.equal(html.match(/<button type="button" class="show-solution">Toon oplossing \(alleen preview\)<\/button>/g)?.length, 1, seed);
     assert.equal(jsonData(html, "solution-data"), serializeSolution(solution).replaceAll("<", "\\u003c"), seed);
@@ -230,6 +247,16 @@ test("UI-INDEX: de startpagina van een preview-build toont eerst de golden fixtu
     "preview:8",
     "preview:9",
     "preview:10",
+    "preview:gemiddeld:1",
+    "preview:gemiddeld:2",
+    "preview:gemiddeld:3",
+    "preview:gemiddeld:4",
+    "preview:gemiddeld:5",
+    "preview:gemiddeld:6",
+    "preview:gemiddeld:7",
+    "preview:gemiddeld:8",
+    "preview:gemiddeld:9",
+    "preview:gemiddeld:10",
   ]);
   for (const [href, text] of found) {
     assert.ok(existsSync(join(outDir, decodeURIComponent(href))), `${href} wijst naar een pagina die er niet is`);
@@ -277,7 +304,7 @@ test("G-4: een productiebuild in een map waar een preview-build met testseeds st
   const { generate: fake, calls } = await stub();
   const outDir = tempDir(t);
   await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
-  assert.ok(existsSync(join(outDir, seedPage("preview:1"))));
+  for (const seed of ["preview:1", ...MEDIUM_PREVIEW_SEEDS]) assert.ok(existsSync(join(outDir, seedPage(seed))), seed);
   calls.length = 0;
 
   await buildSite({ vercelEnv: "production", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
@@ -316,7 +343,7 @@ test('UI-INDEX: heeft generate voor "preview:3" geen goedgekeurde puzzel (G-3), 
 
   // Geen pagina voor "preview:3"; alle andere testseeds en alle golden fixtures wel.
   const others = TEST_SEEDS.filter((seed) => seed !== "preview:3");
-  assert.equal(others.length, 12);
+  assert.equal(others.length, 22);
   assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage), ...others.map(seedPage)].sort());
   for (const seed of others) {
     const { puzzle, solution } = published.get(seed) ?? assert.fail(seed);
@@ -348,6 +375,32 @@ test('UI-INDEX: heeft generate voor "preview:3" geen goedgekeurde puzzel (G-3), 
   assert.equal(report?.rejected, 3);
 });
 
+test('UI-INDEX: heeft generate voor "preview:gemiddeld:3" geen goedgekeurde puzzel (G-3), dan slaagt de preview-build: "Geen puzzel" met de regel-ID\'s per poging staat bij die seed, en de andere testpuzzels staan er gewoon (besluiten V60 en V86)', async (t) => {
+  const failed = "preview:gemiddeld:3";
+  const { generate: fake, published } = await stub({
+    [failed]: () => {
+      throw new PublicationError(failed, REJECTED);
+    },
+  });
+  const outDir = tempDir(t);
+  await buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate: fake });
+
+  const others = TEST_SEEDS.filter((seed) => seed !== failed);
+  assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage), ...others.map(seedPage)].sort());
+  for (const seed of others) {
+    const { puzzle, solution } = published.get(seed) ?? assert.fail(seed);
+    assert.equal(read(outDir, seedPage(seed)), renderPuzzlePage(seed, puzzle, solution), seed);
+  }
+  const index = read(outDir, "index.html");
+  assert.deepEqual(links(index).map(([, text]) => text), [...GOLDEN_NAMES, ...others]);
+  const item = /<li>preview:gemiddeld:3: Geen puzzel[\s\S]*?<\/ol>/.exec(index)?.[0] ?? assert.fail("geen regel voor de seed zonder puzzel");
+  assert.ok(index.indexOf(">preview:gemiddeld:2</a>") < index.indexOf(item) && index.indexOf(item) < index.indexOf(">preview:gemiddeld:4</a>"));
+  assert.deepEqual(
+    [...item.matchAll(/<li>([^<]*)<\/li>/g)].map((match) => match[1]),
+    ["V-UNIQUE, V-MINIMAL", "D-3: met de kandidaatclues is geen puzzel gevonden", "S-3"],
+  );
+});
+
 test("UI-INDEX: heeft generate voor geen enkele testseed een goedgekeurde puzzel, dan slaagt de preview-build met alleen de pagina's van de golden fixtures", async (t) => {
   const { generate: dailyOnly } = await stub();
   const outDir = tempDir(t);
@@ -364,7 +417,7 @@ test("UI-INDEX: heeft generate voor geen enkele testseed een goedgekeurde puzzel
   assert.deepEqual(pagesIn(outDir), ["gemiddeld/index.html", "index.html", RULES_PAGE_PATH, ...GOLDEN_NAMES.map(goldenPage)]);
   const index = read(outDir, "index.html");
   assert.deepEqual(links(index).map(([, text]) => text), GOLDEN_NAMES);
-  assert.equal(index.match(/Geen puzzel/g)?.length, 13);
+  assert.equal(index.match(/Geen puzzel/g)?.length, TEST_SEEDS.length);
   for (const seed of TEST_SEEDS) assert.ok(index.includes(`<li>${seed}: Geen puzzel`), seed);
 });
 
@@ -375,17 +428,17 @@ const BUGS: Array<[what: string, thrown: unknown, text: string]> = [
   ["een fout met regel-ID G-3 die geen afkeuring van generate is", Object.assign(new Error("G-3: iets anders"), { rule: "G-3" }), "G-3: iets anders"],
 ];
 
-for (const [what, thrown, text] of BUGS) {
-  test(`UI-INDEX: alleen een afkeuring van G-3 geeft "Geen puzzel": ${what} bij "preview:3" laat de preview-build falen met de seed en de foutmelding, en de build schrijft niets`, async (t) => {
+for (const [seed, what, thrown, text] of [...BUGS.map((bug) => ["preview:3", ...bug] as const), ...BUGS.map((bug) => ["preview:gemiddeld:2", ...bug] as const)]) {
+  test(`UI-INDEX: alleen een afkeuring van G-3 geeft "Geen puzzel": ${what} bij ${JSON.stringify(seed)} laat de preview-build falen met de seed en de foutmelding, en de build schrijft niets (besluit V79)`, async (t) => {
     const { generate: fake } = await stub({
-      "preview:3": () => {
+      [seed]: () => {
         throw thrown;
       },
     });
     const outDir = tempDir(t);
     await assert.rejects(buildSite({ vercelEnv: "preview", outDir, fixtureDir: GOLDEN_DIR, generate: fake }), (error) => {
       assert.ok(error instanceof Error);
-      assert.ok(error.message.includes('"preview:3"'), error.message);
+      assert.ok(error.message.includes(JSON.stringify(seed)), error.message);
       assert.ok(error.message.includes(text), error.message);
       assert.equal(error.cause, thrown);
       return true;
