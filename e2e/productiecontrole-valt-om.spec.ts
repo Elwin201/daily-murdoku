@@ -303,7 +303,8 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
     const { result, fake } = await against(
       TITLE_LINK,
       undefined,
-      (path, body) => (path.endsWith("/daily-screen.js") ? body.replace("RULES_HREF_FROM_START = `", "RULES_HREF_FROM_START = `/") : body),
+      // De browsercode neemt het adres over uit de link die de build op de pagina zette (src/ui/daily.ts).
+      (path, body) => (path === PREFIX ? body.replace('href="spelregels/"', 'href="/spelregels/"') : body),
     );
     expectOnlyFailure(result, TITLE_LINK);
     // De link op de pagina is echt veranderd: zonder die verandering zou de controle slagen.
