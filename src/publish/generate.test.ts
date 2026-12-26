@@ -10,7 +10,7 @@ import { loadGoldenFixtures, type GoldenFixture } from "../verifier/golden-fixtu
 import { publicationErrors } from "../verifier/publication.js";
 import { REQUIREMENTS, verifyPuzzle } from "../verifier/verify.js";
 import { DEFAULT_MAX_ATTEMPTS, generate, PublicationError, type RejectedAttempt } from "./generate.js";
-import { SNAPSHOT_SEEDS, snapshotName } from "./snapshot-seeds.js";
+import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS, snapshotName } from "./snapshot-seeds.js";
 
 /*
  * Story 6d: generate(seed, difficulty, options?) geeft alleen een puzzel terug die de
@@ -198,39 +198,74 @@ test("D-1: een kandidaat met difficulty moeilijk wordt bij elke poging afgekeurd
   }
 });
 
-test("V-DIFFICULTY: een kandidaat met difficulty gemiddeld die de denkstappen met twee clues al oplossen, wordt bij elke poging afgekeurd (D-5)", () => {
-  const medium = candidateOf("landhuis-6x6");
-  assert.ok(medium.ok);
-  medium.puzzle.difficulty = "gemiddeld";
-  const { candidate } = scripted(medium);
-  const error = failureOf(() => generate("s", "makkelijk", { candidate, maxAttempts: 3 }));
-  assert.equal(error.rejected.length, 3);
-  for (const attempt of error.rejected) {
-    assert.deepEqual(rulesOf(attempt), ["V-DIFFICULTY", "V-MINIMAL"], attempt.seed);
+/** landhuis-6x6 als gemiddelde puzzel: de denkstappen met hoogstens twee clues lossen hem al op (D-5). */
+function tooEasyCandidate(): CandidateResult {
+  const candidate = candidateOf("landhuis-6x6");
+  assert.ok(candidate.ok);
+  candidate.puzzle.difficulty = "gemiddeld";
+  return candidate;
+}
+
+test("V-DIFFICULTY: een gemiddelde kandidaat die de denkstappen met twee clues al oplossen, wordt afgekeurd, en de volgende afgeleide seed volgt (D-5, V53)", () => {
+  const { seeds, candidate } = scripted(tooEasyCandidate(), candidateOf("villa-6x6"));
+  const published = generate("s", "gemiddeld", { candidate });
+  assert.deepEqual(seeds, ["s", "s:1"]);
+  assert.equal(published.attempt, 2);
+  assert.deepEqual(published.puzzle, golden("villa-6x6").puzzle);
+  assert.deepEqual(published.solution, golden("villa-6x6").solution);
+  assert.deepEqual(published.rejected.map(rulesOf), [["V-DIFFICULTY", "V-MINIMAL"]]);
+});
+
+test("S-3: bij gemiddeld vraagt de kruiscontrole de deductie-solver met k = 3, bij makkelijk met k = 2", () => {
+  for (const [difficulty, name, expected] of [
+    ["makkelijk", "landhuis-6x6", 2],
+    ["gemiddeld", "villa-6x6", 3],
+  ] as const) {
+    const ks: number[] = [];
+    generate("s", difficulty, {
+      candidate: () => candidateOf(name),
+      solve: (puzzle, k) => {
+        ks.push(k);
+        return solve(puzzle, k);
+      },
+    });
+    assert.deepEqual(ks, [expected], difficulty);
   }
 });
 
-test("D-1: generate met gemiddeld of moeilijk geeft een fout met regel-ID D-1, zonder een poging te doen", () => {
-  for (const difficulty of ["gemiddeld", "moeilijk"] as const) {
-    const { seeds, candidate } = scripted(candidateOf("landhuis-6x6"));
-    assert.throws(
-      () => generate("s", difficulty, { candidate }),
-      (error: unknown) => error instanceof GeneratorError && error.rule === "D-1",
-      difficulty,
-    );
-    assert.deepEqual(seeds, [], difficulty);
+test("D-5: een kandidaat van een andere graad dan gevraagd wordt afgekeurd met regel-ID D-5, ook als hij op zijn eigen graad geldig is", () => {
+  for (const [difficulty, name] of [
+    ["gemiddeld", "landhuis-6x6"],
+    ["makkelijk", "villa-6x6"],
+  ] as const) {
+    const error = failureOf(() => generate("s", difficulty, { candidate: () => candidateOf(name), maxAttempts: 1 }));
+    assert.ok(rulesOf(error.rejected[0]!).includes("D-5"), `${difficulty}: ${rulesOf(error.rejected[0]!).join(", ")}`);
   }
+});
+
+test("D-1: generate met moeilijk geeft een fout met regel-ID D-1, zonder een poging te doen", () => {
+  const { seeds, candidate } = scripted(candidateOf("landhuis-6x6"));
+  assert.throws(
+    () => generate("s", "moeilijk", { candidate }),
+    (error: unknown) => error instanceof GeneratorError && error.rule === "D-1",
+  );
+  assert.deepEqual(seeds, []);
 });
 
 test("D-5: generate geeft de gevraagde graad door aan de kandidaatgenerator", () => {
-  const difficulties: Difficulty[] = [];
-  generate("s", "makkelijk", {
-    candidate: (_seed, difficulty) => {
-      difficulties.push(difficulty);
-      return candidateOf("landhuis-6x6");
-    },
-  });
-  assert.deepEqual(difficulties, ["makkelijk"]);
+  for (const [requested, name] of [
+    ["makkelijk", "landhuis-6x6"],
+    ["gemiddeld", "villa-6x6"],
+  ] as const) {
+    const difficulties: Difficulty[] = [];
+    generate("s", requested, {
+      candidate: (_seed, difficulty) => {
+        difficulties.push(difficulty);
+        return candidateOf(name);
+      },
+    });
+    assert.deepEqual(difficulties, [requested]);
+  }
 });
 
 test("S-3: geeft de deductie-solver een andere oplossing dan de verifier, dan is de puzzel afgekeurd met reden S-3", () => {
@@ -366,25 +401,32 @@ test("G-1: dezelfde seed geeft twee keer een bytegelijke puzzel en oplossing", (
  */
 const SNAPSHOT_DIR = new URL("../../src/fixtures/snapshots/", import.meta.url);
 
-for (const seed of SNAPSHOT_SEEDS) {
-  test(`G-1: generate(${JSON.stringify(seed)}, "makkelijk") is bytegelijk aan de snapshot`, () => {
-    const { puzzle, solution } = generate(seed, "makkelijk");
+/** Elke snapshotseed met zijn graad (UI-PREVIEW, besluit V86). */
+const SNAPSHOTS: ReadonlyArray<readonly [string, Difficulty]> = [
+  ...SNAPSHOT_SEEDS.map((seed) => [seed, "makkelijk"] as const),
+  ...MEDIUM_SNAPSHOT_SEEDS.map((seed) => [seed, "gemiddeld"] as const),
+];
+
+for (const [seed, difficulty] of SNAPSHOTS) {
+  test(`G-1: generate(${JSON.stringify(seed)}, ${JSON.stringify(difficulty)}) is bytegelijk aan de snapshot`, () => {
+    const { puzzle, solution } = generate(seed, difficulty);
     const read = (suffix: string): string => readFileSync(new URL(`${snapshotName(seed)}${suffix}`, SNAPSHOT_DIR), "utf8");
     assert.equal(`${serializePuzzle(puzzle)}\n`, read(".puzzle.json"));
     assert.equal(`${serializeSolution(solution)}\n`, read(".solution.json"));
   });
 }
 
-test("UI-PREVIEW: geen snapshotseed begint met daily-murdoku:, en de lijst is snapshot:1 tot en met snapshot:3", () => {
+test("UI-PREVIEW: geen snapshotseed begint met daily-murdoku:, de makkelijke zijn snapshot:1 tot en met snapshot:3 en de gemiddelde is preview:gemiddeld:1", () => {
   assert.deepEqual([...SNAPSHOT_SEEDS], ["snapshot:1", "snapshot:2", "snapshot:3"]);
-  for (const seed of SNAPSHOT_SEEDS) {
+  assert.deepEqual([...MEDIUM_SNAPSHOT_SEEDS], ["preview:gemiddeld:1"]);
+  for (const [seed] of SNAPSHOTS) {
     assert.equal(seed.startsWith("daily-murdoku:"), false, seed);
   }
 });
 
 test("ALG: elke snapshotseed heeft een eigen bestandsnaam zonder dubbele punt", () => {
-  const names = SNAPSHOT_SEEDS.map(snapshotName);
-  assert.deepEqual(names, ["snapshot-1", "snapshot-2", "snapshot-3"]);
+  const names = SNAPSHOTS.map(([seed]) => snapshotName(seed));
+  assert.deepEqual(names, ["snapshot-1", "snapshot-2", "snapshot-3", "preview-gemiddeld-1"]);
   assert.equal(new Set(names).size, names.length);
 });
 

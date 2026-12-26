@@ -82,22 +82,38 @@ jobs:
       - run: npm run gate:daily
 
   property:
-    name: Property-test (shard ${{ matrix.shard }} van 4)
-    # De volle set van de property-test (spec §7, story 6e): 1000 seeds per N, verdeeld over
-    # vier shards. De job wacht nergens op en de preview-deploy wacht niet op hem; de
+    name: Property-test (shard ${{ matrix.shard }} van 16)
+    # De volle set van de property-test (spec §7, story 6e): 1000 seeds per N bij makkelijk, en bij
+    # gemiddeld 200 bij een pull request en een push, en 1000 in de geplande run en bij een
+    # handmatige start (besluit V86). Elke shard controleert van beide graden een zestiende. Het
+    # aantal shards is gekozen op de geplande run: een gemiddelde seed kost bij N = 6 ongeveer
+    # vijf keer zoveel als een makkelijke, en een shard moet ook op een trage runner ruim binnen
+    # de tijdslimiet blijven. De job wacht nergens op en de preview-deploy wacht niet op hem; de
     # productie-deploy wel.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       # Een rode shard breekt de andere niet af: zo meldt elke shard zijn eigen falende seed.
       fail-fast: false
-      matrix: { shard: [1, 2, 3, 4] }
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
     # Elke shard geeft zijn rapport door onder een eigen naam; property-report voegt ze samen.
     outputs:
       report_1: ${{ steps.report.outputs.report_1 }}
       report_2: ${{ steps.report.outputs.report_2 }}
       report_3: ${{ steps.report.outputs.report_3 }}
       report_4: ${{ steps.report.outputs.report_4 }}
+      report_5: ${{ steps.report.outputs.report_5 }}
+      report_6: ${{ steps.report.outputs.report_6 }}
+      report_7: ${{ steps.report.outputs.report_7 }}
+      report_8: ${{ steps.report.outputs.report_8 }}
+      report_9: ${{ steps.report.outputs.report_9 }}
+      report_10: ${{ steps.report.outputs.report_10 }}
+      report_11: ${{ steps.report.outputs.report_11 }}
+      report_12: ${{ steps.report.outputs.report_12 }}
+      report_13: ${{ steps.report.outputs.report_13 }}
+      report_14: ${{ steps.report.outputs.report_14 }}
+      report_15: ${{ steps.report.outputs.report_15 }}
+      report_16: ${{ steps.report.outputs.report_16 }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -110,7 +126,8 @@ jobs:
       - run: npm run test:property
         env:
           PROPERTY_SEEDS: "1000"
-          PROPERTY_SHARD: ${{ matrix.shard }}/4
+          PROPERTY_SEEDS_GEMIDDELD: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '200' }}
+          PROPERTY_SHARD: ${{ matrix.shard }}/16
           PROPERTY_REPORT: property-report.json
       - id: report
         run: echo "report_${{ matrix.shard }}=$(cat property-report.json)" >> "$GITHUB_OUTPUT"
@@ -118,7 +135,7 @@ jobs:
   property-report:
     name: Property-test (rapport over alle seeds)
     # Wat alleen over de hele set te zeggen is: elk clue-type komt voor, de opbrengst, en de
-    # tijden en het aantal pogingen over alle 1000 seeds per N. Het rapport staat in de log.
+    # tijden en het aantal pogingen over alle seeds, per graad en per N. Het rapport staat in de log.
     needs: [property]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -135,6 +152,18 @@ jobs:
           PROPERTY_REPORT_2: ${{ needs.property.outputs.report_2 }}
           PROPERTY_REPORT_3: ${{ needs.property.outputs.report_3 }}
           PROPERTY_REPORT_4: ${{ needs.property.outputs.report_4 }}
+          PROPERTY_REPORT_5: ${{ needs.property.outputs.report_5 }}
+          PROPERTY_REPORT_6: ${{ needs.property.outputs.report_6 }}
+          PROPERTY_REPORT_7: ${{ needs.property.outputs.report_7 }}
+          PROPERTY_REPORT_8: ${{ needs.property.outputs.report_8 }}
+          PROPERTY_REPORT_9: ${{ needs.property.outputs.report_9 }}
+          PROPERTY_REPORT_10: ${{ needs.property.outputs.report_10 }}
+          PROPERTY_REPORT_11: ${{ needs.property.outputs.report_11 }}
+          PROPERTY_REPORT_12: ${{ needs.property.outputs.report_12 }}
+          PROPERTY_REPORT_13: ${{ needs.property.outputs.report_13 }}
+          PROPERTY_REPORT_14: ${{ needs.property.outputs.report_14 }}
+          PROPERTY_REPORT_15: ${{ needs.property.outputs.report_15 }}
+          PROPERTY_REPORT_16: ${{ needs.property.outputs.report_16 }}
 
   deploy-preview:
     name: Deploy preview (Vercel)

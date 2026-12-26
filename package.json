@@ -7,7 +7,7 @@
     "build:preview": "VERCEL_ENV=preview npm run build",
     "serve": "node dist/serve-site.js",
     "test": "tsc && node --test dist/",
-    "test:property": "tsc && PROPERTY_SEEDS=${PROPERTY_SEEDS:-1000} node --test dist/property/generator-property.test.js",
+    "test:property": "tsc && PROPERTY_SEEDS=${PROPERTY_SEEDS:-1000} PROPERTY_SEEDS_GEMIDDELD=${PROPERTY_SEEDS_GEMIDDELD:-200} node --test dist/property/generator-property.test.js",
     "property:report": "tsc && node dist/property/report.js",
     "test:property:local": "tsc && node dist/property/run-local.js",
     "gate:daily": "tsc && node dist/run-daily-gate.js",

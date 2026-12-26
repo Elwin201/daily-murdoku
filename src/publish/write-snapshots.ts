@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { serializePuzzle } from "../model/puzzle.js";
 import { serializeSolution } from "../model/solution.js";
 import { generate } from "./generate.js";
-import { SNAPSHOT_SEEDS, snapshotName } from "./snapshot-seeds.js";
+import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS, snapshotName } from "./snapshot-seeds.js";
 
 /*
  * Schrijft de puzzelsnapshots (spec §7, Determinisme) opnieuw naar src/fixtures/snapshots/:
@@ -15,8 +15,11 @@ import { SNAPSHOT_SEEDS, snapshotName } from "./snapshot-seeds.js";
 const SNAPSHOT_DIR = new URL("../../src/fixtures/snapshots/", import.meta.url);
 
 mkdirSync(SNAPSHOT_DIR, { recursive: true });
-for (const seed of SNAPSHOT_SEEDS) {
-  const { puzzle, solution, attempt } = generate(seed, "makkelijk");
+for (const [seed, difficulty] of [
+  ...SNAPSHOT_SEEDS.map((easy) => [easy, "makkelijk"] as const),
+  ...MEDIUM_SNAPSHOT_SEEDS.map((medium) => [medium, "gemiddeld"] as const),
+]) {
+  const { puzzle, solution, attempt } = generate(seed, difficulty);
   const name = snapshotName(seed);
   writeFileSync(new URL(`${name}.puzzle.json`, SNAPSHOT_DIR), `${serializePuzzle(puzzle)}\n`);
   writeFileSync(new URL(`${name}.solution.json`, SNAPSHOT_DIR), `${serializeSolution(solution)}\n`);

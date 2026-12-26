@@ -4,6 +4,7 @@ import { generateCandidate } from "../generator/generate-candidate.js";
 import { CANDIDATE_CLUE_TYPES } from "../generator/candidate-clues.js";
 import { MAX_SIZE, MIN_SIZE } from "../generator/params.js";
 import {
+  PROPERTY_DIFFICULTIES,
   PropertyFailure,
   checkProperty,
   checkSeeds,
@@ -117,7 +118,7 @@ test("ALG: een falende seed staat in de melding als JSON-tekst, ook een lastige 
     }
     assert.ok(failure instanceof PropertyFailure, JSON.stringify(seed.slice(0, 20)));
     assert.equal(failure.seed, seed);
-    const quoted = /^ {2}seed (".*") bij N = 4, fast-check-seed 1$/m.exec(failure.message);
+    const quoted = /^ {2}seed (".*") bij N = 4 \(makkelijk\), fast-check-seed 1$/m.exec(failure.message);
     assert.ok(quoted?.[1] !== undefined, failure.message.slice(0, 300));
     const quote: string = quoted[1];
     assert.equal(JSON.parse(quote), seed);
@@ -131,12 +132,13 @@ test("ALG: een falende seed staat in de melding als JSON-tekst, ook een lastige 
   }
 });
 
-test("ALG: de lijst regressieseeds is goed gevormd: elke seed met een rastergrootte die de generator accepteert, zonder dubbelen en niet uit G-2", () => {
-  const keys = REGRESSION_SEEDS.map(({ seed, size }) => JSON.stringify([seed, size]));
+test("ALG: de lijst regressieseeds is goed gevormd: elke seed met een rastergrootte en een graad die de generator accepteert, zonder dubbelen en niet uit G-2", () => {
+  const keys = REGRESSION_SEEDS.map(({ seed, size, difficulty }) => JSON.stringify([seed, size, difficulty]));
   assert.equal(new Set(keys).size, keys.length);
-  for (const { seed, size } of REGRESSION_SEEDS) {
+  for (const { seed, size, difficulty } of REGRESSION_SEEDS) {
     assert.equal(typeof seed, "string");
     assert.ok(Number.isInteger(size) && size >= MIN_SIZE && size <= MAX_SIZE, `${JSON.stringify(seed)}: N = ${size}`);
+    assert.ok(PROPERTY_DIFFICULTIES.includes(difficulty), `${JSON.stringify(seed)}: ${difficulty}`);
     assert.ok(!seed.startsWith(TESTSEED_PREFIX), JSON.stringify(seed));
   }
 });
@@ -145,6 +147,7 @@ test("ALG: de lijst regressieseeds is goed gevormd: elke seed met een rastergroo
 
 function report(size: number, fields: Partial<PropertyReport> = {}): PropertyReport {
   return {
+    difficulty: "makkelijk",
     size,
     seeds: 250,
     candidates: 250,
@@ -163,6 +166,7 @@ function report(size: number, fields: Partial<PropertyReport> = {}): PropertyRep
 
 function shards(parts: Array<(size: number) => PropertyReport>): ShardReport[] {
   return parts.map((part, index) => ({
+    difficulty: "makkelijk",
     seeds: 1000,
     fastCheckSeed: 7,
     shard: { index: index + 1, count: parts.length },
@@ -170,13 +174,21 @@ function shards(parts: Array<(size: number) => PropertyReport>): ShardReport[] {
   }));
 }
 
-test("ALG: yieldProblem telt exact, voor elk aantal seeds: minstens 80% slaagt, één minder niet, ook waar 0,8 × seeds geen geheel getal is", () => {
+test("ALG: yieldProblem telt exact, voor elk aantal seeds: minstens 80% (makkelijk) of 70% (gemiddeld) slaagt, één minder niet, ook waar 0,8 × seeds geen geheel getal is", () => {
   for (let seeds = 1; seeds <= 2000; seeds++) {
     const needed = Math.floor((4 * seeds + 4) / 5);
     assert.equal(yieldProblem(report(6, { seeds, candidates: needed })), undefined, `${needed} van ${seeds}`);
     if (needed > 0) {
-      assert.match(yieldProblem(report(6, { seeds, candidates: needed - 1 })) ?? "", /^ALG: bij N = 6 geven /, `${needed - 1} van ${seeds}`);
+      assert.match(yieldProblem(report(6, { seeds, candidates: needed - 1 })) ?? "", /^ALG: bij N = 6 \(makkelijk\) geven /, `${needed - 1} van ${seeds}`);
     }
+    // Bij gemiddeld ligt de grens op 70%.
+    const neededMedium = Math.floor((7 * seeds + 9) / 10);
+    assert.equal(yieldProblem(report(4, { difficulty: "gemiddeld", seeds, candidates: neededMedium })), undefined, `${neededMedium} van ${seeds}`);
+    assert.match(
+      yieldProblem(report(4, { difficulty: "gemiddeld", seeds, candidates: neededMedium - 1 })) ?? "",
+      /^ALG: bij N = 4 \(gemiddeld\) geven .* minder dan 70%$/,
+      `${neededMedium - 1} van ${seeds}`,
+    );
   }
 });
 
@@ -187,7 +199,7 @@ test("ALG: een generator die nooit een kandidaat geeft, laat geen eigenschap fal
     assert.equal(result.seeds, 5);
     assert.equal(result.candidates, 0);
     assert.deepEqual(result.verifyMs, []);
-    assert.equal(yieldProblem(result), `ALG: bij N = ${size} geven 0 van de 5 seeds bij de eerste poging een kandidaat; dat is minder dan 80%`);
+    assert.equal(yieldProblem(result), `ALG: bij N = ${size} (makkelijk) geven 0 van de 5 seeds bij de eerste poging een kandidaat; dat is minder dan 80%`);
   }
 });
 
@@ -200,16 +212,16 @@ test("ALG: de opbrengst telt over alle shards samen, per N: één zwakke shard g
   );
   // Overal 199 van 250: 796 van 1000.
   assert.deepEqual(setProblems(set([1, 2, 3, 4].map(() => (size: number) => report(size, { candidates: 199 })))), [
-    "ALG: bij N = 4 geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
-    "ALG: bij N = 5 geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
-    "ALG: bij N = 6 geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+    "ALG: bij N = 4 (makkelijk) geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+    "ALG: bij N = 5 (makkelijk) geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+    "ALG: bij N = 6 (makkelijk) geven 796 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
   ]);
   // De eis geldt per N: alleen N = 5 zakt.
   const onlyFive = set(
     [1, 2, 3, 4].map(() => (size: number) => report(size, size === 5 ? { candidates: 100 } : {})),
   );
   assert.deepEqual(setProblems(onlyFive), [
-    "ALG: bij N = 5 geven 400 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
+    "ALG: bij N = 5 (makkelijk) geven 400 van de 1000 seeds bij de eerste poging een kandidaat; dat is minder dan 80%",
   ]);
 });
 
@@ -229,6 +241,6 @@ test("D-3: de dekking van de clue-typen telt over alle shards samen: een type da
   // In geen enkele shard.
   const none = shards([1, 2, 3, 4].map(() => (size: number) => without("C-ALONE-WITH", size)));
   assert.deepEqual(setProblems(mergeShardReports(none)), [
-    "D-3: in de 1000 kandidaten van N = 6 komt niet elk clue-type uit §4.2 voor; er ontbreekt: C-ALONE-WITH",
+    "D-3: in de 1000 kandidaten van N = 6 (makkelijk) komt niet elk clue-type uit §4.2 voor; er ontbreekt: C-ALONE-WITH",
   ]);
 });

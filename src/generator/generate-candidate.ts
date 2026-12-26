@@ -9,38 +9,58 @@ import { createRandom, type Random } from "./random.js";
 
 /*
  * De kandidaatpuzzel van de generator (spec §6.1): het bord en de verborgen oplossing van
- * generateBoard, met een keuze uit de clues van candidateClues die samen een minimale
- * `makkelijk`-puzzel maken.
+ * generateBoard, met een keuze uit de clues van candidateClues die samen een minimale puzzel
+ * van de gevraagde graad maken: `makkelijk` of `gemiddeld` (`LEVELS`).
  *
  * De volgorde van het werk:
  * 1. Elke verdachte krijgt één willekeurige clue (R-CLUE-0).
- * 2. Zolang de denkstappen met hoogstens twee clues (D-3) de puzzel niet oplossen, komt er
- *    een willekeurige clue bij. Hij blijft alleen als de denkstappen er verder mee komen.
+ * 2. Zolang de denkstappen van de graad (hoogstens twee clues bij `makkelijk`, D-3; drie bij
+ *    `gemiddeld`, D-6) de puzzel niet oplossen, komt er een willekeurige clue bij. Hij blijft
+ *    alleen als de denkstappen er verder mee komen.
  * 3. Eén ronde in willekeurige volgorde: elke clue zonder welke de puzzel nog op te lossen
  *    is, gaat weg (V-MINIMAL). Dat geldt ook voor de enige clue van een verdachte (G-7).
- * 4. Heeft daarna elke verdachte nog een clue en voldoet de keuze aan G-9, dan is dat de
- *    kandidaat. Anders begint stap 1 opnieuw met nieuwe keuzes, tot `MAX_SELECTIONS` keer.
+ * 4. Lossen de denkstappen van een lagere graad de puzzel niet op (D-5, alleen bij
+ *    `gemiddeld`), heeft elke verdachte nog een clue en voldoet de keuze aan G-9, dan is dat de
+ *    kandidaat. Anders begint stap 1 opnieuw met nieuwe keuzes, tot het maximum van de graad.
  *
  * G-9 (besluit V85) stuurt stap 1 en 2: een clue die de grens van C-ROW en C-COL samen zou
  * overschrijden, wordt niet getrokken, en typen die nog niet gekozen zijn gaan voor. Stap 3
  * haalt alleen clues weg, dus de grens blijft gelden; het aantal typen kan wel dalen, en
- * daarom telt stap 4 het na. G-9 maakt zo nooit een clue overbodig of nodig: V-MINIMAL, D-3
- * en G-7 gaan voor.
+ * daarom telt stap 4 het na. G-9 maakt zo nooit een clue overbodig of nodig: V-MINIMAL, de
+ * graad (D-3, D-6) en G-7 gaan voor.
  *
  * Of een puzzel op te lossen is, vraagt de generator aan de deductie-solver (src/solver/). De
  * verifier gebruikt hij niet (S-2): of een kandidaat gepubliceerd wordt, beslist een latere
  * stap (G-3). Alle keuzes komen uit de toevalsbron van de seed (G-1).
  */
 
-/** D-3: `makkelijk` is volledig op te lossen met denkstappen van hoogstens twee clues. */
-const EASY_MAX_CLUES = 2;
+/** Wat een graad van de generator vraagt. */
+interface Level {
+  /** Het regel-ID dat de graad vastlegt. */
+  rule: string;
+  /** Het grootste aantal clues in één denkstap: de puzzel is er volledig mee op te lossen. */
+  maxClues: number;
+  /** Hetzelfde aantal in woorden, voor een melding. */
+  words: string;
+  /** D-5: de `maxClues` van de lagere graad, die de puzzel niet mag oplossen; `undefined` als er geen lagere graad is. */
+  tooEasyWith: number | undefined;
+  /** Het maximum aantal keren dat de generator bij één bord clues kiest (stap 1 tot en met 4). */
+  maxSelections: number;
+}
 
 /**
- * Het maximum aantal keren dat de generator bij één bord clues kiest (stap 1 tot en met 4).
- * Ongeveer de helft van de keuzes laat een verdachte zonder clue die nodig is (G-7) of haalt
- * G-9 niet; na tien keuzes blijft minder dan 1 op de 100 borden zonder kandidaat.
+ * De graden die de generator maakt (D-1).
+ *
+ * `maxSelections` is een bouwkeuze. Bij `makkelijk` laat ongeveer de helft van de keuzes een
+ * verdachte zonder clue die nodig is (G-7) of haalt G-9 niet; na tien keuzes blijft minder dan
+ * 1 op de 100 borden zonder kandidaat. Bij `gemiddeld` lost `k = 2` veel keuzes al op (D-5), vooral
+ * bij `N = 4`; met twintig keuzes geven daar ongeveer 85 van de 100 seeds een kandidaat, en bij
+ * `N = 5` en `6` meer dan 95.
  */
-const MAX_SELECTIONS = 10;
+const LEVELS = {
+  makkelijk: { rule: "D-3", maxClues: 2, words: "twee", tooEasyWith: undefined, maxSelections: 10 },
+  gemiddeld: { rule: "D-6", maxClues: 3, words: "drie", tooEasyWith: 2, maxSelections: 20 },
+} as const satisfies Partial<Record<Difficulty, Level>>;
 
 /** G-9 (a): standaard hoogstens zoveel clues van het type C-ROW of C-COL samen in een puzzel. */
 export const DEFAULT_MAX_ROW_COL_CLUES = 2;
@@ -80,8 +100,8 @@ interface ClueMix {
 
 /**
  * Een kandidaat met zijn oplossing, of de reden waarom deze seed er geen geeft. De reden
- * begint met het regel-ID waar het op vastliep (`R-CLUE-0`, `D-3`, `G-7` of `G-9`), of is de melding
- * van generateBoard als er geen bord is.
+ * begint met het regel-ID waar het op vastliep (`R-CLUE-0`, `D-3`, `D-6`, `D-5`, `G-9` of `G-7`), of is
+ * de melding van generateBoard als er geen bord is.
  */
 export type CandidateResult = { ok: true; puzzle: Puzzle; solution: Solution } | { ok: false; reason: string };
 
@@ -89,12 +109,14 @@ export type CandidateResult = { ok: true; puzzle: Puzzle; solution: Solution } |
 type Choice = { person: string; clue: SuspectClue } | { person: undefined; clue: GlobalClue };
 
 /**
- * Maakt de kandidaatpuzzel van `seed`: een `makkelijk`-puzzel met zijn oplossing.
- * Deterministisch (G-1): dezelfde seed en dezelfde `params` geven dezelfde uitkomst.
+ * Maakt de kandidaatpuzzel van `seed`: een puzzel van graad `difficulty` met zijn oplossing.
+ * Deterministisch (G-1): dezelfde seed, dezelfde graad en dezelfde `params` geven dezelfde
+ * uitkomst. Het bord en de oplossing hangen niet van de graad af.
  *
  * Een kandidaat:
- * - is op te lossen met denkstappen van hoogstens twee clues (D-3, V-LOGIC), en heeft dus
- *   precies één oplossing: `solution` (L-11);
+ * - is op te lossen met de denkstappen van zijn graad: hoogstens twee clues bij `makkelijk`
+ *   (D-3), drie bij `gemiddeld` (D-6). Hij heeft dus precies één oplossing: `solution` (L-11);
+ * - is bij `gemiddeld` niet op te lossen met denkstappen van hoogstens twee clues (D-5, D-6);
  * - heeft geen overbodige clue (V-MINIMAL): zonder een clue van een verdachte of een globale
  *   clue lossen die denkstappen hem niet meer op. Dat geldt ook voor de enige clue van een
  *   verdachte (G-7);
@@ -106,7 +128,10 @@ type Choice = { person: string; clue: SuspectClue } | { person: undefined; clue:
  * Geeft de seed geen kandidaat, dan is de uitkomst `{ ok: false, reason }`, zonder exceptie:
  * - generateBoard vond geen bord (`NoBoardError`);
  * - `R-CLUE-0`: een verdachte heeft geen enkele kandidaatclue;
- * - `D-3`: met de kandidaatclues vond de generator geen puzzel die op te lossen is;
+ * - `D-3` (`makkelijk`) of `D-6` (`gemiddeld`): met de kandidaatclues vond de generator geen
+ *   puzzel die met de denkstappen van de graad op te lossen is;
+ * - `D-5` (alleen `gemiddeld`): geen enkele keuze voldeed, en minstens één keuze was al op te
+ *   lossen met denkstappen van hoogstens twee clues;
  * - `G-9`: geen enkele keuze voldeed aan G-9, al liet een keuze elke verdachte een clue die
  *   nodig is, of de grens van C-ROW en C-COL liet geen keuze toe die de puzzel oplost;
  * - `G-7`: bij elke keuze bleef er een verdachte over zonder clue die nodig is.
@@ -114,22 +139,25 @@ type Choice = { person: string; clue: SuspectClue } | { person: undefined; clue:
  * `params` overschrijft knoppen van het bord (zie `generateBoard`), de clue-typen (zie
  * `candidateClues`) en de grenzen van G-9 (zie `ClueMixParams`). Een fout van de aanroeper
  * geeft wel een exceptie, ook als er straks geen bord is:
- * - `difficulty` is niet `makkelijk`: een `GeneratorError` met regel-ID `D-1`. In v1 maakt de
- *   generator alleen makkelijke puzzels;
+ * - `difficulty` is niet `makkelijk` of `gemiddeld`: een `GeneratorError` met regel-ID `D-1`. Andere
+ *   puzzels maakt de generator in v1 niet;
  * - `size` buiten 4 tot en met 6: een `GeneratorError` met regel-ID `R-GRID-2`;
  * - een andere ongeldige knop, een onbekend clue-type of een ongeldige grens van G-9: een
  *   `RangeError`.
  *
  * De kosten zitten in `candidateClues` (alle plaatsingen op het bord) en in ongeveer honderd
- * aanroepen van de solver: samen een paar tienden van een seconde bij `N = 6`.
+ * aanroepen van de solver: samen een paar tienden van een seconde bij een `makkelijk`-puzzel van
+ * `N = 6`. Bij `gemiddeld` kost een aanroep van de solver meer en zijn er meer keuzes: meestal een
+ * paar seconden, soms twintig.
  */
 export function generateCandidate(seed: string, difficulty: Difficulty, params: CandidateParams = {}): CandidateResult {
-  if (difficulty !== "makkelijk") {
+  if (difficulty !== "makkelijk" && difficulty !== "gemiddeld") {
     throw new GeneratorError(
       "D-1",
-      `difficulty is ${JSON.stringify(difficulty)}; de generator maakt in v1 alleen "makkelijk"`,
+      `difficulty is ${JSON.stringify(difficulty)}; de generator maakt in v1 alleen "makkelijk" en "gemiddeld"`,
     );
   }
+  const level: Level = LEVELS[difficulty];
   const { clueTypes, maxRowColClues = DEFAULT_MAX_ROW_COL_CLUES, minClueTypes, ...boardParams } = params;
   // Een onbekend clue-type of een ongeldige grens is een fout van de aanroeper, ook als er straks geen bord is.
   const typeCount = allowedTypes(clueTypes ?? CANDIDATE_CLUE_TYPES).size;
@@ -165,21 +193,22 @@ export function generateCandidate(seed: string, difficulty: Difficulty, params: 
   const all = [...suspects.flat(), ...global];
   const puzzleWith = (chosen: ReadonlySet<Choice>): Puzzle =>
     withClues(
-      board.puzzle,
+      { ...board.puzzle, difficulty },
       all.filter((choice) => chosen.has(choice)),
     );
-  const solveWith = (chosen: ReadonlySet<Choice>): SolveResult => solve(puzzleWith(chosen), EASY_MAX_CLUES);
+  const solveWith = (chosen: ReadonlySet<Choice>): SolveResult => solve(puzzleWith(chosen), level.maxClues);
 
   // Een eigen reeks voor de clues: de reeks van `seed` zelf heeft het bord al gemaakt.
   const random = createRandom(`${seed}/clues`);
-  // Het aantal keuzes dat op G-9 strandde; de andere strandden op G-7.
+  // Het aantal keuzes dat op D-5 en op G-9 strandde; de andere strandden op G-7.
+  let tooEasy = 0;
   let failedOnMix = 0;
-  for (let selection = 0; selection < MAX_SELECTIONS; selection++) {
+  for (let selection = 0; selection < level.maxSelections; selection++) {
     const grown = grow(random, suspects, global, solveWith, mix);
     if (grown === "exhausted") {
       return {
         ok: false,
-        reason: "D-3: met de kandidaatclues is geen puzzel gevonden die op te lossen is met denkstappen van hoogstens twee clues",
+        reason: `${level.rule}: met de kandidaatclues is geen puzzel gevonden die op te lossen is met denkstappen van hoogstens ${level.words} clues`,
       };
     }
     if (grown === "blocked") {
@@ -187,6 +216,11 @@ export function generateCandidate(seed: string, difficulty: Difficulty, params: 
       continue;
     }
     const needed = withoutRedundant(random, grown, solveWith);
+    // D-5: de denkstappen van de lagere graad lossen de puzzel al op. Kies opnieuw.
+    if (level.tooEasyWith !== undefined && solve(puzzleWith(needed), level.tooEasyWith).solved) {
+      tooEasy += 1;
+      continue;
+    }
     // G-7: een verdachte zonder clue heeft alleen clues die overbodig zijn. Kies opnieuw.
     if (!suspects.every((choices) => choices.some((choice) => needed.has(choice)))) {
       continue;
@@ -198,17 +232,25 @@ export function generateCandidate(seed: string, difficulty: Difficulty, params: 
     }
     return { ok: true, puzzle: puzzleWith(needed), solution: board.solution };
   }
+  if (tooEasy > 0) {
+    return {
+      ok: false,
+      reason:
+        `D-5: bij ${level.maxSelections} keuzes van clues gaf geen enkele een puzzel van de graad ${difficulty}: ` +
+        `${tooEasy} zijn al op te lossen met denkstappen van hoogstens ${level.tooEasyWith} clues`,
+    };
+  }
   if (failedOnMix > 0) {
     return {
       ok: false,
       reason:
-        `G-9: bij ${MAX_SELECTIONS} keuzes van clues voldeed geen enkele aan G-9: hoogstens ${mix.maxRowCol} ` +
+        `G-9: bij ${level.maxSelections} keuzes van clues voldeed geen enkele aan G-9: hoogstens ${mix.maxRowCol} ` +
         `clues van het type C-ROW of C-COL en minstens ${mix.minTypes} verschillende clue-typen`,
     };
   }
   return {
     ok: false,
-    reason: `G-7: bij ${MAX_SELECTIONS} keuzes van clues bleef er steeds een verdachte over zonder clue die nodig is`,
+    reason: `G-7: bij ${level.maxSelections} keuzes van clues bleef er steeds een verdachte over zonder clue die nodig is`,
   };
 }
 

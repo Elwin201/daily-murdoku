@@ -1,7 +1,7 @@
 # Puzzelsnapshots van de generator
 
-Vaste uitkomsten van `generate(seed, "makkelijk")` (`src/publish/generate.ts`) voor de snapshotseeds, als bewijs dat
-de generator deterministisch is (spec G-1; §7, "Determinisme"): dezelfde seed geeft een bytegelijke puzzel en
+Vaste uitkomsten van `generate(seed, difficulty)` (`src/publish/generate.ts`) voor de snapshotseeds, als bewijs dat
+de generator deterministisch is (spec G-1; §7, "Determinisme"): dezelfde seed en graad geven een bytegelijke puzzel en
 oplossing. De test staat in `src/publish/generate.test.ts`.
 
 Per seed staan hier twee bestanden. De naam is de seed met `-` in plaats van `:`.
@@ -11,8 +11,9 @@ Per seed staan hier twee bestanden. De naam is de seed met `-` in plaats van `:`
 | `<naam>.puzzle.json` | `serializePuzzle(puzzle)`, met een regeleinde aan het eind |
 | `<naam>.solution.json` | `serializeSolution(solution)`, met een regeleinde aan het eind |
 
-De seeds staan in één lijst: `SNAPSHOT_SEEDS` in `src/publish/snapshot-seeds.ts`. Het zijn **testseeds**
-(UI-PREVIEW): een preview-build toont hun puzzels, in de volgorde van die lijst (UI-INDEX). Een seed die begint met
+De seeds staan in `src/publish/snapshot-seeds.ts`: `SNAPSHOT_SEEDS` voor `makkelijk` en `MEDIUM_SNAPSHOT_SEEDS` voor
+`gemiddeld` (besluit V86). Het zijn **testseeds** (UI-PREVIEW). Een preview-build toont de puzzels van
+`SNAPSHOT_SEEDS`, in de volgorde van die lijst (UI-INDEX). Een seed die begint met
 `"daily-murdoku:"` hoort er nooit bij (besluit V65): zo komt de oplossing van een echte puzzel van de dag nooit in de
 repo of op een site (G-4).
 
