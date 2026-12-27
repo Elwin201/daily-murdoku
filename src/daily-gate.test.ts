@@ -60,17 +60,17 @@ function recorder(failing: Record<string, RejectedAttempt[]> = {}, attempts: Rec
   return { calls, fake };
 }
 
-function run(fake: Generate, moment: Date = MOMENT) {
+async function run(fake: Generate, moment: Date = MOMENT) {
   const lines: string[] = [];
-  const result = runDailyGate({ instant: moment, generate: fake, log: (line) => lines.push(line) });
+  const result = await runDailyGate({ instant: moment, generate: fake, log: (line) => lines.push(line) });
   return { result, lines, text: lines.join("\n") };
 }
 
 // --- De poort slaagt ---------------------------------------------------------------------
 
-test('G-3: de poort roept generate precies één keer aan voor elk van de 30 datums in beide graden, in volgorde, met de seed van die datum en graad (G-2, §7 Pipeline-poort, besluit V86)', () => {
+test('G-3: de poort roept generate precies één keer aan voor elk van de 30 datums in beide graden, in volgorde, met de seed van die datum en graad (G-2, §7 Pipeline-poort, besluit V86)', async () => {
   const { calls, fake } = recorder();
-  run(fake);
+  await run(fake);
   assert.equal(DAILY_GATE_DAYS, 30);
   assert.equal(calls.length, 60);
   assert.deepEqual(calls, callsFor(DATES));
@@ -78,10 +78,10 @@ test('G-3: de poort roept generate precies één keer aan voor elk van de 30 dat
   assert.deepEqual(calls.slice(58), [["daily-murdoku:2027-01-13", "makkelijk"], ["daily-murdoku:gemiddeld:2027-01-13", "gemiddeld"]]);
 });
 
-test("G-2: de poort begint bij de Amsterdamse datum van de run, niet bij de UTC-datum, en telt kalenderdagen over de wisseling van de klok", () => {
+test("G-2: de poort begint bij de Amsterdamse datum van de run, niet bij de UTC-datum, en telt kalenderdagen over de wisseling van de klok", async () => {
   // 00:30 Amsterdamse tijd op 2026-10-25, de dag van 25 uur; in UTC is het nog 24 oktober.
   const { calls, fake } = recorder();
-  const { result } = run(fake, new Date("2026-10-24T22:30:00Z"));
+  const { result } = await run(fake, new Date("2026-10-24T22:30:00Z"));
   assert.equal(calls[0]?.[0], "daily-murdoku:2026-10-25");
   assert.equal(calls[2]?.[0], "daily-murdoku:2026-10-26");
   assert.equal(calls[58]?.[0], "daily-murdoku:2026-11-23");
@@ -89,9 +89,9 @@ test("G-2: de poort begint bij de Amsterdamse datum van de run, niet bij de UTC-
   assert.deepEqual(result.days.map((day) => day.date), dailyDates(new Date("2026-10-24T22:30:00Z"), 30).flatMap((date) => [date, date]));
 });
 
-test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meldt per datum de seed, de poging en de duur", () => {
+test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meldt per datum de seed, de poging en de duur", async () => {
   const { fake } = recorder({}, { "daily-murdoku:2026-12-20": 4 });
-  const { result } = run(fake);
+  const { result } = await run(fake);
   assert.equal(result.ok, true);
   assert.equal(result.days.length, 60);
   for (const [index, day] of result.days.entries()) {
@@ -104,9 +104,9 @@ test("G-3: de poort slaagt als elke datum een goedgekeurde puzzel heeft, en meld
   }
 });
 
-test("ALG: de log van een geslaagde poort heeft per datum en graad één regel met de datum, de seed, de poging en de duur in milliseconden, en eindigt met het oordeel", () => {
+test("ALG: de log van een geslaagde poort heeft per datum en graad één regel met de datum, de seed, de poging en de duur in milliseconden, en eindigt met het oordeel", async () => {
   const { fake } = recorder({}, { "daily-murdoku:2026-12-20": 4 });
-  const { lines } = run(fake);
+  const { lines } = await run(fake);
   for (const date of DATES) {
     const mine = lines.filter((line) => line.includes(date) && /poging/.test(line));
     assert.equal(mine.length, 2, `${date}: ${mine.join(" | ")}`);
@@ -117,9 +117,9 @@ test("ALG: de log van een geslaagde poort heeft per datum en graad één regel m
   assert.doesNotMatch(lines.join("\n"), /rood|geen puzzel/i);
 });
 
-test("G-3: een puzzel die pas bij een latere poging is goedgekeurd, houdt de poort niet tegen: de afgekeurde pogingen daarvoor horen bij G-3", () => {
+test("G-3: een puzzel die pas bij een latere poging is goedgekeurd, houdt de poort niet tegen: de afgekeurde pogingen daarvoor horen bij G-3", async () => {
   const earlier: RejectedAttempt[] = [{ seed: "daily-murdoku:2026-12-15", candidate: true, reasons: [{ rule: "V-MINIMAL", message: "afgekeurd" }] }];
-  const { result } = run((seed) => published(seed === "daily-murdoku:2026-12-15" ? 2 : 1, seed === "daily-murdoku:2026-12-15" ? earlier : []));
+  const { result } = await run((seed) => published(seed === "daily-murdoku:2026-12-15" ? 2 : 1, seed === "daily-murdoku:2026-12-15" ? earlier : []));
   assert.equal(result.ok, true);
   assert.equal(result.days[0]?.attempt, 2);
   assert.deepEqual(result.days[0]?.rejected, earlier);
@@ -127,11 +127,11 @@ test("G-3: een puzzel die pas bij een latere poging is goedgekeurd, houdt de poo
 
 // --- De poort faalt ----------------------------------------------------------------------
 
-test("G-3: gooit generate voor de 27e datum een G-3-fout, dan controleert de poort toch alle 60 puzzels en is hij rood", () => {
+test("G-3: gooit generate voor de 27e datum een G-3-fout, dan controleert de poort toch alle 60 puzzels en is hij rood", async () => {
   const seed27 = `daily-murdoku:${DATES[26]}`;
   assert.equal(seed27, "daily-murdoku:2027-01-10");
   const { calls, fake } = recorder({ [seed27]: REJECTED });
-  const { result } = run(fake);
+  const { result } = await run(fake);
   assert.equal(result.ok, false);
   assert.equal(calls.length, 60, "de poort stopt bij de eerste rode datum");
   assert.deepEqual(calls, callsFor(DATES));
@@ -146,9 +146,9 @@ test("G-3: gooit generate voor de 27e datum een G-3-fout, dan controleert de poo
   assert.equal(result.days[59]?.attempt, 1);
 });
 
-test("ALG: de log van een rode poort noemt de datum zonder puzzel, het aantal pogingen en per poging de seed en de redenen met hun regel-ID, ook een poging zonder puzzel (V54)", () => {
+test("ALG: de log van een rode poort noemt de datum zonder puzzel, het aantal pogingen en per poging de seed en de redenen met hun regel-ID, ook een poging zonder puzzel (V54)", async () => {
   const { fake } = recorder({ "daily-murdoku:2027-01-10": REJECTED });
-  const { lines, text } = run(fake);
+  const { lines, text } = await run(fake);
   const at = lines.findIndex((line) => line.startsWith("2027-01-10 "));
   assert.notEqual(at, -1, text);
   assert.match(lines[at]!, /^2027-01-10 "daily-murdoku:2027-01-10": geen puzzel na 2 pogingen, \d+ ms$/);
@@ -161,12 +161,12 @@ test("ALG: de log van een rode poort noemt de datum zonder puzzel, het aantal po
   assert.doesNotMatch(text, /Poort groen/);
 });
 
-test("G-3: de poort is ook rood bij één rode puzzel, makkelijk of gemiddeld, op de eerste of laatste datum, en bij meer rode puzzels noemt het oordeel ze allemaal met datum en graad (§7 Pipeline-poort, besluit V86)", () => {
+test("G-3: de poort is ook rood bij één rode puzzel, makkelijk of gemiddeld, op de eerste of laatste datum, en bij meer rode puzzels noemt het oordeel ze allemaal met datum en graad (§7 Pipeline-poort, besluit V86)", async () => {
   // De index in de 60 aanroepen: even is makkelijk, oneven is gemiddeld.
   for (const red of [[0], [1], [58], [59], [0, 1, 27, 59]]) {
     const failing = Object.fromEntries(red.map((index) => [callsFor(DATES)[index]![0], [REJECTED[1]!]]));
     const { calls, fake } = recorder(failing);
-    const { result, lines } = run(fake);
+    const { result, lines } = await run(fake);
     assert.equal(result.ok, false, String(red));
     assert.equal(calls.length, 60, String(red));
     assert.deepEqual(result.days.flatMap((day, index) => (day.attempt === undefined ? [index] : [])), red);
@@ -187,8 +187,8 @@ const UNEXPECTED: Array<[what: string, thrown: unknown, text: string]> = [
 ];
 
 for (const [what, thrown, text] of UNEXPECTED) {
-  test(`G-3: alleen een afkeuring van G-3 is een rode datum: ${what} uit generate is een bug en komt naar buiten als fout die de datum en de melding noemt`, () => {
-    assert.throws(
+  test(`G-3: alleen een afkeuring van G-3 is een rode datum: ${what} uit generate is een bug en komt naar buiten als fout die de datum en de melding noemt`, async () => {
+    await assert.rejects(
       () =>
         run((seed) => {
           if (seed === "daily-murdoku:2026-12-17") throw thrown;
@@ -211,10 +211,10 @@ for (const [what, thrown, text] of UNEXPECTED) {
 // Wat de log wel en niet toont is een bouwkeuze en geen eis uit de spec (antwoord van de product
 // owner bij story 6f): deze tests heten daarom ALG.
 
-test("ALG: de log en de uitkomst van de poort zijn beknopt en bevatten geen puzzel en geen oplossing: alleen datum, graad, seed, poging, duur en bij een rode datum de redenen", () => {
+test("ALG: de log en de uitkomst van de poort zijn beknopt en bevatten geen puzzel en geen oplossing: alleen datum, graad, seed, poging, duur en bij een rode datum de redenen", async () => {
   const sample = published();
   const { fake } = recorder({ "daily-murdoku:2027-01-10": REJECTED }, { "daily-murdoku:2026-12-20": 3 });
-  const { result, text } = run(fake);
+  const { result, text } = await run(fake);
   const everything = `${text}\n${JSON.stringify(result)}`;
   for (const person of sample.puzzle.persons) assert.ok(!everything.includes(person.name), person.name);
   for (const room of sample.puzzle.rooms) assert.ok(!everything.includes(room.name), room.name);
@@ -224,14 +224,18 @@ test("ALG: de log en de uitkomst van de poort zijn beknopt en bevatten geen puzz
   assert.deepEqual(Object.keys(result).sort(), ["days", "ok"]);
 });
 
-test("ALG: de poort schrijft geen bestand, dus ook niets naar public/: zijn modules importeren alleen de seed van de dag en de publicatie, niets van node: en niets van de site (story 6f)", () => {
+test("ALG: de poort schrijft geen bestand, dus ook niets naar public/: zijn modules importeren alleen de seed van de dag, de publicatie en de workers die generate aanroepen, van node: alleen os en worker_threads, en niets van de site (story 6f)", () => {
   const imports = (file: string): string[] =>
     [...readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((match) => match[1]!).sort();
   assert.deepEqual(imports("daily-seed.ts"), []);
-  assert.deepEqual(imports("daily-gate.ts"), ["./daily-seed.js", "./generated-test-puzzles.js", "./publish/generate.js"]);
+  assert.deepEqual(imports("daily-gate.ts"), ["./daily-seed.js", "./generated-test-puzzles.js", "./generations.js", "./publish/generate.js"]);
+  assert.deepEqual(imports("generations.ts"), ["./generated-test-puzzles.js", "./model/puzzle.js", "./publish/generate.js", "node:os", "node:worker_threads"]);
+  assert.deepEqual(imports("generations-worker.ts"), ["./generations.js", "node:worker_threads"]);
   assert.deepEqual(imports("run-daily-gate.ts"), ["./daily-gate.js"]);
   // Van de testpuzzels alleen het type van generate: zonder `import type` zou de site meekomen.
-  assert.match(readFileSync(new URL("../src/daily-gate.ts", import.meta.url), "utf8"), /import type \{ Generate \} from "\.\/generated-test-puzzles\.js";/);
+  for (const file of ["daily-gate.ts", "generations.ts"]) {
+    assert.match(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"), /import type \{ Generate \} from "\.\/generated-test-puzzles\.js";/);
+  }
 
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
   // Alleen compileren en de poort draaien: geen build van de site.
@@ -273,11 +277,11 @@ test("ALG: de poort meet per datum hoe lang generate erover deed, in hele millis
   }
 });
 
-test("ALG: de poort wijzigt de uitkomst van generate en het moment niet", () => {
+test("ALG: de poort wijzigt de uitkomst van generate en het moment niet", async () => {
   const result = published(3, structuredClone(REJECTED));
   const before = JSON.stringify(result);
   const moment = new Date(MOMENT);
-  runDailyGate({ instant: moment, generate: () => result });
+  await runDailyGate({ instant: moment, generate: () => result });
   assert.equal(JSON.stringify(result), before);
   assert.equal(moment.getTime(), MOMENT.getTime());
 });
@@ -289,6 +293,10 @@ test("ALG: de poort wijzigt de uitkomst van generate en het moment niet", () => 
  * en van de echte generator te laten afhangen, laadt de test het script met een vervangende
  * module voor src/publish/generate.ts: een `--import` die de import van dat ene bestand omleidt
  * (`registerHooks` van node:module). Het script en de poort zelf zijn de echte.
+ *
+ * De vervangende `generate` telt zijn aanroepen in het geheugen van de worker. Daarom doet de
+ * `--import` alsof de machine één kern heeft: dan is er één worker. De tests met meer workers staan
+ * in generations.test.ts.
  *
  * `mode` zegt wat de vervangende `generate` doet: "groen" keurt alles goed, "rood" gooit bij
  * de 54e aanroep, de gemiddelde puzzel van de 27e datum, een G-3-fout en "bug" gooit daar een TypeError.
@@ -320,7 +328,10 @@ export function generate(seed, difficulty) {
   );
   writeFileSync(
     join(dir, "preload.mjs"),
-    `import { registerHooks } from "node:module";
+    `import os from "node:os";
+import { registerHooks, syncBuiltinESMExports } from "node:module";
+os.availableParallelism = () => 1;
+syncBuiltinESMExports();
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const resolved = nextResolve(specifier, context);
