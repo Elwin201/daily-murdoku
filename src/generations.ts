@@ -33,7 +33,7 @@ export interface Generations {
 /**
  * De bovengrens van het aantal workers. De runners in CI en de ontwikkelserver hebben 4 kernen. Op
  * een machine met meer kernen houdt de grens het geheugen binnen de perken, ook als tests een paar
- * builds naast elkaar draaien: een worker gebruikt ongeveer 100 MB.
+ * builds naast elkaar draaien: een build met vier workers gebruikt ongeveer 600 MB.
  */
 export const MAX_WORKERS = 4;
 
