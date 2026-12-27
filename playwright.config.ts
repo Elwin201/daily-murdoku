@@ -43,8 +43,11 @@ export default defineConfig({
   // Alleen Chromium, in de twee viewports van UI-MOBILE. productiecontrole-valt-om.spec.ts start
   // de productiecontrole zelf als kindproces, in haar eigen viewport; de viewport van het project
   // doet er niet toe, dus draait dat bestand alleen in chromium-1280x800 (de tests blijven gelijk).
+  // Playwright verdeelt de tests in de volgorde van de projecten. Dat bestand is lang en draait
+  // serieel, op één worker. Daarom staat zijn project eerst: anders begint het pas aan het eind en
+  // wachten de andere workers er ongeveer een minuut op.
   projects: [
-    { name: "chromium-390x844", testIgnore: "**/productiecontrole-valt-om.spec.ts", use: { browserName: "chromium", viewport: { width: 390, height: 844 } } },
     { name: "chromium-1280x800", use: { browserName: "chromium", viewport: { width: 1280, height: 800 } } },
+    { name: "chromium-390x844", testIgnore: "**/productiecontrole-valt-om.spec.ts", use: { browserName: "chromium", viewport: { width: 390, height: 844 } } },
   ],
 });

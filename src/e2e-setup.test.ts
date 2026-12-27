@@ -84,6 +84,12 @@ test("ALG: in CI draait de E2E met vier workers, één per kern van de runner; l
   assert.deepEqual(workers, ["workers: process.env.CI !== undefined ? 4 : undefined,"]);
 });
 
+test("ALG: het brede project staat eerst, zodat het lange, seriële productiecontrole-valt-om.spec.ts niet als laatste op één worker overblijft", () => {
+  const config = readFileSync(new URL("playwright.config.ts", ROOT), "utf8");
+  const projects = [...config.matchAll(/^\s*\{ name: "([^"]+)"/gm)].map((match) => match[1]);
+  assert.deepEqual(projects, ["chromium-1280x800", "chromium-390x844"]);
+});
+
 test("V82: de preview-deploy wacht op quality, static en de poort, de rooktest op de preview-deploy, de volledige suite op niets, en productie op quality, static, de poort, de property-test met zijn rapport en beide E2E-delen (V70, V83, story 6e, story 6f)", () => {
   assert.deepEqual(needs("deploy-preview").sort(), ["daily-gate", "quality", "static"]);
   assert.ok(!jobLines("e2e").some((line) => /^\s+needs:/.test(line)), "de volledige suite wacht op een andere job");
