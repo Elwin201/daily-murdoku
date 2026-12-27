@@ -173,13 +173,24 @@ const PASS_THROUGH = [
   "XDG_CONFIG_HOME",
 ];
 
+/**
+ * Voor een controle die faalt doordat ze op iets wacht dat nooit komt (een link die weg is, een
+ * navigatie naar een ander adres): met de testlimiet van Playwright zelf (30 s) duurt dat een
+ * halve minuut per geval. Een controle die slaagt, is in een paar seconden klaar.
+ */
+const SHORT_TEST_TIMEOUT_MS = 10_000;
+
 interface Result {
   code: number | null;
   output: string;
 }
 
-/** Draait de productiecontrole tegen `baseUrl`, in één worker; `only` beperkt haar tot de tests met die tekst in hun titel. */
-async function runCheck(baseUrl: string, only?: string): Promise<Result> {
+/**
+ * Draait de productiecontrole tegen `baseUrl`, in één worker; `only` beperkt haar tot de tests met
+ * die tekst in hun titel. `testTimeoutMs` verkort alleen hier de limiet per test (`--timeout`): de
+ * productiecontrole zelf houdt haar eigen limiet.
+ */
+async function runCheck(baseUrl: string, only?: string, testTimeoutMs?: number): Promise<Result> {
   const config = childConfig(baseUrl);
   const outputDir = mkdtempSync(join(tmpdir(), "daily-murdoku-productiecontrole-valt-om-"));
   // Een geheim in de omgeving, zoals in de pipeline: de controle mag het nergens voor gebruiken.
@@ -189,6 +200,7 @@ async function runCheck(baseUrl: string, only?: string): Promise<Result> {
     if (value !== undefined) env[name] = value;
   }
   const args = [PLAYWRIGHT, "test", `--config=${config}`, "--workers=1", `--output=${outputDir}`];
+  if (testTimeoutMs !== undefined) args.push(`--timeout=${testTimeoutMs}`);
   if (only !== undefined) args.push("--grep", only.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   try {
     return await new Promise<Result>((done, fail) => {
@@ -242,10 +254,15 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
   let tempRoot = "";
 
   /** Draait de productiecontrole (of één test ervan) tegen de productiebuild met deze afwijking. */
-  async function against(only: string | undefined, override?: Override, rewrite?: Rewrite, site = production): Promise<{ result: Result; fake: Fake }> {
+  async function against(
+    only: string | undefined,
+    override?: Override,
+    rewrite?: Rewrite,
+    { site = production, testTimeoutMs }: { site?: string; testTimeoutMs?: number } = {},
+  ): Promise<{ result: Result; fake: Fake }> {
     const fake = await startFake(site, override, rewrite);
     try {
-      return { result: await runCheck(baseOf(fake), only), fake };
+      return { result: await runCheck(baseOf(fake), only, testTimeoutMs), fake };
     } finally {
       await fake.close();
     }
@@ -285,7 +302,7 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
   });
 
   test("UI-PREVIEW: de productiecontrole faalt als een preview-build onder de submap staat: de startpagina met knoppen en lijst van de preview en een testpuzzel die 200 geeft (G-4)", async () => {
-    const { result } = await against(undefined, undefined, undefined, preview);
+    const { result } = await against(undefined, undefined, undefined, { site: preview });
     expect(result.code, result.output).not.toBe(0);
     expect(result.output).toMatch(/\b2 failed\b/);
     expect(result.output).toMatch(/\b8 passed\b/);
@@ -318,6 +335,7 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
       undefined,
       // De browsercode neemt het adres over uit de link die de build op de pagina zette (src/ui/daily.ts).
       (path, body) => (path === PREFIX ? body.replace('href="spelregels/"', 'href="/spelregels/"') : body),
+      { testTimeoutMs: SHORT_TEST_TIMEOUT_MS },
     );
     expectOnlyFailure(result, TITLE_LINK);
     // De link op de pagina is echt veranderd: zonder die verandering zou de controle slagen.
@@ -375,10 +393,45 @@ test.describe("de productiecontrole valt om bij een fout op productie", () => {
   // --- De pagina van de gemiddelde puzzel en de graadkiezer (UI-LEVEL, besluit V86) ---------------
 
   test("UI-LEVEL: de productiecontrole faalt als de link \"Gemiddeld\" op de startpagina een absoluut pad is", async () => {
-    const { result, fake } = await against(TITLE_LEVEL, undefined, (path, body) => (path === PREFIX ? body.replace('href="gemiddeld/"', 'href="/gemiddeld/"') : body));
+    const { result, fake } = await against(
+      TITLE_LEVEL,
+      undefined,
+      (path, body) => (path === PREFIX ? body.replace('href="gemiddeld/"', 'href="/gemiddeld/"') : body),
+      { testTimeoutMs: SHORT_TEST_TIMEOUT_MS },
+    );
     expectOnlyFailure(result, TITLE_LEVEL);
     // De link op de pagina is echt veranderd: zonder die verandering zou de controle slagen.
     expect(fake.requests.some(({ path }) => path === "/gemiddeld/")).toBe(true);
+  });
+
+  test("UI-LEVEL: de productiecontrole faalt als de graadkiezer op de startpagina ontbreekt, op precies één test: die van de link \"Gemiddeld\"; de andere negen slagen", async () => {
+    let removed = 0;
+    const { result } = await against(
+      undefined,
+      undefined,
+      // Een leeg element houdt de plek bezet: de browsercode neemt de graadkiezer van de build over (src/ui/daily.ts).
+      (path, body) =>
+        path === PREFIX
+          ? body.replace(/<nav class="level-picker"[\s\S]*?<\/nav>/, () => {
+              removed += 1;
+              return '<div class="level-picker"></div>';
+            })
+          : body,
+      { testTimeoutMs: SHORT_TEST_TIMEOUT_MS },
+    );
+    expect(removed, "de graadkiezer is echt van de startpagina gehaald").toBeGreaterThan(0);
+    expect(result.code, result.output).not.toBe(0);
+    expect(result.output).toMatch(/\b1 failed\b/);
+    expect(result.output).toMatch(/\b9 passed\b/);
+    expect(result.output).toContain(TITLE_LEVEL);
+    // Ze faalt op de graadkiezer die er niet is, niet op een trage pagina.
+    expect(result.output).toContain("waiting for getByRole('navigation', { name: 'Graad', exact: true })");
+  });
+
+  test("UI-DAILY: de productiecontrole faalt als de startpagina een gemiddelde puzzel toont", async () => {
+    const { result } = await against(TITLE_DAILY, undefined, (path, body) => (path === PREFIX ? body.replaceAll('"difficulty":"makkelijk"', '"difficulty":"gemiddeld"') : body));
+    expectOnlyFailure(result, TITLE_DAILY);
+    expect(result.output).toContain('Expected: "Makkelijk"');
   });
 
   test("UI-DAILY: de productiecontrole faalt op vier tests als gemiddeld/ op productie niet bestaat (404), en de andere zes slagen", async () => {

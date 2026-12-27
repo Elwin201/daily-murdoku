@@ -21,8 +21,8 @@ import {
  * `npm run test:property:local` het na de shards (local.ts).
  *
  * Klopt er iets niet aan de hele set (`setProblems`: een seed is niet gecontroleerd, de
- * opbrengst is te laag, of bij `makkelijk` komt een clue-type niet voor), of ontbreekt er een rapport, dan
- * eindigt het script met code 1 en de melding op stderr.
+ * opbrengst is te laag, of een clue-type komt niet voor; bij `gemiddeld` mag G-NO-EMPTY ontbreken), of
+ * ontbreekt er een rapport, dan eindigt het script met code 1 en de melding op stderr.
  */
 try {
   const shards = Object.entries(process.env)

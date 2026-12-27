@@ -2,9 +2,10 @@
 
 Een 6×6-puzzel met zes kamers, met vooral clues over kamers en over wie bij wie in de kamer was. Dit is de fixture
 voor de graad `gemiddeld` (D-6): er is precies één stap met drie clues nodig, aan het eind. Het bord en de clues komen
-uit een kandidaat van een prototype van de generator; de deductie en de denkstappen hieronder zijn met de hand
-uitgewerkt. Cellen staan als `[r, c]`, vanaf 0 geteld (R-GRID-3). De zinnen bij de clues zijn een leeshulp; de clue
-zelf staat in `villa-6x6.puzzle.json`.
+uit een kandidaat van een prototype van de generator. De deductie, de denkstappen en de alternatieve oplossing hieronder
+zijn uitgeschreven aan de hand van de stappenlog en de uitkomsten van dat prototype, en daarna stap voor stap nagelopen;
+ze zijn dus niet los van de solver uitgewerkt. Cellen staan als `[r, c]`, vanaf 0 geteld (R-GRID-3). De zinnen bij de
+clues zijn een leeshulp; de clue zelf staat in `villa-6x6.puzzle.json`.
 
 ## Plattegrond
 

@@ -700,13 +700,18 @@ export function missingClueTypes(report: PropertyReport): string[] {
 }
 
 /**
+ * De clue-typen die in de hele set van een graad door toeval kunnen ontbreken (`setProblems`).
+ * Bij `gemiddeld` staat G-NO-EMPTY in ongeveer 1 op de 50 kandidaten: te weinig voor een set van
+ * 200 seeds. Elk ander type staat er in minstens 1 op de 5. Het rapport toont alle aantallen.
+ */
+const RARE_CLUE_TYPES: Readonly<Record<PropertyDifficulty, readonly string[]>> = { makkelijk: [], gemiddeld: ["G-NO-EMPTY"] };
+
+/**
  * Wat er aan de hele set van een run over één graad niet klopt; leeg als alles klopt:
  * - elke seed van de set is bij elke rastergrootte gecontroleerd;
  * - de opbrengst bij elke rastergrootte (`yieldProblem`);
- * - bij `makkelijk` komt elk clue-type uit §4.2 minstens één keer voor in de kandidaten van
- *   `PUBLISHED_SIZE` (D-3; story 6e, besluit 7). Niet bij `gemiddeld`: G-NO-EMPTY staat in ongeveer
- *   1 op de 80 kandidaten, dus in een set van 200 seeds kan hij door toeval ontbreken. Het
- *   rapport toont de aantallen wel.
+ * - elk clue-type uit §4.2 komt minstens één keer voor in de kandidaten van `PUBLISHED_SIZE`
+ *   (D-3, D-6; story 6e, besluit 7), bij `gemiddeld` op `RARE_CLUE_TYPES` na.
  *
  * De clue-variatie van G-9 over de hele set (`formatClueMixTable`) is alleen informatie, geen
  * eis (besluit V85); G-9 zelf geldt per kandidaat en controleert `checkSeeds`.
@@ -726,10 +731,14 @@ export function setProblems(set: SetReport): string[] {
   const published = set.sizes.find((report) => report.size === PUBLISHED_SIZE);
   if (published === undefined) {
     problems.push(`ALG: er is geen rapport voor N = ${PUBLISHED_SIZE} (${difficulty})`);
-  } else if (difficulty === "makkelijk" && missingClueTypes(published).length > 0) {
+    return problems;
+  }
+  const rare = RARE_CLUE_TYPES[difficulty];
+  const missing = missingClueTypes(published).filter((type) => !rare.includes(type));
+  if (missing.length > 0) {
     problems.push(
-      `D-3: in de ${published.candidates} kandidaten van N = ${PUBLISHED_SIZE} (${difficulty}) komt niet elk clue-type uit §4.2 voor; ` +
-        `er ontbreekt: ${missingClueTypes(published).join(", ")}`,
+      `${difficulty === "makkelijk" ? "D-3" : "D-6"}: in de ${published.candidates} kandidaten van N = ${PUBLISHED_SIZE} (${difficulty}) ` +
+        `komt niet elk clue-type uit §4.2 voor${rare.length > 0 ? `, op ${rare.join(", ")} na` : ""}; er ontbreekt: ${missing.join(", ")}`,
     );
   }
   return problems;

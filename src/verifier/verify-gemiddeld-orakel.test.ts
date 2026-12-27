@@ -2,125 +2,94 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ClueRef } from "../clues/failing-clues.js";
 import type { Puzzle } from "../model/puzzle.js";
-import { generate } from "../publish/generate.js";
 import { solve } from "../solver/solve.js";
-import { withoutClue } from "./golden-fixtures.js";
+import { fourCluesPuzzle, threeCluesPuzzle, twoCluesPuzzle } from "./deduce-puzzles-fixture.js";
+import { loadGoldenFixtures, withoutClue } from "./golden-fixtures.js";
 import { REQUIREMENTS, verifyPuzzle } from "./verify.js";
 
 /*
- * Kruiscontrole van het oordeel over `gemiddeld` (S-3, S-4, D-5, D-6, besluit V86) op puzzels
- * die geen golden fixture zijn. De verwachting komt niet uit de verifier maar uit de
- * deductie-solver: `solve(puzzel, k).solved` met k = 2 en k = 3, en voor V-MINIMAL een
- * weglating per clue met de solver. De puzzels zijn gegenereerde makkelijke puzzels uit
- * vaste testseeds (V58) met één clue weggelaten: zonder die clue lost een makkelijke puzzel
- * vaak met drie clues per stap wel op en soms niet.
+ * Kruiscontrole van het oordeel over `gemiddeld` (S-3, S-4, D-5, D-6, besluit V86). De
+ * verwachting komt niet uit de verifier maar uit de deductie-solver: `solve(puzzel, k).solved`
+ * met k = 2 en k = 3, en voor V-MINIMAL dezelfde vraag zonder één clue. De solver deelt geen
+ * code met de verifier (S-2): ze moeten dus onafhankelijk op hetzelfde oordeel uitkomen.
  *
- * De solver deelt geen code met de verifier (S-2): ze moeten dus onafhankelijk op hetzelfde
- * oordeel uitkomen.
+ * De puzzels liggen vast en hebben elk precies één oplossing; ze hangen niet van de generator
+ * af. Dat er een bij zit die vier clues per denkstap vraagt, is nodig: een puzzel met meer
+ * oplossingen lost geen enkele k op, en laat dus niet zien dat de verifier bij k = 3 stopt.
+ * Dezelfde vergelijking op gegenereerde puzzels doet de property-test (`checkCandidate`).
  */
-
-/** Vaste testseeds (V58): de puzzels komen uit `generate(seed, "makkelijk")`. */
-const SEEDS = ["preview:1", "preview:2", "preview:3", "preview:6"];
 
 /** De clues die V-MINIMAL kan laten wegvallen: van een verdachte met minstens twee clues, en de globale (V4, V25). */
 function omittable(puzzle: Puzzle): ClueRef[] {
-  const refs: ClueRef[] = [];
-  for (const person of puzzle.persons) {
-    if (person.role === "suspect" && person.clues.length >= 2) {
-      for (let index = 0; index < person.clues.length; index++) {
-        refs.push({ scope: "person", person: person.name, index });
-      }
-    }
-  }
-  for (let index = 0; index < puzzle.globalClues.length; index++) {
-    refs.push({ scope: "global", index });
-  }
-  return refs;
+  return [
+    ...puzzle.persons.flatMap((person) =>
+      person.role === "suspect" && person.clues.length >= 2
+        ? person.clues.map((_, index): ClueRef => ({ scope: "person", person: person.name, index }))
+        : [],
+    ),
+    ...puzzle.globalClues.map((_, index): ClueRef => ({ scope: "global", index })),
+  ];
 }
 
-function asMedium(puzzle: Puzzle): Puzzle {
-  return { ...structuredClone(puzzle), difficulty: "gemiddeld" };
+function golden(name: string): Puzzle {
+  const fixture = loadGoldenFixtures().find((candidate) => candidate.name === name);
+  assert.ok(fixture !== undefined, `geen golden fixture ${name}`);
+  return structuredClone(fixture.puzzle);
 }
 
-const outcomeOf = (puzzle: Puzzle): "te makkelijk" | "op niveau" | "te moeilijk" =>
-  solve(puzzle, 2).solved ? "te makkelijk" : solve(puzzle, 3).solved ? "op niveau" : "te moeilijk";
+/** villa-6x6 met een ware clue erbij die niet nodig is: "Niemand was in de Hal." */
+function villaWithExtraClue(): Puzzle {
+  const puzzle = golden("villa-6x6");
+  puzzle.globalClues.push({ type: "G-EMPTY-ROOM", room: "hal" });
+  return puzzle;
+}
 
-/*
- * De puzzels: elke makkelijke puzzel met één clue weggelaten (zonder die clue is hij meestal te
- * moeilijk voor `makkelijk`, en soms precies `gemiddeld`), en elke puzzel die zo op niveau
- * uitkomt met één ware clue erbij voor één verdachte: de rij of de kamer waar hij in de
- * oplossing staat. Die extra clue maakt soms een andere clue overbodig.
+/**
+ * fourCluesPuzzle met een ware clue erbij: "Er was iemand in de Garage." Daarmee zijn drie clues
+ * per denkstap genoeg. De clue is nodig, want zonder hem zijn het er weer vier: V-MINIMAL kijkt
+ * met k = 3 (§5), niet met meer.
  */
-const CASES: Array<{ name: string; puzzle: Puzzle }> = [];
-/** Van de puzzels die te moeilijk zijn nemen we er een paar: ze kosten elk een doorzoeking en bewijzen hetzelfde. */
-const MAX_TOO_HARD = 6;
-let tooHard = 0;
-const extendedSeeds = new Set<string>();
-for (const seed of SEEDS) {
-  const { puzzle: base, solution } = generate(seed, "makkelijk");
-  CASES.push({ name: `${seed} zelf`, puzzle: asMedium(base) });
-  for (const ref of omittable(base)) {
-    const label = ref.scope === "global" ? `globale clue ${ref.index}` : `clue ${ref.index} van ${ref.person}`;
-    const reduced = asMedium(withoutClue(base, ref));
-    const outcome = outcomeOf(reduced);
-    if (outcome !== "te moeilijk" || tooHard++ < MAX_TOO_HARD) {
-      CASES.push({ name: `${seed} zonder ${label}`, puzzle: reduced });
-    }
-    // Per seed breiden we alleen de eerste puzzel op niveau uit: meer kost tijd en bewijst niets nieuws.
-    if (outcome !== "op niveau" || extendedSeeds.has(seed)) {
-      continue;
-    }
-    extendedSeeds.add(seed);
-    for (const person of reduced.persons.filter((candidate) => candidate.role === "suspect")) {
-      const cell = solution.placements[person.name];
-      assert.ok(cell !== undefined);
-      const roomId = reduced.roomGrid[cell[0]]?.[cell[1]];
-      assert.ok(roomId !== undefined);
-      for (const clue of [{ type: "C-ROW", k: cell[0] }, { type: "C-ROOM", room: roomId }] as const) {
-        const extended = structuredClone(reduced);
-        extended.persons.find((candidate) => candidate.name === person.name)?.clues.push(clue);
-        CASES.push({ name: `${seed} zonder ${label}, met "${clue.type}" erbij voor ${person.name}`, puzzle: extended });
-      }
-    }
-  }
+function fourCluesPuzzleMadeEasier(): Puzzle {
+  const puzzle = fourCluesPuzzle();
+  puzzle.globalClues.push({ type: "G-EMPTY-ROOM", room: "garage", negated: true });
+  return puzzle;
 }
 
-test("D-6: de puzzels van de kruiscontrole omvatten alle uitkomsten: te makkelijk, te moeilijk, op niveau en minimaal, en op niveau met een overbodige clue", () => {
-  const seen = new Set<string>();
-  for (const { puzzle } of CASES) {
-    const outcome = outcomeOf(puzzle);
-    seen.add(outcome);
-    if (outcome === "op niveau") {
-      seen.add(omittable(puzzle).some((ref) => solve(withoutClue(puzzle, ref), 3).solved) ? "overbodig" : "minimaal");
-    }
-  }
-  assert.deepEqual([...seen].sort(), ["minimaal", "op niveau", "overbodig", "te makkelijk", "te moeilijk"]);
-});
+/** Per puzzel het kleinste aantal clues per denkstap (`k`) waarmee de solver hem oplost, en hoeveel clues overbodig zijn. */
+const CASES: ReadonlyArray<{ name: string; puzzle: Puzzle; smallestK: number; redundant: number }> = [
+  { name: "golden feest-6x6", puzzle: golden("feest-6x6"), smallestK: 2, redundant: 0 },
+  { name: "twoCluesPuzzle", puzzle: twoCluesPuzzle(), smallestK: 2, redundant: 0 },
+  { name: "golden villa-6x6", puzzle: golden("villa-6x6"), smallestK: 3, redundant: 0 },
+  { name: "golden villa-6x6 met een overbodige clue", puzzle: villaWithExtraClue(), smallestK: 3, redundant: 1 },
+  { name: "threeCluesPuzzle", puzzle: threeCluesPuzzle(), smallestK: 3, redundant: 0 },
+  { name: "fourCluesPuzzle met een clue erbij", puzzle: fourCluesPuzzleMadeEasier(), smallestK: 3, redundant: 0 },
+  { name: "fourCluesPuzzle", puzzle: fourCluesPuzzle(), smallestK: 4, redundant: 0 },
+];
 
-for (const { name, puzzle } of CASES) {
-  test(`D-6: ${name} als gemiddeld: V-LOGIC, V-DIFFICULTY en V-MINIMAL volgen de solver met k = 2 en k = 3 (S-3, S-4)`, () => {
-    const easy = solve(puzzle, 2).solved;
+for (const { name, puzzle: base, smallestK, redundant } of CASES) {
+  test(`D-6: ${name} (${smallestK} clues per denkstap) als gemiddeld: V-LOGIC, V-DIFFICULTY en V-MINIMAL volgen de solver met k = 2 en k = 3 (S-3, S-4, D-5)`, () => {
+    const puzzle: Puzzle = { ...base, difficulty: "gemiddeld" };
+    assert.equal(solve(puzzle, smallestK).solved, true);
+    assert.equal(solve(puzzle, smallestK - 1).solved, false);
     const medium = solve(puzzle, 3).solved;
-    const onLevel = medium && !easy;
+    const onLevel = medium && !solve(puzzle, 2).solved;
 
     const result = verifyPuzzle(puzzle);
     assert.deepEqual(result.errors, []);
+    assert.equal(result.solutionCount, 1);
     assert.equal(result.passed.includes("V-LOGIC"), medium, "V-LOGIC");
     assert.equal(result.failed.includes("V-LOGIC"), !medium, "V-LOGIC");
     assert.equal(result.passed.includes("V-DIFFICULTY"), onLevel, "V-DIFFICULTY");
     assert.equal(result.failed.includes("V-DIFFICULTY"), !onLevel, "V-DIFFICULTY");
 
-    if (!onLevel) {
-      // V-MINIMAL wordt alleen beoordeeld als V-DIFFICULTY gehaald is (besluit V36).
-      assert.ok(result.notChecked.includes("V-MINIMAL"));
-      assert.deepEqual(result.redundantClues, []);
-      return;
-    }
     // Een clue is overbodig als de solver de puzzel zonder die clue met k = 3 nog oplost (§5).
-    const expected = omittable(puzzle).filter((ref) => solve(withoutClue(puzzle, ref), 3).solved);
+    // V-MINIMAL wordt alleen beoordeeld als V-DIFFICULTY gehaald is (besluit V36).
+    const expected = onLevel ? omittable(puzzle).filter((ref) => solve(withoutClue(puzzle, ref), 3).solved) : [];
+    assert.equal(expected.length, redundant);
     assert.deepEqual(result.redundantClues, expected);
-    assert.equal(result.passed.includes("V-MINIMAL"), expected.length === 0);
-    assert.equal(result.failed.includes("V-MINIMAL"), expected.length > 0);
+    assert.equal(result.notChecked.includes("V-MINIMAL"), !onLevel);
+    assert.equal(result.passed.includes("V-MINIMAL"), onLevel && redundant === 0);
+    assert.equal(result.failed.includes("V-MINIMAL"), redundant > 0);
     // Elke eis staat in precies één lijst.
     assert.equal(result.passed.length + result.failed.length + result.notChecked.length, REQUIREMENTS.length);
   });

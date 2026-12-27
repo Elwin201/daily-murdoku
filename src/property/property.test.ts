@@ -674,11 +674,10 @@ test("ALG: bij N = 6 maakt een run de kandidaat van de seed zelf één keer: gen
   assert.deepEqual(result.attempts, { [made.length]: 1 });
 });
 
-test("ALG: setProblems geldt per graad: gemiddeld vraagt 70% opbrengst en een rapport voor N = 6, maar niet elk clue-type", () => {
+test("ALG: setProblems geldt per graad: gemiddeld vraagt 70% opbrengst en een rapport voor N = 6", () => {
   const medium = (size: number, fields: Partial<PropertyReport> = {}): PropertyReport => report(size, { difficulty: "gemiddeld", ...fields });
   const set = (sizes: PropertyReport[]) => ({ difficulty: "gemiddeld" as const, seeds: 10, fastCheckSeed: 7, sizes });
   assert.deepEqual(setProblems(set([medium(4, { candidates: 7 }), medium(5), medium(6)])), []);
-  assert.deepEqual(setProblems(set([medium(4), medium(5), medium(6, { clueTypes: { ...report(6).clueTypes, "G-NO-EMPTY": 0 } })])), []);
   assert.deepEqual(setProblems(set([medium(4, { candidates: 6 }), medium(5)])), [
     "ALG: bij N = 4 (gemiddeld) geven 6 van de 10 seeds bij de eerste poging een kandidaat; dat is minder dan 70%",
     "ALG: er is geen rapport voor N = 6 (gemiddeld)",
@@ -742,6 +741,26 @@ test("D-3: setProblems eist elk clue-type in de kandidaten van N = 6, de rasterg
     "D-3: in de 10 kandidaten van N = 6 (makkelijk) komt niet elk clue-type uit §4.2 voor; er ontbreekt: G-NO-EMPTY",
   ]);
   assert.deepEqual(setProblems(set([report(4), report(5)])), ["ALG: er is geen rapport voor N = 6 (makkelijk)"]);
+});
+
+test("D-6: setProblems eist bij gemiddeld elk clue-type behalve G-NO-EMPTY in de kandidaten van N = 6, en niet bij N = 4 of 5", () => {
+  const medium = (size: number, clueTypes: Record<string, number>): PropertyReport => report(size, { difficulty: "gemiddeld", clueTypes });
+  const set = (clueTypes: Record<string, number>) => ({
+    difficulty: "gemiddeld" as const,
+    seeds: 10,
+    fastCheckSeed: 7,
+    sizes: [medium(4, {}), medium(5, {}), medium(6, clueTypes)],
+  });
+  const all = report(6).clueTypes;
+  assert.deepEqual(setProblems(set(all)), []);
+  assert.deepEqual(setProblems(set({ ...all, "G-NO-EMPTY": 0 })), []);
+  for (const type of CANDIDATE_CLUE_TYPES.filter((candidate) => candidate !== "G-NO-EMPTY")) {
+    assert.deepEqual(
+      setProblems(set({ ...all, [type]: 0, "G-NO-EMPTY": 0 })),
+      [`D-6: in de 10 kandidaten van N = 6 (gemiddeld) komt niet elk clue-type uit §4.2 voor, op G-NO-EMPTY na; er ontbreekt: ${type}`],
+      type,
+    );
+  }
 });
 
 test("ALG: setProblems meldt een rastergrootte waarbij niet elke seed van de set is gecontroleerd, en een te lage opbrengst bij elke N", () => {
