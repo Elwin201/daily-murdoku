@@ -20,8 +20,9 @@ import { testSeedUrl } from "./testpuzzels.js";
  * "preview:gemiddeld:1" lezen ze de vaste snapshot (src/fixtures/snapshots/): een gemiddelde
  * puzzel maken duurt te lang voor een test in de browser.
  *
- * "Controleer oplossing" (UI-CHECK) bestaat nog niet (story F4): dat een met de hand
- * geplaatste oplossing als "Opgelost." wordt gemeld, is hier dus nog niet te testen.
+ * "Controleer oplossing" (UI-CHECK) meldt "Opgelost." bij de oplossing van elke gemiddelde
+ * testpuzzel (de laatste test). De controle zelf en het vergrendelen staan, op een golden fixture,
+ * in controleren-vergrendelen.spec.ts.
  */
 const SEED = "preview:1";
 const SHOW_SOLUTION = "Toon oplossing (alleen preview)";
