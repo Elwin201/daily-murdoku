@@ -253,6 +253,8 @@ test("ALG: ook een fout die in een worker los van generate ontstaat, laat de bui
     assert.notEqual(status, null, "het script blijft hangen");
     assert.notEqual(status, 0);
     assert.match(stderr, /los kapot bij daily-murdoku:2026-12-23/);
+    // V79, UI-DAILY: ook zo'n fout hoort bij een seed.
+    assert.match(stderr, /"daily-murdoku:[^"]+": de generator gaf een onverwachte fout: TypeError: los kapot/);
   }
   assert.equal(site.site.size, 0);
 });
