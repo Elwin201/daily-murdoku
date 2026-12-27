@@ -1,6 +1,7 @@
 import { DAILY_DIFFICULTIES, dailyDates, seedOfDate, type DailyDifficulty } from "./daily-seed.js";
 import type { Generate } from "./generated-test-puzzles.js";
-import { PublicationError, generate as publish, type RejectedAttempt } from "./publish/generate.js";
+import { runGeneration, startGenerations, type Generation } from "./generations.js";
+import { PublicationError, type RejectedAttempt } from "./publish/generate.js";
 
 /*
  * De pipeline-poort voor de puzzels van de dag (spec §7, rij "Pipeline-poort"; story 6f): vóór
@@ -51,8 +52,16 @@ export interface DailyGateOptions {
 }
 
 /**
- * Maakt de puzzel van de dag van `date` (YYYY-MM-DD) met `generate(seed, difficulty)` en meldt
- * hoe dat ging. De puzzel zelf gooit de functie weg.
+ * Maakt de puzzel van de dag van `date` (YYYY-MM-DD) met `generate(seed, difficulty)`, in deze
+ * thread, en meldt hoe dat ging (`dayOf`).
+ */
+export function checkDailyPuzzle(date: string, difficulty: DailyDifficulty, generate?: Generate): DailyGateDay {
+  return dayOf(date, difficulty, runGeneration({ seed: seedOfDate(date, difficulty), difficulty }, generate));
+}
+
+/**
+ * Wat de poort meldt over de puzzel van `date`, uit de uitkomst van `generate`. De puzzel zelf
+ * gooit de functie weg.
  *
  * - Heeft `generate` na het maximum aantal pogingen geen goedgekeurde puzzel (een
  *   `PublicationError`, G-3), dan is `attempt` `undefined` en noemt `rejected` alle pogingen.
@@ -60,20 +69,19 @@ export interface DailyGateOptions {
  *   (src/generated-test-puzzles.ts): de functie gooit een fout die de seed en de melding
  *   noemt, met de oorspronkelijke fout als `cause`.
  */
-export function checkDailyPuzzle(date: string, difficulty: DailyDifficulty, generate: Generate = publish): DailyGateDay {
+function dayOf(date: string, difficulty: DailyDifficulty, generation: Generation): DailyGateDay {
   const seed = seedOfDate(date, difficulty);
-  const start = performance.now();
-  const elapsed = (): number => Math.round(performance.now() - start);
-  try {
-    const { attempt, rejected } = generate(seed, difficulty);
-    return { date, difficulty, seed, attempt, rejected, ms: elapsed() };
-  } catch (cause) {
-    if (cause instanceof PublicationError) {
-      return { date, difficulty, seed, attempt: undefined, rejected: cause.rejected, ms: elapsed() };
-    }
-    const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
-    throw new Error(`puzzel van de dag ${JSON.stringify(seed)}: de generator gaf een onverwachte fout: ${detail}`, { cause });
+  const { ms } = generation;
+  if ("published" in generation) {
+    const { attempt, rejected } = generation.published;
+    return { date, difficulty, seed, attempt, rejected, ms };
   }
+  const cause = generation.thrown;
+  if (cause instanceof PublicationError) {
+    return { date, difficulty, seed, attempt: undefined, rejected: cause.rejected, ms };
+  }
+  const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+  throw new Error(`puzzel van de dag ${JSON.stringify(seed)}: de generator gaf een onverwachte fout: ${detail}`, { cause });
 }
 
 /**
@@ -97,16 +105,25 @@ function dayLogLines({ date, seed, attempt, rejected, ms }: DailyGateDay): strin
  *
  * Een ontbrekende puzzel stopt de poort niet: hij controleert ze altijd allemaal en noemt in de
  * laatste regel van de log elke datum en graad zonder puzzel. Een onverwachte fout van de generator
- * stopt hem wel: dat is een bug (zie `checkDailyPuzzle`).
+ * stopt hem wel: dat is een bug (zie `dayOf`).
+ *
+ * De puzzels worden tegelijk gemaakt (`startGenerations`); de log en de uitkomst staan altijd in
+ * de volgorde van de datums.
  */
-export function runDailyGate({ instant, generate, log = () => {} }: DailyGateOptions): DailyGateResult {
+export async function runDailyGate({ instant, generate, log = () => {} }: DailyGateOptions): Promise<DailyGateResult> {
   const days: DailyGateDay[] = [];
-  for (const date of dailyDates(instant, DAILY_GATE_DAYS)) {
-    for (const difficulty of DAILY_DIFFICULTIES) {
-      const day = checkDailyPuzzle(date, difficulty, generate);
+  const jobs = dailyDates(instant, DAILY_GATE_DAYS).flatMap((date) =>
+    DAILY_DIFFICULTIES.map((difficulty) => ({ date, difficulty, seed: seedOfDate(date, difficulty) })),
+  );
+  const generations = startGenerations(jobs, generate);
+  try {
+    for (const { date, difficulty } of jobs) {
+      const day = dayOf(date, difficulty, await generations.next());
       days.push(day);
       for (const line of dayLogLines(day)) log(line);
     }
+  } finally {
+    await generations.close();
   }
   const red = days.filter((day) => day.attempt === undefined).map((day) => `${day.date} (${day.difficulty})`);
   const count = `${days.length - red.length} van ${days.length} puzzels zijn goedgekeurd`;

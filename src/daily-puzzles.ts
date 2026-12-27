@@ -1,8 +1,8 @@
 import { DAILY_GATE_DAYS } from "./daily-gate.js";
 import { dailyDates, seedOfDate, type DailyDifficulty } from "./daily-seed.js";
-import type { Generate } from "./generated-test-puzzles.js";
+import type { Generation, GenerationJob, Generations } from "./generations.js";
 import type { Puzzle } from "./model/puzzle.js";
-import { PublicationError, generate as publish, type RejectedAttempt } from "./publish/generate.js";
+import { PublicationError, type RejectedAttempt } from "./publish/generate.js";
 import { ClueSentenceError } from "./ui/clue-sentence.js";
 import { renderDossier } from "./ui/dossier.js";
 
@@ -67,17 +67,14 @@ function attemptsText(rejected: readonly RejectedAttempt[]): string {
 }
 
 /**
- * Maakt de puzzel van de dag van `date` (YYYY-MM-DD) in de graad `difficulty` en controleert dat elke clue een zin
- * heeft. Gooit een `DailyPuzzleError` als dat niet lukt, en bij een andere fout uit `generate`
+ * De puzzel van de dag van `date` (YYYY-MM-DD) in de graad `difficulty`, uit de uitkomst van
+ * `generate`; controleert dat elke clue een zin heeft. Gooit een `DailyPuzzleError` als dat niet lukt, en bij een andere fout uit `generate`
  * (een bug, geen afkeuring) een fout die de seed noemt, met de oorspronkelijke fout als `cause`.
  */
-function makeDailyPuzzle(date: string, difficulty: DailyDifficulty, generate: Generate): { puzzle: Puzzle; report: DailyPuzzleReport } {
+function dailyPuzzleOf(date: string, difficulty: DailyDifficulty, generation: Generation): { puzzle: Puzzle; report: DailyPuzzleReport } {
   const seed = seedOfDate(date, difficulty);
-  const start = performance.now();
-  let published: ReturnType<Generate>;
-  try {
-    published = generate(seed, difficulty);
-  } catch (cause) {
+  if ("thrown" in generation) {
+    const cause = generation.thrown;
     if (cause instanceof PublicationError) {
       const count = `${cause.rejected.length} ${cause.rejected.length === 1 ? "poging" : "pogingen"}`;
       throw new DailyPuzzleError(date, seed, ["G-3"], `G-3: geen goedgekeurde puzzel na ${count}: ${attemptsText(cause.rejected)}`, { cause });
@@ -85,7 +82,7 @@ function makeDailyPuzzle(date: string, difficulty: DailyDifficulty, generate: Ge
     const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
     throw new Error(`puzzel van de dag ${JSON.stringify(seed)}: de generator gaf een onverwachte fout: ${detail}`, { cause });
   }
-  const ms = Math.round(performance.now() - start);
+  const { published, ms } = generation;
   try {
     // UI-CLUE-ERROR: de browser maakt straks het dossier; de build maakt het nu al, zodat een
     // clue zonder zin de build laat falen in plaats van de pagina.
@@ -98,22 +95,30 @@ function makeDailyPuzzle(date: string, difficulty: DailyDifficulty, generate: Ge
   return { puzzle: published.puzzle, report: { date, seed, attempt: published.attempt, rejected: published.rejected.length, ms } };
 }
 
+/** De aanroepen van `generate` voor de puzzels van het venster `dates` in de graad `difficulty` (G-2, G-3). */
+export function dailyJobs(dates: readonly string[], difficulty: DailyDifficulty): GenerationJob[] {
+  return dates.map((date) => ({ seed: seedOfDate(date, difficulty), difficulty }));
+}
+
+/** UI-DAILY: het venster van `now`: de Amsterdamse datum van `now` en de 29 dagen erna (`DAILY_GATE_DAYS`). */
+export function dailyWindow(now: Date): string[] {
+  return dailyDates(now, DAILY_GATE_DAYS);
+}
+
 /**
- * UI-DAILY: de puzzels van de dag in de graad `difficulty` voor het venster van `now`: de Amsterdamse datum van `now` en
- * de 29 dagen erna (`DAILY_GATE_DAYS`), in volgorde, met per datum wat de buildlog meldt.
- * Stopt bij de eerste datum die niet lukt (zie `makeDailyPuzzle`).
- *
- * `generate` is alleen in tests een andere dan die van src/publish/generate.ts.
+ * UI-DAILY: de puzzels van de dag in de graad `difficulty` voor het venster `dates`, in volgorde,
+ * met per datum wat de buildlog meldt. Neemt de uitkomsten van `dailyJobs` van `generations` af.
+ * Stopt bij de eerste datum die niet lukt (zie `dailyPuzzleOf`).
  */
-export function makeDailyPuzzles(
-  now: Date,
+export async function takeDailyPuzzles(
+  dates: readonly string[],
   difficulty: DailyDifficulty,
-  generate: Generate = publish,
-): { puzzles: DailyPuzzle[]; reports: DailyPuzzleReport[] } {
+  generations: Generations,
+): Promise<{ puzzles: DailyPuzzle[]; reports: DailyPuzzleReport[] }> {
   const puzzles: DailyPuzzle[] = [];
   const reports: DailyPuzzleReport[] = [];
-  for (const date of dailyDates(now, DAILY_GATE_DAYS)) {
-    const { puzzle, report } = makeDailyPuzzle(date, difficulty, generate);
+  for (const date of dates) {
+    const { puzzle, report } = dailyPuzzleOf(date, difficulty, await generations.next());
     puzzles.push({ date, puzzle });
     reports.push(report);
   }
