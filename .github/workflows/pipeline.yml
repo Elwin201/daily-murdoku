@@ -37,9 +37,10 @@ env:
 jobs:
   quality:
     name: Typecheck, test en build
-    # `npm test` bouwt de site zelf, met dist/build-site.js als preview-build en als productiebuild
-    # (UI-BUILD, src/site-builder.test.ts). Een eigen stap `npm run build` zou dezelfde puzzels van
-    # de dag nog eens maken. De naam blijft: het is een verplichte check van main.
+    # Geen eigen stap `npm run build`. `npm test` draait dist/build-site.js als preview-build en als
+    # productiebuild (UI-BUILD, src/site-builder.test.ts), met een vervanger voor de gemiddelde
+    # puzzels van de dag. De site met alle 60 echte puzzels van de dag bouwt de job e2e, ook bij een
+    # PR. De naam van deze job blijft: het is een verplichte check van main.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

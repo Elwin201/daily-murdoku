@@ -1042,8 +1042,9 @@ test("ALG: de jobs van de property-test gebruiken geen geheim en deployen niets 
 const isDailyGate = (step: Step): boolean => step.fields.run === "npm run gate:daily";
 
 /*
- * `npm run build` in quality zou dezelfde puzzels van de dag nog eens maken: `npm test` draait
- * dist/build-site.js al als preview-build en als productiebuild (UI-BUILD, site-builder.test.ts).
+ * `npm run build` in quality zou dubbel werk zijn: `npm test` draait dist/build-site.js al als
+ * preview-build en als productiebuild (UI-BUILD, site-builder.test.ts), met een vervanger voor de
+ * gemiddelde puzzels van de dag, en de job e2e bouwt de site met alle 60 echte puzzels van de dag.
  */
 test("ALG: de job quality draait na npm ci precies de typecheck en npm test, en bouwt de site niet nog eens (§7)", () => {
   const commands = runs("quality");
