@@ -424,7 +424,7 @@ test("ALG: de Playwright-configuratie noemt alleen Chromium en de twee viewports
   assert.deepEqual([...config.matchAll(/browserName:\s*"(\w+)"/g)].map((match) => match[1]), ["chromium", "chromium"]);
   assert.doesNotMatch(config, /devices\[|firefox|webkit/);
   const viewports = [...config.matchAll(/viewport:\s*\{\s*width:\s*(\d+),\s*height:\s*(\d+)\s*\}/g)].map((match) => `${match[1]}x${match[2]}`);
-  assert.deepEqual(viewports, ["390x844", "1280x800"]);
+  assert.deepEqual(viewports, ["1280x800", "390x844"]);
   // De URL van de preview-deploy komt uit de pipeline-run (E2E_BASE_URL), nooit uit een vaste URL (V69).
   assert.doesNotMatch(config, /vercel\.app/i);
   assert.match(config, /baseURL/);
