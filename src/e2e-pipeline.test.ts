@@ -1041,9 +1041,18 @@ test("ALG: de jobs van de property-test gebruiken geen geheim en deployen niets 
 
 const isDailyGate = (step: Step): boolean => step.fields.run === "npm run gate:daily";
 
-test("ALG: de job daily-gate draait de poort na checkout, Node uit .nvmrc en npm ci, met een tijdslimiet van 10 minuten (§7 Pipeline-poort, story 6f)", () => {
+/*
+ * `npm run build` in quality zou dezelfde puzzels van de dag nog eens maken: `npm test` draait
+ * dist/build-site.js al als preview-build en als productiebuild (UI-BUILD, site-builder.test.ts).
+ */
+test("ALG: de job quality draait na npm ci precies de typecheck en npm test, en bouwt de site niet nog eens (§7)", () => {
+  const commands = runs("quality");
+  assert.deepEqual(commands.slice(commands.indexOf("npm ci")), ["npm ci", "npm run typecheck", "npm test"]);
+});
+
+test("ALG: de job daily-gate draait de poort na checkout, Node uit .nvmrc en npm ci, met een tijdslimiet van 15 minuten (§7 Pipeline-poort, story 6f)", () => {
   const gate = job("daily-gate");
-  assert.equal(gate.fields["timeout-minutes"], "10");
+  assert.equal(gate.fields["timeout-minutes"], "15");
   const run = stepIndex("daily-gate", isDailyGate, "npm run gate:daily");
   assertInOrder([...setupSteps("daily-gate"), run]);
   assert.equal(gate.steps.filter(isDailyGate).length, 1);

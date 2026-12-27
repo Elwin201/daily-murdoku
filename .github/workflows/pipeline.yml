@@ -37,6 +37,9 @@ env:
 jobs:
   quality:
     name: Typecheck, test en build
+    # `npm test` bouwt de site zelf, met dist/build-site.js als preview-build en als productiebuild
+    # (UI-BUILD, src/site-builder.test.ts). Een eigen stap `npm run build` zou dezelfde puzzels van
+    # de dag nog eens maken. De naam blijft: het is een verplichte check van main.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -47,7 +50,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
 
   static:
     name: Statische checks (lint en CVE)
@@ -69,9 +71,10 @@ jobs:
     # De pipeline-poort (spec §7, story 6f): maakt en verifieert de puzzels van vandaag
     # (Amsterdamse datum, G-2) en de 29 dagen erna, zodat een fout van de generator niet pas op
     # de dag zelf opvalt. De job wacht nergens op; beide deploys wachten op hem. De log noemt
-    # per datum de seed, de poging en de duur, en bij een rode datum de redenen.
+    # per datum de seed, de poging en de duur, en bij een rode datum de redenen. De tijdslimiet is
+    # een noodrem: de poort duurt 3 tot 5 minuten, en naar schatting 8 bij een zwaar venster.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
