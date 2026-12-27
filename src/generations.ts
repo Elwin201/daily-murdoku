@@ -74,8 +74,8 @@ function jobAt(jobs: readonly GenerationJob[], index: number): GenerationJob {
  * Elke worker krijgt steeds de volgende seed van de lijst. Crasht een worker of stopt hij
  * voortijdig, dan is dat de uitkomst van de seed waar hij mee bezig was, net als een onverwachte
  * fout uit `generate`; er komt geen nieuwe worker. De seeds ervoor zijn dan al uitgedeeld en houden
- * hun eigen uitkomst. Seeds erna kunnen zonder uitkomst blijven: de aanroeper moet bij een
- * onverwachte fout stoppen.
+ * hun eigen uitkomst. Na een onverwachte fout of een crash krijgt geen enkele worker nog een seed. Seeds
+ * erna kunnen dus zonder uitkomst blijven: de aanroeper moet bij een onverwachte fout stoppen.
  */
 function startInWorkers(jobs: readonly GenerationJob[]): Generations {
   const resolvers: Array<(generation: Generation) => void> = [];
@@ -92,11 +92,15 @@ function startInWorkers(jobs: readonly GenerationJob[]): Generations {
       else worker.postMessage(jobAt(jobs, current));
     };
     const crash = (thrown: unknown): void => {
-      if (current !== undefined) resolvers[current]?.({ thrown, ms: 0 });
+      if (current === undefined) return;
+      resolvers[current]?.({ thrown, ms: 0 });
       current = undefined;
+      assigned = jobs.length;
     };
     worker.on("message", (message: GenerationMessage) => {
       if (current !== undefined) resolvers[current]?.(fromMessage(jobAt(jobs, current), message));
+      // Een onverwachte fout: de aanroeper stopt erop, dus begint geen enkele worker nog aan een seed.
+      if ("thrown" in message) assigned = jobs.length;
       assign();
     });
     worker.on("error", crash);
