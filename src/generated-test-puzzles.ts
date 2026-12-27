@@ -1,6 +1,7 @@
 import { DAILY_SEED_PREFIX } from "./daily-seed.js";
+import { runGeneration, type Generation, type GenerationJob } from "./generations.js";
 import type { Difficulty } from "./model/puzzle.js";
-import { PublicationError, generate as publish, type Published, type RejectedAttempt } from "./publish/generate.js";
+import { PublicationError, type Published, type RejectedAttempt } from "./publish/generate.js";
 import { SNAPSHOT_SEEDS } from "./publish/snapshot-seeds.js";
 
 /*
@@ -84,8 +85,32 @@ export interface GeneratedTestPuzzle {
   ms: number;
 }
 
+/** Gooit een fout als `seed` begint met "daily-murdoku:": zo'n seed is nooit een testseed (besluit V65). */
+export function assertTestSeed(seed: string): void {
+  if (seed.startsWith(DAILY_SEED_PREFIX)) {
+    throw new Error(
+      `testseed ${JSON.stringify(seed)}: een seed die begint met ${JSON.stringify(DAILY_SEED_PREFIX)} is nooit een testseed (besluit V65)`,
+    );
+  }
+}
+
+/** UI-PREVIEW: de aanroep van `generate` voor de testseed `seed`, met de graad van `testSeedDifficulty`. */
+export function testSeedJob(seed: string): GenerationJob {
+  return { seed, difficulty: testSeedDifficulty(seed) };
+}
+
 /**
- * UI-PREVIEW: maakt de testpuzzel van `seed` met `generate` en de graad van `testSeedDifficulty`.
+ * UI-PREVIEW: maakt de testpuzzel van `seed` met `generate`, in deze thread (`testPuzzleOf`).
+ * Begint `seed` met "daily-murdoku:", dan gooit de functie een fout zonder `generate` aan te
+ * roepen (`assertTestSeed`).
+ */
+export function generateTestPuzzle(seed: string, generate?: Generate): GeneratedTestPuzzle {
+  assertTestSeed(seed);
+  return testPuzzleOf(seed, runGeneration(testSeedJob(seed), generate));
+}
+
+/**
+ * UI-PREVIEW: de testpuzzel van `seed`, uit de uitkomst van `generate`.
  *
  * - Heeft `generate` na het maximum aantal pogingen geen goedgekeurde puzzel (een
  *   `PublicationError`, G-3), dan is dat geen fout: `published` is `undefined` en `rejected`
@@ -93,27 +118,16 @@ export interface GeneratedTestPuzzle {
  * - Elke andere fout uit `generate` is een bug en geen afkeuring (besluit van de product
  *   owner, 2026-12-17): de functie gooit een fout die de seed en de melding noemt, met de
  *   oorspronkelijke fout als `cause`. Daarmee faalt de build.
- * - Begint `seed` met "daily-murdoku:", dan gooit de functie een fout zonder `generate` aan te
- *   roepen (besluit V65).
- *
- * `generate` is alleen in tests een andere dan die van src/publish/generate.ts.
  */
-export function generateTestPuzzle(seed: string, generate: Generate = publish): GeneratedTestPuzzle {
-  if (seed.startsWith(DAILY_SEED_PREFIX)) {
-    throw new Error(
-      `testseed ${JSON.stringify(seed)}: een seed die begint met ${JSON.stringify(DAILY_SEED_PREFIX)} is nooit een testseed (besluit V65)`,
-    );
+export function testPuzzleOf(seed: string, generation: Generation): GeneratedTestPuzzle {
+  const { ms } = generation;
+  if ("published" in generation) {
+    return { seed, published: generation.published, rejected: generation.published.rejected, ms };
   }
-  const start = performance.now();
-  const elapsed = (): number => Math.round(performance.now() - start);
-  try {
-    const published = generate(seed, testSeedDifficulty(seed));
-    return { seed, published, rejected: published.rejected, ms: elapsed() };
-  } catch (cause) {
-    if (cause instanceof PublicationError) {
-      return { seed, published: undefined, rejected: cause.rejected, ms: elapsed() };
-    }
-    const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
-    throw new Error(`testseed ${JSON.stringify(seed)}: de generator gaf een onverwachte fout: ${detail}`, { cause });
+  const cause = generation.thrown;
+  if (cause instanceof PublicationError) {
+    return { seed, published: undefined, rejected: cause.rejected, ms };
   }
+  const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+  throw new Error(`testseed ${JSON.stringify(seed)}: de generator gaf een onverwachte fout: ${detail}`, { cause });
 }

@@ -28,10 +28,10 @@ function published(attempt = 1): Published {
 
 const REJECTED: RejectedAttempt[] = [{ seed: "x", candidate: false, reasons: [{ rule: "G-3", message: "D-3: geen puzzel gevonden" }] }];
 
-function gate(instant: string, generate: Generate) {
+async function gate(instant: string, generate: Generate) {
   const seeds: string[] = [];
   const lines: string[] = [];
-  const result = runDailyGate({
+  const result = await runDailyGate({
     instant: new Date(instant),
     generate: (seed, difficulty) => {
       seeds.push(`${seed}|${difficulty}`);
@@ -42,32 +42,32 @@ function gate(instant: string, generate: Generate) {
   return { result, seeds, lines };
 }
 
-test("G-2: de poort begint bij de Amsterdamse datum van de run: om 23:30Z op 14 december is dat al 15 december, om 22:30Z nog 14 december", () => {
-  const late = gate("2026-12-14T23:30:00Z", () => published());
+test("G-2: de poort begint bij de Amsterdamse datum van de run: om 23:30Z op 14 december is dat al 15 december, om 22:30Z nog 14 december", async () => {
+  const late = await gate("2026-12-14T23:30:00Z", () => published());
   assert.equal(late.seeds[0], "daily-murdoku:2026-12-15|makkelijk");
   assert.equal(late.seeds[1], "daily-murdoku:gemiddeld:2026-12-15|gemiddeld");
   assert.equal(late.seeds[58], "daily-murdoku:2027-01-13|makkelijk");
   assert.equal(late.seeds[59], "daily-murdoku:gemiddeld:2027-01-13|gemiddeld");
-  const early = gate("2026-12-14T22:30:00Z", () => published());
+  const early = await gate("2026-12-14T22:30:00Z", () => published());
   assert.equal(early.seeds[0], "daily-murdoku:2026-12-14|makkelijk");
   assert.equal(early.seeds[58], "daily-murdoku:2027-01-12|makkelijk");
 });
 
-test("G-2: de poort slaat geen dag over bij de zomertijd en telt geen dag dubbel bij de wintertijd", () => {
-  const spring = gate("2026-03-28T22:30:00Z", () => published());
+test("G-2: de poort slaat geen dag over bij de zomertijd en telt geen dag dubbel bij de wintertijd", async () => {
+  const spring = await gate("2026-03-28T22:30:00Z", () => published());
   assert.equal(spring.seeds.filter((entry) => entry.startsWith("daily-murdoku:2026-03-29|")).length, 1);
   assert.deepEqual(
     spring.seeds.filter((entry) => entry.endsWith("|makkelijk")).slice(0, 3),
     ["daily-murdoku:2026-03-28|makkelijk", "daily-murdoku:2026-03-29|makkelijk", "daily-murdoku:2026-03-30|makkelijk"],
   );
-  const autumn = gate("2026-10-24T22:30:00Z", () => published());
+  const autumn = await gate("2026-10-24T22:30:00Z", () => published());
   assert.equal(autumn.seeds.filter((entry) => entry.startsWith("daily-murdoku:2026-10-25|")).length, 1);
   assert.equal(new Set(autumn.seeds).size, 60);
 });
 
-test("G-3: de poort roept generate één keer per datum en graad aan en voegt zelf geen pogingen toe: geen seed met een :1 of :2 erachter", () => {
+test("G-3: de poort roept generate één keer per datum en graad aan en voegt zelf geen pogingen toe: geen seed met een :1 of :2 erachter", async () => {
   // Een generate die altijd afkeurt: de pogingenlus zit in generate (V53), niet in de poort.
-  const { seeds, result } = gate("2026-12-15T12:00:00Z", (seed) => {
+  const { seeds, result } = await gate("2026-12-15T12:00:00Z", (seed) => {
     throw new PublicationError(seed, REJECTED);
   });
   assert.equal(seeds.length, 60);
@@ -76,8 +76,8 @@ test("G-3: de poort roept generate één keer per datum en graad aan en voegt ze
   for (const entry of seeds) assert.match(entry, /^daily-murdoku:(\d{4}-\d{2}-\d{2}\|makkelijk|gemiddeld:\d{4}-\d{2}-\d{2}\|gemiddeld)$/);
 });
 
-test("G-3: de poort is rood als alle 60 puzzels ontbreken, en noemt ze alle 60", () => {
-  const { result, seeds, lines } = gate("2026-12-15T12:00:00Z", (seed) => {
+test("G-3: de poort is rood als alle 60 puzzels ontbreken, en noemt ze alle 60", async () => {
+  const { result, seeds, lines } = await gate("2026-12-15T12:00:00Z", (seed) => {
     throw new PublicationError(seed, REJECTED);
   });
   assert.equal(seeds.length, 60);
@@ -87,8 +87,8 @@ test("G-3: de poort is rood als alle 60 puzzels ontbreken, en noemt ze alle 60",
   for (const day of result.days) assert.ok(lines.at(-1)!.includes(`${day.date} (${day.difficulty})`), day.date);
 });
 
-test("ALG: een rode datum staat in de log tussen de groene in datumvolgorde, met de datum voor zijn redenen", () => {
-  const { lines } = gate("2026-12-15T12:00:00Z", (seed) => {
+test("ALG: een rode datum staat in de log tussen de groene in datumvolgorde, met de datum voor zijn redenen", async () => {
+  const { lines } = await gate("2026-12-15T12:00:00Z", (seed) => {
     if (seed === "daily-murdoku:2026-12-20") throw new PublicationError(seed, REJECTED);
     return published();
   });
@@ -102,21 +102,21 @@ test("ALG: een rode datum staat in de log tussen de groene in datumvolgorde, met
   assert.ok(lines[at + 3]!.startsWith("2026-12-21 "), lines.join("\n"));
 });
 
-test("ALG: de poort is zelf deterministisch: dezelfde run met dezelfde vervangende generate geeft dezelfde aanroepen en dezelfde uitkomst, op de duur na", () => {
+test("ALG: de poort is zelf deterministisch: dezelfde run met dezelfde vervangende generate geeft dezelfde aanroepen en dezelfde uitkomst, op de duur na", async () => {
   const stub: Generate = (seed) => {
     if (seed.endsWith("2026-12-30")) throw new PublicationError(seed, REJECTED);
     return published(seed.endsWith("2026-12-18") ? 3 : 1);
   };
-  const first = gate("2026-12-15T12:00:00Z", stub);
-  const second = gate("2026-12-15T12:00:00Z", stub);
+  const first = await gate("2026-12-15T12:00:00Z", stub);
+  const second = await gate("2026-12-15T12:00:00Z", stub);
   assert.deepEqual(first.seeds, second.seeds);
   assert.equal(first.result.ok, second.result.ok);
   const strip = (line: string): string => line.replace(/\d+ ms/, "N ms");
   assert.deepEqual(first.lines.map(strip), second.lines.map(strip));
 });
 
-test("ALG: de duur in de log is de duur van generate voor die datum: een trage datum meldt een langere duur dan een snelle", () => {
-  const { result } = gate("2026-12-15T12:00:00Z", (seed) => {
+test("ALG: de duur in de log is de duur van generate voor die datum: een trage datum meldt een langere duur dan een snelle", async () => {
+  const { result } = await gate("2026-12-15T12:00:00Z", (seed) => {
     if (seed.endsWith("2026-12-16")) {
       const until = performance.now() + 60;
       while (performance.now() < until);
@@ -128,11 +128,11 @@ test("ALG: de duur in de log is de duur van generate voor die datum: een trage d
   for (const day of result.days.filter((other) => other.date !== "2026-12-16")) assert.ok(day.ms < 55, `${day.date}: ${day.ms}`);
 });
 
-test("ALG: de poort logt geen oplossing: ook niet als generate een fout gooit waar een puzzel met oplossing in zit", () => {
+test("ALG: de poort logt geen oplossing: ook niet als generate een fout gooit waar een puzzel met oplossing in zit", async () => {
   const sample = published();
   const secret = JSON.stringify(sample.solution);
   const poisoned = Object.assign(new PublicationError("daily-murdoku:2026-12-20", REJECTED), { candidate: sample.puzzle, solution: sample.solution });
-  const { lines, result } = gate("2026-12-15T12:00:00Z", (seed) => {
+  const { lines, result } = await gate("2026-12-15T12:00:00Z", (seed) => {
     if (seed === "daily-murdoku:2026-12-20") throw poisoned;
     return sample;
   });
@@ -144,7 +144,10 @@ test("ALG: de poort logt geen oplossing: ook niet als generate een fout gooit wa
 
 // --- Het script onder een andere tijdzone van de machine ------------------------------------
 
-/** Draait dist/run-daily-gate.js met een vervangende generate en de tijdzone `TZ`; geeft de aangeroepen seeds en de uitvoer. */
+/**
+ * Draait dist/run-daily-gate.js met een vervangende generate en de tijdzone `TZ`; geeft de aangeroepen
+ * seeds en de uitvoer. Met één kern, dus één worker: de vervangende generate telt in zijn geheugen.
+ */
 function runScriptIn(t: { after: (fn: () => void) => void }, TZ: string) {
   const dir = mkdtempSync(join(tmpdir(), "daily-gate-tz-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -163,7 +166,10 @@ export function generate(seed, difficulty) {
   );
   writeFileSync(
     join(dir, "preload.mjs"),
-    `import { registerHooks } from "node:module";
+    `import os from "node:os";
+import { registerHooks, syncBuiltinESMExports } from "node:module";
+os.availableParallelism = () => 1;
+syncBuiltinESMExports();
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const resolved = nextResolve(specifier, context);
