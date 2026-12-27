@@ -2,8 +2,9 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeDailyPuzzles, type DailyPuzzleReport } from "./daily-puzzles.js";
-import { TEST_SEEDS, generateTestPuzzle, testSeedName, type Generate } from "./generated-test-puzzles.js";
+import { dailyJobs, dailyWindow, takeDailyPuzzles, type DailyPuzzleReport } from "./daily-puzzles.js";
+import { DAILY_SEED_PREFIX, TEST_SEEDS, assertTestSeed, testPuzzleOf, testSeedJob, testSeedName, type Generate } from "./generated-test-puzzles.js";
+import { startGenerations } from "./generations.js";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import {
   BROWSER_ENTRY,
@@ -178,7 +179,7 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  * - Elke build schrijft de pagina met de spelregels (`RULES_PAGE_PATH`, UI-RULES). Ze is in
  *   een productiebuild en in een preview-build dezelfde, en bevat geen puzzel en geen oplossing.
  * - Elke build, productie en preview, maakt de puzzels van de dag van het venster van `now`
- *   (`makeDailyPuzzles`, UI-DAILY, besluit V76) en zet ze zonder oplossing als gegevens op de
+ *   (`takeDailyPuzzles`, UI-DAILY, besluit V76) en zet ze zonder oplossing als gegevens op de
  *   site (G-4): de makkelijke op de startpagina, de gemiddelde op `MEDIUM_PAGE_PATH` (besluit
  *   V86). De browser kiest er de puzzel van vandaag uit en toont die als speelscherm; daarvoor
  *   kopieert elke build de ES-modules van de browsercode van die twee pagina's (`DAILY_ENTRY` en alles wat het importeert, `browserModules`) naar
@@ -189,7 +190,7 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  *   een pagina per testpuzzel (`testPuzzlePath`), met de oplossing voor "Toon oplossing
  *   (alleen preview)". De testpuzzels zijn de golden fixtures uit `fixtureDir`
  *   (`loadTestPuzzles`) en daarna, per testseed, de puzzel uit `generate(seed, difficulty)`, met
- *   de graad van de seed (`generateTestPuzzle`, besluiten V58 en V86). Zo'n puzzel heeft zijn seed als titel (UI-HEAD) en
+ *   de graad van de seed (`testPuzzleOf`, besluiten V58 en V86). Zo'n puzzel heeft zijn seed als titel (UI-HEAD) en
  *   staat op de pagina met de naam van `testSeedName`. Daarnaast kopieert de build ook de
  *   ES-modules van de browsercode van die pagina's uit `dist/` naar `BROWSER_MODULE_DIR`: het
  *   entrypunt `BROWSER_ENTRY` en alles wat het importeert (`browserModules`). Er is geen bundler.
@@ -211,6 +212,10 @@ function testPuzzlePage({ title, puzzle, solution }: TestPuzzle): string {
  * - een testseed begint met "daily-murdoku:" (besluit V65);
  * - twee testpuzzels dezelfde pagina zouden krijgen, bijvoorbeeld een golden fixture
  *   "preview-1" naast de testseed "preview:1": een `TestPuzzleError`.
+ *
+ * De build maakt de puzzels tegelijk (`startGenerations`), maar verwerkt ze in een vaste volgorde:
+ * eerst de makkelijke en dan de gemiddelde puzzels van de dag, dan de testseeds. Zijn er meer
+ * fouten, dan is de gemelde fout dus altijd de eerste in die volgorde.
  *
  * Elke build zet de fonts van de site met hun licenties in `FONT_DIR` (UI-FONTS): de pagina's
  * verwijzen ernaar met `@font-face`.
@@ -237,14 +242,22 @@ export async function buildSite({
   for (const testPuzzle of testPuzzles) {
     pages.set(testPuzzlePath(testPuzzle.title), testPuzzlePage(testPuzzle));
   }
-  // UI-DAILY: de puzzels van de dag, in elke build, in beide graden (besluit V86).
-  const daily = makeDailyPuzzles(now, "makkelijk", generate);
-  const mediumDaily = makeDailyPuzzles(now, "gemiddeld", generate);
-  pages.set(MEDIUM_PAGE_PATH, renderMediumPage(mediumDaily.puzzles));
-  if (kind === "preview") {
+  // UI-DAILY: de puzzels van de dag, in elke build, in beide graden (besluit V86). Alleen een
+  // preview-build maakt ook de testseeds. Een dagseed gaat nooit als testseed naar `generate` (V65).
+  const dates = dailyWindow(now);
+  const previewSeeds = kind === "preview" ? testSeeds : [];
+  const testJobs = previewSeeds.filter((seed) => !seed.startsWith(DAILY_SEED_PREFIX)).map(testSeedJob);
+  const generations = startGenerations([...dailyJobs(dates, "makkelijk"), ...dailyJobs(dates, "gemiddeld"), ...testJobs], generate);
+  const dailyReports: DailyPuzzleReport[] = [];
+  try {
+    const daily = await takeDailyPuzzles(dates, "makkelijk", generations);
+    const mediumDaily = await takeDailyPuzzles(dates, "gemiddeld", generations);
+    dailyReports.push(...daily.reports, ...mediumDaily.reports);
+    pages.set(MEDIUM_PAGE_PATH, renderMediumPage(mediumDaily.puzzles));
     const generated: GeneratedListItem[] = [];
-    for (const seed of testSeeds) {
-      const { published, rejected, ms } = generateTestPuzzle(seed, generate);
+    for (const seed of previewSeeds) {
+      assertTestSeed(seed);
+      const { published, rejected, ms } = testPuzzleOf(seed, await generations.next());
       reports.push({ seed, attempt: published?.attempt, rejected: rejected.length, ms });
       if (published === undefined) {
         generated.push({ seed, path: undefined, rejected });
@@ -257,16 +270,10 @@ export async function buildSite({
       pages.set(path, testPuzzlePage({ title: seed, puzzle: published.puzzle, solution: published.solution }));
       generated.push({ seed, path, rejected: [] });
     }
-    pages.set(
-      "index.html",
-      renderPreviewStartPage(
-        testPuzzles.map((testPuzzle) => testPuzzle.title),
-        generated,
-        daily.puzzles,
-      ),
-    );
-  } else {
-    pages.set("index.html", renderPage(daily.puzzles));
+    const titles = testPuzzles.map((testPuzzle) => testPuzzle.title);
+    pages.set("index.html", kind === "preview" ? renderPreviewStartPage(titles, generated, daily.puzzles) : renderPage(daily.puzzles));
+  } finally {
+    await generations.close();
   }
   // De browsercode: in elke build die van de startpagina (UI-DAILY), in een preview-build ook die
   // van de pagina's van de testpuzzels.
@@ -289,5 +296,5 @@ export async function buildSite({
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, content);
   }
-  return { kind, files: [...pages.keys()], testSeeds: reports, dailyPuzzles: [...daily.reports, ...mediumDaily.reports] };
+  return { kind, files: [...pages.keys()], testSeeds: reports, dailyPuzzles: dailyReports };
 }

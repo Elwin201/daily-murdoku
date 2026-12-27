@@ -12,5 +12,5 @@ import { runDailyGate } from "./daily-gate.js";
  * onverwachte fout van de generator is een bug: die komt als fout naar buiten, en het script
  * eindigt ook dan met een code die niet 0 is.
  */
-const { ok } = runDailyGate({ instant: new Date(), log: (line) => console.log(line) });
+const { ok } = await runDailyGate({ instant: new Date(), log: (line) => console.log(line) });
 if (!ok) process.exitCode = 1;
