@@ -78,6 +78,12 @@ test("UI-BUILD: build:preview is de gewone build met VERCEL_ENV=preview, voor de
   assert.equal(scripts["test:e2e"], "playwright test");
 });
 
+test("ALG: in CI draait de E2E met vier workers, één per kern van de runner; lokaal geldt de standaard van Playwright", () => {
+  const config = readFileSync(new URL("playwright.config.ts", ROOT), "utf8");
+  const workers = config.split("\n").filter((line) => /^\s*workers\s*:/.test(line)).map((line) => line.trim());
+  assert.deepEqual(workers, ["workers: process.env.CI !== undefined ? 4 : undefined,"]);
+});
+
 test("V82: de preview-deploy wacht op quality, static en de poort, de rooktest op de preview-deploy, de volledige suite op niets, en productie op quality, static, de poort, de property-test met zijn rapport en beide E2E-delen (V70, V83, story 6e, story 6f)", () => {
   assert.deepEqual(needs("deploy-preview").sort(), ["daily-gate", "quality", "static"]);
   assert.ok(!jobLines("e2e").some((line) => /^\s+needs:/.test(line)), "de volledige suite wacht op een andere job");

@@ -21,6 +21,10 @@ export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
+  // In CI één worker per kern van de runner (4): de standaard van Playwright is de helft. De
+  // *-valt-om- en toegangstests starten Playwright als kindproces, met --workers=1: hoogstens één
+  // extra browser per worker, terwijl de ouder wacht. Lokaal blijft de standaard.
+  workers: process.env.CI !== undefined ? 4 : undefined,
   forbidOnly: process.env.CI !== undefined,
   // Geen HTML-rapport en geen trace: een trace legt request-headers vast, dus ook het
   // geheim voor de Vercel-login (besluit V69).
