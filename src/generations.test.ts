@@ -85,7 +85,7 @@ export function generate(seed, difficulty) {
     case "geen fout": throw "kapot bij " + seed;
     case "niet te versturen": throw Object.assign(new EigenFout("kapot bij " + seed), { functie() {} });
     case "exit": process.exit(7);
-    case "crash": setImmediate(() => { throw new TypeError("los kapot bij " + seed); }); break;
+    case "crash": queueMicrotask(() => { throw new TypeError("los kapot bij " + seed); }); break;
   }
   const victim = puzzles[difficulty].persons.find((person) => person.role === "victim").name;
   const withSeed = (value) => JSON.parse(JSON.stringify(value).replaceAll(JSON.stringify(victim), JSON.stringify(seed)));
@@ -247,12 +247,15 @@ for (const [failure, seed, expected] of FAILURES) {
 }
 
 test("ALG: ook een fout die in een worker los van generate ontstaat, laat de build en de poort falen in plaats van hangen", async (t) => {
-  const scenario: Scenario = { cores: 4, fail: { [EASY_LATER]: "crash" } };
+  // Eén worker: die heeft na de crash zeker nog een seed te doen. Met meer workers kan de lijst dan al leeg zijn.
+  const scenario: Scenario = { cores: 1, fail: { [EASY_LATER]: "crash" } };
   const [site, gate] = await Promise.all([build(t, "production", scenario), runScript(t, "run-daily-gate.js", scenario)]);
   for (const { status, stderr } of [site, gate]) {
     assert.notEqual(status, null, "het script blijft hangen");
     assert.notEqual(status, 0);
     assert.match(stderr, /los kapot bij daily-murdoku:2026-12-23/);
+    // V79, UI-DAILY: ook zo'n fout hoort bij een seed.
+    assert.match(stderr, /"daily-murdoku:[^"]+": de generator gaf een onverwachte fout: TypeError: los kapot/);
   }
   assert.equal(site.site.size, 0);
 });
