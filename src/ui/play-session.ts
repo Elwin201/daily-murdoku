@@ -1,7 +1,7 @@
 import type { ParseResult } from "../model/format.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
-import { renderCells } from "./board.js";
+import { renderCells, renderLegend } from "./board.js";
 import { arrowTarget } from "./board-keys.js";
 import { renderDossier } from "./dossier.js";
 import { hintK, isHint } from "./hint.js";
@@ -13,6 +13,7 @@ import {
   clearBoard,
   clickCell,
   dismissMessage,
+  hintMark,
   restartPuzzle,
   showSolution,
   tickClue,
@@ -28,8 +29,8 @@ import { restoreProgress, serializeProgress } from "./saved-progress.js";
  * startpagina, met de puzzel van vandaag en zonder oplossing (UI-DAILY).
  *
  * Elke klik en elk vinkje is één stap op de speltoestand; daarna tekent de pagina de cellen van het
- * bord en het dossier opnieuw met dezelfde functies als de build (`renderCells`, `renderDossier`). De
- * tekening onder de cellen, met de meubels, hangt niet van de toestand af en blijft staan. Een
+ * bord, de legenda en het dossier opnieuw met dezelfde functies als de build (`renderCells`,
+ * `renderLegend`, `renderDossier`). De tekening onder de cellen, met de meubels, hangt niet van de toestand af en blijft staan. Een
  * melding voor de speler komt zichtbaar in de statusregio (UI-MESSAGE) en verdwijnt na
  * `MESSAGE_DURATION_MS` vanzelf, behalve "Opgelost. …" op een vergrendeld bord (UI-LOCK);
  * plaatsen, doorstrepen en wissen worden alleen voor een schermlezer aangekondigd, in de
@@ -203,10 +204,12 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
     }, MESSAGE_DURATION_MS);
   }
 
-  /** Tekent de cellen van het bord en het dossier opnieuw uit de toestand, en zet de focus terug waar hij stond. */
+  /** Tekent de cellen van het bord, de legenda (UI-MARK) en het dossier opnieuw uit de toestand, en zet de focus terug waar hij stond. */
   function draw(): void {
     const restoreFocus = rememberFocus();
-    element(".cells").outerHTML = renderCells(puzzle, state, tabStop);
+    const mark = hintMark(state) ?? undefined;
+    element(".cells").outerHTML = renderCells(puzzle, state, tabStop, mark);
+    element(".legend").outerHTML = renderLegend(mark);
     element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
     restoreFocus();
   }

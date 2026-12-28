@@ -5,7 +5,7 @@ import { type BoardProjection, projectBoard } from "./board-projection.js";
 import { chipLabels, renderChip } from "./chip.js";
 import { escapeHtml } from "./html.js";
 import { OBJECT_NAMES } from "./object-names.js";
-import type { PlayState } from "./play-state.js";
+import type { HintMark, PlayState } from "./play-state.js";
 import { renderPortraits } from "./portrait.js";
 import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./room-name.js";
 
@@ -17,7 +17,7 @@ import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./
  * 1. de tekening (board-drawing.ts, in twee beelden): plateau, vloer, vloerpatroon, arcering, dunne
  *    lijnen, muren en meubels;
  * 2. de nummers op de rand;
- * 3. per cel een knop, met daarin de dimlaag, de pion, het kruis en de focusrand;
+ * 3. per cel een knop, met daarin de dimlaag, de markering, de pion, het kruis en de focusrand;
  * 4. de kamernamen.
  *
  * Een meubel kan over twee cellen staan en is dus één tekening onder de cellen (UI-ICON). Wat per cel
@@ -27,7 +27,8 @@ import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./
  * tekening: klikvlak en getekende cel vallen samen (UI-VIEW). De stijl staat in board-css.ts.
  *
  * De tekening, de nummers en de kamernamen hangen alleen van de puzzel af. Tijdens het spelen tekent
- * de browser daarom alleen de cellen opnieuw (`renderCells`).
+ * de browser daarom alleen de cellen opnieuw (`renderCells`), en de vier regels van de legenda
+ * (`renderLegend`, UI-MARK).
  *
  * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, en
  * bouwt de HTML als tekst, zonder DOM.
@@ -163,6 +164,29 @@ function roomLabel({ name, cell: [row, col], run }: RoomStart, projections: Proj
 /** UI-CROSS: het kruis over een doorgestreepte cel, in een vak dat met de cel meeschaalt. */
 const CROSS = '<svg class="cross" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M27 27L73 73M73 27L27 73"/></svg>';
 
+/**
+ * UI-MARK: het teken op een gemarkeerde cel, per beeld (`BOARD_VIEWS`): de vorm van de cel (`.mark-cell`) en daarop
+ * strepen langs haar vier zijden. De hoeken komen uit `cellShape`. Elke zijde loopt van haar twee hoeken naar het
+ * midden: zo begint er in elke hoek een streep en zijn de hoeken overal gelijk.
+ */
+function markSign(projections: Projections, row: number, col: number): string {
+  const views = projections.map((projection, index) => {
+    const { tl = 0, tr = 0, br = 0, bl = 0 } = cellShape(projection, row, col);
+    const corners = [[tl, 0], [tr, 0], [br, 100], [bl, 100]].map(([x = 0, y = 0]) => [round(x), y] as const);
+    const sides = corners.map(([x, y], corner) => {
+      const [toX, toY] = corners[(corner + 1) % 4] ?? [x, y];
+      const middle = `L${round((x + toX) / 2)} ${(y + toY) / 2}`;
+      return `M${x} ${y}${middle}M${toX} ${toY}${middle}`;
+    });
+    const shape = corners.map((corner) => corner.join(" ")).join("L");
+    return `<g class="view-${BOARD_VIEWS[index]?.name}"><path class="mark-cell" d="M${shape}Z"/><path d="${sides.join("")}"/></g>`;
+  });
+  return `<svg class="mark" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${views.join("")}</svg>`;
+}
+
+/** UI-MARK: wat een gemarkeerde cel betekent, in haar naam en in de legenda. */
+const markText = ({ person }: HintMark): string => `ier kan ${person} nog staan`;
+
 /** Het bord in de twee beelden. */
 function boardProjections(size: number): Projections {
   return [projectBoard(size, BOARD_VIEWS[0].width), projectBoard(size, BOARD_VIEWS[1].width)];
@@ -191,19 +215,22 @@ function boardProjections(size: number): Projections {
  *   een cel waar zelf iemand staat is gedimd als er een ander in haar rij of kolom staat.
  * - UI-CROSS: een doorgestreepte cel heeft de class `crossed` en een kruis (`svg.cross`), en haar naam eindigt op
  *   "doorgestreept".
+ * - UI-MARK: een cel uit `mark` (`hintMark` in play-state.ts) heeft de class `marked` en een teken
+ *   (`svg.mark`), en haar naam eindigt op "hier kan {X} nog staan".
  * - UI-KEYS: het bord is één tabstop (roving tabindex): cel `tabStop` heeft `tabindex="0"`,
  *   elke andere cel `tabindex="-1"`. Zonder `tabStop`, of met een cel buiten het bord, is dat
  *   [0, 0]. De pijltjestoetsen verplaatsen de tabstop in de browser (board-keys.ts, play.ts).
  *
  * De eisen aan de puzzel zijn die van `renderBoard`.
  */
-export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): string {
+export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell, mark?: HintMark): string {
   const size = puzzle.size;
   // UI-KEYS: de ene cel die met Tab te bereiken is. Ligt `tabStop` niet op het bord, dan [0, 0].
   const [stopRow, stopCol] = tabStop !== undefined && isOnBoard(tabStop, size) ? tabStop : [0, 0];
   const roomNames = new Map(puzzle.rooms.map((room) => [room.id, room.name]));
   const objectTypes = objectTypesByCell(puzzle);
   const chips = chipsByCell(puzzle, state);
+  const marks = new Set(mark?.remaining.map(cellKey));
   const named = new Set(roomStarts(puzzle).map(({ cell }) => cellKey(cell)));
   const longNames = new Set(longNameCells(puzzle).map(cellKey));
   // UI-DIM: hoeveel personen er in elke rij en in elke kolom staan.
@@ -231,6 +258,7 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
       if (blocked) classes.push("blocked");
       if (dimmed) classes.push("dimmed");
       if (crossed) classes.push("crossed");
+      if (marks.has(key)) classes.push("marked");
       if (objectType !== undefined) classes.push("furnished");
       if (named.has(key)) classes.push("named");
       if (longNames.has(key)) classes.push("long-name");
@@ -243,8 +271,9 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
       if (dimmed) name.push("rij of kolom bezet");
       if (blocked) name.push("hier kan niemand staan");
       if (crossed) name.push("doorgestreept");
+      if (mark !== undefined && marks.has(key)) name.push(`h${markText(mark)}`);
 
-      const content = [occupant === undefined ? "" : occupant.chip, crossed ? CROSS : ""].join("");
+      const content = [marks.has(key) ? markSign(projections, row, col) : "", occupant === undefined ? "" : occupant.chip, crossed ? CROSS : ""].join("");
       const shape = placeStyle(projections, (projection) => cellShape(projection, row, col));
       cells.push(
         `<button type="button" class="${classes.join(" ")}" data-row="${row}" data-col="${col}" aria-label="${escapeHtml(name.join(", "))}" tabindex="${row === stopRow && col === stopCol ? 0 : -1}" style="${shape}">${content}</button>`,
@@ -252,6 +281,22 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
     }
   }
   return ['<div class="cells">', ...cells, "</div>"].join("\n");
+}
+
+/**
+ * De legenda (`.legend`): de arcering en de muur (UI-BLOCK), het dimmen (UI-DIM) en, zolang er vakken
+ * gemarkeerd zijn, de markering `mark` (UI-MARK). De stijl houdt voor die laatste regel de plaats vrij.
+ */
+export function renderLegend(mark?: HintMark): string {
+  const item = (swatch: string, text: string): string => `<li><span class="legend-swatch legend-${swatch}" aria-hidden="true"></span>${escapeHtml(text)}</li>`;
+  return [
+    '<ul class="legend">',
+    item("blocked", "Hier kan niemand staan"),
+    item("wall", "Muur tussen kamers"),
+    item("dimmed", "Rij of kolom al bezet"),
+    ...(mark === undefined ? [] : [item("marked", `H${markText(mark)}`)]),
+    "</ul>",
+  ].join("\n");
 }
 
 /**
@@ -264,16 +309,16 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
  *   `.room-names`, na de cellen: zo ligt een naam boven alles en kan hij over de cellen van zijn kamer
  *   doorlopen. Een klik erop gaat naar de cel eronder. Het zijn versieringen voor een schermlezer: de
  *   cellen noemen hun kamer en hun object zelf.
- * - UI-BLOCK, UI-DIM: na het bord volgt de legenda (`.legend`) voor de arcering, de muur en het dimmen.
+ * - UI-BLOCK, UI-DIM, UI-MARK: na het bord volgt de legenda (`renderLegend`).
  *
  * De puzzel moet structureel geldig zijn (V-STRUCT). Verwijst een cel naar een kamer die niet
  * in `rooms` staat, of heeft een object een type buiten de catalogus, dan gooit de functie een
  * fout: er komt geen half bord terug. De puzzel en de toestand veranderen niet.
  */
-export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): string {
+export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell, mark?: HintMark): string {
   const size = puzzle.size;
   const projections = boardProjections(size);
-  const cells = renderCells(puzzle, state, tabStop);
+  const cells = renderCells(puzzle, state, tabStop, mark);
   return [
     '<section class="board-section" aria-label="Plattegrond">',
     '<div class="board-frame">',
@@ -285,11 +330,7 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
     `<div class="room-names" aria-hidden="true">${roomStarts(puzzle).map((start) => roomLabel(start, projections)).join("")}</div>`,
     "</div>",
     "</div>",
-    '<ul class="legend">',
-    '<li><span class="legend-swatch legend-blocked" aria-hidden="true"></span>Hier kan niemand staan</li>',
-    '<li><span class="legend-swatch legend-wall" aria-hidden="true"></span>Muur tussen kamers</li>',
-    '<li><span class="legend-swatch legend-dimmed" aria-hidden="true"></span>Rij of kolom al bezet</li>',
-    "</ul>",
+    renderLegend(mark),
     "</section>",
     "",
   ].join("\n");

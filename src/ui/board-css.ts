@@ -6,7 +6,7 @@ import { CARD, INK } from "./style.js";
  * De stijl van de plattegrond (spec §9.2, UI-VIEW). `renderBoard` zet klassen en de plaats van elk
  * onderdeel op de HTML; deze regels maken daar het schuine bord van: de kleuren van de tekening
  * (UI-ROOM, UI-WALL, UI-BLOCK), de vorm van een cel, het dimmen (UI-DIM), het kruis van een
- * doorstreping (UI-CROSS), de focusrand (UI-A11Y), de nummers op de rand (UI-AXIS), de plaats van een
+ * doorstreping (UI-CROSS), de markering van een hint (UI-MARK), de focusrand (UI-A11Y), de nummers op de rand (UI-AXIS), de plaats van een
  * pion in een cel (UI-CHIP), de kamernamen en de legenda. De pagina zet `BOARD_CSS` in een
  * `<style>`-element.
  *
@@ -41,6 +41,24 @@ const CELL_FOCUS_WIDTH_PX = FOCUS_WIDTH_PX + 1;
 
 // UI-BLOCK: het vakje van de arcering in de legenda. Op het bord staat de arcering in de tekening.
 const HATCH = "repeating-linear-gradient(135deg,rgba(43,38,34,.55) 0 2px,transparent 2px 6px)";
+/** UI-MARK: de donkere strepen van het koord op een gemarkeerde cel. */
+export const MARK_COLOR = "#17603A";
+/** UI-MARK: hoe ver het koord van de grens van de cel ligt, en hoe dik het is: samen de strook van de focusrand. */
+const MARK_INSET_PX = 1.5;
+const MARK_WIDTH_PX = CELL_FOCUS_WIDTH_PX - MARK_INSET_PX;
+/** UI-MARK: hoe dik het koord is op een cel met een kamernaam én de focus. */
+const NAMED_MARK_WIDTH_PX = 2;
+/**
+ * UI-ROOM: de strook van een kamernaam die dan voor het koord wegvalt: links blijft hij net voor de letters, boven is hij zo
+ * breed als het koord. De browser zet een regel tekst op een hele pixel en het bordje niet; hoe ver een hoge letter in die
+ * strook steekt, hangt dus van de plaats van het bord af. Daarom houdt elke letter daar zelf een randje papier onder zich:
+ * zo ziet hij er overal uit als op het bordje. Het randje is een halve en een hele pixel breed, voor schermen met twee
+ * beeldpunten per pixel en met één.
+ */
+const NAME_STRIP = `1.5px ${NAMED_MARK_WIDTH_PX}px`;
+const NAME_HALO = [0.5, 1].flatMap((up) => [-up, 0, up].map((x) => `${x}px ${-up}px ${CARD}`)).join(",");
+/** UI-MARK: de breedte van "Hier kan Marieke nog staan" in de legenda, met het vakje ervoor. */
+const LEGEND_MARK_WIDTH_PX = 195;
 // UI-DIM: de donkere laag over een cel in een bezette rij of kolom.
 const DIM = "rgba(43,38,34,.26)";
 
@@ -85,6 +103,19 @@ export const BOARD_CSS: string = [
   // een tapijt dat de cel bijna vult, wordt donkerder. Ze steekt een pixel uit, zodat er langs de cel geen
   // lichte naad blijft; `clip-path` houdt haar in de cel. De pion en de kamernaam liggen erboven.
   `.cell.dimmed::before{content:"";position:absolute;inset:-1px;background-color:${DIM};pointer-events:none}`,
+  // UI-MARK: langs de rand, in de vorm van de cel, een koord van om en om groene en lichte strepen: zo is het op elke
+  // vloer, op een muur en op elk meubel te zien. Het ligt in de strook die de kamernaam vrij laat (UI-ROOM), en laat
+  // aan de buitenkant de muur zien (UI-WALL). Daarbinnen blijft de vloer zoals hij is: een kamer blijft één geheel.
+  `.mark{--in:${MARK_INSET_PX + MARK_WIDTH_PX / 2}px;position:absolute;left:var(--in);top:var(--in);width:calc(100% - 2*var(--in));height:calc(100% - 2*var(--in));overflow:visible;fill:none;stroke:${MARK_COLOR};stroke-width:${MARK_WIDTH_PX}px;stroke-dasharray:8 6;pointer-events:none}`,
+  `.mark .mark-cell{stroke:${CARD};stroke-dasharray:none}`,
+  ".mark path{vector-effect:non-scaling-stroke}",
+  // De focusrand ligt op dezelfde strook: het koord ligt dan erbinnen, zodat allebei te zien zijn (UI-A11Y).
+  `.cell:focus-visible .mark{--in:${CELL_FOCUS_WIDTH_PX + 1 + MARK_WIDTH_PX / 2}px}`,
+  // Onder een kamernaam is daar geen plaats voor. Het koord ligt dan smaller en strak tegen de focusrand,
+  // en het papier van de bordjes laat die strook vrij: het koord is langs alle zijden te zien, en er verandert geen
+  // letter (UI-ROOM).
+  `.cell.named:focus-visible .mark{--in:${CELL_FOCUS_WIDTH_PX + NAMED_MARK_WIDTH_PX / 2}px;stroke-width:${NAMED_MARK_WIDTH_PX}px}`,
+  `.board:has(.cell.named.marked:focus-visible) .room-name{background:linear-gradient(${CARD},${CARD}) ${NAME_STRIP} no-repeat;text-shadow:${NAME_HALO}}`,
   // UI-CHIP: een pion staat onderaan in zijn cel en is bijna zo hoog als de cel. Op een meubel staat hij iets
   // hoger, zodat er onder hem nog iets van dat meubel te zien is (UI-ICON). Een klik erop is een klik op de cel.
   ".cell .chip{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);height:84%;font-size:10px;font-size:clamp(10px,2.2cqw,14px);pointer-events:none}",
@@ -109,10 +140,16 @@ export const BOARD_CSS: string = [
   // zachte koppelteken (room-name.ts); alleen een naam buiten de kamerlijst breekt desnoods overal. Op een breed
   // bord staan de regels dichter op elkaar: zo blijft er ruimte voor een pion eronder (UI-CHIP).
   `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:var(--above) 2px 0;border-radius:0 0 3px;font-size:10px;font-size:${NAME_SIZE};font-weight:600;line-height:var(--leading);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:${CARD};pointer-events:none}`,
-  ".legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
-  ".legend li{display:flex;align-items:center;gap:8px}",
+  // UI-MARK: de regel over de markering komt en gaat. Zolang hij er niet is, houdt een leeg vak zijn plaats vrij: anders
+  // springen de knoppen eronder. Beide zijn zo breed als de regel met de langste naam uit de namenlijst (§2.5). Op een
+  // telefoon van 390 pixels past dat naast "Rij of kolom al bezet", en kost het geen extra regel.
+  ".legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
+  ".legend li{display:flex;align-items:center;gap:6px}",
+  `.legend li:has(.legend-marked){min-width:${LEGEND_MARK_WIDTH_PX}px}`,
+  `.legend:not(:has(.legend-marked))::after{content:"";width:${LEGEND_MARK_WIDTH_PX}px;height:18px}`,
   ".legend-swatch{flex:none;width:18px}",
   `.legend-blocked{height:18px;box-sizing:border-box;border:1px solid #8A7F72;background-image:${HATCH}}`,
   `.legend-wall{height:6px;background-color:${INK}}`,
   `.legend-dimmed{height:18px;box-sizing:border-box;border:1px solid #8A7F72;background-color:${DIM}}`,
+  `.legend-marked{height:18px;box-sizing:border-box;border:2px dashed ${MARK_COLOR};background-color:${CARD}}`,
 ].join("\n");
