@@ -2,7 +2,8 @@ import type { Cell, Puzzle } from "../src/model/puzzle.js";
 import { BOARD_CSS } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { initialPlayState } from "../src/ui/play-state.js";
-import { type Rgb, drawnCells, pointIn, screenPixels, showBoard, type DrawnCell } from "./bord.js";
+import { CARD } from "../src/ui/style.js";
+import { type Rgb, colorDistance, drawnCells, hexToRgb, pointIn, screenPixels, showBoard, type DrawnCell } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden } from "./testpuzzels.js";
 
@@ -131,10 +132,12 @@ for (const [pattern, room] of ROOM_BY_PATTERN) {
         const all: Rgb[] = [];
         for (let y = top; y < bottom - 3; y++) for (let x = left; x < right; x++) all.push(pixels({ x, y }));
         const text = all.reduce((a, b) => (gray(b) < gray(a) ? b : a));
-        // De eerste kolom pixels ligt links van de letters: daar is alleen het bordje.
-        for (let y = top; y < bottom - 3; y++) expect(contrast(text, pixels({ x: left, y }))).toBeGreaterThanOrEqual(4.5);
-        // Het bordje heeft één kleur: nergens schijnt het patroon erdoor.
-        expect(new Set(Array.from({ length: bottom - 3 - top }, (_, index) => pixels({ x: left, y: top + index }).join())).size).toBe(1);
+        // De eerste kolom pixels ligt links van de letters: daar is alleen het bordje, en nergens schijnt het patroon erdoor.
+        for (let y = top; y < bottom - 3; y++) {
+          const plate = pixels({ x: left, y });
+          expect(colorDistance(plate, hexToRgb(CARD)), "het bordje").toBeLessThanOrEqual(2);
+          expect(contrast(text, plate)).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
   });
