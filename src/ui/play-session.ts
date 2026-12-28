@@ -182,9 +182,9 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
 
   /**
    * Zet de tekst van de melding in de statusregio. De regio houdt daarna haar hoogte vast: ze
-   * groeit voor een langere melding, maar krimpt niet als de melding korter wordt of verdwijnt. Op
-   * een smal scherm staat het dossier eronder, en dat springt dus niet omhoog onder de vinger van
-   * wie er net iemand kiest.
+   * groeit voor een langere melding, maar krimpt niet als de melding korter wordt of verdwijnt. De
+   * legenda en, op een smal scherm, het dossier staan eronder: die springen dus niet omhoog onder de
+   * vinger van wie er net iemand kiest.
    */
   function writeMessage(): void {
     const region = element(".message");

@@ -4,7 +4,8 @@ import { openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
 /*
  * De melding staat onder de knoppen "Controleer oplossing", "Geef een hint" en "Wis het bord" (besluit
  * van de product owner). Zo blijven die op hun plek als de melding van lengte verandert, en raakt wie
- * steeds op dezelfde plek tikt steeds dezelfde knop. De spec legt de plek van de melding niet vast; de
+ * steeds op dezelfde plek tikt steeds dezelfde knop. De legenda staat weer onder de melding: zo is van een
+ * hint zonder te scrollen zo veel mogelijk in beeld. De spec legt de plek van de melding niet vast; de
  * tests heten daarom `ALG:`. De volgorde van de knoppen (UI-HINT) bewijst src/ui/play-hint.test.ts.
  */
 
@@ -49,11 +50,12 @@ for (const width of [390, 900, 1280]) {
 
       const expectInPlace = async (what: string): Promise<void> => {
         expect(await tools(page), what).toEqual(before);
-        const [message, preview] = [await boxOf(page, ".message"), await boxOf(page, ".preview-tools")];
+        const [message, legend, preview] = [await boxOf(page, ".message"), await boxOf(page, ".legend"), await boxOf(page, ".preview-tools")];
         const under = message.top - Math.max(...before.map(({ bottom }) => bottom));
         expect(under, `${what}: de melding staat onder de knoppen`).toBeGreaterThan(0);
         expect(under, `${what}: de melding staat dicht bij de knoppen`).toBeLessThanOrEqual(16);
-        expect(preview.top, `${what}: de knoppen van de preview staan onder de melding`).toBeGreaterThanOrEqual(message.bottom);
+        expect(legend.top, `${what}: de legenda staat onder de melding`).toBeGreaterThanOrEqual(message.bottom);
+        expect(preview.top, `${what}: de knoppen van de preview staan onder de legenda`).toBeGreaterThanOrEqual(legend.bottom);
         heights.add(Math.round(message.bottom - message.top));
       };
 
@@ -83,6 +85,31 @@ for (const width of [390, 900, 1280]) {
       await button(page, RESTART).click();
       await expect(status(page)).toHaveText("");
       await expectInPlace("opnieuw begonnen");
+    });
+  }
+}
+
+for (const [name, path] of [["makkelijke", "/"], ["gemiddelde", "/gemiddeld/"]] as const) {
+  for (const { width, height, lines } of [{ width: 390, height: 844, lines: 4 }, { width: 1280, height: 800, lines: 3 }, { width: 1366, height: 768, lines: 2 }]) {
+    test(`ALG: op ${width} × ${height} zijn van elke hint bij de ${name} puzzel van de dag minstens ${lines} regels in beeld zonder te scrollen, of de hele hint als die korter is (UI-MESSAGE, UI-HINT, UI-DAILY)`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      expect((await page.goto(path))?.status()).toBe(200);
+      await expect(button(page, HINT)).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => document.fonts.ready);
+      for (let click = 1; click <= 6; click++) {
+        await button(page, HINT).click();
+        await expect(status(page)).toHaveText(/^Hint: /);
+        const seen = await status(page).evaluate((region) => {
+          const text = document.createRange();
+          text.selectNodeContents(region);
+          // De onderkant van elke regel; een regel telt als hij helemaal in beeld is.
+          const bottoms = [...new Set([...text.getClientRects()].map(({ bottom }) => Math.round(bottom)))];
+          return { total: bottoms.length, visible: bottoms.filter((bottom) => bottom <= window.innerHeight).length, scrolled: window.scrollY };
+        });
+        expect(seen.scrolled).toBe(0);
+        expect(seen.total).toBeGreaterThan(0);
+        expect(seen.visible, `hint ${click} van ${seen.total} regels`).toBeGreaterThanOrEqual(Math.min(lines, seen.total));
+      }
     });
   }
 }

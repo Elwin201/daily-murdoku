@@ -1,5 +1,5 @@
 import type { Difficulty, Puzzle } from "../model/puzzle.js";
-import { renderBoard } from "./board.js";
+import { renderBoard, renderLegend } from "./board.js";
 import { renderDossier } from "./dossier.js";
 import { hintK } from "./hint.js";
 import { escapeHtml } from "./html.js";
@@ -107,9 +107,10 @@ export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, sit
  * oplossing" (UI-CHECK), "Geef een hint" bij een puzzel met `difficulty` `makkelijk` of
  * `gemiddeld` (UI-HINT, besluit V87) en "Wis het bord" (UI-CLEAR), de statusregio voor de
  * meldingen (UI-MESSAGE) en de visueel verborgen live-regio voor de aankondigingen
- * (UI-ANNOUNCE), en daarnaast het dossier (§9.3). De statusregio staat onder de knoppen: zo
- * blijven die op hun plek als de melding van lengte verandert. `previewTools` komt onder de
- * statusregio: op de pagina van een testpuzzel de knoppen "Toon oplossing (alleen preview)"
+ * (UI-ANNOUNCE) en de legenda (UI-BLOCK), en daarnaast het dossier (§9.3). De statusregio staat onder de
+ * knoppen: zo blijven die op hun plek als de melding van lengte verandert. De legenda is vaste uitleg en
+ * staat daar weer onder: zo is van de melding zonder te scrollen zo veel mogelijk in beeld. `previewTools`
+ * komt onder de legenda: op de pagina van een testpuzzel de knoppen "Toon oplossing (alleen preview)"
  * (UI-PREVIEW) en "Begin opnieuw (alleen preview)" (UI-RESTART). Die maakt src/site.ts, zodat
  * hun tekst niet in de browsercode van de startpagina staat.
  *
@@ -129,6 +130,7 @@ export function renderPlay(puzzle: Puzzle, previewTools: readonly string[] = [])
     "</div>",
     '<p class="message" role="status" aria-live="polite"></p>',
     '<p class="announcement visually-hidden" aria-live="polite"></p>',
+    renderLegend(),
     ...previewTools,
     "</div>",
     renderDossier(puzzle).trimEnd(),

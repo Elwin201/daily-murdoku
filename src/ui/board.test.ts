@@ -9,8 +9,9 @@ import { drawnBoard, drawnRoomNames, furnitureLayer, furniturePieces, type Drawn
 import { BOARD_VIEWS, ROOM_PALETTE } from "./board-drawing.js";
 import { WIDE_BOARD_MIN_WIDTH, projectBoard } from "./board-projection.js";
 import { generateBoard } from "../generator/generate-board.js";
-import { cellCoordinate, renderBoard, renderCells } from "./board.js";
+import { cellCoordinate, renderBoard, renderCells, renderLegend } from "./board.js";
 import { drawFurniture } from "./furniture/furniture.js";
+import { renderPlay } from "./play-page.js";
 import { initialPlayState } from "./play-state.js";
 import { longNameCells } from "./room-name.js";
 
@@ -755,13 +756,16 @@ test("UI-BLOCK: de tekening arceert precies de cellen met een blokkerend object,
 
 test('UI-BLOCK: bij het bord staat een legenda met "Hier kan niemand staan" en "Muur tussen kamers", en daarna "Rij of kolom al bezet" (UI-DIM)', () => {
   for (const puzzle of [golden("feest-6x6"), golden("atelier-6x6"), puzzle2x2()]) {
-    const html = renderBoard(puzzle);
+    const html = renderPlay(puzzle);
     const legend = withClass(html, "legend");
     assert.equal(legend.length, 1);
     const items = elements(legend[0]?.inner ?? "", "li").map((item) => visibleText(item.inner).trim());
     assert.deepEqual(items, ["Hier kan niemand staan", "Muur tussen kamers", "Rij of kolom al bezet"]);
-    // De legenda staat bij het bord, niet erin: ze volgt na de laatste cel.
-    assert.ok(html.indexOf('class="legend"') > html.lastIndexOf("</button>"));
+    // De legenda staat bij het bord, niet erin: ze volgt in dezelfde kolom na de knoppen en de melding, en staat vóór
+    // het dossier.
+    const order = ['class="board-frame"', 'class="board-tools"', 'class="message"', 'class="legend"', 'class="dossier"'].map((part) => html.indexOf(part));
+    assert.ok(!order.includes(-1));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
   }
 });
 
@@ -1055,7 +1059,7 @@ function assertBoardMatchesSpec(puzzle: Puzzle): void {
   assert.deepEqual(axisNumbers(html, "axis-rows"), numbers, "UI-AXIS: rijen");
 
   // UI-BLOCK: de legenda staat er altijd, ook zonder objecten.
-  const legend = withClass(html, "legend");
+  const legend = withClass(renderLegend(), "legend");
   assert.equal(legend.length, 1, "UI-BLOCK: legenda");
   assert.deepEqual(
     elements(legend[0]?.inner ?? "", "li").map((item) => visibleText(item.inner).trim()),
@@ -1159,7 +1163,7 @@ test("UI-ICON: een object van twee cellen toont in beide cellen een meubel van z
 });
 
 test("UI-BLOCK: de legenda staat er ook bij een bord zonder enig object, en bevat geen knop", () => {
-  const html = renderBoard(twoRoomBoard(3));
+  const html = renderPlay(twoRoomBoard(3));
   const legend = withClass(html, "legend");
   assert.equal(legend.length, 1);
   assert.equal(count(legend[0]?.inner ?? "", "<button"), 0);

@@ -58,17 +58,17 @@ for (const [name, path] of [["de makkelijke puzzel van de dag", "/"], ["de gemid
   });
 }
 
-test("ALG: in het document staan de knoppen vóór de melding, de melding vóór de knoppen van de preview en die vóór het dossier, zoals op het scherm; de melding en de aankondiging nemen geen tabstop (UI-A11Y, UI-ANNOUNCE, UI-KEYS)", async ({ page }) => {
+test("ALG: in het document staan de knoppen vóór de melding, de melding vóór de legenda, die vóór de knoppen van de preview en die vóór het dossier, zoals op het scherm; de melding en de aankondiging nemen geen tabstop (UI-A11Y, UI-ANNOUNCE, UI-KEYS)", async ({ page }) => {
   expect((await page.goto(testSeedUrl("preview:4")))?.status()).toBe(200);
   const order = await page.evaluate(() => {
-    const selectors = [".check-placement", ".give-hint", ".clear-board", ".message", ".announcement", ".preview-tools", ".dossier"];
+    const selectors = [".check-placement", ".give-hint", ".clear-board", ".message", ".announcement", ".legend", ".preview-tools", ".dossier"];
     return selectors.map((selector) => {
       const element = document.querySelector(selector);
       if (element === null) throw new Error(`${selector} ontbreekt`);
       return element;
     }).map((element, index, all) => (index === 0 ? true : (all[index - 1] as Element).compareDocumentPosition(element) === Node.DOCUMENT_POSITION_FOLLOWING));
   });
-  expect(order).toEqual(Array(7).fill(true));
+  expect(order).toEqual(Array(8).fill(true));
   // Eén keer Tab vanaf de laatste knop van het bord gaat naar de eerste knop van de preview, niet naar de melding.
   await button(page, CLEAR).focus();
   await page.keyboard.press("Tab");

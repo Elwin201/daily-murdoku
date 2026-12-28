@@ -34,7 +34,7 @@ import { BASE_CSS, CARD, INK, MUTED, WIDE_LAYOUT_MIN_WIDTH_PX } from "./ui/style
 const START_CSS: string = [
   // UI-LEVEL, UI-DAILY: boven de titel links de sitenaam en rechts de graadkiezer; past dat niet
   // naast elkaar, dan staat de graadkiezer onder de sitenaam. Zonder sitenaam staat hij ook rechts.
-  ".site-bar{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}",
+  ".site-bar{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}",
   ".site-name{margin:0;font-size:16px;font-weight:700;line-height:22px}",
   // De twee graden in één omlijnd blok, elke link 44 pixels hoog. De graad van de pagina is gevuld
   // en ook zonder kleur te herkennen: vet en niet onderstreept (UI-A11Y).
@@ -254,7 +254,7 @@ export const PAGE_CSS: string = [
   ".page-head,.play{max-width:1180px;margin-left:auto;margin-right:auto}",
   // UI-HEAD: de titel links, de graad, de rastergrootte en de spelregels ernaast, en een dubbele
   // lijn eronder. Op een smal scherm staan die drie onder de titel.
-  `.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 16px;margin-bottom:28px;padding-bottom:10px;border-bottom:3px double ${INK}}`,
+  `.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 16px;margin-bottom:16px;padding-bottom:10px;border-bottom:3px double ${INK}}`,
   ".puzzle-title{flex:1 1 12em}",
   ".puzzle-meta{display:flex;flex-wrap:wrap;gap:0 16px;margin:0;padding:11px 0;font-size:15px;font-weight:600;line-height:22px}",
   // UI-RULES: de link naar de spelregels, met de opvulling 44 pixels hoog.
@@ -263,10 +263,10 @@ export const PAGE_CSS: string = [
   // Smal scherm: één kolom, het bord boven het dossier. `minmax(0,1fr)` houdt beide binnen de
   // breedte van het scherm, zodat de pagina niet horizontaal scrolt.
   ".play{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}",
-  // Het bord met eronder de knoppen, de melding en, op een testpuzzel, de knoppen van de preview.
+  // Het bord met eronder de knoppen, de melding, de legenda en, op een testpuzzel, de knoppen van de preview.
   ".play-board{display:flex;flex-direction:column;gap:12px;min-width:0}",
   // De melding houdt minstens één regel vast, ook als ze leeg is; de browsercode maakt daar de hoogte
-  // van de langste melding tot nu toe van (play-session.ts). Zo verspringt het dossier eronder niet.
+  // van de langste melding tot nu toe van (play-session.ts). Zo springen de legenda en het dossier eronder niet omhoog.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
   // UI-CHECK, UI-CLEAR: de knoppen onder het bord. "Controleer oplossing" is de hoofdknop.
   ".board-tools{display:flex;flex-wrap:wrap;gap:12px}",
