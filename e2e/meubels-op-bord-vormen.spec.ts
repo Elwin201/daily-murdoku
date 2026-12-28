@@ -5,10 +5,10 @@ import { CHIP_CSS } from "../src/ui/chip-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { OBJECT_NAMES } from "../src/ui/object-names.js";
 import { initialPlayState, type PlayState } from "../src/ui/play-state.js";
-import { colorDistance, drawnCells, hasFocusRing, hexToRgb, showBoard, type DrawnCell } from "./bord.js";
+import { boardPoints, changed, colorDistance, drawnCells, hasFocusRing, hexToRgb, showBoard, without, type DrawnCell, type Pixels } from "./bord.js";
 import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
-import { boardPoints, boardShot, changed, differing, gray, pixelsOf, settle, without, type Pixels } from "./meubels-meten.js";
+import { boardShot, differing, gray, pixelsOf, settle } from "./meubels-meten.js";
 import { golden } from "./testpuzzels.js";
 
 /*
@@ -193,7 +193,8 @@ for (const [index, { crossed, placed }] of STATES.entries()) {
       const onChip = points.filter(({ x, y }) => Math.hypot(x - box.x - box.width / 2, y - box.y - box.height / 2) < box.width / 2 - 1.5);
       expect(onChip.length).toBeGreaterThan(200);
       expect(differing(onChip, shown, bare), `${name} op ${OBJECT_NAMES[kinds.get(`${at[0]},${at[1]}`) as ObjectType]}: het fiche ligt onder het meubel`).toEqual([]);
-      expect(pixelsOf(furniture, cells[at[0] * 6 + at[1]] as DrawnCell).length, `het meubel in de cel van ${name}`).toBeGreaterThan(100);
+      // Een pion mag het meubel grotendeels bedekken (UI-CHIP): van de kruk zijn op 390 pixels nog 98 pixels te zien.
+      expect(pixelsOf(furniture, cells[at[0] * 6 + at[1]] as DrawnCell).length, `het meubel in de cel van ${name}`).toBeGreaterThan(80);
     }
   });
 }

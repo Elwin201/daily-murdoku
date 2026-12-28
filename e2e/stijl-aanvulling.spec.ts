@@ -324,7 +324,6 @@ test("UI-A11Y: (UI-BLOCK, UI-DIM, UI-CROSS) op landhuis-6x6 blijft de tekst van 
 /** Een element met tekst en de lettertypen die Chromium voor zijn tekst echt gebruikte. */
 interface DrawnFont {
   tag: string;
-  inChip: boolean;
   text: string;
   fonts: Array<{ family: string; custom: boolean }>;
 }
@@ -362,7 +361,6 @@ async function drawnFonts(page: Page, probe?: { tag: string; className: string; 
       const tag = /^<([a-z0-9]+)/.exec(outerHTML)?.[1] ?? "";
       found.push({
         tag,
-        inChip: /^<[^>]*class="[^"]*\bchip\b/.test(outerHTML),
         text: outerHTML.replace(/<[^>]*>/g, "").slice(0, 40),
         fonts: fonts.map(({ familyName, isCustomFont }) => ({ family: familyName, custom: isCustomFont })),
       });
@@ -374,8 +372,8 @@ async function drawnFonts(page: Page, probe?: { tag: string; className: string; 
 }
 
 function expectHouseFonts(found: DrawnFont[]): void {
-  const wrong = found.flatMap(({ tag, inChip, text, fonts }) => {
-    const expected = /^h[1-3]$/.test(tag) ? ["Fraunces"] : inChip ? ["Fraunces", "Inter"] : ["Inter"];
+  const wrong = found.flatMap(({ tag, text, fonts }) => {
+    const expected = /^h[1-3]$/.test(tag) ? ["Fraunces"] : ["Inter"];
     return fonts.filter(({ family, custom }) => !custom || !expected.includes(family)).map(({ family, custom }) => `${tag} "${text}": ${family}${custom ? "" : " (systeemfont)"}`);
   });
   expect(wrong).toEqual([]);

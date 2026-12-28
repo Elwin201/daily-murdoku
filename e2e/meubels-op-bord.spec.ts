@@ -4,7 +4,7 @@ import { ROOM_NAMES } from "../src/model/names.js";
 import { BOARD_CSS } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { OBJECT_NAMES } from "../src/ui/object-names.js";
-import { colorDistance, drawnCell, drawnCells, hexToRgb, pointIn, screenPixels, showBoard, type DrawnCell, type Point, type Rgb } from "./bord.js";
+import { NOISE, boardPoints, changed, colorDistance, depth, drawnCell, drawnCells, hexToRgb, pointIn, screenPixels, showBoard, without, type DrawnCell, type Pixels, type Point, type Rgb } from "./bord.js";
 import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
@@ -28,41 +28,8 @@ const cell = (page: Page, [row, col]: Cell) => page.locator(`.cell[data-row="${r
 /** Zet een bord dat geen testpuzzel is in een lege pagina, met de stijl en de letters van de site. */
 const showOwnBoard = (page: Page, puzzle: Puzzle): Promise<void> => showOwnPage(page, BOARD_CSS, renderBoard(puzzle));
 
-/** Verbergt een deel van de tekening, voer `measure` uit en laat het weer zien. */
-async function without<T>(page: Page, selector: string, measure: () => Promise<T>): Promise<T> {
-  const style = await page.addStyleTag({ content: `${selector}{visibility:hidden}` });
-  const result = await measure();
-  await style.evaluate((element) => (element as Element).remove());
-  return result;
-}
-
-/** Hoe ver het punt binnen de cel ligt, in CSS-pixels; negatief is erbuiten. */
-function depth({ quad }: DrawnCell, { x, y }: Point): number {
-  return Math.min(
-    ...quad.map((a, index) => {
-      const b = quad[(index + 1) % 4] ?? a;
-      return ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
-    }),
-  );
-}
-
-/** Elke pixel van het venster rond het bord. */
-async function boardPoints(page: Page): Promise<Point[]> {
-  const box = await page.locator(".board").boundingBox();
-  if (box === null) throw new Error("geen bord");
-  const points: Point[] = [];
-  for (let y = Math.max(0, Math.floor(box.y)); y < box.y + box.height; y++) for (let x = Math.max(0, Math.floor(box.x)); x < Math.min(box.x + box.width, page.viewportSize()?.width ?? 0); x++) points.push({ x: x + 0.5, y: y + 0.5 });
-  return points;
-}
-
-type Pixels = (point: Point) => Rgb;
+/** Een kleur in grijstinten. */
 const gray = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-
-/** Een verschil dat Chromium zelf maakt als hij hetzelfde bord opnieuw tekent: gemeten hoogstens 4 van de 255. */
-const NOISE = 8;
-
-/** De punten waar twee schermafbeeldingen verschillen. */
-const changed = (points: readonly Point[], a: Pixels, b: Pixels): Point[] => points.filter((point) => colorDistance(a(point), b(point)) > NOISE);
 
 /** De pixels van een cel, los van de lijn of muur eromheen. */
 const pixelsOf = (points: readonly Point[], drawn: DrawnCell): Point[] => points.filter((point) => depth(drawn, point) > 4);
@@ -264,21 +231,21 @@ test("UI-CROSS: het kruis op [1, 1] in landhuis-6x6 ligt over de bank heen, en [
   expect(changed(points, crossed, uncrossed).filter((point) => depth(right, point) > 0)).toEqual([]);
 });
 
-test('UI-CHIP: staat Femke op [1, 1] in feest-6x6, dan staat haar fiche over de kruk heen, en noemt de cel "kruk" en "Femke" (UI-ICON, UI-BOARD)', async ({ page }) => {
+test('UI-CHIP: staat Femke op [1, 1] in feest-6x6, dan staat haar pion over de kruk heen, en noemt de cel "kruk" en "Femke" (UI-ICON, UI-BOARD)', async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
   await page.locator('.person-card[data-person="Femke"] .person-select').click();
   await cell(page, [1, 1]).click();
   await expect(cell(page, [1, 1])).toHaveAccessibleName("Rij 2, kolom 2, Bar, kruk, Femke");
   const points = pixelsOf(await boardPoints(page), await drawnCell(page, [1, 1]));
   const box = await cell(page, [1, 1]).locator(".chip").boundingBox();
-  if (box === null) throw new Error("geen fiche");
+  if (box === null) throw new Error("geen pion");
   const pixels = await screenPixels(page);
   const [stool, chip] = [await without(page, ".board .chip", () => screenPixels(page)), await without(page, ".furniture", () => screenPixels(page))];
-  // Op het fiche maakt de kruk eronder niets uit; ernaast is ze nog te zien.
+  // Op de pion maakt de kruk eronder niets uit; ernaast is ze nog te zien.
   const onChip = points.filter(({ x, y }) => Math.hypot(x - box.x - box.width / 2, y - box.y - box.height / 2) < box.width / 2 - 1.5);
   expect(changed(onChip, stool, pixels).length).toBeGreaterThan(200);
   expect(changed(onChip, pixels, chip)).toEqual([]);
-  expect(changed(points, pixels, chip).length, "de kruk naast het fiche").toBeGreaterThan(100);
+  expect(changed(points, pixels, chip).length, "de kruk naast de pion").toBeGreaterThan(100);
 });
 
 test('UI-BLOCKED-CLICK: een klik op het blad van de piano op [5, 1] verandert niets op het bord en meldt "Op dit object kan niemand staan." (UI-VIEW, R-OBJ-1)', async ({ page }) => {

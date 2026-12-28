@@ -290,31 +290,32 @@ const CHIP_PUZZLES: Array<[string, string]> = [
   ["preview:1", testSeedUrl("preview:1")],
 ];
 for (const [name, url] of CHIP_PUZZLES) {
-  test(`UI-CHIP: ${name}: met alle personen op het bord blijven de letters van elk fiche binnen het fiche en het fiche binnen zijn cel, ook met de breedte van Fraunces`, async ({ page }) => {
+  test(`UI-CHIP: ${name}: met alle personen op het bord blijven de letters van elke pion binnen zijn badge en blijven pion en badge binnen hun cel, ook met de breedte van Inter`, async ({ page }) => {
   await page.goto(url);
   await fontsReady(page);
   await page.getByRole("button", { name: "Toon oplossing (alleen preview)" }).click();
   const chips = await page.locator(".board .cell .chip").evaluateAll((elements) =>
     elements.map((chip) => {
       const cell = chip.closest(".cell");
-      if (cell === null) throw new Error("fiche zonder cel");
+      const badge = chip.querySelector(".chip-badge");
+      if (cell === null || badge === null) throw new Error("pion zonder cel of badge");
       const range = document.createRange();
-      range.selectNodeContents(chip);
+      range.selectNodeContents(badge);
       const text = range.getBoundingClientRect();
-      const box = chip.getBoundingClientRect();
+      const box = badge.getBoundingClientRect();
       const cellBox = cell.getBoundingClientRect();
       return {
         name: chip.getAttribute("aria-label"),
-        letters: chip.textContent,
-        textInChip: text.left >= box.left - 1 && text.right <= box.right + 1 && text.top >= box.top - 1 && text.bottom <= box.bottom + 1,
-        chipInCell: box.left >= cellBox.left - 1 && box.right <= cellBox.right + 1 && box.top >= cellBox.top - 1 && box.bottom <= cellBox.bottom + 1,
+        letters: badge.textContent,
+        textInBadge: text.left >= box.left - 1 && text.right <= box.right + 1 && text.top >= box.top - 1 && text.bottom <= box.bottom + 1,
+        chipInCell: [box, chip.getBoundingClientRect()].every((part) => part.left >= cellBox.left - 1 && part.right <= cellBox.right + 1 && part.top >= cellBox.top - 1 && part.bottom <= cellBox.bottom + 1),
       };
     }),
   );
   expect(chips).toHaveLength(6);
   for (const chip of chips) {
-    expect(chip.textInChip, `${chip.name}: de letters ${chip.letters} steken buiten het fiche`).toBe(true);
-    expect(chip.chipInCell, `${chip.name}: het fiche steekt buiten zijn cel`).toBe(true);
+    expect(chip.textInBadge, `${chip.name}: de letters ${chip.letters} steken buiten de badge`).toBe(true);
+    expect(chip.chipInCell, `${chip.name}: de pion steekt buiten zijn cel`).toBe(true);
   }
   });
 }

@@ -56,16 +56,16 @@ function cellAt(html: string, [row, col]: Cell): BoardCell {
 }
 
 interface Chip {
-  /** De toegankelijke naam van het fiche. */
+  /** De toegankelijke naam van de pion. */
   name: string;
-  /** Wat er op het fiche staat. */
+  /** De letters op zijn badge. */
   label: string;
   victim: boolean;
 }
 
-/** De fiches in een stuk HTML, in volgorde. */
+/** De pionnen in een stuk HTML, in volgorde. */
 function chips(html: string): Chip[] {
-  return [...html.matchAll(/<span class="(chip(?: chip-victim)?)"[^>]*role="img" aria-label="([^"]*)">([^<]*)<\/span>/g)].map((match) => ({
+  return [...html.matchAll(/<span class="(chip(?: chip-victim)?)"[^>]*role="img" aria-label="([^"]*)">.*?<span class="chip-badge">([^<]*)<\/span><\/span>/g)].map((match) => ({
     name: unescapeHtml(match[2] ?? ""),
     label: unescapeHtml(match[3] ?? ""),
     victim: match[1] === "chip chip-victim",
@@ -238,6 +238,18 @@ test("UI-CHIP: het fiche op het bord toont het beginstuk van de naam: Lotte en L
   assert.deepEqual(chips(cellAt(html, [0, 0]).content), [{ name: "Lotte", label: "Lo", victim: true }]);
   assert.deepEqual(chips(cellAt(html, [5, 5]).content), [{ name: "Lucas", label: "Lu", victim: false }]);
   assert.deepEqual(chips(renderDossier(puzzle, state)), []);
+});
+
+test("UI-PORTRAIT: een pion heeft precies de tekening van de kaart van die persoon, ook als hij alleen op het bord staat (UI-CHIP)", () => {
+  for (const name of ["feest-6x6", "landhuis-6x6", "tuinhuis-4x4"]) {
+    const puzzle = golden(name);
+    for (const person of puzzle.persons) {
+      const state = place(puzzle, initialPlayState(), person.name, [0, 0]);
+      const onCard = /<svg class="portrait"[\s\S]*?<\/svg>/.exec(cardOf(renderDossier(puzzle, state), person.name))?.[0];
+      assert.ok(onCard);
+      assert.ok(cellAt(renderBoard(puzzle, state), [0, 0]).content.includes(`<span class="chip-face">${onCard}</span>`), `${name}: ${person.name}`);
+    }
+  }
 });
 
 test("UI-BOARD: staan alle zes personen op het bord, dan heeft het bord zes fiches, elk op zijn eigen cel", () => {

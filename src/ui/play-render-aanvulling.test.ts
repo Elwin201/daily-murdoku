@@ -42,9 +42,9 @@ function cellNames(html: string): Array<{ row: number; col: number; name: string
   );
 }
 
-/** Wat er in de fiches van een stuk HTML staat, in volgorde. */
+/** De letters op de badges van de pionnen in een stuk HTML, in volgorde. */
 function shownChips(html: string): string[] {
-  return [...html.matchAll(/<span class="chip[^"]*"[^>]*role="img" aria-label="[^"]*">([^<]*)<\/span>/g)].map((match) => unescapeHtml(match[1] ?? ""));
+  return [...html.matchAll(/<span class="chip-badge">([^<]*)<\/span>/g)].map((match) => unescapeHtml(match[1] ?? ""));
 }
 
 function statuses(html: string): string[] {

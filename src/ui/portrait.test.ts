@@ -327,3 +327,10 @@ test("ALG: renderPortraits wijzigt zijn invoer niet, en geeft voor niemand een l
   assert.deepEqual(persons, copy);
   assert.deepEqual(renderPortraits([]), []);
 });
+
+test("ALG: de portretten van dezelfde personen worden één keer berekend, zodat een klik op het bord ze niet opnieuw kiest", () => {
+  const persons = FEEST.persons.map(({ name, gender }) => ({ name, gender }));
+  assert.equal(renderPortraits(persons), renderPortraits(persons));
+  // Een andere lijst met dezelfde personen geeft gelijke tekeningen.
+  assert.deepEqual(renderPortraits([...persons]), renderPortraits(persons));
+});

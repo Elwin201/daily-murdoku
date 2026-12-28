@@ -101,7 +101,20 @@ export function choosePortraits(persons: readonly Sitter[]): PortraitParts[] {
   return persons.map((person) => chosen.get(person) as PortraitParts);
 }
 
-/** UI-PORTRAIT: de tekening van elke persoon als inline-SVG, in de volgorde van `persons` (alle personen van één puzzel). */
-export function renderPortraits(persons: readonly Sitter[]): string[] {
-  return choosePortraits(persons).map(drawPortrait);
+/** De tekeningen die `renderPortraits` al maakte, per lijst personen. */
+const drawn = new WeakMap<readonly Sitter[], readonly string[]>();
+
+/**
+ * UI-PORTRAIT: de tekening van elke persoon als inline-SVG, in de volgorde van `persons`. Geef altijd alle
+ * personen van de puzzel mee, ook voor het portret van één van hen: hun namen en geslachten bepalen samen
+ * wie welk gezicht krijgt. De pagina tekent bord en dossier bij elke klik; daarom worden de tekeningen
+ * van een lijst één keer gemaakt en daarna hergebruikt.
+ */
+export function renderPortraits(persons: readonly Sitter[]): readonly string[] {
+  let drawings = drawn.get(persons);
+  if (drawings === undefined) {
+    drawings = choosePortraits(persons).map(drawPortrait);
+    drawn.set(persons, drawings);
+  }
+  return drawings;
 }

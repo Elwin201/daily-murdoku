@@ -2,11 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHIP_CSS } from "./chip-css.js";
 import { chipLabels, renderChip } from "./chip.js";
+import { DOSSIER_CSS } from "./dossier-css.js";
 
 /*
- * Het fiche van een persoon (spec §9.3, UI-CHIP). De voorbeelden komen uit de spec en uit de
- * story (#65).
+ * De pion van een persoon (spec §9.3, UI-CHIP). De voorbeelden komen uit de spec en uit de
+ * stories (#65 en #174). Hoe een pion eruitziet op het bord, meet e2e/pionnen.spec.ts.
  */
+
+/** Een portret (UI-PORTRAIT) dat aan zijn tekst te herkennen is. */
+const FACE = '<svg class="portrait"></svg>';
+
+/** De HTML van een pion met dit portret. */
+const pawn = (attributes: string, letters: string): string => `<span ${attributes}><span class="chip-face">${FACE}</span><span class="chip-badge">${letters}</span></span>`;
 
 const LABEL_CASES: Array<[names: string[], labels: string[]]> = [
   // De drie voorbeelden van UI-CHIP: Marieke, Maud en Milan; Lotte en Lucas; een enige beginletter.
@@ -61,38 +68,35 @@ test("ALG: chipLabels wijzigt zijn invoer niet", () => {
   assert.deepEqual(names, ["Lotte", "Lucas"]);
 });
 
-test("UI-CHIP: het fiche toont het beginstuk en heeft de volledige naam als toegankelijke naam", () => {
-  assert.equal(
-    renderChip({ name: "Lotte", role: "suspect" }, "Lo"),
-    '<span class="chip" style="--chip-chars:2" role="img" aria-label="Lotte">Lo</span>',
-  );
+test("UI-CHIP: de pion toont het portret en een badge met het beginstuk, en heeft de volledige naam als toegankelijke naam (UI-PORTRAIT)", () => {
+  assert.equal(renderChip({ name: "Lotte", role: "suspect" }, "Lo", FACE), pawn('class="chip" style="--chip-chars:2" role="img" aria-label="Lotte"', "Lo"));
 });
 
-test("UI-CHIP: alleen het fiche van het slachtoffer heeft de slachtofferkleur", () => {
-  assert.equal(
-    renderChip({ name: "Eva", role: "victim" }, "E"),
-    '<span class="chip chip-victim" style="--chip-chars:1" role="img" aria-label="Eva">E</span>',
-  );
+test("UI-CHIP: alleen de pion van het slachtoffer heeft de slachtofferkleur, dezelfde als de lijst om het portret in het dossier (UI-PORTRAIT)", () => {
+  assert.equal(renderChip({ name: "Eva", role: "victim" }, "E", FACE), pawn('class="chip chip-victim" style="--chip-chars:1" role="img" aria-label="Eva"', "E"));
   const background = (selector: string): string => {
     const match = new RegExp(`(?:^|\\})\\s*\\${selector}\\s*\\{[^}]*background-color:([^;}]+)`).exec(CHIP_CSS);
     assert.ok(match, `CHIP_CSS geeft ${selector} geen achtergrondkleur`);
     return (match[1] ?? "").trim();
   };
   assert.notEqual(background(".chip-victim"), background(".chip"));
+  assert.equal(background(".chip-victim"), /\.portrait-frame-victim\{border:\d+px solid ([^;}]+)/.exec(DOSSIER_CSS)?.[1]);
+  // De badge heeft de kleur van de rand.
+  assert.equal(background(".chip-badge"), "inherit");
 });
 
-test("UI-CHIP: het fiche weet hoeveel tekens het beginstuk heeft, ook bij een teken buiten het basisvlak", () => {
-  assert.match(renderChip({ name: "Marieke", role: "suspect" }, "Mar"), / style="--chip-chars:3" /);
-  assert.match(renderChip({ name: "𝔸da", role: "suspect" }, "𝔸"), / style="--chip-chars:1" /);
+test("UI-CHIP: de pion weet hoeveel tekens het beginstuk heeft, ook bij een teken buiten het basisvlak", () => {
+  assert.match(renderChip({ name: "Marieke", role: "suspect" }, "Mar", FACE), / style="--chip-chars:3" /);
+  assert.match(renderChip({ name: "𝔸da", role: "suspect" }, "𝔸", FACE), / style="--chip-chars:1" /);
 });
 
-test("UI-CHIP: het fiche is rond", () => {
+test("UI-CHIP: de pion is rond", () => {
   assert.match(CHIP_CSS, /(?:^|\})\s*\.chip\s*\{[^}]*border-radius:(?:50%|999px)/);
 });
 
 test("ALG: de naam en het beginstuk worden ge-escapet", () => {
-  const html = renderChip({ name: `<b>"Bas"</b>`, role: "suspect" }, "<");
-  assert.equal(html, '<span class="chip" style="--chip-chars:1" role="img" aria-label="&lt;b&gt;&quot;Bas&quot;&lt;/b&gt;">&lt;</span>');
+  const html = renderChip({ name: `<b>"Bas"</b>`, role: "suspect" }, "<", FACE);
+  assert.equal(html, pawn('class="chip" style="--chip-chars:1" role="img" aria-label="&lt;b&gt;&quot;Bas&quot;&lt;/b&gt;"', "&lt;"));
 });
 
 // ---------------------------------------------------------------------------
