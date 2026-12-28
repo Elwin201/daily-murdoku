@@ -71,7 +71,7 @@ export const BOARD_CSS: string = [
   // `text-box` maakt het vak precies zo hoog als het cijfer, zodat het cijfer zelf in het midden staat. De
   // browser rondt de plaats van tekst af, gemeten ongeveer .4 pixel naar boven; `translate` haalt dat eruit.
   ".axis span{--flat:.92;position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,calc(-50% + .4px)) scaleY(var(--flat));font-size:11px;font-size:clamp(11px,2.95cqw,18px);font-weight:600;line-height:1;text-box:trim-both cap alphabetic;pointer-events:none}",
-  `@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){.view-narrow{display:none}.view-wide{display:block}.cell,.axis span,.room-name{${place("w")}}.axis span{--flat:.84}.room-name{--leading:1.12}}`,
+  `@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){.view-narrow{display:none}.view-wide{display:block}.cell,.axis span,.room-name{${place("w")}}.axis span{--flat:.84}.room-name{--leading:1.08;--above:1px}}`,
   // UI-VIEW: een cel is precies zo groot als ze getekend is; ook haar klikvlak en alles erin.
   ".cell{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);clip-path:polygon(var(--tl) 0,var(--tr) 0,var(--br) 100%,var(--bl) 100%);display:flex;align-items:flex-end;justify-content:center;margin:0;padding:0;border:0;border-radius:0;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
   // UI-DIM: een eigen laag over de cel, zodat de kamerkleur en de arcering van een blokkerende
@@ -86,7 +86,7 @@ export const BOARD_CSS: string = [
   // Staat de naam op twee regels, dan zijn icoon en fiche kleiner, en de letters van het fiche nog iets meer:
   // ze staan onder het bordje, en ook "Mar" past in het rondje.
   ".long-name .icon{height:42%}",
-  ".cell.long-name .chip{bottom:5%;height:52%;font-size:10px;font-size:max(10px,11.5px - .5px*var(--chip-chars,1),2.5cqw - .25cqw*var(--chip-chars,1))}",
+  ".cell.long-name .chip{bottom:4%;height:52%;font-size:10px;font-size:max(10px,11.3px - .4px*var(--chip-chars,1),2.5cqw - .25cqw*var(--chip-chars,1))}",
   // UI-CROSS: het kruis ligt over het icoon heen, ook op een gedimde cel.
   `.cross{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:${CROSS_COLOR};stroke-width:3px;stroke-width:max(3px,.95cqw);stroke-linecap:round;pointer-events:none}`,
   ".cross path{vector-effect:non-scaling-stroke}",
@@ -97,8 +97,9 @@ export const BOARD_CSS: string = [
   `.cell:focus-visible::after{content:"";position:absolute;inset:0;background-color:${FOCUS_COLOR};clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,calc(var(--tl) + ${CELL_FOCUS_WIDTH_PX}px) ${CELL_FOCUS_WIDTH_PX}px,calc(var(--tr) - ${CELL_FOCUS_WIDTH_PX}px) ${CELL_FOCUS_WIDTH_PX}px,calc(var(--br) - ${CELL_FOCUS_WIDTH_PX}px) calc(100% - ${CELL_FOCUS_WIDTH_PX}px),calc(var(--bl) + ${CELL_FOCUS_WIDTH_PX}px) calc(100% - ${CELL_FOCUS_WIDTH_PX}px),calc(var(--tl) + ${CELL_FOCUS_WIDTH_PX}px) ${CELL_FOCUS_WIDTH_PX}px);pointer-events:none}`,
   // UI-ROOM: een bordje linksboven in de eerste cel, binnen de strook van de focusrand. Het ligt
   // boven alle cellen en laat klikken door naar de cel eronder. Een naam breekt alleen op zijn
-  // zachte koppelteken (room-name.ts); alleen een naam buiten de kamerlijst breekt desnoods overal.
-  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:0 2px;border-radius:0 0 3px;font-size:10px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:var(--leading,1.15);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:${CARD};pointer-events:none}`,
+  // zachte koppelteken (room-name.ts); alleen een naam buiten de kamerlijst breekt desnoods overal. Op een breed
+  // bord staan de regels dichter op elkaar: zo blijven de letters van een fiche eronder vrij (UI-CHIP).
+  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:var(--above,0px) 2px 0;border-radius:0 0 3px;font-size:10px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:var(--leading,1.15);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:${CARD};pointer-events:none}`,
   ".legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:8px}",
   ".legend-swatch{flex:none;width:18px}",
