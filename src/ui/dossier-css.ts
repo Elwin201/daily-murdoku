@@ -29,9 +29,11 @@ export const DOSSIER_CSS: string = [
   `.person-meta,.person-status{margin:0;font-size:13px;line-height:20px;color:${MUTED}}`,
   ".person-role{font-weight:700}",
   `.person-meta-victim .person-role{color:${LINK}}`,
-  ".clues{display:flex;flex-direction:column;gap:8px;margin:8px 0 0;padding:0;list-style:none}",
+  // De ruimte tussen de clues zit in de regels zelf, zodat hun klikvlakken op elkaar aansluiten; de
+  // marges van de lijst halen die ruimte boven de eerste en onder de laatste clue er weer af.
+  ".clues{display:flex;flex-direction:column;margin:4px 0 -4px;padding:0;list-style:none}",
   // UI-TICK: het vakje staat voor de zin; de hele regel is aan te klikken.
-  ".clue-label{display:flex;align-items:flex-start;gap:10px;font-size:15px;line-height:22px;cursor:pointer}",
+  ".clue-label{display:flex;align-items:flex-start;gap:10px;padding:4px 0;font-size:15px;line-height:22px;cursor:pointer}",
   `.clue-tick{position:relative;flex:none;box-sizing:border-box;width:22px;height:22px;margin:0;border:2px solid ${INK};border-radius:6px;background-color:${CARD};cursor:pointer;appearance:none}`,
   // Een afgevinkte zin is doorgehaald, en in het vakje staat een vinkje (UI-A11Y).
   `.clue-tick:checked{background-color:${INK}}`,

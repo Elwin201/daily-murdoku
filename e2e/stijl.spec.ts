@@ -271,6 +271,36 @@ test("UI-TICK: een afvinkvakje toont ook zonder kleur of het aan staat: aangevin
   expect(await text.evaluate((element) => getComputedStyle(element).textDecorationLine)).toBe("line-through");
 });
 
+test("ALG: het klikvlak van elke clue van landhuis-6x6 is minstens 30 pixels hoog en sluit aan op dat van de volgende clue, en een klik op de rand ervan vinkt die clue af", async ({ page }) => {
+  await openTestPuzzle(page, "landhuis-6x6");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const lists = await page.locator(".clues").evaluateAll((items) =>
+    items.map((list) =>
+      [...list.querySelectorAll("label")].map((label) => {
+        const { top, bottom, height } = label.getBoundingClientRect();
+        return { text: label.textContent, top, bottom, height };
+      }),
+    ),
+  );
+  expect(Math.max(...lists.map((labels) => labels.length)), "geen kaart met twee clues").toBeGreaterThan(1);
+  for (const labels of lists) {
+    for (const [index, { text, top, height }] of labels.entries()) {
+      expect(height, String(text)).toBeGreaterThanOrEqual(30);
+      const previous = labels[index - 1];
+      if (previous !== undefined) expect(top, String(text)).toBeCloseTo(previous.bottom, 1);
+    }
+  }
+
+  // Een klik een pixel binnen de boven- en de onderrand raakt de clue zelf.
+  const label = page.locator(".clues label").first();
+  const tick = label.getByRole("checkbox");
+  const height = (await label.boundingBox())?.height ?? 0;
+  await label.click({ position: { x: 60, y: 1 } });
+  await expect(tick).toBeChecked();
+  await label.click({ position: { x: 60, y: height - 1 } });
+  await expect(tick).not.toBeChecked();
+});
+
 for (const width of [390, 900, 1280]) {
   test.describe(`op ${width} CSS-pixels breed`, () => {
     test.use({ viewport: { width, height: 844 } });
