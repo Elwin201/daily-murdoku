@@ -86,7 +86,7 @@ function combinationsOf(count: number, size: number): number[][] {
  * - liggen alle mogelijke cellen van een persoon in de rij, dan valt de rij af voor alle
  *   anderen. Dat geldt ook voor een persoon zonder mogelijke cellen (besluit V49).
  */
-function lineStrikes(board: Candidates, kind: "row" | "column", line: number): Strikes | undefined {
+export function lineStrikes(board: Candidates, kind: "row" | "column", line: number): Strikes | undefined {
   const inLine = (person: number): number => (kind === "row" ? board.inRow(person, line) : board.inColumn(person, line));
   const lineOf = (cell: number): number => (kind === "row" ? board.rowOf(cell) : board.columnOf(cell));
   let canStandHere = 0;
