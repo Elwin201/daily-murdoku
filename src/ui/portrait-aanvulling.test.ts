@@ -229,7 +229,7 @@ test("UI-PORTRAIT: een bijzondere naam geeft elke browser hetzelfde, ook in een 
   const crowd = [...odd, ...PERSON_NAMES.slice(0, 12)];
   const first = renderPortraits(crowd);
   assert.equal(new Set(first).size, crowd.length);
-  assert.deepEqual(renderPortraits(shuffled(crowd, seededRandom(5))).sort(), [...first].sort());
+  assert.deepEqual([...renderPortraits(shuffled(crowd, seededRandom(5)))].sort(), [...first].sort());
   assert.deepEqual(renderPortraits(crowd), first);
   assert.deepEqual(renderPortraits([]), []);
   assert.equal(renderPortraits([odd[0] as Sitter]).length, 1);

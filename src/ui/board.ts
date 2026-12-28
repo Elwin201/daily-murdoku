@@ -6,6 +6,7 @@ import { chipLabels, renderChip } from "./chip.js";
 import { escapeHtml } from "./html.js";
 import { OBJECT_NAMES } from "./object-names.js";
 import type { PlayState } from "./play-state.js";
+import { renderPortraits } from "./portrait.js";
 import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./room-name.js";
 
 /*
@@ -16,12 +17,12 @@ import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./
  * 1. de tekening (board-drawing.ts, in twee beelden): plateau, vloer, vloerpatroon, arcering, dunne
  *    lijnen, muren en meubels;
  * 2. de nummers op de rand;
- * 3. per cel een knop, met daarin de dimlaag, het fiche, het kruis en de focusrand;
+ * 3. per cel een knop, met daarin de dimlaag, de pion, het kruis en de focusrand;
  * 4. de kamernamen.
  *
  * Een meubel kan over twee cellen staan en is dus één tekening onder de cellen (UI-ICON). Wat per cel
  * verandert, ligt erboven in de knop van die cel: zo gaat het dimmen over het meubel heen, ook als
- * maar een van de twee cellen gedimd is (UI-DIM), en liggen fiche en kruis erop (UI-CHIP, UI-CROSS).
+ * maar een van de twee cellen gedimd is (UI-DIM), en liggen pion en kruis erop (UI-CHIP, UI-CROSS).
  * Een knop is met `clip-path` uitgesneden in de vorm van haar cel, uit hetzelfde rekenmodel als de
  * tekening: klikvlak en getekende cel vallen samen (UI-VIEW). De stijl staat in board-css.ts.
  *
@@ -61,16 +62,18 @@ function objectTypesByCell(puzzle: Puzzle): Map<string, ObjectType> {
   return types;
 }
 
-/** UI-CHIP: het fiche van elke persoon die volgens de speltoestand op het bord staat, met `cellKey` als sleutel. */
+/** UI-CHIP: de pion van elke persoon die volgens de speltoestand op het bord staat, met `cellKey` als sleutel. */
 function chipsByCell(puzzle: Puzzle, state: PlayState | undefined): Map<string, { person: Person; cell: Cell; chip: string }> {
   const chips = new Map<string, { person: Person; cell: Cell; chip: string }>();
   if (state === undefined) return chips;
-  // Hetzelfde beginstuk als in het dossier: het hangt af van alle namen van de puzzel.
+  // Letters en gezicht hangen af van alle personen van de puzzel, ook van wie niet op het bord staat. Zo heeft
+  // iemand hier hetzelfde gezicht als op zijn kaart in het dossier (UI-PORTRAIT).
   const labels = chipLabels(puzzle.persons.map((person) => person.name));
+  const portraits = renderPortraits(puzzle.persons);
   puzzle.persons.forEach((person, index) => {
     const cell = state.placements.get(person.name);
     if (cell !== undefined) {
-      chips.set(cellKey(cell), { person, cell, chip: renderChip(person, labels[index] ?? person.name) });
+      chips.set(cellKey(cell), { person, cell, chip: renderChip(person, labels[index] ?? person.name, portraits[index] ?? "") });
     }
   });
   return chips;
@@ -174,11 +177,13 @@ function boardProjections(size: number): Projections {
  *   (0-gebaseerd, zoals in het formaat). De toegankelijke naam (`aria-label`) noemt de
  *   coördinaat (UI-COORD), de kamer, het object en de persoon die er staat, voor zover die
  *   er zijn, gescheiden door ", ".
- * - UI-CHIP: een cel waar een persoon staat bevat zijn fiche (`.chip`), hetzelfde als in het
- *   dossier.
+ * - UI-CHIP: een cel waar een persoon staat bevat zijn pion (`.chip`), met het gezicht van zijn kaart
+ *   in het dossier (UI-PORTRAIT). De pion is een los onderdeel van de cel (chip.ts).
  * - UI-VIEW: de vorm van een cel staat op de knop als CSS-variabelen, voor een smal en voor een
  *   breed bord (`cellShape`).
- * - UI-ROOM: een cel waarin de kamernaam misschien op twee regels staat, heeft de class `long-name`.
+ * - UI-ICON: een cel met een object heeft de class `furnished`. Een pion staat daar iets hoger.
+ * - UI-ROOM: de cel met de kamernaam heeft de class `named`, en als die naam er misschien op twee regels
+ *   staat ook `long-name`. Een pion is daar kleiner.
  * - UI-BLOCK: een cel met een blokkerend object heeft de class `blocked`, en haar naam eindigt op
  *   "hier kan niemand staan".
  * - UI-DIM: staat een persoon op een cel, dan heeft elke andere cel in zijn rij en in zijn
@@ -199,6 +204,7 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
   const roomNames = new Map(puzzle.rooms.map((room) => [room.id, room.name]));
   const objectTypes = objectTypesByCell(puzzle);
   const chips = chipsByCell(puzzle, state);
+  const named = new Set(roomStarts(puzzle).map(({ cell }) => cellKey(cell)));
   const longNames = new Set(longNameCells(puzzle).map(cellKey));
   // UI-DIM: hoeveel personen er in elke rij en in elke kolom staan.
   const inRow = new Array<number>(size).fill(0);
@@ -225,6 +231,8 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
       if (blocked) classes.push("blocked");
       if (dimmed) classes.push("dimmed");
       if (crossed) classes.push("crossed");
+      if (objectType !== undefined) classes.push("furnished");
+      if (named.has(key)) classes.push("named");
       if (longNames.has(key)) classes.push("long-name");
 
       // UI-A11Y: wat de speler aan arcering, dimmen en doorstrepen ziet, staat ook in de naam.

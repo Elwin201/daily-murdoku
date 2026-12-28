@@ -580,7 +580,7 @@ test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter 
     assert.ok(declarationsFor(page, title).some((rule) => rule.includes(`font-family:${SERIF_FONT}`)), "de titel staat niet in Fraunces");
   }
   const puzzlePage = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
-  for (const selector of [".dossier-title", ".person-name", ".chip"]) {
+  for (const selector of [".dossier-title", ".person-name"]) {
     assert.ok(declarationsFor(puzzlePage, selector).some((rule) => rule.includes(`font-family:${SERIF_FONT}`)), `${selector} staat niet in Fraunces`);
   }
 });

@@ -172,19 +172,33 @@ test("UI-CHIP: het fiche op het bord past binnen zijn cel, toont het beginstuk v
   }
 });
 
-test("UI-ROOM: de kamernaam blijft leesbaar als er iemand op de eerste cel van de kamer staat: het fiche bedekt de naam niet", async ({ page }) => {
+test("UI-ROOM: de kamernaam blijft leesbaar als er iemand op de eerste cel van de kamer staat: de pion bedekt de naam niet, en de naam bedekt de badge niet (UI-CHIP)", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
+  await page.evaluate(() => document.fonts.ready);
+  const label = (room: string) => page.locator(".board").getByText(room, { exact: true });
+  /** De naam op het scherm, zonder de afgeronde hoek rechtsonder: daar schijnt de cel door. */
+  const shot = async (room: string): Promise<Buffer> => {
+    await label(room).scrollIntoViewIfNeeded();
+    const box = await label(room).boundingBox();
+    if (box === null) throw new Error(`geen naam ${room}`);
+    const [x, y] = [Math.ceil(box.x), Math.ceil(box.y)];
+    return page.screenshot({ clip: { x, y, width: Math.floor(box.x + box.width) - 3 - x, height: Math.floor(box.y + box.height) - y } });
+  };
+  const empty = [await shot("Bar"), await shot("Balzaal")];
   await place(page, "Eva", [0, 0]);
   await place(page, "Tess", [2, 0]);
+  await page.mouse.move(0, 0);
 
-  for (const [room, at] of [["Bar", [0, 0]], ["Balzaal", [2, 0]]] as Array<[string, Cell]>) {
-    const name = page.locator(".board").getByText(room, { exact: true });
+  for (const [index, [room, at]] of ([["Bar", [0, 0]], ["Balzaal", [2, 0]]] as Array<[string, Cell]>).entries()) {
+    const name = label(room);
     await expect(name).toBeVisible();
     const nameBox = await name.boundingBox();
-    const chipBox = await chipsOn(page, at).boundingBox();
-    expect(nameBox !== null && chipBox !== null, room).toBe(true);
-    if (nameBox === null || chipBox === null) continue;
-    expect(chipBox.y, room).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+    const badgeBox = await chipsOn(page, at).locator(".chip-badge").boundingBox();
+    expect(nameBox !== null && badgeBox !== null, room).toBe(true);
+    if (nameBox === null || badgeBox === null) continue;
+    // De naam mag over de bovenrand van de pion liggen, niet over de badge.
+    expect(badgeBox.y, room).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+    expect((await shot(room)).equals(empty[index] ?? Buffer.alloc(0)), `${room}: de naam ziet er anders uit`).toBe(true);
   }
 });
 

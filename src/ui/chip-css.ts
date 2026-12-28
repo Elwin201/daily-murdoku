@@ -1,24 +1,25 @@
 /*
- * De stijl van een fiche (spec §9.3, UI-CHIP). `renderChip` zet alleen klassen op de HTML;
- * deze regels maken er een rond fiche van. De pagina zet `CHIP_CSS` in een `<style>`-element.
- * Het fiche staat op het bord.
- *
- * De letters van het fiche staan in de schreefletter van de titels (mock-up v0.1). Deze code
- * draait ook in de browser: ze importeert alleen uit src/ui/.
+ * De stijl van een pion (spec §9.3, UI-CHIP, besluit V88). `renderChip` zet alleen klassen op de HTML;
+ * deze regels maken er een rechtopstaand rond schijfje van, met een lichte ring om het portret en een
+ * badge rechtsonder. De pagina zet `CHIP_CSS` in een `<style>`-element. Hoe groot een pion is en waar
+ * hij in zijn cel staat, bepaalt board-css.ts; de maten hier zijn in `em` van de letters op de badge.
  */
 
-import { SERIF_FONT } from "./fonts.js";
+import { CARD, INK, LINK } from "./style.js";
 
-/** UI-CHIP: de kleur van het fiche van een verdachte. */
-export const CHIP_COLOR = "#2B2622";
+/** UI-CHIP: de kleur van rand en badge bij een verdachte. */
+export const CHIP_COLOR = INK;
 
-/** UI-CHIP: de eigen kleur van het fiche van het slachtoffer. */
-export const VICTIM_CHIP_COLOR = "#7A2622";
+/** UI-CHIP: de eigen kleur van het slachtoffer: die van het woord "Slachtoffer" en van de lijst om het portret in het dossier. */
+export const VICTIM_CHIP_COLOR = LINK;
 
 export const CHIP_CSS: string = [
-  // De letters worden kleiner naarmate het beginstuk langer is (`--chip-chars`, het aantal
-  // tekens), zodat ook "Mar" in het ronde fiche past. Een nog langer beginstuk (alleen bij
-  // namen buiten de namenlijst) maakt het fiche breder in plaats van de tekst af te kappen.
-  `.chip{display:inline-flex;flex:none;align-items:center;justify-content:center;box-sizing:border-box;min-width:40px;height:40px;padding:0 3px;border-radius:999px;font-size:max(11px,calc(21.5px - 2.5px*var(--chip-chars,1)));font-family:${SERIF_FONT};font-weight:700;line-height:1;white-space:nowrap;color:#FBF7EE;background-color:${CHIP_COLOR};box-shadow:0 2px 0 rgba(43,38,34,.35)}`,
+  // De schaduw rechts is de dikte van het schijfje; die eronder ligt op de vloer.
+  `.chip{display:block;box-sizing:border-box;aspect-ratio:1;border-radius:50%;padding:.2em;font-weight:700;line-height:1;white-space:nowrap;color:${CARD};background-color:${CHIP_COLOR};box-shadow:.13em .03em 0 #1D1815,.25em .3em .25em rgba(43,38,34,.4)}`,
   `.chip-victim{background-color:${VICTIM_CHIP_COLOR}}`,
+  `.chip-face{display:block;box-sizing:border-box;height:100%;border:.15em solid ${CARD};border-radius:50%;overflow:hidden;background-color:${CARD}}`,
+  ".chip-face .portrait{display:block;width:100%;height:100%;border-radius:50%}",
+  // De letters staan in het midden: `text-box` maakt hun vak precies zo hoog als een hoofdletter. Een lang
+  // beginstuk maakt de badge breder in plaats van de letters af te kappen.
+  `.chip-badge{position:absolute;right:-.28em;bottom:-.1em;display:grid;place-items:center;box-sizing:border-box;min-width:1.6em;height:1.6em;padding:0 .35em;border:.12em solid ${CARD};border-radius:99px;background-color:inherit;text-box:trim-both cap alphabetic}`,
 ].join("\n");

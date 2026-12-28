@@ -685,7 +685,7 @@ test("UI-FONTS: een meubel haalt niets van buiten op en voert niets uit (ALG)", 
   }
 });
 
-test("ALG: de HTML van een bord met alle 18 typen en zes fiches is hoogstens 200 kB, de tekening in beide beelden meegeteld", () => {
+test("ALG: de HTML van een bord met alle 18 typen en zes pionnen is hoogstens 200 kB, de tekening in beide beelden meegeteld", () => {
   const puzzle = puzzleWithEveryType();
   const free: Cell[] = [[1, 0], [1, 1], [3, 2], [3, 3], [5, 4], [5, 5]];
   const state = { ...initialPlayState(), placements: new Map(puzzle.persons.map((person, index) => [person.name, free[index] as Cell])) };
@@ -1039,7 +1039,10 @@ function assertBoardMatchesSpec(puzzle: Puzzle): void {
         assert.ok(differs || view.thinBetween(other, [r, c]), `UI-WALL: geen dunne lijn tussen [${other}] en ${at}`);
       }
     }
-    assert.deepEqual(button.classes.filter((name) => !["cell", "blocked", "long-name"].includes(name)), [], `ALG: onverwachte klasse op ${at}`);
+    // Daar staat een pion hoger (op een meubel) of is hij kleiner (onder een kamernaam).
+    assert.equal(button.classes.includes("furnished"), type !== undefined, `UI-CHIP: furnished op ${at}`);
+    assert.equal(button.classes.includes("named"), isFirst, `UI-CHIP: named op ${at}`);
+    assert.deepEqual(button.classes.filter((name) => !["cell", "blocked", "furnished", "named", "long-name"].includes(name)), [], `ALG: onverwachte klasse op ${at}`);
   });
   assert.equal(seenRooms.size, puzzle.rooms.length, "UI-ROOM: elke kamer heeft een cel");
   assert.equal(withClass(html, "room-name").length, puzzle.rooms.length, "UI-ROOM: elke naam precies één keer");

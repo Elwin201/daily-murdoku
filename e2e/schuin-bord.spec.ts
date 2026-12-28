@@ -205,18 +205,14 @@ test.describe("Logeerkamer in preview:9 op 390 breed", () => {
     });
   }
 
-  test("UI-CHIP: het bordje op twee regels bedekt de letters van het fiche op [3, 0] niet", async ({ page }) => {
+  test("UI-CHIP: het bordje op twee regels bedekt de badge van de pion op [3, 0] niet", async ({ page }) => {
     await open(page);
     await page.locator(".person-select").first().click();
     await cell(page, 3, 0).click();
     const { box } = await roomLabel(page, "Logeerkamer");
-    const letters = await cell(page, 3, 0).locator(".chip").evaluate((chip) => {
-      const rect = chip.getBoundingClientRect();
-      return { middle: (rect.top + rect.bottom) / 2, fontSize: Number.parseFloat(getComputedStyle(chip).fontSize) };
-    });
-    // Een hoofdletter is ongeveer 0,7 keer de lettergrootte hoog en staat in het midden van het fiche.
-    expect(letters.middle - 0.36 * letters.fontSize).toBeGreaterThanOrEqual(box.bottom);
-    expect(letters.fontSize).toBeGreaterThanOrEqual(10);
+    const badge = await cell(page, 3, 0).locator(".chip-badge").evaluate((element) => ({ top: element.getBoundingClientRect().top, fontSize: Number.parseFloat(getComputedStyle(element).fontSize) }));
+    expect(badge.top).toBeGreaterThanOrEqual(box.bottom);
+    expect(badge.fontSize).toBeGreaterThanOrEqual(10);
   });
 });
 
@@ -251,11 +247,11 @@ for (const width of [390, 1280]) {
   });
 }
 
-// --- UI-CHIP: niets bedekt de letters van een fiche ---------------------------------------------------
+// --- UI-CHIP: niets bedekt de letters van een badge ---------------------------------------------------
 
-/** De kamernamen die op een smal bord over twee regels lopen: de lastigste boven een fiche. */
+/** De kamernamen die op een smal bord over twee regels lopen: de lastigste boven een pion. */
 const LONG_NAMES = ROOM_NAMES.map((room) => room.name).filter((name) => breakableRoomName(name) !== name);
-/** Zes personen met fiches van één, twee en drie letters ("Mar", "Mau", "Mi", "W", "Lo" en "Lu"). */
+/** Zes personen met badges van één, twee en drie letters ("Mar", "Mau", "Mi", "W", "Lo" en "Lu"). */
 const CHIP_PERSONS: Puzzle["persons"] = (["Marieke", "Maud", "Milan", "Wouter", "Lotte", "Lucas"] as const).map((name, index) => ({
   name,
   gender: ["Marieke", "Maud", "Lotte"].includes(name) ? "v" : "m",
@@ -266,14 +262,14 @@ const CHIP_PERSONS: Puzzle["persons"] = (["Marieke", "Maud", "Milan", "Wouter", 
 // Met een bord van ongeveer 374, 422, 480, 485, 493, 586 en 640 pixels breed: beide camera's. Vanaf 480 is de
 // achterste rij het laagst ten opzichte van de letters.
 for (const width of [390, 900, 496, 1024, 1040, 1280, 700]) {
-  test(`UI-CHIP: op een scherm van ${width} breed staan de letters van elk fiche onder een kamernaam op twee regels vrij en binnen het fiche, ook in de achterste rij en met drie letters`, async ({ page }) => {
+  test(`UI-CHIP: op een scherm van ${width} breed staan de letters van elke badge onder een kamernaam op twee regels vrij en binnen de badge, ook in de achterste rij en met drie letters`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openTestPuzzle(page, "feest-6x6");
     await page.evaluate(() => document.fonts.ready);
     const problems: string[] = [];
     for (const row of [0, 1]) {
       for (let first = 0; first < LONG_NAMES.length; first += 5) {
-        // Zes kamers van één cel naast elkaar, met in elk een fiche; daaromheen één grote kamer.
+        // Zes kamers van één cel naast elkaar, met in elk een pion; daaromheen één grote kamer.
         const rooms = Array.from({ length: 6 }, (_, index) => LONG_NAMES[(first + index) % LONG_NAMES.length] ?? "");
         const puzzle: Puzzle = {
           ...golden("feest-6x6"),
@@ -290,16 +286,20 @@ for (const width of [390, 900, 496, 1024, 1040, 1280, 700]) {
         const chips = await page.locator(".board .chip").evaluateAll((elements) =>
           elements.map((chip) => {
             const range = document.createRange();
-            range.selectNodeContents(chip);
+            const badge = chip.querySelector(".chip-badge");
+            if (badge === null) throw new Error("een pion zonder badge");
+            range.selectNodeContents(badge);
             const text = range.getBoundingClientRect();
-            const { left, right, top, bottom, width, height } = chip.getBoundingClientRect();
-            const fontSize = Number.parseFloat(getComputedStyle(chip).fontSize);
-            // Een hoofdletter is 0,7 keer de lettergrootte hoog en staat ongeveer in het midden van het fiche.
+            const { width, height } = chip.getBoundingClientRect();
+            const { left, right, top, bottom, ...box } = badge.getBoundingClientRect().toJSON() as DOMRect;
+            const fontSize = Number.parseFloat(getComputedStyle(badge).fontSize);
+            // Een hoofdletter is 0,7 keer de lettergrootte hoog en staat ongeveer in het midden van de badge.
             const half = 0.35 * fontSize;
             const middle = (top + bottom) / 2;
-            // Het fiche is een cirkel: op de hoogte van de boven- en onderkant van de letters is het smaller.
-            const chord = 2 * Math.sqrt(Math.max(0, (width / 2) ** 2 - half ** 2));
-            return { letters: chip.textContent, fontSize, round: Math.abs(width - height) < 0.5, spare: chord - text.width, clip: { x: left, y: middle - half - 1, width: right - left, height: 2 * half + 2 } };
+            // De korte zijden van de badge zijn halve cirkels: op de hoogte van de boven- en onderkant van de letters is ze smaller.
+            const radius = box.height / 2;
+            const chord = box.width - 2 * (radius - Math.sqrt(Math.max(0, radius ** 2 - half ** 2)));
+            return { letters: badge.textContent, fontSize, round: Math.abs(width - height) < 0.5, spare: chord - text.width, clip: { x: left, y: middle - half - 1, width: right - left, height: 2 * half + 2 } };
           }),
         );
         const names = page.locator(".room-names");
@@ -309,8 +309,8 @@ for (const width of [390, 900, 496, 1024, 1040, 1280, 700]) {
         chips.forEach(({ letters, fontSize, round, spare }, index) => {
           const at = `rij ${row + 1}, ${rooms[index]}, "${letters}" (${fontSize.toFixed(1)} pixels)`;
           if (withNames[index]?.equals(withoutNames[index] ?? Buffer.alloc(0)) !== true) problems.push(`${at}: de kamernaam bedekt de letters`);
-          if (spare < 0) problems.push(`${at}: de letters steken ${(-spare).toFixed(1)} pixels buiten het fiche`);
-          if (!round) problems.push(`${at}: het fiche is niet rond`);
+          if (spare < 0) problems.push(`${at}: de letters steken ${(-spare).toFixed(1)} pixels buiten de badge`);
+          if (!round) problems.push(`${at}: de pion is niet rond`);
           if (fontSize < 10) problems.push(`${at}: kleiner dan 10 pixels`);
         });
       }

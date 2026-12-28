@@ -184,6 +184,42 @@ export function colorDistance(a: Rgb, b: Rgb): number {
   return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 }
 
+/** Verbergt een deel van de tekening, voer `measure` uit en laat het weer zien. */
+export async function without<T>(page: Page, selector: string, measure: () => Promise<T>): Promise<T> {
+  const style = await page.addStyleTag({ content: `${selector}{visibility:hidden}` });
+  const result = await measure();
+  await style.evaluate((element) => (element as Element).remove());
+  return result;
+}
+
+/** Hoe ver het punt binnen de cel ligt, in CSS-pixels; negatief is erbuiten. */
+export function depth({ quad }: DrawnCell, { x, y }: Point): number {
+  return Math.min(
+    ...quad.map((a, index) => {
+      const b = quad[(index + 1) % 4] ?? a;
+      return ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+    }),
+  );
+}
+
+/** Elke pixel van het venster rond het bord. */
+export async function boardPoints(page: Page): Promise<Point[]> {
+  const box = await page.locator(".board").boundingBox();
+  if (box === null) throw new Error("geen bord");
+  const points: Point[] = [];
+  for (let y = Math.max(0, Math.floor(box.y)); y < box.y + box.height; y++) for (let x = Math.max(0, Math.floor(box.x)); x < Math.min(box.x + box.width, page.viewportSize()?.width ?? 0); x++) points.push({ x: x + 0.5, y: y + 0.5 });
+  return points;
+}
+
+/** De pixels van een schermafbeelding (`screenPixels`). */
+export type Pixels = (point: Point) => Rgb;
+
+/** Een verschil dat Chromium zelf maakt als hij hetzelfde bord opnieuw tekent: gemeten hoogstens 4 van de 255. */
+export const NOISE = 8;
+
+/** De punten waar twee schermafbeeldingen verschillen. */
+export const changed = (points: readonly Point[], a: Pixels, b: Pixels): Point[] => points.filter((point) => colorDistance(a(point), b(point)) > NOISE);
+
 /**
  * UI-A11Y: is de focusrand van cel `at` te zien, in de vorm van de cel? Kijkt naar de pixels vlak binnen
  * alle vier de zijden, in het midden en dicht bij het eind (daar loopt nooit een kamernaam over de rand).

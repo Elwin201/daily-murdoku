@@ -7,7 +7,7 @@ import { CARD, INK } from "./style.js";
  * onderdeel op de HTML; deze regels maken daar het schuine bord van: de kleuren van de tekening
  * (UI-ROOM, UI-WALL, UI-BLOCK), de vorm van een cel, het dimmen (UI-DIM), het kruis van een
  * doorstreping (UI-CROSS), de focusrand (UI-A11Y), de nummers op de rand (UI-AXIS), de plaats van een
- * fiche op een cel (UI-CHIP), de kamernamen en de legenda. De pagina zet `BOARD_CSS` in een
+ * pion in een cel (UI-CHIP), de kamernamen en de legenda. De pagina zet `BOARD_CSS` in een
  * `<style>`-element.
  *
  * Het bord neemt het lettertype van de pagina over. `cqw` is hier een procent van de breedte van het
@@ -44,6 +44,9 @@ const HATCH = "repeating-linear-gradient(135deg,rgba(43,38,34,.55) 0 2px,transpa
 // UI-DIM: de donkere laag over een cel in een bezette rij of kolom.
 const DIM = "rgba(43,38,34,.26)";
 
+/** UI-ROOM: de lettergrootte van een kamernaam. */
+const NAME_SIZE = "clamp(10px,2.2cqw,13px)";
+
 /** De CSS-variabelen van een plaats op het bord (`placeStyle` in board.ts): die van een smal (n) of een breed bord (w). */
 const place = (prefix: "n" | "w"): string =>
   ["x", "y", "w", "h", "tl", "tr", "br", "bl"].map((name) => `--${name}:var(--${prefix}-${name})`).join(";");
@@ -55,7 +58,7 @@ export const BOARD_CSS: string = [
   `.board-frame{container-type:inline-size;margin-left:-8px;width:min(100% + 16px,${MAX_BOARD_WIDTH_PX}px)}`,
   // UI-A11Y: ook met een contrastthema van het systeem houdt het bord zijn eigen kleuren, anders vallen de
   // focusrand en de nummers weg tegen de vloer.
-  `.board{position:relative;color:${INK};forced-color-adjust:none}`,
+  `.board{--leading:1.15;--above:0px;position:relative;color:${INK};forced-color-adjust:none}`,
   ".board-drawing{display:block;width:100%;height:auto;overflow:visible;stroke-linejoin:round}",
   ".view-wide{display:none}",
   `.cell,.axis span,.room-name{${place("n")}}`,
@@ -75,20 +78,24 @@ export const BOARD_CSS: string = [
   // `text-box` maakt het vak precies zo hoog als het cijfer, zodat het cijfer zelf in het midden staat. De
   // browser rondt de plaats van tekst af, gemeten ongeveer .4 pixel naar boven; `translate` haalt dat eruit.
   ".axis span{--flat:.92;position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,calc(-50% + .4px)) scaleY(var(--flat));font-size:11px;font-size:clamp(11px,2.95cqw,18px);font-weight:600;line-height:1;text-box:trim-both cap alphabetic;pointer-events:none}",
-  `@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){.view-narrow{display:none}.view-wide{display:block}.cell,.axis span,.room-name{${place("w")}}.axis span{--flat:.84}.room-name{--leading:1.08;--above:1px}}`,
+  `@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){.view-narrow{display:none}.view-wide{display:block}.cell,.axis span,.room-name{${place("w")}}.axis span{--flat:.84}.board{--leading:1.08;--above:1px}}`,
   // UI-VIEW: een cel is precies zo groot als ze getekend is; ook haar klikvlak en alles erin.
   ".cell{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);clip-path:polygon(var(--tl) 0,var(--tr) 0,var(--br) 100%,var(--bl) 100%);display:block;margin:0;padding:0;border:0;border-radius:0;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
   // UI-DIM: een eigen laag over de cel, met de vloer, de arcering (UI-BLOCK) en het meubel (UI-ICON) eronder: ook
   // een tapijt dat de cel bijna vult, wordt donkerder. Ze steekt een pixel uit, zodat er langs de cel geen
-  // lichte naad blijft; `clip-path` houdt haar in de cel. Het fiche en de kamernaam liggen erboven.
+  // lichte naad blijft; `clip-path` houdt haar in de cel. De pion en de kamernaam liggen erboven.
   `.cell.dimmed::before{content:"";position:absolute;inset:-1px;background-color:${DIM};pointer-events:none}`,
-  // UI-CHIP: het fiche van een persoon staat onderaan in de cel, over het meubel van een bezetbaar
-  // object heen, zodat de kamernaam bovenin leesbaar blijft (UI-ROOM). Een klik erop is een klik
-  // op de cel.
-  ".cell .chip{position:absolute;bottom:9%;left:50%;transform:translateX(-50%);min-width:0;height:56%;width:auto;aspect-ratio:1;padding:0;font-size:11px;font-size:clamp(11px,calc(4.6cqw - .75cqw*var(--chip-chars,1)),20px);pointer-events:none}",
-  // Staat de naam op twee regels, dan is het fiche kleiner, en zijn letters nog iets meer:
-  // ze staan onder het bordje, en ook "Mar" past in het rondje.
-  ".cell.long-name .chip{bottom:4%;height:52%;font-size:10px;font-size:max(10px,11.3px - .4px*var(--chip-chars,1),2.5cqw - .25cqw*var(--chip-chars,1))}",
+  // UI-CHIP: een pion staat onderaan in zijn cel en is bijna zo hoog als de cel. Op een meubel staat hij iets
+  // hoger, zodat er onder hem nog iets van dat meubel te zien is (UI-ICON). Een klik erop is een klik op de cel.
+  ".cell .chip{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);height:84%;font-size:10px;font-size:clamp(10px,2.2cqw,14px);pointer-events:none}",
+  ".cell.furnished .chip{bottom:19%;height:74%}",
+  // Onder een kamernaam is hij zo hoog als er ruimte is: de naam bedekt hoogstens de bovenrand (UI-ROOM).
+  `.cell.named .chip{bottom:5%;height:50%;height:min(84%,95% + .2em - ${CELL_FOCUS_WIDTH_PX}px - var(--above) - var(--name-lines,1)*var(--leading)*${NAME_SIZE})}`,
+  // Op twee regels blijft er weinig over: het schijfje is klein en toont vooral het gezicht, en de badge staat
+  // ernaast in plaats van erop.
+  ".cell.long-name .chip{--name-lines:2;left:calc(50% - .33em - .27em*var(--chip-chars,1));font-size:10px;font-size:clamp(10px,1.9cqw,12px)}",
+  ".cell.long-name .chip-badge{right:auto;left:78%;bottom:0}",
+  ".cell.long-name .portrait{transform:scale(1.25);transform-origin:50% 60%}",
   // UI-CROSS: het kruis ligt over het meubel heen, ook op een gedimde cel.
   `.cross{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:${CROSS_COLOR};stroke-width:3px;stroke-width:max(3px,.95cqw);stroke-linecap:round;pointer-events:none}`,
   ".cross path{vector-effect:non-scaling-stroke}",
@@ -100,8 +107,8 @@ export const BOARD_CSS: string = [
   // UI-ROOM: een bordje linksboven in de eerste cel, binnen de strook van de focusrand. Het ligt
   // boven alle cellen en laat klikken door naar de cel eronder. Een naam breekt alleen op zijn
   // zachte koppelteken (room-name.ts); alleen een naam buiten de kamerlijst breekt desnoods overal. Op een breed
-  // bord staan de regels dichter op elkaar: zo blijven de letters van een fiche eronder vrij (UI-CHIP).
-  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:var(--above,0px) 2px 0;border-radius:0 0 3px;font-size:10px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:var(--leading,1.15);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:${CARD};pointer-events:none}`,
+  // bord staan de regels dichter op elkaar: zo blijft er ruimte voor een pion eronder (UI-CHIP).
+  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:var(--above) 2px 0;border-radius:0 0 3px;font-size:10px;font-size:${NAME_SIZE};font-weight:600;line-height:var(--leading);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:${CARD};pointer-events:none}`,
   ".legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:8px}",
   ".legend-swatch{flex:none;width:18px}",

@@ -1,6 +1,3 @@
-import { CHIP_CSS } from "../src/ui/chip-css.js";
-import { chipLabels, renderChip } from "../src/ui/chip.js";
-import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test } from "./fixtures.js";
 import { openTestPuzzle } from "./testpuzzels.js";
 
@@ -8,14 +5,12 @@ import { openTestPuzzle } from "./testpuzzels.js";
  * Het dossier in een echte browser (spec §9.3; §7, rij "Speelscherm"). De unit-tests in
  * src/ui/dossier.test.ts lezen de HTML van `renderDossier`; deze tests kijken wat de browser er
  * met de stijl (`DOSSIER_CSS`) van maakt: wat zichtbaar is en in welke volgorde. De portretten
- * op de kaarten staan in portretten-dossier.spec.ts. Hier staan ook de tests van hoe de fiches
- * eruitzien (`CHIP_CSS`, UI-CHIP): sinds het portret op de kaart staat (story #170), staan die
- * alleen nog op het bord. Alles draait in de twee viewports van UI-MOBILE.
+ * op de kaarten staan in portretten-dossier.spec.ts, de pionnen op het bord in pionnen.spec.ts.
+ * Alles draait in de twee viewports van UI-MOBILE.
  *
  * De tests over een golden fixture openen de pagina van die testpuzzel op de geteste site
  * (`openTestPuzzle`): in CI en lokaal de preview-build uit public/, lokaal geserveerd
- * (besluit V82). De tests van een los fiche, met zijn eigen maat, zetten de HTML van
- * `renderChip` zelf in een lege pagina en doen geen verzoek naar de site.
+ * (besluit V82).
  */
 
 /** `#RRGGBB` zoals de browser een kleur teruggeeft: `rgb(r, g, b)`. */
@@ -99,28 +94,30 @@ for (const name of ["atelier-6x6", "tuinhuis-4x4"]) {
   });
 }
 
-test("UI-CHIP: elk fiche op het bord van feest-6x6 toont zijn beginstuk leesbaar en heet zoals de persoon; alleen dat van Eva heeft de slachtofferkleur", async ({ page }) => {
+test("UI-CHIP: elke pion op het bord van feest-6x6 toont zijn beginstuk leesbaar op zijn badge en heet zoals de persoon; alleen die van Eva heeft de slachtofferkleur", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
   await page.getByRole("button", { name: "Toon oplossing (alleen preview)", exact: true }).click();
   await expect(page.locator(".board .chip")).toHaveCount(6);
   const chips = await page.getByRole("img").evaluateAll((elements) =>
     elements.map((element) => {
       const rect = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
+      const badge = element.querySelector(".chip-badge");
+      if (badge === null) throw new Error("een pion zonder badge");
+      const style = getComputedStyle(badge);
       return {
         name: element.getAttribute("aria-label"),
         text: element.textContent,
         width: rect.width,
         height: rect.height,
-        radius: Number.parseFloat(style.borderTopLeftRadius),
+        radius: getComputedStyle(element).borderTopLeftRadius,
         background: style.backgroundColor,
         color: style.color,
-        cut: element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight,
+        cut: badge.scrollWidth > badge.clientWidth || badge.scrollHeight > badge.clientHeight,
       };
     }),
   );
   expect(chips.map((chip) => [chip.name, chip.text])).toEqual([
-    // In leesvolgorde van het bord; op de kaarten in het dossier staat geen fiche.
+    // In leesvolgorde van het bord; op de kaarten in het dossier staat geen pion.
     ["Koen", "K"],
     ["Femke", "F"],
     ["Tess", "T"],
@@ -130,40 +127,16 @@ test("UI-CHIP: elk fiche op het bord van feest-6x6 toont zijn beginstuk leesbaar
   ]);
   for (const chip of chips) {
     expect(chip.width, String(chip.name)).toBeGreaterThanOrEqual(24);
-    // Geheel afgeronde hoeken. Op 390 pixels is een cel van dit bord iets hoger dan breed, en het fiche dus ook; de tests hieronder meten het fiche in zijn eigen maat.
-    expect(chip.radius, String(chip.name)).toBeGreaterThanOrEqual(Math.max(chip.width, chip.height) / 2);
+    expect(chip.radius, String(chip.name)).toBe("50%");
+    expect(chip.width, String(chip.name)).toBeCloseTo(chip.height, 0);
     expect(chip.cut, `${chip.name} is afgekapt`).toBe(false);
     expect(chip.color, String(chip.name)).not.toBe(chip.background);
   }
-  for (const chip of chips) expect(chip.background, String(chip.name)).toBe(rgb(chip.name === "Eva" ? "#7A2622" : "#2B2622"));
+  for (const chip of chips) expect(chip.background, String(chip.name)).toBe(rgb(chip.name === "Eva" ? "#8F2C26" : "#2B2622"));
   for (const person of ["Eva", "Femke", "Joost", "Koen", "Ruben", "Tess"]) {
     await expect(page.getByRole("img", { name: person, exact: true })).toBeVisible();
   }
 });
-
-for (const [names, labels] of [
-  [["Eva", "Femke", "Joost", "Koen", "Ruben", "Tess"], ["E", "F", "J", "K", "R", "T"]],
-  [["Eva", "Marieke", "Joost", "Milan", "Ruben", "Maud"], ["E", "Mar", "J", "Mi", "R", "Mau"]],
-] as const) {
-  test(`UI-CHIP: de fiches van ${names.join(", ")} (${labels.join(", ")}) zijn rond en hun letters passen erin`, async ({ page }) => {
-    const shown = chipLabels(names);
-    const chips = names.map((name, index) => renderChip({ name, role: index === 0 ? "victim" : "suspect" }, shown[index] ?? ""));
-    await showOwnPage(page, CHIP_CSS, chips.join(""));
-    for (const [index, name] of names.entries()) {
-      const chip = page.getByRole("img", { name, exact: true });
-      await expect(chip).toHaveText(labels[index] ?? "");
-      const box = await chip.evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
-        return { width: rect.width, height: rect.height, radius, cut: element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight };
-      });
-      expect(box.width, name).toBeGreaterThanOrEqual(24);
-      expect(box.width, name).toBeCloseTo(box.height, 1);
-      expect(box.radius, name).toBeGreaterThanOrEqual(box.width / 2);
-      expect(box.cut, `${name} is afgekapt`).toBe(false);
-    }
-  });
-}
 
 for (const name of ["feest-6x6", "landhuis-6x6"]) {
   test(`UI-MOBILE: het dossier van ${name} past in de breedte van het scherm: de pagina scrolt niet horizontaal`, async ({ page }) => {
