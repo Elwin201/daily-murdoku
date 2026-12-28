@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,9 +47,6 @@ test("ALG: elke bestandsnaam van de reeks is uniek, geldig op elk systeem en wor
 test("ALG: clearOutDir wist niets via een symlink: een koppeling met de naam van een beeld wordt geweigerd en haar doel blijft staan", () => {
   const elsewhere = mkdtempSync(join(TMP, "elders-"));
   writeFileSync(join(elsewhere, "belangrijk.txt"), "van iemand anders");
-  const targetDir = join(TMP, "doelmap-met-beeld");
-  mkdirSync(targetDir);
-  writeFileSync(join(targetDir, "feest-6x6_leeg_390.png"), "van iemand anders");
 
   for (const [index, link] of [
     ["bestand", join(elsewhere, "belangrijk.txt")],
@@ -64,7 +61,20 @@ test("ALG: clearOutDir wist niets via een symlink: een koppeling met de naam van
     assert.deepEqual(snapshot(out), before, String(link[0]));
   }
   assert.equal(readFileSync(join(elsewhere, "belangrijk.txt"), "utf8"), "van iemand anders");
-  assert.equal(readFileSync(join(targetDir, "feest-6x6_leeg_390.png"), "utf8"), "van iemand anders");
+});
+
+test("ALG: clearOutDir weigert een uitvoermap die zelf een symlink is, ook als er alleen beelden in de doelmap staan of als het doel niet bestaat", () => {
+  const targetDir = mkdtempSync(join(TMP, "doelmap-"));
+  writeFileSync(join(targetDir, "feest-6x6_leeg_390.png"), "van iemand anders");
+  const missing = join(TMP, "doel-bestaat-niet");
+
+  for (const [index, target] of [targetDir, missing].entries()) {
+    const out = join(TMP, `uitvoermap-link-${index}`);
+    symlinkSync(target, out);
+    assert.throws(() => clearOutDir(out), /symlink/, target);
+  }
+  assert.deepEqual(snapshot(targetDir), ["feest-6x6_leeg_390.png:van iemand anders"]);
+  assert.equal(existsSync(missing), false);
 });
 
 test("ALG: clearOutDir wist niets in een bovenliggende map, in de repo-root of in een site: een map met onderliggende beelden telt niet als beeld", () => {

@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,15 +20,69 @@ function childEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PLAYWRIGHT_|PW_|TEST_|FORCE_COLOR)/.test(name) || name === "PLAYWRIGHT_BROWSERS_PATH"));
 }
 
-function runScreenshots(outDir: string, resultsDir: string, extraEnv: NodeJS.ProcessEnv = {}, extraArgs: string[] = []): Promise<{ code: number | null; output: string }> {
+interface Run {
+  code: number | null;
+  output: string;
+  /** Is de browser van het commando tijdens de run gezien? Zo niet, dan bewijst "er blijft geen browser achter" niets. */
+  browserSeen: boolean;
+}
+
+/**
+ * Draait het commando met alle bestanden onder `temp`: de beelden in `temp/beelden`, en ook de
+ * tijdelijke map (`TMPDIR`), waarin Playwright het profiel van de browser zet. Aan dat pad herkent
+ * `processesOf` elk proces van deze run.
+ */
+function runScreenshots(temp: string, extraEnv: NodeJS.ProcessEnv = {}, extraArgs: string[] = []): Promise<Run> {
   return new Promise((done, fail) => {
-    const child = spawn("npm", ["run", "screenshots", "--", "--workers=1", `--output=${resultsDir}`, ...extraArgs], { cwd: ROOT, env: { ...childEnv(), [OUT_DIR_VARIABLE]: outDir, ...extraEnv } });
+    const child = spawn("npm", ["run", "screenshots", "--", "--workers=1", `--output=${join(temp, "resultaten")}`, ...extraArgs], {
+      cwd: ROOT,
+      env: { ...childEnv(), TMPDIR: temp, [OUT_DIR_VARIABLE]: join(temp, "beelden"), ...extraEnv },
+    });
     let output = "";
+    let browserSeen = false;
+    let previous: string[] = [];
+    // Pas bij twee keer achter elkaar telt het: direct na het starten staat de omgeving van de browser nog in /proc.
+    const watch = setInterval(() => {
+      const browsers = processesOf(temp).filter((process) => process.includes("--user-data-dir="));
+      browserSeen ||= browsers.some((browser) => previous.includes(browser));
+      previous = browsers;
+    }, 500);
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
     child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-    child.on("error", fail);
-    child.on("close", (code) => done({ code, output }));
+    child.on("error", (error) => {
+      clearInterval(watch);
+      fail(error);
+    });
+    child.on("close", (code) => {
+      clearInterval(watch);
+      done({ code, output, browserSeen });
+    });
   });
+}
+
+/**
+ * De processen (runner met server, workers, browser) met het pad `temp` in hun omgeving of op hun
+ * opdrachtregel, als "pid opdrachtregel"; alleen op Linux te lezen. De opdrachtregel is nodig voor
+ * de browser: Chromium overschrijft zijn eigen omgeving in /proc.
+ */
+function processesOf(temp: string): string[] {
+  return readdirSync("/proc")
+    .filter((name) => /^\d+$/.test(name))
+    .flatMap((pid) => {
+      try {
+        const command = readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ");
+        const found = command.includes(temp) || readFileSync(`/proc/${pid}/environ`, "utf8").includes(temp);
+        return found ? [`${pid} ${command}`] : [];
+      } catch {
+        return []; // het proces is al weg, of niet van ons
+      }
+    });
+}
+
+async function expectNoProcessesLeft(temp: string, { browserSeen, output }: Run): Promise<void> {
+  expect(browserSeen, `de browser is tijdens de run niet gezien, dus de controle bewijst niets\n${output}`).toBe(true);
+  // De browser en de server hebben even nodig om te stoppen; binnen tien seconden moet alles weg zijn.
+  await expect.poll(() => processesOf(temp), { timeout: 10_000, message: "er blijft een proces van het commando achter" }).toEqual([]);
 }
 
 test("UI-MOBILE: npm run screenshots maakt van elke pagina en toestand een ander PNG-beeld van precies 390, 900 en 1280 breed, en ruimt beelden van een vorige keer op (UI-PREVIEW)", async () => {
@@ -39,10 +92,9 @@ test("UI-MOBILE: npm run screenshots maakt van elke pagina en toestand een ander
   try {
     mkdirSync(outDir);
     writeFileSync(join(outDir, "oud_leeg_390.png"), "van een vorige keer");
-    const mark = randomUUID();
-    const { code, output } = await runScreenshots(outDir, join(temp, "resultaten"), { SCREENSHOTS_TEST_MARK: mark });
-    expect(code, output).toBe(0);
-    await expectNoProcessesLeft(mark);
+    const run = await runScreenshots(temp);
+    expect(run.code, run.output).toBe(0);
+    await expectNoProcessesLeft(temp, run);
 
     const expected = SCREENSHOTS.flatMap((shot) => SCREENSHOT_WIDTHS.map((width) => ({ file: screenshotFile(shot, width), width })));
     expect(readdirSync(outDir).sort()).toEqual(expected.map(({ file }) => file).sort());
@@ -60,42 +112,25 @@ test("UI-MOBILE: npm run screenshots maakt van elke pagina en toestand een ander
   }
 });
 
-/** De processen (server, runner, workers, browser) waarvan de omgeving de markering bevat; alleen op Linux te lezen. */
-function processesWithMark(mark: string): string[] {
-  return readdirSync("/proc")
-    .filter((name) => /^\d+$/.test(name))
-    .filter((pid) => {
-      try {
-        return readFileSync(`/proc/${pid}/environ`, "latin1").includes(mark);
-      } catch {
-        return false; // het proces is al weg, of niet van ons
-      }
-    });
-}
-
-async function expectNoProcessesLeft(mark: string): Promise<void> {
-  // De browser en de server hebben even nodig om te stoppen; binnen tien seconden moet alles weg zijn.
-  await expect.poll(() => processesWithMark(mark), { timeout: 10_000, message: "er blijft een proces van het commando achter" }).toEqual([]);
-}
-
 test("ALG: npm run screenshots laat na een fout midden in de reeks geen server of browser achter, stopt met een foutcode en maakt het beeld van de pagina die niet klopt niet", async () => {
   test.skip(process.platform !== "linux", "de controle leest /proc");
   test.setTimeout(120_000);
   const publicDir = join(ROOT, "public");
   test.skip(!existsSync(join(publicDir, "testpuzzels")), "zonder preview-build in public/ valt hier niets te bewijzen");
   const temp = mkdtempSync(join(tmpdir(), "daily-murdoku-schermafbeeldingen-fout-"));
-  const mark = randomUUID();
   try {
-    // Een complete preview-build waarin de pagina van feest-6x6 geen puzzel meer toont: de tests van die pagina falen.
+    // Een complete preview-build waarin de pagina van villa-6x6 geen puzzel meer toont. Met één worker
+    // zijn de beelden van feest-6x6 dan al gemaakt; bij de eerste fout stopt het commando.
     const site = join(temp, "site");
     cpSync(publicDir, site, { recursive: true });
-    writeFileSync(join(site, "testpuzzels", "feest-6x6.html"), "<!doctype html><title>kapot</title><h1>kapot</h1>");
-    const outDir = join(temp, "beelden");
-    const { code, output } = await runScreenshots(outDir, join(temp, "resultaten"), { [SITE_DIR_VARIABLE]: site, SCREENSHOTS_TEST_MARK: mark }, ["--max-failures=1"]);
-    expect(code, output).not.toBe(0);
-    expect(output).toMatch(/feest-6x6/);
-    expect(existsSync(outDir) ? readdirSync(outDir).filter((file) => file.startsWith("feest-6x6_")) : []).toEqual([]);
-    await expectNoProcessesLeft(mark);
+    writeFileSync(join(site, "testpuzzels", "villa-6x6.html"), "<!doctype html><title>kapot</title><h1>kapot</h1>");
+    const run = await runScreenshots(temp, { [SITE_DIR_VARIABLE]: site }, ["--max-failures=1"]);
+    expect(run.code, run.output).not.toBe(0);
+    expect(run.output).toMatch(/villa-6x6/);
+    const files = readdirSync(join(temp, "beelden"));
+    expect(files, "de fout komt niet midden in de reeks").toContain("feest-6x6_leeg_390.png");
+    expect(files.filter((file) => file.startsWith("villa-6x6_"))).toEqual([]);
+    await expectNoProcessesLeft(temp, run);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

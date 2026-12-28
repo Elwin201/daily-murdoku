@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testSeedName } from "./generated-test-puzzles.js";
@@ -66,9 +66,13 @@ export function screenshotDirs(env: Readonly<Record<string, string | undefined>>
 /**
  * Haalt de beelden van een vorige keer uit `outDir`. Staat er iets anders in dan bestanden met een
  * naam zoals `screenshotFile` die maakt, dan is het misschien niet de map van dit commando: dan
- * gooit de functie een fout en wist ze niets.
+ * gooit de functie een fout en wist ze niets. Dat geldt ook als `outDir` zelf een symlink is: dan
+ * zijn de beelden erachter misschien van iemand anders.
  */
 export function clearOutDir(outDir: string): void {
+  if (lstatSync(outDir, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(`De uitvoermap ${outDir} is een symlink. Er is niets gewist en geen beeld gemaakt.`);
+  }
   if (!existsSync(outDir)) return;
   const entries = readdirSync(outDir, { withFileTypes: true });
   const others = entries.filter((entry) => !entry.isFile() || !/^[a-z0-9-]+_[a-z0-9-]+_\d+\.png$/.test(entry.name));
