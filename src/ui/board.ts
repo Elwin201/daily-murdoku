@@ -115,7 +115,7 @@ function cellShape({ cells, width, height }: BoardProjection, row: number, col: 
 }
 
 /**
- * De nummers 1 tot en met N van een as (UI-AXIS), op het midden van de houten rand. Het zijn geen
+ * De nummers 1 tot en met N van een as (UI-AXIS), op de houten rand. Het zijn geen
  * knoppen; de cellen noemen hun coördinaat zelf. `at` geeft de plaats van een nummer, in cellen.
  */
 function axis(className: string, projections: Projections, at: (index: number, rim: number) => [x: number, y: number]): string {
@@ -146,8 +146,8 @@ function roomLabel(name: string, projections: Projections, row: number, col: num
   return `<span class="room-name" style="${style}">${escapeHtml(breakableRoomName(name))}</span>`;
 }
 
-/** UI-AXIS: hoe ver een nummer van de speelvloer staat, als deel van de houten rand. */
-const AXIS_AT = 0.5;
+/** UI-AXIS: hoe ver een nummer van de speelvloer staat, als deel van de houten rand: het midden van het hout naast de muur. */
+const AXIS_AT = 0.55;
 
 /** UI-CROSS: het kruis over een doorgestreepte cel, in een vak dat met de cel meeschaalt. */
 const CROSS = '<svg class="cross" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M27 27L73 73M73 27L27 73"/></svg>';

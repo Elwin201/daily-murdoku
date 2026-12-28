@@ -73,14 +73,14 @@ export const BOARD_CSS: string = [
   `.plateau-shadow{fill:${INK};opacity:.28;filter:blur(9px);transform:translate(6px,14px)}`,
   `.plateau-front{fill:#9B724A;stroke:${INK}}`,
   `.plateau-top{fill:${WOOD};stroke:${INK}}`,
-  ".plateau-trim{fill:none;stroke:#8A6340}",
+  ".plateau-trim{fill:none;stroke:#B98D5C}",
   ...ROOM_PALETTE.map((color, index) => `.room-color-${index}{fill:${color}}`),
   `.hatch{fill:none;stroke:${INK};opacity:.32}`,
   ".lines{fill:none;stroke:#6B5A48;opacity:.6}",
   `.walls{fill:${INK}}`,
   // UI-AXIS: de nummers liggen plat op de houten rand: de camera drukt ze in de hoogte iets samen.
-  ".axis span{--flat:.92;position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%) scaleY(var(--flat));font-size:clamp(12px,3.2cqw,17px);font-weight:600;line-height:1;pointer-events:none}",
-  `@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){.view-narrow{display:none}.view-wide{display:block}.cell,.axis span,.room-name{${place("w")}}.axis span{--flat:.84}}`,
+  ".axis span{--flat:.92;position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%) scaleY(var(--flat));font-size:clamp(11px,2.95cqw,17px);font-weight:600;line-height:1;pointer-events:none}",
+  `@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){.view-narrow{display:none}.view-wide{display:block}.cell,.axis span,.room-name{${place("w")}}.axis span{--flat:.84}.room-name{--leading:1.22}}`,
   // UI-VIEW: een cel is precies zo groot als ze getekend is; ook haar klikvlak en alles erin.
   ".cell{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);clip-path:polygon(var(--tl) 0,var(--tr) 0,var(--br) 100%,var(--bl) 100%);display:flex;align-items:flex-end;justify-content:center;margin:0;padding:0;border:0;border-radius:0;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
   // UI-DIM: een eigen laag over de cel, zodat de kamerkleur en de arcering van een blokkerende
@@ -106,7 +106,7 @@ export const BOARD_CSS: string = [
   // UI-ROOM: een bordje linksboven in de eerste cel, binnen de strook van de focusrand. Het ligt
   // boven alle cellen en laat klikken door naar de cel eronder. Een naam breekt alleen op zijn
   // zachte koppelteken (room-name.ts); alleen een naam buiten de kamerlijst breekt desnoods overal.
-  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:0 2px;border-radius:0 0 3px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:1.15;letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:#FCF8EF;pointer-events:none}`,
+  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:0 2px;border-radius:0 0 3px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:var(--leading,1.15);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:#FCF8EF;pointer-events:none}`,
   ".legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:8px}",
   ".legend-swatch{flex:none;width:18px}",
