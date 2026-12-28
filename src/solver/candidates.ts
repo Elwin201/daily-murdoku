@@ -64,38 +64,52 @@ export class Candidates {
     });
     this.cells = cells;
 
-    const start = new Uint8Array(this.cellCount).fill(1);
+    const blocked = new Set<number>();
     for (const object of puzzle.objects) {
       if (!isOccupiable(object.type)) {
         for (const [r, c] of object.cells) {
-          start[r * size + c] = 0;
+          blocked.add(r * size + c);
         }
       }
     }
+    const start = cells.map((_, cell) => cell).filter((cell) => !blocked.has(cell));
 
     this.count = new Int32Array(this.personCount);
     this.version = new Int32Array(this.personCount);
-    this.possible = [];
-    this.rows = [];
-    this.columns = [];
-    this.rooms = [];
-    for (let person = 0; person < this.personCount; person++) {
-      this.possible.push(Uint8Array.from(start));
-      const rows = new Int32Array(size);
-      const columns = new Int32Array(size);
-      const rooms = new Int32Array(this.roomCount);
-      for (let cell = 0; cell < this.cellCount; cell++) {
-        if (at(start, cell) === 1) {
-          this.count[person] = at(this.count, person) + 1;
-          rows[this.rowOf(cell)] = at(rows, this.rowOf(cell)) + 1;
-          columns[cell % size] = at(columns, cell % size) + 1;
-          rooms[at(this.roomOf, cell)] = at(rooms, at(this.roomOf, cell)) + 1;
+    this.possible = puzzle.persons.map(() => new Uint8Array(this.cellCount));
+    this.rows = puzzle.persons.map(() => new Int32Array(size));
+    this.columns = puzzle.persons.map(() => new Int32Array(size));
+    this.rooms = puzzle.persons.map(() => new Int32Array(this.roomCount));
+    this.reset(puzzle.persons.map(() => start));
+  }
+
+  /**
+   * Zet de stand op precies de celnummers van `state`, per persoon; een nummer dat vaker
+   * voorkomt, telt één keer. De versienummers lopen hier niet op: vergelijk ze alleen tussen
+   * standen van na dezelfde `reset`.
+   */
+  reset(state: readonly (readonly number[])[]): void {
+    state.forEach((cells, person) => {
+      const possible = at(this.possible, person).fill(0);
+      const rows = at(this.rows, person).fill(0);
+      const columns = at(this.columns, person).fill(0);
+      const rooms = at(this.rooms, person).fill(0);
+      let count = 0;
+      for (const cell of cells) {
+        if (at(possible, cell) === 1) {
+          continue;
         }
+        possible[cell] = 1;
+        count++;
+        const row = this.rowOf(cell);
+        const column = this.columnOf(cell);
+        const room = at(this.roomOf, cell);
+        rows[row] = at(rows, row) + 1;
+        columns[column] = at(columns, column) + 1;
+        rooms[room] = at(rooms, room) + 1;
       }
-      this.rows.push(rows);
-      this.columns.push(columns);
-      this.rooms.push(rooms);
-    }
+      this.count[person] = count;
+    });
   }
 
   rowOf(cell: number): number {
