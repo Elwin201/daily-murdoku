@@ -38,11 +38,15 @@ export interface SolidStyle {
   readonly taper?: number;
   /** De dikte van de lijn, in cellen. */
   readonly line?: number;
+  /** Een ronde omtrek: de zijkant heeft geen lijnen tussen de vlakjes en loopt in stappen van licht naar donker. */
+  readonly smooth?: boolean;
 }
 
 export interface Pen {
   /** Een vlak door deze hoeken, of met `open` een lijn erlangs. */
   shape(spots: readonly Spot3[], paint: Paint, open?: boolean): void;
+  /** Eén vlak plat op de vloer, met deze randen; een rand de andere kant op is een gat (`outlines`). */
+  flat(edges: readonly (readonly Spot[])[], paint: Paint): void;
   /** Een recht blok op dit grondvlak, van hoogte `from` tot `to`. Het grondvlak hoeft niet bol te zijn. */
   prism(base: readonly Spot[], from: number, to: number, style: SolidStyle): void;
   /** Een ronde zuil, of met `taper` een pot of schaal. */
@@ -58,8 +62,12 @@ export interface Pen {
   upright(foot: Spot3, path: string, paint: Paint, turn?: number): void;
 }
 
-/** Tekent een meubel op een vloer van `width` cellen naast en `depth` cellen achter elkaar. */
-export type Drawing = (pen: Pen, width: number, depth: number) => void;
+/**
+ * Tekent een meubel op een vloer van `width` cellen naast en `depth` cellen achter elkaar. `cells`
+ * zijn de hoeken linksachter van de cellen van het object; is dat geen rechthoek, dan houdt de
+ * tekening zelf de andere cellen vrij.
+ */
+export type Drawing = (pen: Pen, width: number, depth: number, cells: readonly Spot[]) => void;
 
 export function rectangle(x: number, y: number, width: number, depth: number): Spot[] {
   return [[x, y], [x + width, y], [x + width, y + depth], [x, y + depth]];
@@ -70,6 +78,17 @@ export function circle([x, y]: Spot, radius: number, corners = 24): Spot[] {
     const angle = (2 * Math.PI * index) / corners;
     return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)];
   });
+}
+
+/** Een rechthoek met ronde hoeken. */
+export function rounded(x: number, y: number, width: number, depth: number, radius: number): Spot[] {
+  const corners = [[x + width - radius, y + depth - radius], [x + radius, y + depth - radius], [x + radius, y + radius], [x + width - radius, y + radius]] as const;
+  return corners.flatMap(([cornerX, cornerY], corner) =>
+    [0, 1, 2, 3].map((step): Spot => {
+      const angle = ((corner + step / 3) * Math.PI) / 2;
+      return [cornerX + radius * Math.cos(angle), cornerY + radius * Math.sin(angle)];
+    }),
+  );
 }
 
 /** Zet een plat figuur op hoogte `z`. */
@@ -119,8 +138,7 @@ function createPen(project: Project, cell: number): { pen: Pen; parts: string[];
   };
   const place = (spots: readonly Spot3[]): Point[] => spots.map((spot) => project(...spot));
 
-  /** Een blok of zuil. Een ronde zijkant heeft geen lijnen tussen de vlakjes en loopt in stappen van licht naar donker. */
-  const solid = (corners: readonly Spot[], from: number, to: number, { top, side, taper = 1, line = 0.016 }: SolidStyle, smooth: boolean): void => {
+  const solid = (corners: readonly Spot[], from: number, to: number, { top, side, taper = 1, line = 0.016, smooth = false }: SolidStyle): void => {
     const base = area(corners.map(([x, y]) => ({ x, y }))) < 0 ? [...corners].reverse() : corners;
     const midX = base.reduce((sum, [x]) => sum + x, 0) / base.length;
     const midY = base.reduce((sum, [, y]) => sum + y, 0) / base.length;
@@ -163,8 +181,9 @@ function createPen(project: Project, cell: number): { pen: Pen; parts: string[];
 
   const pen: Pen = {
     shape: (spots, paint, open = false) => outline([place(spots)], paint, open ? "" : "Z"),
-    prism: (base, from, to, style) => solid(base, from, to, style, false),
-    cylinder: (center, radius, from, to, style) => solid(circle(center, radius), from, to, style, true),
+    flat: (edges, paint) => outline(edges.map((edge) => place(lift(edge, 0))), paint),
+    prism: solid,
+    cylinder: (center, radius, from, to, style) => solid(circle(center, radius), from, to, { ...style, smooth: true }),
     ball: (center, radius, fill) => {
       const { x, y, scale } = project(...center);
       const r = radius * scale;
@@ -201,17 +220,19 @@ export interface Floor {
   readonly col: number;
   readonly width: number;
   readonly depth: number;
+  /** De cellen van het object, vanaf de cel linksachter; samen hoeven ze geen rechthoek te zijn. */
+  readonly cells: readonly Spot[];
 }
 
 /**
  * UI-ICON: de vormen van een meubel op deze vloer. Een meubel dat, met zijn schaduw, niet binnen de
  * vloer past, krimpt net zo ver tot het past. Een tekening die al past, blijft zoals ze is.
  */
-export function drawOnFloor(board: BoardProjection, { row, col, width, depth }: Floor, drawing: Drawing): string {
+export function drawOnFloor(board: BoardProjection, { row, col, width, depth, cells }: Floor, drawing: Drawing): string {
   const project: Project = (x, y, z) => board.project(col + x, row + y, z);
   const anchor = project(width / 2, depth - ANCHOR, 0);
   const trial = createPen(project, anchor.scale);
-  drawing(trial.pen, width, depth);
+  drawing(trial.pen, width, depth, cells);
 
   // Langs elke zijde: hoeveel ruimte is er vanaf het ankerpunt, en hoeveel heeft de tekening nodig?
   let factor = 1;
@@ -232,6 +253,6 @@ export function drawOnFloor(board: BoardProjection, { row, col, width, depth }: 
     const point = project(x, y, z);
     return { x: anchor.x + (point.x - anchor.x) * factor, y: anchor.y + (point.y - anchor.y) * factor, scale: point.scale * factor };
   }, anchor.scale);
-  drawing(pen, width, depth);
+  drawing(pen, width, depth, cells);
   return parts.join("");
 }

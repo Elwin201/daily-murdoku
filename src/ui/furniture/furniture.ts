@@ -13,9 +13,11 @@ import { drawOnFloor, type Drawing } from "./pen.js";
  * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/.
  */
 
-/** Een type meubel: de tekening, en over welke twee cellen ze doorloopt (de uitzonderingen van UI-ICON). */
+/** Een type meubel: de tekening, en over welke cellen ze doorloopt (de uitzonderingen van UI-ICON). */
 export interface Furniture {
   readonly draw: Drawing;
+  /** Eén doorlopend vlak op de vloer, over alle cellen, in elke vorm. */
+  readonly flat?: boolean;
   /** Over precies twee cellen naast elkaar in één rij is het één meubel. */
   readonly spansBeside?: boolean;
   /** Over precies twee cellen onder elkaar is het één meubel. */
@@ -34,7 +36,7 @@ const FURNITURE: Partial<Record<ObjectType, Furniture>> = { ...OCCUPIABLE_FURNIT
 
 /**
  * UI-ICON: de meubels van één object van dit type op deze cellen: één meubel per cel, of één
- * doorlopend meubel als het type dat over deze twee cellen kent. Ze staan in leesvolgorde, wat ook
+ * doorlopend meubel als het type dat over deze cellen kent. Ze staan in leesvolgorde, wat ook
  * de volgorde van `cells` is.
  *
  * Gooit een `RangeError` bij een type dat niet in de catalogus staat (R-OBJ-CAT) en bij een type
@@ -53,7 +55,7 @@ export function drawFurniture(board: BoardProjection, type: string, cells: reado
     const rows = on.map(([row]) => row);
     const cols = on.map(([, col]) => col);
     const [row, col] = [Math.min(...rows), Math.min(...cols)];
-    const floor = { row, col, width: Math.max(...cols) - col + 1, depth: Math.max(...rows) - row + 1 };
+    const floor = { row, col, width: Math.max(...cols) - col + 1, depth: Math.max(...rows) - row + 1, cells: on.map(([r, c]) => [c - col, r - row] as const) };
     return {
       cells: on,
       svg: `<g data-furniture="${type}" fill="none" stroke-linejoin="round" stroke-linecap="round">${drawOnFloor(board, floor, furniture.draw)}</g>`,
@@ -64,8 +66,11 @@ export function drawFurniture(board: BoardProjection, type: string, cells: reado
 }
 
 /** De cellen van een object hangen samen (R-OBJ-3): twee cellen in dezelfde rij of kolom zijn dus buren. */
-function spans({ spansBeside = false, spansBehind = false }: Furniture, cells: readonly Cell[]): boolean {
+function spans({ flat = false, spansBeside = false, spansBehind = false }: Furniture, cells: readonly Cell[]): boolean {
   const [first, second, third] = cells;
+  if (flat && first !== undefined) {
+    return true;
+  }
   if (first === undefined || second === undefined || third !== undefined) {
     return false;
   }
