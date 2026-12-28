@@ -32,8 +32,17 @@ export interface FurniturePiece {
   readonly svg: string;
 }
 
-/** Hoeveel er van een cel achterin vrij blijft onder een kamernaam op twee regels, in cellen. */
-const UNDER_NAME = 0.54;
+/** Hoeveel van een cel in de achterste rij een kamernaam op twee regels bedekt, in cellen. */
+const NAME_IN_BACK_ROW = 0.56;
+
+/** Hoeveel van een cel in deze rij zo'n naam bedekt: hij is overal even hoog, en een cel vooraan is hoger. */
+function underName({ cells }: BoardProjection, row: number): number {
+  const height = (at: number): number => {
+    const [top, , , bottom] = cells[at]?.[0] ?? [];
+    return (bottom?.y ?? 0) - (top?.y ?? 0);
+  };
+  return (NAME_IN_BACK_ROW * height(0)) / height(row);
+}
 
 const FURNITURE: Partial<Record<ObjectType, Furniture>> = { ...OCCUPIABLE_FURNITURE, ...BLOCKING_FURNITURE };
 
@@ -62,7 +71,7 @@ export function drawFurniture(board: BoardProjection, type: string, cells: reado
     const rows = on.map(([row]) => row);
     const cols = on.map(([, col]) => col);
     const [row, col] = [Math.min(...rows), Math.min(...cols)];
-    const free = on.length === 1 && lowered.some(([r, c]) => r === row && c === col) ? UNDER_NAME : undefined;
+    const free = on.length === 1 && lowered.some(([r, c]) => r === row && c === col) ? underName(board, row) : undefined;
     const floor = { free, row, col, width: Math.max(...cols) - col + 1, depth: Math.max(...rows) - row + 1, cells: on.map(([r, c]) => [c - col, r - row] as const) };
     return {
       cells: on,

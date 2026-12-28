@@ -236,6 +236,8 @@ for (const [name, open] of ROOM_BOARDS) {
   test(`UI-ROOM: in ${name} heeft elke cel de kleur van haar kamer uit het palet, en staat elke kamernaam één keer, helemaal binnen zijn kamer`, async ({ page }) => {
     const puzzle = await open(page);
     const n = puzzle.size;
+    // Zonder meubels: die staan juist op het stuk vloer dat deze test bekijkt.
+    await page.addStyleTag({ content: ".furniture{visibility:hidden}" });
     const cells = await drawnCells(page);
     const pixels = await screenPixels(page);
     const flat = puzzle.roomGrid.flat();
@@ -244,7 +246,7 @@ for (const [name, open] of ROOM_BOARDS) {
       const roomIndex = puzzle.rooms.findIndex((room) => room.id === flat[index]);
       const [color, tone] = [ROOM_PALETTE, PATTERN_PALETTE].map((palette) => hexToRgb(palette[roomIndex % 8] ?? "")) as [Rgb, Rgb];
       // Langs de onderkant van de cel, waar geen kamernaam staat, is de vloer op de meeste punten te
-      // zien, naast de arcering en het meubel: de kleur van de kamer, of de toon van haar patroon erop.
+      // zien, naast de arcering: de kleur van de kamer, of de toon van haar patroon erop.
       const floor = [0.79, 0.86, 0.93].flatMap((down) => [0.12, 0.16, 0.2, 0.24, 0.46, 0.5, 0.54, 0.76, 0.8, 0.84, 0.88].map((along) => pixels(pointIn(cell, along, down))));
       const seen = (wanted: Rgb): number => floor.filter((pixel) => colorDistance(pixel, wanted) <= 2).length;
       expect(seen(color), cell.name).toBeGreaterThanOrEqual(3);

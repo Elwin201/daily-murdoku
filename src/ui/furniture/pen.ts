@@ -248,7 +248,10 @@ export interface Floor {
   readonly depth: number;
   /** De cellen van het object, vanaf de cel linksachter; samen hoeven ze geen rechthoek te zijn. */
   readonly cells: readonly Spot[];
-  /** Hoeveel er achterin vrij blijft, in cellen; standaard zoveel als aan de andere kanten. */
+  /**
+   * Hoeveel er achterin vrij blijft, in cellen; standaard zoveel als aan de andere kanten. Is het meer, dan
+   * wordt het meubel een stuk kleiner, en worden zijn lijnen ook dunner.
+   */
   readonly free?: number | undefined;
 }
 
@@ -285,7 +288,7 @@ export function drawOnFloor(board: BoardProjection, { row, col, width, depth, ce
   const { pen, parts } = createPen((x, y, z) => {
     const point = project(x, y, z);
     return { x: anchor.x + (point.x - anchor.x) * factor, y: anchor.y + (point.y - anchor.y) * factor, scale: point.scale * factor };
-  }, anchor.scale);
+  }, free > MARGIN ? anchor.scale * factor : anchor.scale);
   drawing(pen, width, depth, cells);
   return parts.join("");
 }

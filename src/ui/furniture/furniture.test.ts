@@ -255,12 +255,12 @@ test("ALG: drawFurniture is zuiver: dezelfde invoer geeft dezelfde tekening, en 
   assert.deepEqual(cells, copy);
 });
 
-/** Hoeveel van een cel achterin vrij blijft onder een kamernaam op twee regels: ongeveer de helft. */
-const HALF = 0.5;
+/** Hoeveel van een cel een kamernaam op twee regels bedekt: in de achterste rij ruim de helft, vooraan, waar een cel hoger is, minder. */
+const NAMED = [0.55, 0.42];
 /** De halve dikte van een muur, in cellen. */
 const INSET = 0.05;
 
-test("UI-ICON, UI-ROOM: op alleen een cel met een kamernaam op twee regels is elk van de 18 typen zo klein dat het in de voorste helft past, van de muren af en met dezelfde vormen", () => {
+test("UI-ICON, UI-ROOM: op alleen een cel met een kamernaam op twee regels is elk van de 18 typen zo klein dat het in het voorste deel past, van de muren af en met dezelfde vormen", () => {
   for (const type of Object.keys(OBJECT_CATALOG)) {
     for (const board of BOARDS) {
       for (const cell of [[0, 0], [0, 5], [3, 2], [5, 5]] as Cell[]) {
@@ -268,7 +268,8 @@ test("UI-ICON, UI-ROOM: op alleen een cel met een kamernaam op twee regels is el
         const [usual] = drawFurniture(board, type, [cell]);
         assert.ok(piece !== undefined && usual !== undefined);
         const [row, col] = cell;
-        const front = [board.project(col + INSET, row + HALF), board.project(col + 1 - INSET, row + HALF), board.project(col + 1 - INSET, row + 1 - INSET), board.project(col + INSET, row + 1 - INSET)] as const;
+        const back = NAMED[row === 0 ? 0 : 1] ?? 0;
+        const front = [board.project(col + INSET, row + back), board.project(col + 1 - INSET, row + back), board.project(col + 1 - INSET, row + 1 - INSET), board.project(col + INSET, row + 1 - INSET)] as const;
         assert.ok(overshoot(shapesOf(piece), front) <= 0.1, `${type} op [${cell}]: ${overshoot(shapesOf(piece), front)} pixels`);
         assert.equal(shapesOf(piece).length, shapesOf(usual).length, type);
         // Nog goed te zien: minstens een kwart cel hoog.

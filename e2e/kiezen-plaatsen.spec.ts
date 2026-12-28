@@ -564,6 +564,6 @@ test("ALG: de pagina van een testpuzzel laadt en speelt zonder paginafouten, con
     expect(new URL(url).origin, url).toBe(origin);
     // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
     // De solver ook: de browser maakt er een hint mee (UI-HINT, G-4, besluit V84).
-    expect(new URL(url).pathname, url).toMatch(/^\/js\/(ui|model|clues|solver)\/[\w-]+\.js$/);
+    expect(new URL(url).pathname, url).toMatch(/^\/js\/(ui|ui\/furniture|model|clues|solver)\/[\w-]+\.js$/);
   }
 });
