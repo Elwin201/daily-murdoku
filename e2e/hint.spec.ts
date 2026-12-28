@@ -2,7 +2,6 @@ import { parsePuzzle, type Cell, type Puzzle } from "../src/model/puzzle.js";
 import { MEDIUM_PREVIEW_SEEDS, PREVIEW_SEEDS, TEST_SEEDS } from "../src/generated-test-puzzles.js";
 import { hintText } from "../src/ui/hint.js";
 import { prepareHint } from "../src/ui/hint-choice.js";
-import type { CDPSession } from "@playwright/test";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
@@ -197,15 +196,16 @@ for (const [name, step] of [
  * Andere tests op dezelfde machine maken een meting alleen langer, nooit korter. Is een meting te
  * lang, dan telt daarom de kortste van hoogstens drie, elk op een nieuw geladen pagina.
  */
-async function firstHintMs(page: Page, session: CDPSession, url: string): Promise<number> {
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+async function firstHintMs(page: Page, url: string): Promise<number> {
   await page.goto(url);
+  const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const { ms, text } = await button(page, HINT).evaluate((hint: HTMLElement) => {
     const started = performance.now();
     hint.click();
     return { ms: performance.now() - started, text: document.querySelector(".message")?.textContent ?? "" };
   });
+  await session.detach(); // Daarmee stopt ook de vertraging.
   expect(text, url).toMatch(/^(Hint: |Er is geen nieuwe hint\.$)/);
   return Math.round(ms);
 }
@@ -216,11 +216,10 @@ for (const [group, urls] of [
   ["preview:gemiddeld:1 tot en met preview:gemiddeld:10", MEDIUM_PREVIEW_SEEDS.map(testSeedUrl)],
 ] as const) {
   test(`UI-HINT: met een 4 keer vertraagde processor staat de eerste hint op een leeg bord binnen 2 seconden in de statusregio, bij ${group} (rekentijd)`, async ({ page }, testInfo) => {
-    const session = await page.context().newCDPSession(page);
     const times: Array<[string, number]> = [];
     for (const url of urls) {
-      let ms = await firstHintMs(page, session, url);
-      for (let again = 0; again < 2 && ms > 2000; again++) ms = Math.min(ms, await firstHintMs(page, session, url));
+      let ms = await firstHintMs(page, url);
+      for (let again = 0; again < 2 && ms > 2000; again++) ms = Math.min(ms, await firstHintMs(page, url));
       times.push([url, ms]);
     }
     testInfo.annotations.push({ type: "rekentijd", description: JSON.stringify(times) });
