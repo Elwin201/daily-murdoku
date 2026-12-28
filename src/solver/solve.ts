@@ -2,7 +2,7 @@ import { failingClues, type ClueRef } from "../clues/failing-clues.js";
 import { holdsKillRule } from "../clues/holds.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import { validateSolution, type Solution } from "../model/solution.js";
-import { at, Candidates, type Strikes } from "./candidates.js";
+import { at, Candidates, intAt, type Strikes } from "./candidates.js";
 import { ClueSteps } from "./clue-step.js";
 
 /*
@@ -93,13 +93,17 @@ export function lineStrikes(board: Candidates, kind: "row" | "column", line: num
   let onlyHere = 0;
   for (let person = 0; person < board.personCount; person++) {
     canStandHere += inLine(person) > 0 ? 1 : 0;
-    onlyHere += inLine(person) === at(board.count, person) ? 1 : 0;
+    onlyHere += inLine(person) === intAt(board.count, person) ? 1 : 0;
+  }
+  // Kunnen er meer personen in de rij staan, en is er niemand die alleen daar kan staan, dan valt er niets weg.
+  if (canStandHere > 1 && onlyHere === 0) {
+    return undefined;
   }
   const strikes: Strikes = [];
   let any = false;
   for (let person = 0; person < board.personCount; person++) {
     const noOtherCanStandHere = canStandHere - (inLine(person) > 0 ? 1 : 0) === 0;
-    const anotherIsOnlyHere = onlyHere - (inLine(person) === at(board.count, person) ? 1 : 0) > 0;
+    const anotherIsOnlyHere = onlyHere - (inLine(person) === intAt(board.count, person) ? 1 : 0) > 0;
     const struck =
       noOtherCanStandHere || anotherIsOnlyHere
         ? board.cellsOf(person).filter((cell) => (lineOf(cell) === line ? anotherIsOnlyHere : noOtherCanStandHere))
@@ -114,6 +118,82 @@ function requireCount(value: number, name: string): void {
   if (!Number.isInteger(value) || value < 0) {
     throw new RangeError(`${name} moet een geheel getal van 0 of groter zijn, maar is ${value}`);
   }
+}
+
+/** De mogelijke cellen op de stand van nu, per persoon, op rij en dan kolom. */
+function candidatesOf(board: Candidates): Cell[][] {
+  return Array.from({ length: board.personCount }, (_, person) => board.cellsOf(person).map((cell): Cell => [...at(board.cells, cell)]));
+}
+
+/** L-7: de plaatsing als elke persoon precies één mogelijke cel heeft en ze aan R-PLACE, R-KILL en alle clues voldoet. */
+function solutionOf(puzzle: Puzzle, board: Candidates): Solution | undefined {
+  if (!board.count.every((count) => count === 1)) {
+    return undefined;
+  }
+  const placements = Object.fromEntries(
+    puzzle.persons.map(({ name }, person): [string, Cell] => [name, [...at(board.cells, at(board.cellsOf(person), 0))]]),
+  );
+  const found: Solution = { formatVersion: 1, placements };
+  const valid =
+    validateSolution(puzzle, found).length === 0 && holdsKillRule(puzzle, found) && failingClues(puzzle, found).length === 0;
+  return valid ? found : undefined;
+}
+
+/** De denkstappen met clues die de solver bekijkt. */
+interface ClueStepLevels {
+  /** De denkstappen met precies `size` clues, lexicografisch. */
+  level: (size: number) => Combination[];
+  /** Wat een denkstap op de stand van nu wegstreept, of `undefined` als hij niets wegstreept. */
+  strikesOf: (combination: Combination) => Strikes | undefined;
+}
+
+function clueStepLevels(clueSteps: ClueSteps): ClueStepLevels {
+  const board = clueSteps.candidates;
+
+  // Per aantal clues, pas gemaakt als de solver zo ver komt.
+  const levels: Combination[][] = [];
+  const level = (size: number): Combination[] => {
+    while (levels.length < size) {
+      levels.push(
+        combinationsOf(clueSteps.clues.length, levels.length + 1).map((clues) => {
+          const chosen = clues.map((index) => at(clueSteps.clues, index));
+          return {
+            clues,
+            named: [...new Set(chosen.flatMap((clue) => clue.named))],
+            counts: chosen.some((clue) => clue.traits.counts !== "none"),
+            idleAt: -1,
+          };
+        }),
+      );
+    }
+    return at(levels, size - 1);
+  };
+
+  /*
+   * Versnelling: een denkstap met clues die niets wegstreepte, wordt pas opnieuw bekeken als
+   * er iets is veranderd waar hij van afhangt. Zelfde uitkomst: wat de stap wegstreept, hangt
+   * alleen af van de mogelijke cellen van zijn genoemde personen en, als een van zijn clues
+   * personen in een kamer telt, van de kamers waarin de anderen nog een mogelijke cel hebben
+   * (zie clue-step.ts). De versies lopen alleen op, dus een gelijke som betekent dat geen van
+   * die dingen is veranderd; dan streept de stap nog steeds niets weg. (Van de anderen telt
+   * ook dat ze nog een cel hebben; heeft iemand er geen, dan komt de solver hier niet.)
+   */
+  const strikesOf = (combination: Combination): Strikes | undefined => {
+    let version = combination.counts ? board.roomsVersion : 0;
+    for (const person of combination.named) {
+      version += at(board.version, person);
+    }
+    if (combination.idleAt === version) {
+      return undefined;
+    }
+    const strikes = clueSteps.strikes(combination.clues);
+    if (strikes === undefined) {
+      combination.idleAt = version;
+    }
+    return strikes;
+  };
+
+  return { level, strikesOf };
 }
 
 /**
@@ -142,55 +222,7 @@ export function solve(puzzle: Puzzle, k: number): SolveResult {
       cells.length === 0 ? [] : [{ person: at(names, person), cells: cells.map((cell): Cell => [...at(board.cells, cell)]) }],
     );
 
-  /** L-7: de plaatsing als elke persoon precies één mogelijke cel heeft en ze aan R-PLACE, R-KILL en alle clues voldoet. */
-  const solution = (): Solution | undefined => {
-    if (!board.count.every((count) => count === 1)) {
-      return undefined;
-    }
-    const placements = Object.fromEntries(
-      names.map((name, person): [string, Cell] => [name, [...at(board.cells, at(board.cellsOf(person), 0))]]),
-    );
-    const found: Solution = { formatVersion: 1, placements };
-    const valid =
-      validateSolution(puzzle, found).length === 0 && holdsKillRule(puzzle, found) && failingClues(puzzle, found).length === 0;
-    return valid ? found : undefined;
-  };
-
-  // De denkstappen met clues per aantal clues, pas gemaakt als de solver zo ver komt.
-  const levels: Combination[][] = [];
-  const level = (size: number): Combination[] => {
-    while (levels.length < size) {
-      levels.push(
-        combinationsOf(clueSteps.clues.length, levels.length + 1).map((clues) => {
-          const chosen = clues.map((index) => at(clueSteps.clues, index));
-          return {
-            clues,
-            named: [...new Set(chosen.flatMap((clue) => clue.named))],
-            counts: chosen.some((clue) => clue.traits.counts !== "none"),
-            idleAt: -1,
-          };
-        }),
-      );
-    }
-    return at(levels, size - 1);
-  };
-
-  /*
-   * Versnelling: een denkstap met clues die niets wegstreepte, wordt pas opnieuw bekeken als
-   * er iets is veranderd waar hij van afhangt. Zelfde uitkomst: wat de stap wegstreept, hangt
-   * alleen af van de mogelijke cellen van zijn genoemde personen en, als een van zijn clues
-   * personen in een kamer telt, van de kamers waarin de anderen nog een mogelijke cel hebben
-   * (zie clue-step.ts). De versies lopen alleen op, dus een gelijke som betekent dat geen van
-   * die dingen is veranderd; dan streept de stap nog steeds niets weg. (Van de anderen telt
-   * ook dat ze nog een cel hebben; heeft iemand er geen, dan komt de solver hier niet.)
-   */
-  const versionOf = (combination: Combination): number => {
-    let version = combination.counts ? board.roomsVersion : 0;
-    for (const person of combination.named) {
-      version += at(board.version, person);
-    }
-    return version;
-  };
+  const { level, strikesOf } = clueStepLevels(clueSteps);
 
   /** De goedkoopste denkstap die op de huidige stand iets wegstreept, toegepast en gelogd. */
   const stepOnce = (): boolean => {
@@ -215,13 +247,8 @@ export function solve(puzzle: Puzzle, k: number): SolveResult {
     }
     for (let size = 1; size <= maxClues; size++) {
       for (const combination of level(size)) {
-        const version = versionOf(combination);
-        if (combination.idleAt === version) {
-          continue;
-        }
-        const strikes = clueSteps.strikes(combination.clues);
+        const strikes = strikesOf(combination);
         if (strikes === undefined) {
-          combination.idleAt = version;
           continue;
         }
         steps.push({
@@ -242,13 +269,66 @@ export function solve(puzzle: Puzzle, k: number): SolveResult {
    * alle clues voldoet, steunt in elke denkstap de cel van iedere persoon (L-9), en iedereen
    * heeft alleen nog die cel. Geen denkstap streept dus nog iets weg.
    */
-  let found = solution();
+  let found = solutionOf(puzzle, board);
   while (found === undefined && stepOnce()) {
-    found = solution();
+    found = solutionOf(puzzle, board);
   }
 
-  const candidates = names.map((_, person) => board.cellsOf(person).map((cell): Cell => [...at(board.cells, cell)]));
+  const candidates = candidatesOf(board);
   return found === undefined ? { solved: false, candidates, steps } : { solved: true, candidates, solution: found, steps };
+}
+
+/** Zet de denkstappen met een rij of kolom (L-5) op `board` tot geen ervan nog iets wegstreept. */
+export function applyLines(board: Candidates): void {
+  for (let struck = true; struck; ) {
+    struck = false;
+    for (const kind of ["row", "column"] as const) {
+      for (let index = 0; index < board.size; index++) {
+        const strikes = lineStrikes(board, kind, index);
+        if (strikes !== undefined) {
+          board.apply(strikes);
+          struck = true;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * De eindstand van de denkstappen met hoogstens `k` clues (L-6), en of ze de puzzel oplossen (L-7):
+ * hetzelfde als `solve(puzzle, k)`, zonder stappenlog. `clueSteps` staat op de beginstand (L-1) en
+ * daarna op de eindstand.
+ *
+ * Versnelling: na een denkstap die iets wegstreept, begint deze functie niet weer bij de
+ * goedkoopste, zoals `solve` voor zijn log doet (L-8), maar gaat ze verder met de volgende. Zelfde
+ * uitkomst: ze stopt pas als geen denkstap nog iets wegstreept, en die stand hangt niet van de
+ * volgorde af (L-6). Is de puzzel opgelost (L-9) of heeft na de rijen en kolommen iemand geen cel meer
+ * (L-10), dan is dat ook zo'n stand; `solve` legt uit waarom.
+ */
+export function endState(puzzle: Puzzle, clueSteps: ClueSteps, k: number): Pick<SolveResult, "solved" | "candidates"> {
+  const board = clueSteps.candidates;
+  const maxClues = Math.min(k, clueSteps.clues.length);
+  const { level, strikesOf } = clueStepLevels(clueSteps);
+  const finished = (): boolean => board.count.includes(0) || solutionOf(puzzle, board) !== undefined;
+
+  applyLines(board);
+  let size = 1;
+  while (size <= maxClues && !finished()) {
+    let struck = false;
+    for (const combination of level(size)) {
+      const strikes = strikesOf(combination);
+      if (strikes !== undefined) {
+        board.apply(strikes);
+        applyLines(board);
+        struck = true;
+        if (finished()) {
+          break;
+        }
+      }
+    }
+    size = struck ? 1 : size + 1;
+  }
+  return { solved: solutionOf(puzzle, board) !== undefined, candidates: candidatesOf(board) };
 }
 
 /**

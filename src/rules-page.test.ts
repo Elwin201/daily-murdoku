@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OBJECT_CATALOG, type ObjectType } from "./model/catalog.js";
 import { DIRECTIONS, type UncheckedClue } from "./model/clue.js";
+import { PERSON_NAMES, ROOM_NAMES } from "./model/names.js";
 import type { Puzzle } from "./model/puzzle.js";
 import { RULES_HREF_FROM_PUZZLE, RULES_LINK_TEXT, RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { clueSentence } from "./ui/clue-sentence.js";
@@ -57,6 +58,7 @@ const TOPICS: Array<[heading: string, spec: string]> = [
   ["Alleen, samen met en alleen met", "§4.1"],
   ["Muur en hoek van een kamer", "§4.1"],
   ["“Niet” in een clue", "R-CLUE-4"],
+  ["Hint", "UI-HINT, V87"],
 ];
 
 for (const [heading, spec] of TOPICS) {
@@ -150,6 +152,34 @@ test('UI-RULES: bij "niet" staan ook de andere twee gevolgen van R-CLUE-4: "niet
   const text = sectionText(PAGE, "“Niet” in een clue");
   assert.match(text, /“Was niet alleen met Bas\.” is ook waar als [^.“]*in verschillende kamers/);
   assert.match(text, /“Stond niet boven Anna\.” betekent hetzelfde als “Stond onder Anna\.”/);
+});
+
+// --- De hint (UI-HINT, besluit V87) ----------------------------------------------------
+
+/** De alinea's onder de kop "Hint", letterlijk uit story #165. */
+const HINT_PARAGRAPHS = [
+  "Met “Geef een hint” wijst de puzzel je op clues die je nu verder helpen, en zegt hij wat je eraan hebt. Een vak is een cel van de plattegrond.",
+  "Klik nog eens voor meer hulp: eerst welke vakken overblijven of afvallen, of in welke rij iemand stond. De laatste klik noemt het vak van die persoon.",
+  "De hint kijkt naar wat er op het bord staat. Staat er iemand verkeerd, of is er een vak ten onrechte doorgestreept, dan zegt hij dat eerst.",
+];
+
+test('UI-RULES: onder de kop "Hint" staan precies de drie alinea\'s die de hint uitleggen, in deze volgorde (UI-HINT, V87)', () => {
+  const section = PAGE.split("<h2>Hint</h2>")[1]?.split(/<h2\b|<\/main>/)[0] ?? "";
+  assert.deepEqual(
+    [...section.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((match) => textOf(match[1] ?? "")),
+    HINT_PARAGRAPHS,
+  );
+  // Buiten de alinea's staat er niets onder de kop.
+  assert.equal(textOf(section), HINT_PARAGRAPHS.join(" "));
+});
+
+test("G-4: de uitleg van de hint noemt geen persoon, geen kamer en geen vak van een puzzel (UI-RULES)", () => {
+  const text = sectionText(PAGE, "Hint");
+  // Een puzzel van de dag gebruikt alleen namen uit deze lijsten (R-NAME-2) en noemt een cel "Rij r, kolom c" (UI-COORD).
+  for (const { name } of [...PERSON_NAMES, ...ROOM_NAMES]) {
+    assert.doesNotMatch(text, new RegExp(`\\b${name}\\b`, "i"), `de uitleg noemt "${name}"`);
+  }
+  assert.doesNotMatch(text, /\d/);
 });
 
 // --- Voorbeeldzinnen: letterlijk uit de vertaaltabel ------------------------------------

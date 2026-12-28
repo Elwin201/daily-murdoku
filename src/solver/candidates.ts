@@ -10,6 +10,20 @@ export function at<T>(items: ArrayLike<T>, index: number): T {
 }
 
 /**
+ * `at` voor een `Int32Array`, en hieronder voor een `Uint8Array`. Aparte functies, want een functie die
+ * allerlei soorten lijsten krijgt, is in JavaScript merkbaar trager, en dit is de binnenste lus van
+ * de solver.
+ */
+export function intAt(items: Int32Array, index: number): number {
+  return items[index] as number;
+}
+
+/** Zie `intAt`. */
+export function byteAt(items: Uint8Array, index: number): number {
+  return items[index] as number;
+}
+
+/**
  * Wat één denkstap wegstreept: per persoon, in de volgorde van `puzzle.persons`, de
  * celnummers oplopend (dus op rij en dan kolom). Een persoon die niets verliest, heeft een
  * lege lijst.
@@ -40,6 +54,9 @@ export class Candidates {
   /** Loopt op zodra iemand in een kamer zijn laatste mogelijke cel verliest. */
   roomsVersion = 0;
 
+  /** Per persoon, achter elkaar, per celnummer of de cel nog mogelijk is (1) of niet (0). */
+  private readonly flags: Uint8Array;
+  /** Per persoon zijn deel van `flags`. */
   private readonly possible: Uint8Array[];
   private readonly rows: Int32Array[];
   private readonly columns: Int32Array[];
@@ -76,7 +93,8 @@ export class Candidates {
 
     this.count = new Int32Array(this.personCount);
     this.version = new Int32Array(this.personCount);
-    this.possible = puzzle.persons.map(() => new Uint8Array(this.cellCount));
+    this.flags = new Uint8Array(this.personCount * this.cellCount);
+    this.possible = puzzle.persons.map((_, person) => this.flags.subarray(person * this.cellCount, (person + 1) * this.cellCount));
     this.rows = puzzle.persons.map(() => new Int32Array(size));
     this.columns = puzzle.persons.map(() => new Int32Array(size));
     this.rooms = puzzle.persons.map(() => new Int32Array(this.roomCount));
@@ -89,27 +107,39 @@ export class Candidates {
    * standen van na dezelfde `reset`.
    */
   reset(state: readonly (readonly number[])[]): void {
+    const flags = new Uint8Array(this.flags.length);
     state.forEach((cells, person) => {
-      const possible = at(this.possible, person).fill(0);
+      for (const cell of cells) {
+        flags[person * this.cellCount + cell] = 1;
+      }
+    });
+    this.restore(flags);
+  }
+
+  /** De stand als los te bewaren rij: per persoon, achter elkaar, per celnummer 1 (mogelijk) of 0. */
+  snapshot(): Uint8Array {
+    return this.flags.slice();
+  }
+
+  /** Zet de stand op die van `snapshot`. Net als bij `reset` lopen de versienummers niet op. */
+  restore(snapshot: Uint8Array): void {
+    this.flags.set(snapshot);
+    for (let person = 0; person < this.personCount; person++) {
       const rows = at(this.rows, person).fill(0);
       const columns = at(this.columns, person).fill(0);
       const rooms = at(this.rooms, person).fill(0);
+      const possible = at(this.possible, person);
       let count = 0;
-      for (const cell of cells) {
-        if (at(possible, cell) === 1) {
-          continue;
+      for (let cell = 0; cell < possible.length; cell++) {
+        if (possible[cell] === 1) {
+          count++;
+          rows[this.rowOf(cell)] = intAt(rows, this.rowOf(cell)) + 1;
+          columns[this.columnOf(cell)] = intAt(columns, this.columnOf(cell)) + 1;
+          rooms[intAt(this.roomOf, cell)] = intAt(rooms, intAt(this.roomOf, cell)) + 1;
         }
-        possible[cell] = 1;
-        count++;
-        const row = this.rowOf(cell);
-        const column = this.columnOf(cell);
-        const room = at(this.roomOf, cell);
-        rows[row] = at(rows, row) + 1;
-        columns[column] = at(columns, column) + 1;
-        rooms[room] = at(rooms, room) + 1;
       }
       this.count[person] = count;
-    });
+    }
   }
 
   rowOf(cell: number): number {
@@ -121,15 +151,20 @@ export class Candidates {
   }
 
   has(person: number, cell: number): boolean {
-    return at(at(this.possible, person), cell) === 1;
+    return byteAt(at(this.possible, person), cell) === 1;
   }
 
   /** De mogelijke cellen van een persoon als celnummers, oplopend. */
   cellsOf(person: number): number[] {
-    const possible = at(this.possible, person);
+    return this.cellsIn(this.flags, person);
+  }
+
+  /** De mogelijke cellen van een persoon in een stand van `snapshot`, oplopend. */
+  cellsIn(snapshot: Uint8Array, person: number): number[] {
     const cells: number[] = [];
+    const from = person * this.cellCount;
     for (let cell = 0; cell < this.cellCount; cell++) {
-      if (at(possible, cell) === 1) {
+      if (snapshot[from + cell] === 1) {
         cells.push(cell);
       }
     }
@@ -138,38 +173,38 @@ export class Candidates {
 
   /** Het aantal mogelijke cellen van een persoon in een rij. */
   inRow(person: number, row: number): number {
-    return at(at(this.rows, person), row);
+    return intAt(at(this.rows, person), row);
   }
 
   /** Het aantal mogelijke cellen van een persoon in een kolom. */
   inColumn(person: number, column: number): number {
-    return at(at(this.columns, person), column);
+    return intAt(at(this.columns, person), column);
   }
 
   /** Het aantal mogelijke cellen van een persoon in een kamer. */
   inRoom(person: number, room: number): number {
-    return at(at(this.rooms, person), room);
+    return intAt(at(this.rooms, person), room);
   }
 
   /** Streept een mogelijke cel van een persoon weg. */
   strike(person: number, cell: number): void {
     const possible = at(this.possible, person);
-    if (at(possible, cell) === 0) {
+    if (byteAt(possible, cell) === 0) {
       throw new Error(`cel ${cell} is voor persoon ${person} al weggestreept`);
     }
     possible[cell] = 0;
-    this.count[person] = at(this.count, person) - 1;
-    this.version[person] = at(this.version, person) + 1;
+    this.count[person] = intAt(this.count, person) - 1;
+    this.version[person] = intAt(this.version, person) + 1;
     const rows = at(this.rows, person);
     const columns = at(this.columns, person);
     const rooms = at(this.rooms, person);
     const row = this.rowOf(cell);
     const column = this.columnOf(cell);
-    const room = at(this.roomOf, cell);
-    rows[row] = at(rows, row) - 1;
-    columns[column] = at(columns, column) - 1;
-    rooms[room] = at(rooms, room) - 1;
-    if (at(rooms, room) === 0) {
+    const room = intAt(this.roomOf, cell);
+    rows[row] = intAt(rows, row) - 1;
+    columns[column] = intAt(columns, column) - 1;
+    rooms[room] = intAt(rooms, room) - 1;
+    if (intAt(rooms, room) === 0) {
       this.roomsVersion++;
     }
   }

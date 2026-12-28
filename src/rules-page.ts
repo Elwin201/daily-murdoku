@@ -2,7 +2,7 @@
  * De pagina met de spelregels (spec UI-RULES): een korte uitleg van de plaatsingsregel
  * (R-PLACE-1, R-PLACE-2), blokkerende objecten (R-OBJ-1), het slachtoffer en de moordenaar
  * (R-KILL-1, R-KILL-2) en de begrippen uit §4.1, waaronder "boven/onder/links/rechts" volgens
- * besluit V3 en "niet" volgens R-CLUE-4.
+ * besluit V3 en "niet" volgens R-CLUE-4. Als laatste staat er wat de hint doet (UI-HINT, besluit V87).
  *
  * De tekst staat hier vast en zegt niets wat de spec niet zegt. Een voorbeeldzin is letterlijk
  * een zin uit de vertaaltabel van §4.3 en staat in een `span.clue-example`; de test vergelijkt
@@ -14,7 +14,7 @@
  */
 
 import { SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
-import { RULES_DIR, RULES_LINK_TEXT } from "./ui/play-page.js";
+import { HINT_TEXT, RULES_DIR, RULES_LINK_TEXT } from "./ui/play-page.js";
 import { BASE_CSS, INK } from "./ui/style.js";
 
 export { RULES_LINK_TEXT };
@@ -96,6 +96,12 @@ const RULES_BODY: string = [
   `<li>${example("Was niet alleen met Bas.")} is ook waar als de persoon en Bas in verschillende kamers stonden.</li>`,
   `<li>${example("Stond niet boven Anna.")} betekent hetzelfde als ${example("Stond onder Anna.")}, want twee personen staan nooit in dezelfde rij. Voor links en rechts geldt hetzelfde, met kolommen.</li>`,
   "</ul>",
+
+  // UI-HINT, besluit V87
+  "<h2>Hint</h2>",
+  `<p>Met “${HINT_TEXT}” wijst de puzzel je op clues die je nu verder helpen, en zegt hij wat je eraan hebt. Een vak is een cel van de plattegrond.</p>`,
+  "<p>Klik nog eens voor meer hulp: eerst welke vakken overblijven of afvallen, of in welke rij iemand stond. De laatste klik noemt het vak van die persoon.</p>",
+  "<p>De hint kijkt naar wat er op het bord staat. Staat er iemand verkeerd, of is er een vak ten onrechte doorgestreept, dan zegt hij dat eerst.</p>",
 ].join("\n");
 
 /**
@@ -110,6 +116,7 @@ const RULES_BODY: string = [
  * 6. "Alleen, samen met en alleen met" (§4.1)
  * 7. "Muur en hoek van een kamer" (§4.1)
  * 8. "“Niet” in een clue" (R-CLUE-4)
+ * 9. "Hint" (UI-HINT, besluit V87)
  */
 export function renderRulesPage(): string {
   return [
