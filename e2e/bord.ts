@@ -1,3 +1,4 @@
+import { FOCUS_COLOR } from "../src/ui/board-css.js";
 import { expect, type Page } from "./fixtures.js";
 
 /*
@@ -178,6 +179,24 @@ export function hexToRgb(hex: string): Rgb {
 /** Het grootste verschil tussen twee kleuren in een van de drie kanalen. */
 export function colorDistance(a: Rgb, b: Rgb): number {
   return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+}
+
+/**
+ * UI-A11Y: is de focusrand van cel `at` te zien, in de vorm van de cel? Kijkt naar de pixels vlak binnen
+ * alle vier de zijden, in het midden en dicht bij het eind (daar loopt nooit een kamernaam over de rand).
+ */
+export async function hasFocusRing(page: Page, at: readonly [number, number]): Promise<boolean> {
+  const cell = await drawnCell(page, at);
+  const pixels = await screenPixels(page);
+  const blue = hexToRgb(FOCUS_COLOR);
+  return [0.5, 0.85].every((along) =>
+    [
+      { edge: pointIn(cell, along, 0), dx: 0, dy: 2 },
+      { edge: pointIn(cell, along, 1), dx: 0, dy: -2 },
+      { edge: pointIn(cell, 0, along), dx: 2, dy: 0 },
+      { edge: pointIn(cell, 1, along), dx: -2, dy: 0 },
+    ].every(({ edge, dx, dy }) => colorDistance(pixels({ x: edge.x + dx, y: edge.y + dy }), blue) < 40),
+  );
 }
 
 /** UI-BLOCK: de cellen ("r,c") die op het scherm gearceerd zijn: strepen van de zichtbare tekening met hun midden in de cel. */

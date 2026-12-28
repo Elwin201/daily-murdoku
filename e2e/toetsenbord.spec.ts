@@ -1,4 +1,5 @@
 import type { Cell } from "../src/model/puzzle.js";
+import { drawnCell, hasFocusRing, pointIn } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { openTestPuzzle } from "./testpuzzels.js";
 
@@ -347,17 +348,23 @@ test("UI-A11Y: op elke testpuzzelpagina heeft elke knop en elk vakje een niet-le
   }
 });
 
-/** Heeft het element met focus een zichtbare focusrand: een outline of box-shadow die niet "none" is en breder dan 0? */
+/**
+ * Heeft het element met focus een zichtbare focusrand? Een cel van het bord tekent hem in haar schuine
+ * vorm: die is in de pixels te zien (`hasFocusRing`). Elk ander element heeft een outline of
+ * box-shadow die niet "none" is en breder dan 0.
+ */
 async function focusRing(page: Page): Promise<{ key: string; visible: boolean }> {
-  return page.evaluate(() => {
+  const ring = await page.evaluate(() => {
     const active = document.activeElement;
-    if (!(active instanceof HTMLElement)) return { key: "geen", visible: false };
+    if (!(active instanceof HTMLElement)) return { key: "geen", visible: false, cell: null };
     const style = getComputedStyle(active);
     const outline = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
     const shadow = style.boxShadow !== "none";
     const label = active.getAttribute("aria-label") ?? active.textContent ?? "";
-    return { key: `${active.tagName} ${label.trim().slice(0, 40)}`, visible: outline || shadow };
+    const cell = active.matches(".cell") ? ([Number(active.dataset.row), Number(active.dataset.col)] as [number, number]) : null;
+    return { key: `${active.tagName} ${label.trim().slice(0, 50)}`, visible: outline || shadow, cell };
   });
+  return { key: ring.key, visible: ring.cell === null ? ring.visible : await hasFocusRing(page, ring.cell) };
 }
 
 test('UI-A11Y: de focus is altijd zichtbaar: met Tab door "feest-6x6" en met de pijltjes over elke cel heeft het element met focus een focusrand', async ({ page }) => {
@@ -390,28 +397,23 @@ test('UI-A11Y: de focus is altijd zichtbaar: met Tab door "feest-6x6" en met de 
 
 test("UI-A11Y: de focusrand van een cel ligt boven haar buren: het midden van de rand aan de rechter- en onderkant van [2, 2] is de cel zelf", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
-  await cell(page, [2, 2]).focus();
-  // Wat er bovenop ligt op een punt net binnen de rechter- en onderrand van de cel: de cel zelf
-  // of iets erin, niet de buurcel die erover heen tekent.
-  const onTop = await cell(page, [2, 2]).evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const points: Array<[number, number]> = [
-      [box.right - 1, box.top + box.height / 2],
-      [box.left + box.width / 2, box.bottom - 1],
-    ];
-    return points.map(([x, y]) => {
-      const hit = document.elementFromPoint(x, y);
-      return hit !== null && (hit === element || element.contains(hit));
-    });
-  });
+  await cell(page, [0, 0]).focus();
+  await arrowTo(page, [2, 2]);
+  // Wat er bovenop ligt op een punt net binnen de rechter- en onderrand van de schuine cel: de cel
+  // zelf of iets erin, niet de buurcel die erover heen tekent.
+  const drawn = await drawnCell(page, [2, 2]);
+  const [right, bottom] = [pointIn(drawn, 1, 0.5), pointIn(drawn, 0.5, 1)];
+  const onTop = await cell(page, [2, 2]).evaluate(
+    (element, points) =>
+      points.map(([x, y]) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit !== null && (hit === element || element.contains(hit));
+      }),
+    [[right.x - 1, right.y], [bottom.x, bottom.y - 1]] as Array<[number, number]>,
+  );
   expect(onTop).toEqual([true, true]);
-  const outline = await cell(page, [2, 2]).evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { offset: Number.parseFloat(style.outlineOffset), width: Number.parseFloat(style.outlineWidth), style: style.outlineStyle };
-  });
-  expect(outline.style).not.toBe("none");
   // De rand ligt binnen de cel, zodat hij niet onder een buurcel verdwijnt.
-  expect(outline.offset + outline.width).toBeLessThanOrEqual(0);
+  expect(await hasFocusRing(page, [2, 2])).toBe(true);
 });
 
 test('UI-A11Y: (negatief) informatie staat nooit alleen in kleur: in "landhuis-6x6" met Sophie op [1, 2] en [0, 0] doorgestreept staan de rol van Lotte, de arcering van [0, 4], het dimmen van [1, 1] en de doorstreping van [0, 0] ook in tekst of in de toegankelijke naam', async ({ page }) => {
