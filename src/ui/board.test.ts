@@ -267,11 +267,16 @@ for (const [name, puzzle, numbers] of AXES) {
   });
 }
 
-test("UI-AXIS: elk kolomnummer staat op de houten rand boven het midden van zijn kolom, en elk rijnummer op de rand links van het midden van zijn rij, in beide beelden", () => {
-  for (const puzzle of [golden("tuinhuis-4x4"), golden("feest-6x6")]) {
+test("UI-AXIS: elk kolomnummer staat boven het midden van zijn kolom, midden op het hout tussen de buitenrand en de muur, en elk rijnummer zo links van het midden van zijn rij, in beide beelden", () => {
+  for (const puzzle of [golden("tuinhuis-4x4"), twoRoomBoard(5), golden("feest-6x6")]) {
     const html = renderBoard(puzzle);
     BOARD_VIEWS.forEach(({ width }, view) => {
-      const { project, height, rim } = projectBoard(puzzle.size, width);
+      const { project, height, rim, rimBack } = projectBoard(puzzle.size, width);
+      // Het hout dat te zien is, in cellen vanaf de speelvloer: van de buitenkant van de muur tot de lijn
+      // rond het plateau. De vloer is 600 eenheden, de muur 10 dik en die lijn 2,4: allebei voor de helft.
+      const wall = (5 * puzzle.size) / 600;
+      const outline = (1.2 * puzzle.size) / 600;
+      const between = (a: number, b: number, value: number, message: string): void => assert.ok(Math.abs(value - (a + b) / 2) < 0.25, `${message}: ${value} in plaats van ${(a + b) / 2}`);
       const prefix = view === 0 ? "n" : "w";
       const places = (className: string) =>
         elements(withClass(html, className)[0]?.inner ?? "", "span").map(({ attrs }) => {
@@ -279,14 +284,14 @@ test("UI-AXIS: elk kolomnummer staat op de houten rand boven het midden van zijn
           return { x: value("x") * width, y: value("y") * height };
         });
       places("axis-cols").forEach(({ x, y }, col) => {
-        const middle = project(col + 0.5, -rim / 2);
+        const middle = project(col + 0.5, -rimBack / 2);
         assert.ok(Math.abs(x - middle.x) < 1, `kolom ${col + 1}: ${x} en ${middle.x}`);
-        assert.ok(y > project(0, -rim).y && y < project(0, 0).y, `kolom ${col + 1} staat op de rand`);
+        between(project(0, -rimBack + outline).y, project(0, -wall).y, y, `kolom ${col + 1} staat midden op het hout`);
       });
       places("axis-rows").forEach(({ x, y }, row) => {
         const middle = project(-rim / 2, row + 0.5);
         assert.ok(Math.abs(y - middle.y) < 1, `rij ${row + 1}: ${y} en ${middle.y}`);
-        assert.ok(x > project(-rim, row + 0.5).x && x < project(0, row + 0.5).x, `rij ${row + 1} staat op de rand`);
+        between(project(-rim + outline, row + 0.5).x, project(-wall, row + 0.5).x, x, `rij ${row + 1} staat midden op het hout`);
       });
     });
   }
@@ -295,6 +300,20 @@ test("UI-AXIS: elk kolomnummer staat op de houten rand boven het midden van zijn
 // ---------------------------------------------------------------------------
 // UI-ROOM
 // ---------------------------------------------------------------------------
+
+test("UI-ROOM: elke maat in cqw heeft in dezelfde regel eerst een vaste maat, voor een browser zonder container queries: een kamernaam is daar 10 pixels", () => {
+  const rules = [...BOARD_CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector = "", body = ""]) => ({ selector: selector.trim(), declarations: body.split(";") }));
+  const scaled = rules.flatMap(({ selector, declarations }) =>
+    declarations.flatMap((declaration, index) => {
+      if (!declaration.includes("cqw")) return [];
+      const property = `${declaration.split(":")[0]}:`;
+      return [{ selector, fallback: declarations.slice(0, index).find((earlier) => earlier.startsWith(property) && !earlier.includes("cqw")) }];
+    }),
+  );
+  assert.ok(scaled.length >= 4);
+  assert.deepEqual(scaled.filter(({ fallback }) => fallback === undefined), []);
+  assert.equal(scaled.find(({ selector }) => selector === ".room-name")?.fallback, "font-size:10px");
+});
 
 const ROOM_NAME_CELLS: Array<[fixture: string, room: string, cell: Cell]> = [
   ["feest-6x6", "Bar", [0, 0]],

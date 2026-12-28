@@ -86,47 +86,120 @@ test("UI-COORD: de browser kent de cellen van feest-6x6 bij hun naam: rij en kol
   }
 });
 
-for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
-  test(`UI-AXIS: bij ${name} staat elk kolomnummer boven zijn kolom en elk rijnummer links van zijn rij`, async ({ page }) => {
-    const puzzle = await openTestPuzzle(page, name);
-    const n = puzzle.size;
-    const cells = await drawnCells(page);
-    const numbers = async (selector: string): Promise<Array<{ text: string; box: Box }>> =>
-      page.locator(selector).evaluateAll((spans) =>
-        spans.map((span) => {
-          const rect = span.getBoundingClientRect();
-          return { text: span.textContent ?? "", box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } };
-        }),
-      );
-    const expected = Array.from({ length: n }, (_, index) => String(index + 1));
+/** Een bord van 5 × 5: van die grootte is er geen testpuzzel (R-GRID-2). Alleen om te meten. */
+function fiveByFive(): Puzzle {
+  return {
+    ...golden("tuinhuis-4x4"),
+    size: 5,
+    rooms: [{ id: "bar", name: "Bar" }, { id: "hal", name: "Hal" }],
+    roomGrid: [0, 1, 2, 3, 4].map((row) => [0, 1, 2, 3, 4].map(() => (row < 2 ? "bar" : "hal"))),
+    objects: [],
+  };
+}
 
-    const cols = await numbers(".axis-cols span");
-    expect(cols.map((number) => number.text)).toEqual(expected);
-    cols.forEach((number, col) => {
-      const cell = cells[col];
-      if (cell === undefined) throw new Error(`geen cel in kolom ${col}`);
-      const center = (number.box.left + number.box.right) / 2;
-      expect(center, `kolom ${col + 1}`).toBeGreaterThan(cell.quad[0].x);
-      expect(center, `kolom ${col + 1}`).toBeLessThan(cell.quad[1].x);
-      expect(number.box.bottom, `kolom ${col + 1}`).toBeLessThanOrEqual(cell.quad[0].y);
-    });
+/** De borden voor UI-AXIS: N = 4, 5 en 6. Dat van 5 × 5 staat in de pagina van een testpuzzel, met haar stijl en lettertype. */
+const AXIS_BOARDS: Array<[name: string, open: (page: Page) => Promise<Puzzle>]> = [
+  ["feest-6x6", (page) => openTestPuzzle(page, "feest-6x6")],
+  [
+    "een bord van 5 × 5",
+    async (page) => {
+      const puzzle = fiveByFive();
+      await openTestPuzzle(page, "tuinhuis-4x4");
+      await page.locator(".board-section").evaluate((section, html) => {
+        section.outerHTML = html;
+      }, renderBoard(puzzle));
+      return puzzle;
+    },
+  ],
+  ["tuinhuis-4x4", (page) => openTestPuzzle(page, "tuinhuis-4x4")],
+];
 
-    const rows = await numbers(".axis-rows span");
-    expect(rows.map((number) => number.text)).toEqual(expected);
-    rows.forEach((number, row) => {
-      const cell = cells[row * n];
-      if (cell === undefined) throw new Error(`geen cel in rij ${row}`);
-      const center = (number.box.top + number.box.bottom) / 2;
-      expect(center, `rij ${row + 1}`).toBeGreaterThan(cell.quad[0].y);
-      expect(center, `rij ${row + 1}`).toBeLessThan(cell.quad[3].y);
-      expect(number.box.right, `rij ${row + 1}`).toBeLessThanOrEqual(pointIn(cell, 0, 0.5).x);
-    });
+/** Het aantal pixels per CSS-pixel waarmee de ruimte rond de nummers gemeten wordt, zoals op een telefoon. */
+const AXIS_SCALE = 2;
 
-    // De nummers zijn zichtbaar en geen knoppen.
-    await expect(page.locator(".axis span").first()).toBeVisible();
-    await expect(page.locator(".axis button")).toHaveCount(0);
+/**
+ * Het vrije hout boven en onder elk kolomnummer, in CSS-pixels: van de inkt van het cijfer tot die van
+ * de lijn rond het plateau en tot die van de muur, in de pixels van het scherm.
+ */
+async function freeWood(page: Page, boxes: readonly Box[], cells: readonly DrawnCell[]): Promise<Array<{ above: number; below: number }>> {
+  const pixels = await screenPixels(page, AXIS_SCALE);
+  const step = 1 / AXIS_SCALE;
+  const wallAt = cells[0]?.quad[0].y ?? 0;
+  return boxes.map(({ left, right, top, bottom }) => {
+    /** Staat er op deze hoogte, ergens over de breedte van het cijfer, inkt? */
+    const ink = (y: number): boolean => {
+      for (let x = left; x < right; x += step) if (pixels({ x, y })[0] < 110) return true;
+      return false;
+    };
+    // Vanuit het midden van het cijfer naar buiten: eerst het cijfer uit, dan over het hout tot de volgende inkt.
+    const free = (direction: 1 | -1): number => {
+      const next = (from: number, wanted: boolean): number => {
+        for (let y = from; Math.abs(y - wallAt) < 100; y += direction * step) if (ink(y) === wanted) return y;
+        throw new Error("geen lijn of muur naast het cijfer");
+      };
+      const digitEnds = next((top + bottom) / 2, false);
+      return Math.abs(next(digitEnds, true) - digitEnds);
+    };
+    return { above: free(-1), below: free(1) };
   });
 }
+
+test.describe("de nummers op de houten rand", () => {
+  test.use({ deviceScaleFactor: AXIS_SCALE });
+
+  for (const [name, open] of AXIS_BOARDS) {
+    test(`UI-AXIS: bij ${name} staat elk kolomnummer boven zijn kolom, midden op het hout tussen de buitenrand en de muur, en elk rijnummer links van zijn rij`, async ({ page }) => {
+      const puzzle = await open(page);
+      const n = puzzle.size;
+      const cells = await drawnCells(page);
+      const numbers = async (selector: string): Promise<Array<{ text: string; box: Box }>> =>
+        page.locator(selector).evaluateAll((spans) =>
+          spans.map((span) => {
+            const rect = span.getBoundingClientRect();
+            return { text: span.textContent ?? "", box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } };
+          }),
+        );
+      const expected = Array.from({ length: n }, (_, index) => String(index + 1));
+
+      const cols = await numbers(".axis-cols span");
+      expect(cols.map((number) => number.text)).toEqual(expected);
+      cols.forEach((number, col) => {
+        const cell = cells[col];
+        if (cell === undefined) throw new Error(`geen cel in kolom ${col}`);
+        const center = (number.box.left + number.box.right) / 2;
+        expect(center, `kolom ${col + 1}`).toBeGreaterThan(cell.quad[0].x);
+        expect(center, `kolom ${col + 1}`).toBeLessThan(cell.quad[1].x);
+        expect(number.box.bottom, `kolom ${col + 1}`).toBeLessThanOrEqual(cell.quad[0].y);
+      });
+
+      // Boven en onder een kolomnummer is evenveel hout vrij, en genoeg: het cijfer blijft los van de buitenrand en van de muur.
+      for (const [col, { above, below }] of (await freeWood(page, cols.map(({ box }) => box), cells)).entries()) {
+        expect(above, `hout boven nummer ${col + 1}`).toBeGreaterThanOrEqual(5);
+        expect(below, `hout onder nummer ${col + 1}`).toBeGreaterThanOrEqual(5);
+        expect(Math.abs(above - below), `nummer ${col + 1}: ${above} boven en ${below} onder`).toBeLessThanOrEqual(1.5);
+      }
+      // En de nummers blijven groot genoeg om te lezen.
+      for (const number of await page.locator(".axis span").all()) {
+        expect(Number.parseFloat(await number.evaluate((span) => getComputedStyle(span).fontSize))).toBeGreaterThanOrEqual(10);
+      }
+
+      const rows = await numbers(".axis-rows span");
+      expect(rows.map((number) => number.text)).toEqual(expected);
+      rows.forEach((number, row) => {
+        const cell = cells[row * n];
+        if (cell === undefined) throw new Error(`geen cel in rij ${row}`);
+        const center = (number.box.top + number.box.bottom) / 2;
+        expect(center, `rij ${row + 1}`).toBeGreaterThan(cell.quad[0].y);
+        expect(center, `rij ${row + 1}`).toBeLessThan(cell.quad[3].y);
+        expect(number.box.right, `rij ${row + 1}`).toBeLessThanOrEqual(pointIn(cell, 0, 0.5).x);
+      });
+
+      // De nummers zijn zichtbaar en geen knoppen.
+      await expect(page.locator(".axis span").first()).toBeVisible();
+      await expect(page.locator(".axis button")).toHaveCount(0);
+    });
+  }
+});
 
 /**
  * Een bord van 6 × 6 met achttien kamers van één cel in de bovenste drie rijen, met de langste

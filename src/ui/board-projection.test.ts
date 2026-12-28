@@ -269,7 +269,11 @@ test("R-GRID-2: het plateau en de verhouding van de tekening zijn voor elke N ge
 });
 
 // Berekend met de klasse Cam uit gen3.py: het punt (100x, 100y, 100z) op het bord van het ontwerp.
-// De x is vanaf het midden van het bord, de y vanaf de achterrand van het plateau.
+// De x is vanaf het midden van het bord, de y vanaf de achterrand van het plateau in het ontwerp. Die ligt
+// even ver van de speelvloer als de andere randen; op de site is de rand achter breder (`rimBack`), voor
+// de kolomnummers (UI-AXIS).
+const designBack = ({ project, rim }: BoardProjection): number => project(0, -rim).y;
+
 for (const [width, x, y, z, fromCentre, fromBack, scale] of [
   [358, 4.5, 2.5, 0.33, 76.705, 123.279, 51.136],
   [358, 0.5, 5.5, 0.7, -132.199, 260.635, 52.879],
@@ -280,7 +284,7 @@ for (const [width, x, y, z, fromCentre, fromBack, scale] of [
     const board = projectBoard(6, width);
     const point = board.project(x, y, z);
     close(point.x - width / 2, fromCentre, "x", 0.001);
-    close(point.y - board.plateau.top[0].y, fromBack, "y", 0.001);
+    close(point.y - designBack(board), fromBack, "y", 0.001);
     close(point.scale, scale, "schaal", 0.001);
   });
 }
@@ -291,8 +295,8 @@ for (const [width, fromBack] of [
   [588, 459.91],
 ] as const) {
   test(`UI-VIEW: bij ${width} breed is de voorkant van het plateau zo hoog als in het ontwerp`, () => {
-    const { top, front } = projectBoard(6, width).plateau;
-    close(front[3].y - top[0].y, fromBack, "onderrand", 0.001);
+    const board = projectBoard(6, width);
+    close(board.plateau.front[3].y - designBack(board), fromBack, "onderrand", 0.001);
   });
 }
 
@@ -303,9 +307,9 @@ test("UI-VIEW: project geeft op hoogte 0 de hoeken van de cellen, en met de rand
     return { x: point.x, y: point.y };
   };
   assert.deepEqual(cell(board, 2, 4), [at(4, 2), at(5, 2), at(5, 3), at(4, 3)]);
-  const { rim } = board;
-  assert.ok(rim > 0);
-  assert.deepEqual(board.plateau.top, [at(-rim, -rim), at(6 + rim, -rim), at(6 + rim, 6 + rim), at(-rim, 6 + rim)]);
+  const { rim, rimBack } = board;
+  assert.ok(rim > 0 && rimBack > 0);
+  assert.deepEqual(board.plateau.top, [at(-rim, -rimBack), at(6 + rim, -rimBack), at(6 + rim, 6 + rim), at(-rim, 6 + rim)]);
 });
 
 test("UI-VIEW: een punt boven de vloer staat hoger op het scherm dan het punt eronder", () => {

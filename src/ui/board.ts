@@ -1,6 +1,6 @@
 import { isObjectType, isOccupiable, type ObjectType } from "../model/catalog.js";
 import type { Cell, Person, Puzzle } from "../model/puzzle.js";
-import { BOARD_VIEWS, renderBoardDrawing } from "./board-drawing.js";
+import { BOARD_VIEWS, renderBoardDrawing, woodMiddle } from "./board-drawing.js";
 import { type BoardProjection, projectBoard } from "./board-projection.js";
 import { chipLabels, renderChip } from "./chip.js";
 import { escapeHtml } from "./html.js";
@@ -115,12 +115,13 @@ function cellShape({ cells, width, height }: BoardProjection, row: number, col: 
 
 /**
  * De nummers 1 tot en met N van een as (UI-AXIS), op de houten rand. Het zijn geen
- * knoppen; de cellen noemen hun coördinaat zelf. `at` geeft de plaats van een nummer, in cellen.
+ * knoppen; de cellen noemen hun coördinaat zelf. `at` geeft de plaats van een nummer op het bord, in cellen:
+ * midden op het hout (`woodMiddle`).
  */
-function axis(className: string, projections: Projections, at: (index: number, rim: number) => [x: number, y: number]): string {
+function axis(className: string, projections: Projections, at: (index: number, projection: BoardProjection) => [x: number, y: number]): string {
   const numbers = projections[0].cells.map((_, index) => {
     const style = placeStyle(projections, (projection) => {
-      const { x, y } = projection.project(...at(index, projection.rim));
+      const { x, y } = projection.project(...at(index, projection));
       return { x: (x / projection.width) * 100, y: (y / projection.height) * 100 };
     });
     return `<span style="${style}">${index + 1}</span>`;
@@ -144,9 +145,6 @@ function roomLabel(name: string, projections: Projections, row: number, col: num
   });
   return `<span class="room-name" style="${style}">${escapeHtml(breakableRoomName(name))}</span>`;
 }
-
-/** UI-AXIS: hoe ver een nummer van de speelvloer staat, als deel van de houten rand: het midden van het hout naast de muur. */
-const AXIS_AT = 0.55;
 
 /** UI-CROSS: het kruis over een doorgestreepte cel, in een vak dat met de cel meeschaalt. */
 const CROSS = '<svg class="cross" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M27 27L73 73M73 27L27 73"/></svg>';
@@ -266,8 +264,8 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
     '<div class="board-frame">',
     '<div class="board">',
     ...BOARD_VIEWS.map((view) => renderBoardDrawing(puzzle, view, blockedCells)),
-    axis("axis-cols", projections, (index, rim) => [index + 0.5, -rim * AXIS_AT]),
-    axis("axis-rows", projections, (index, rim) => [-rim * AXIS_AT, index + 0.5]),
+    axis("axis-cols", projections, (index, { rimBack }) => [index + 0.5, -woodMiddle(size, rimBack)]),
+    axis("axis-rows", projections, (index, { rim }) => [-woodMiddle(size, rim), index + 0.5]),
     ...cells,
     `<div class="room-names" aria-hidden="true">${roomNames.join("")}</div>`,
     "</div>",

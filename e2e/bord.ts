@@ -149,9 +149,12 @@ export async function cellsWithoutSquare(page: Page, side = 44): Promise<string[
 /** Een kleur als [rood, groen, blauw], elk 0 tot en met 255. */
 export type Rgb = [number, number, number];
 
-/** De pixels van het venster zoals ze nu op het scherm staan, met één pixel per CSS-pixel. */
-export async function screenPixels(page: Page): Promise<(point: Point) => Rgb> {
-  const shot = await page.screenshot({ scale: "css", animations: "disabled" });
+/**
+ * De pixels van het venster zoals ze nu op het scherm staan, met `perPixel` pixels per CSS-pixel. Is dat
+ * er meer dan één, dan moet de test zelf `deviceScaleFactor` op die waarde zetten.
+ */
+export async function screenPixels(page: Page, perPixel = 1): Promise<(point: Point) => Rgb> {
+  const shot = await page.screenshot({ scale: perPixel === 1 ? "css" : "device", animations: "disabled" });
   const { width, binary } = await page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
@@ -165,7 +168,7 @@ export async function screenPixels(page: Page): Promise<(point: Point) => Rgb> {
   }, shot.toString("base64"));
   const data = Buffer.from(binary, "base64");
   return ({ x, y }) => {
-    const at = (Math.floor(y) * width + Math.floor(x)) * 4;
+    const at = (Math.floor(y * perPixel) * width + Math.floor(x * perPixel)) * 4;
     return [data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0];
   };
 }

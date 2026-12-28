@@ -67,6 +67,14 @@ function floorQuad(projection: BoardProjection, x0: number, y0: number, x1: numb
 }
 
 /**
+ * UI-AXIS: het midden van het hout dat op een rand van `rim` cellen te zien is, tussen de lijn rond het
+ * plateau en de muur rond de speelvloer: hoe ver het van de speelvloer ligt, in cellen.
+ */
+export function woodMiddle(size: number, rim: number): number {
+  return (rim + ((WALL - OUTLINE) / 2) * (size / FLOOR)) / 2;
+}
+
+/**
  * De tekening van het bord in één beeld, als `<svg class="board-drawing view-…">`. Ze is
  * versiering voor een schermlezer (`aria-hidden`): wat ze toont, staat in de naam van de cellen
  * (UI-A11Y).
@@ -80,7 +88,7 @@ function floorQuad(projection: BoardProjection, x0: number, y0: number, x1: numb
 export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: readonly Cell[]): string {
   const { size } = puzzle;
   const projection = projectBoard(size, view.width);
-  const { cells, plateau, rim } = projection;
+  const { cells, plateau, rim, rimBack } = projection;
   // Eén ontwerpeenheid in cellen, en in pixels van de tekening in het midden van de vloer.
   const unit = size / FLOOR;
   const pixels = projection.project(size / 2, size / 2).scale * unit;
@@ -92,7 +100,7 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: rea
     return `<path class="room-color-${index % ROOM_PALETTE.length}" d="${quads.map(shape).join("")}"/>`;
   });
 
-  const trim = rim - TRIM * unit;
+  const [trim, trimBack] = [rim - TRIM * unit, rimBack - TRIM * unit];
 
   const hatch = blocked.flatMap(([row, col]) => {
     // Strepen op gelijke afstand onder 45 graden, van de boven- of rechterzijde naar de linker- of onderzijde.
@@ -126,7 +134,7 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: rea
     `<path class="plateau-shadow" d="${shape([plateau.top[0], plateau.top[1], plateau.front[2], plateau.front[3]])}"/>`,
     `<path class="plateau-front" ${stroke(OUTLINE)} d="${shape(plateau.front)}"/>`,
     `<path class="plateau-top" ${stroke(OUTLINE)} d="${shape(plateau.top)}"/>`,
-    `<path class="plateau-trim" ${stroke(LINE)} d="${shape(floorQuad(projection, -trim, -trim, size + trim, size + trim))}"/>`,
+    `<path class="plateau-trim" ${stroke(LINE)} d="${shape(floorQuad(projection, -trim, -trimBack, size + trim, size + trim))}"/>`,
     `<g class="floor">${floors.join("")}</g>`,
     `<path class="hatch" ${stroke(HATCH_WIDTH)} d="${hatch.join("")}"/>`,
     `<path class="lines" ${stroke(LINE)} d="${lines.join("")}"/>`,

@@ -1,9 +1,11 @@
 import { ROOM_NAMES } from "../src/model/names.js";
+import type { Puzzle } from "../src/model/puzzle.js";
 import { FOCUS_COLOR } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
+import { initialPlayState } from "../src/ui/play-state.js";
 import { breakableRoomName } from "../src/ui/room-name.js";
 import { WIDE_LAYOUT_MIN_WIDTH_PX } from "../src/ui/style.js";
-import { type Rgb, cellsWithoutSquare, checkClickAreas, colorDistance, drawnCell, hexToRgb, pointIn, screenPixels, showBoard } from "./bord.js";
+import { type Rgb, cellsWithoutSquare, checkClickAreas, colorDistance, drawnCell, hasFocusRing, hexToRgb, pointIn, screenPixels, showBoard } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
 
@@ -249,6 +251,74 @@ for (const width of [390, 1280]) {
   });
 }
 
+// --- UI-CHIP: niets bedekt de letters van een fiche ---------------------------------------------------
+
+/** De kamernamen die op een smal bord over twee regels lopen: de lastigste boven een fiche. */
+const LONG_NAMES = ROOM_NAMES.map((room) => room.name).filter((name) => breakableRoomName(name) !== name);
+/** Zes personen met fiches van één, twee en drie letters ("Mar", "Mau", "Mi", "W", "Lo" en "Lu"). */
+const CHIP_PERSONS: Puzzle["persons"] = (["Marieke", "Maud", "Milan", "Wouter", "Lotte", "Lucas"] as const).map((name, index) => ({
+  name,
+  gender: ["Marieke", "Maud", "Lotte"].includes(name) ? "v" : "m",
+  role: index === 0 ? "victim" : "suspect",
+  clues: [],
+}));
+
+// Met een bord van ongeveer 374, 422, 480, 485, 493, 586 en 640 pixels breed: beide camera's. Vanaf 480 is de
+// achterste rij het laagst ten opzichte van de letters.
+for (const width of [390, 900, 496, 1024, 1040, 1280, 700]) {
+  test(`UI-CHIP: op een scherm van ${width} breed staan de letters van elk fiche onder een kamernaam op twee regels vrij en binnen het fiche, ook in de achterste rij en met drie letters`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openTestPuzzle(page, "feest-6x6");
+    await page.evaluate(() => document.fonts.ready);
+    const problems: string[] = [];
+    for (const row of [0, 1]) {
+      for (let first = 0; first < LONG_NAMES.length; first += 5) {
+        // Zes kamers van één cel naast elkaar, met in elk een fiche; daaromheen één grote kamer.
+        const rooms = Array.from({ length: 6 }, (_, index) => LONG_NAMES[(first + index) % LONG_NAMES.length] ?? "");
+        const puzzle: Puzzle = {
+          ...golden("feest-6x6"),
+          persons: CHIP_PERSONS,
+          rooms: [...rooms.map((name, index) => ({ id: `k${index}`, name })), { id: "rest", name: "Zaal" }],
+          roomGrid: Array.from({ length: 6 }, (_, r) => rooms.map((_, index) => (r === row ? `k${index}` : "rest"))),
+          objects: [],
+        };
+        const placements = new Map(CHIP_PERSONS.map(({ name }, index): [string, [number, number]] => [name, [row, index]]));
+        const html = renderBoard(puzzle, { ...initialPlayState(), placements });
+        await page.locator(".board-section").evaluate((section, next) => { section.outerHTML = next; }, html);
+        await showBoard(page);
+
+        const chips = await page.locator(".board .chip").evaluateAll((elements) =>
+          elements.map((chip) => {
+            const range = document.createRange();
+            range.selectNodeContents(chip);
+            const text = range.getBoundingClientRect();
+            const { left, right, top, bottom, width, height } = chip.getBoundingClientRect();
+            const fontSize = Number.parseFloat(getComputedStyle(chip).fontSize);
+            // Een hoofdletter is 0,7 keer de lettergrootte hoog en staat ongeveer in het midden van het fiche.
+            const half = 0.35 * fontSize;
+            const middle = (top + bottom) / 2;
+            // Het fiche is een cirkel: op de hoogte van de boven- en onderkant van de letters is het smaller.
+            const chord = 2 * Math.sqrt(Math.max(0, (width / 2) ** 2 - half ** 2));
+            return { letters: chip.textContent, fontSize, round: Math.abs(width - height) < 0.5, spare: chord - text.width, clip: { x: left, y: middle - half - 1, width: right - left, height: 2 * half + 2 } };
+          }),
+        );
+        const names = page.locator(".room-names");
+        const withNames = await Promise.all(chips.map(({ clip }) => page.screenshot({ clip })));
+        await names.evaluate((element) => { element.style.visibility = "hidden"; });
+        const withoutNames = await Promise.all(chips.map(({ clip }) => page.screenshot({ clip })));
+        chips.forEach(({ letters, fontSize, round, spare }, index) => {
+          const at = `rij ${row + 1}, ${rooms[index]}, "${letters}" (${fontSize.toFixed(1)} pixels)`;
+          if (withNames[index]?.equals(withoutNames[index] ?? Buffer.alloc(0)) !== true) problems.push(`${at}: de kamernaam bedekt de letters`);
+          if (spare < 0) problems.push(`${at}: de letters steken ${(-spare).toFixed(1)} pixels buiten het fiche`);
+          if (!round) problems.push(`${at}: het fiche is niet rond`);
+          if (fontSize < 10) problems.push(`${at}: kleiner dan 10 pixels`);
+        });
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+}
+
 // --- UI-ROOM, UI-A11Y: niets bedekt een kamernaam ---------------------------------------------------
 
 /** Van elke kamernaam de pixels van zijn bordje, zonder de afgeronde hoek, als tekst; en de lichtste en donkerste pixel. */
@@ -397,6 +467,21 @@ for (const at of [[0, 0], [0, 5], [5, 0], [5, 5], [2, 2]] as Array<[number, numb
         expect(colorDistance(pixels({ x: edge.x - 2 * dx, y: edge.y - 2 * dy }), blue), `${where}: buiten de cel`).toBeGreaterThan(60);
       }
     }
+  });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`UI-A11Y: met een contrastthema (${colorScheme}) houdt het bord zijn eigen kleuren: de focusrand is blauw, en iconen en letters zijn donker op licht`, async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active", colorScheme });
+    await openTestPuzzle(page, "feest-6x6");
+    await cell(page, 0, 1).focus();
+    await page.keyboard.press("ArrowRight");
+    expect(await hasFocusRing(page, [0, 2])).toBe(true);
+    const colors = await page.locator(".board").evaluate((board) => ({
+      ...Object.fromEntries([".icon", ".axis span", ".room-name"].map((selector) => [selector, getComputedStyle(board.querySelector(selector) as Element).color])),
+      label: getComputedStyle(board.querySelector(".room-name") as Element).backgroundColor,
+    }));
+    expect(colors).toEqual({ ".icon": "rgb(43, 38, 34)", ".axis span": "rgb(43, 38, 34)", ".room-name": "rgb(43, 38, 34)", label: "rgb(252, 248, 239)" });
   });
 }
 
