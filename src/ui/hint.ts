@@ -1,28 +1,28 @@
 import type { ClueRef } from "../clues/failing-clues.js";
 import type { Cell, Difficulty, Puzzle } from "../model/puzzle.js";
-import { solve, type SolveStep } from "../solver/solve.js";
-import { cellKey } from "./board.js";
+import { cellCoordinate } from "./board.js";
 import { clueSentence } from "./clue-sentence.js";
+import type { Hint } from "./hint-choice.js";
 
 /*
- * De hint van het speelscherm (spec §9.4, UI-HINT, besluiten V84 en V86), als pure functies
+ * De tekst van de hint op het speelscherm (spec §9.4, UI-HINT, besluit V87), als pure functies
  * zonder DOM:
  *
  * - `hintK`: de `k` van de graad (D-3, D-6); een graad zonder `k` heeft geen hint.
- * - `hintSteps`: de stappenlog van de solver met die `k` vanaf de beginstand (L-1, L-8). Van het
- *   resultaat van de solver gebruikt de hint alleen deze log; de plaatsing van L-7 komt nooit
- *   op het scherm (G-4).
- * - `firstUnprocessedStep`: de eerste stap van de log die nog niet op het bord verwerkt is.
- * - `hintText`: de melding bij die stap, uit de teksttabel van UI-HINT.
+ * - `hintLevels`: hoeveel niveaus een hint heeft.
+ * - `hintText`: de melding bij een hint en een niveau, uit de teksttabel van UI-HINT.
  *
- * Deze code draait in de browser: ze importeert alleen uit src/ui/, src/model/, de
- * clue-predicaten en de solver (besluit V84), en gebruikt geen DOM en geen Node-module.
+ * Welke hint het is, kiest hint-choice.ts; welk niveau, en welke vorige hints nog gelden, houdt
+ * hint-series.ts bij.
+ *
+ * Deze code draait in de browser: ze importeert alleen uit src/ui/, src/model/ en de
+ * clue-predicaten, en gebruikt geen DOM en geen Node-module.
  */
 
-/** UI-HINT: de melding als elke stap van de stappenlog verwerkt is. */
+/** UI-HINT: de melding als er geen hint is. */
 export const NO_NEW_HINT = "Er is geen nieuwe hint.";
 
-/** UI-HINT: het begin van elke melding die een stap noemt. */
+/** UI-HINT: het begin van elke andere hint. */
 const HINT_PREFIX = "Hint: ";
 
 /**
@@ -47,43 +47,15 @@ export interface HintBoard {
   readonly crossed: ReadonlySet<string>;
 }
 
-/**
- * UI-HINT: de stappenlog van de solver met de `k` van de graad (`hintK`) vanaf de beginstand
- * (L-1, L-8). Een graad zonder `k` geeft een fout: zo'n puzzel heeft geen hint-knop.
- */
-export function hintSteps(puzzle: Puzzle): readonly SolveStep[] {
-  const k = hintK(puzzle.difficulty);
-  if (k === undefined) throw new Error(`een puzzel met graad ${JSON.stringify(puzzle.difficulty)} heeft geen hint`);
-  return solve(puzzle, k).steps;
+const LEVELS: Record<Hint["kind"], number> = { wrongPerson: 2, wrongCross: 2, allPlaced: 1, place: 3, narrow: 2, none: 1 };
+
+/** UI-HINT, "Niveaus": hoeveel niveaus deze hint heeft. */
+export function hintLevels({ kind }: Hint): number {
+  return LEVELS[kind];
 }
 
 /**
- * UI-HINT: is het paar `(person, cell)` verwerkt op het bord? Dat is zo als `person` niet op
- * `cell` staat en (1) `person` op een andere cel staat, (2) `cell` doorgestreept is, of (3) een
- * ander op `cell` staat, of in de rij of de kolom van `cell` (UI-DIM).
- */
-function isProcessed(board: HintBoard, person: string, [row, col]: Cell): boolean {
-  const own = board.placements.get(person);
-  if (own !== undefined) return own[0] !== row || own[1] !== col;
-  if (board.crossed.has(cellKey([row, col]))) return true;
-  for (const [other, [r, c]] of board.placements) {
-    if (other !== person && (r === row || c === col)) return true;
-  }
-  return false;
-}
-
-/**
- * UI-HINT: de eerste stap van `steps` die niet verwerkt is op het bord, of `undefined` als elke
- * stap verwerkt is. Een stap is verwerkt als elk paar van persoon en cel dat hij wegstreept
- * verwerkt is. Alleen de plaatsingen en de doorstrepingen tellen; `steps` en `board` blijven
- * zoals ze zijn.
- */
-export function firstUnprocessedStep(steps: readonly SolveStep[], board: HintBoard): SolveStep | undefined {
-  return steps.find((step) => !step.struck.every(({ person, cells }) => cells.every((cell) => isProcessed(board, person, cell))));
-}
-
-/**
- * UI-HINT: "de clue "{zin}" {plaats}": de zin volgens §4.3 (T-1), precies zoals in het dossier,
+ * UI-HINT: `de clue "{zin}" {plaats}`: de zin volgens §4.3 (T-1), precies zoals in het dossier,
  * en "bij {naam}" voor een clue van een persoon of "onder Algemeen" voor een globale clue
  * (UI-GLOBAL). Een clue die de puzzel niet heeft, geeft een fout.
  */
@@ -98,27 +70,58 @@ function cluePhrase(puzzle: Puzzle, ref: ClueRef): string {
   return `de clue "${clueSentence(clue, ref.person, puzzle)}" bij ${ref.person}`;
 }
 
+/** UI-HINT: `{bron}` bij nul tot en met drie clues, uit de tweede teksttabel. */
+function sourceText(puzzle: Puzzle, clues: readonly ClueRef[]): string {
+  const [first, second, third, ...rest] = clues.map((ref) => cluePhrase(puzzle, ref));
+  if (rest.length > 0) throw new Error(`een hint noemt hoogstens drie clues, maar deze heeft er ${clues.length}`);
+  if (first === undefined) return "in elke rij en elke kolom staat precies één persoon";
+  if (second === undefined) return `kijk naar ${first}`;
+  if (third === undefined) return `combineer ${first} met ${second}`;
+  return `combineer ${first}, ${second} en ${third}`;
+}
+
+/** UI-HINT: een lijst met vakken in leesvolgorde, per rij bij elkaar: "rij 1, kolom 2, 3 en 5; rij 4, kolom 6". */
+function cellList(cells: readonly Cell[]): string {
+  const columnsByRow = new Map<number, number[]>();
+  for (const [row, col] of cells) columnsByRow.set(row, [...(columnsByRow.get(row) ?? []), col + 1]);
+  return [...columnsByRow]
+    .map(([row, columns]) => {
+      const last = columns.at(-1);
+      const before = columns.slice(0, -1).join(", ");
+      return `rij ${row + 1}, kolom ${before === "" ? last : `${before} en ${last}`}`;
+    })
+    .join("; ");
+}
+
 /**
- * UI-HINT: de melding bij `step`, uit de teksttabel van UI-HINT; zonder stap "Er is geen nieuwe
- * hint.". Rij- en kolomnummers zijn 1-gebaseerd (UI-COORD). Een stap met meer dan drie clues of
- * zonder clue staat niet in de tabel en geeft een fout: met de `k` van `hintK` komt die niet
- * voor.
+ * UI-HINT: de melding bij `hint` op niveau `level`, uit de teksttabel van UI-HINT. Rij- en
+ * kolomnummers zijn 1-gebaseerd (UI-COORD). Een niveau dat de hint niet heeft, geeft een fout.
  */
-export function hintText(puzzle: Puzzle, step: SolveStep | undefined): string {
-  if (step === undefined) return NO_NEW_HINT;
-  switch (step.kind) {
-    case "row":
-      return `${HINT_PREFIX}in rij ${step.index + 1} staat precies één persoon.`;
-    case "column":
-      return `${HINT_PREFIX}in kolom ${step.index + 1} staat precies één persoon.`;
-    case "clues": {
-      const [first, second, third, ...rest] = step.clues.map((ref) => cluePhrase(puzzle, ref));
-      if (first === undefined || rest.length > 0) {
-        throw new Error(`een hint noemt één, twee of drie clues, maar deze stap heeft er ${step.clues.length}`);
+export function hintText(puzzle: Puzzle, hint: Hint, level: number): string {
+  if (!Number.isInteger(level) || level < 1 || level > hintLevels(hint)) throw new Error(`deze hint heeft geen niveau ${level}`);
+  switch (hint.kind) {
+    case "none":
+      return NO_NEW_HINT;
+    case "allPlaced":
+      return `${HINT_PREFIX}iedereen staat goed. Klik op "Controleer oplossing".`;
+    case "wrongPerson":
+      return `${HINT_PREFIX}${level === 1 ? "er staat iemand" : `${hint.person} staat`} op een verkeerd vak.`;
+    case "wrongCross":
+      return level === 1
+        ? `${HINT_PREFIX}op een doorgestreept vak staat toch iemand.`
+        : `${HINT_PREFIX}haal de doorstreping op ${cellCoordinate(hint.cell)} weg. Daar staat iemand.`;
+    case "place":
+    case "narrow": {
+      const { person, remaining, struck } = hint;
+      const start = `${HINT_PREFIX}${sourceText(puzzle, hint.clues)}. Daarmee${hint.usesPrevious ? " en met de vorige hints" : ""}`;
+      if (hint.kind === "place") {
+        const [cell] = remaining;
+        if (cell === undefined) throw new Error("een plaatshint noemt precies één cel");
+        const where = ["", ` ${person} stond in rij ${cell[0] + 1}.`, ` ${person} stond op ${cellCoordinate(cell)}.`];
+        return `${start} weet je waar ${person} stond.${where[level - 1]}`;
       }
-      if (second === undefined) return `${HINT_PREFIX}kijk naar ${first}.`;
-      if (third === undefined) return `${HINT_PREFIX}combineer ${first} met ${second}.`;
-      return `${HINT_PREFIX}combineer ${first}, ${second} en ${third}.`;
+      const which = remaining.length <= struck.length ? `Dat zijn: ${cellList(remaining)}` : `Deze vakken vallen af: ${cellList(struck)}`;
+      return `${start} kan ${person} nog op ${remaining.length} vakken staan.${level === 1 ? "" : ` ${which}.`}`;
     }
   }
 }

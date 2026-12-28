@@ -4,7 +4,8 @@ import type { Solution } from "../model/solution.js";
 import { renderBoard } from "./board.js";
 import { arrowTarget } from "./board-keys.js";
 import { renderDossier } from "./dossier.js";
-import { hintSteps, isHint } from "./hint.js";
+import { isHint } from "./hint.js";
+import { prepareHint, type HintSource } from "./hint-choice.js";
 import {
   MESSAGE_DURATION_MS,
   askHint,
@@ -41,10 +42,10 @@ import { restoreProgress, serializeProgress } from "./saved-progress.js";
  * de pagina de voortgang weg, en bij het openen leest ze haar terug (saved-progress.ts). Werkt
  * de opslag niet, dan is de puzzel gewoon speelbaar. Er gaat niets naar een server.
  *
- * "Geef een hint" (UI-HINT) zet de denkstappen van de solver, met de `k` van de graad, op de
- * puzzel van de pagina, één keer per pagina en pas bij de eerste klik (`hintSteps`); de build
- * zet er niets voor op de pagina (G-4, besluiten V84 en V86). Een hint verdwijnt niet vanzelf:
- * er loopt geen timer.
+ * "Geef een hint" (UI-HINT) kiest de hint met de denkstappen van de solver uit de puzzel van de
+ * pagina. De voorbereiding gebeurt één keer per pagina en pas bij de eerste klik (`prepareHint`);
+ * de build zet er niets voor op de pagina (G-4, besluit V87). Een hint verdwijnt niet vanzelf: er
+ * loopt geen timer.
  *
  * "Controleer oplossing" (UI-CHECK) controleert de plaatsing met de clue-predicaten en de
  * puzzel van de pagina (`checkSolution`). De oplossing gebruikt alleen "Toon oplossing (alleen
@@ -173,8 +174,8 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
   /** De timer die de zichtbare melding weghaalt; `undefined` als er geen loopt. */
   let messageTimer: number | undefined;
 
-  /** UI-HINT: de stappenlog van de hint, berekend bij de eerste vraag om een hint. */
-  let steps: ReturnType<typeof hintSteps> | undefined;
+  /** UI-HINT: wat de hint van deze puzzel nodig heeft, berekend bij de eerste vraag om een hint. */
+  let hintSource: HintSource | undefined;
 
   /**
    * UI-MESSAGE: zet de melding van de toestand zichtbaar in de statusregio. Staat er een
@@ -264,8 +265,8 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
     if (target.closest(".give-hint") !== null) {
       // UI-HINT: "Geef een hint"; op een vergrendeld bord doet de knop niets (UI-LOCK).
       if (state.solved) return;
-      steps ??= hintSteps(puzzle);
-      update(askHint(puzzle, state, steps));
+      hintSource ??= prepareHint(puzzle);
+      update(askHint(puzzle, state, hintSource));
       return;
     }
     if (solution !== undefined && target.closest(".show-solution") !== null) {
