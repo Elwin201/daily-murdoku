@@ -66,15 +66,12 @@ export function prepareConsequence(puzzle: Puzzle): Consequence {
     board.reset(cells);
 
     /*
-     * Versnelling: van de denkstappen met clues uit de keuze zet deze functie alleen die met
-     * één clue en die met de hele keuze. Zelfde uitkomst: een plaatsing die een cel steunt in
-     * de denkstap met de hele keuze, steunt haar ook in de denkstap met een deel ervan, want
-     * daar zijn minder clues waar te maken en geldt R-PLACE tussen minder genoemde personen
-     * (L-3, L-4). Streept de hele keuze niets meer weg, dan een deel ervan dus ook niet, en de
-     * volgorde maakt niet uit (L-6). De denkstappen met één clue zijn daarom niet nodig, maar
-     * wel goedkoop: ze maken de stand klein voordat de hele keuze aan de beurt is.
+     * Versnelling: van de denkstappen met clues uit de keuze zet deze functie alleen die met de
+     * hele keuze. Zelfde uitkomst: een plaatsing die een cel steunt in de denkstap met de hele
+     * keuze, steunt haar ook in de denkstap met een deel ervan, want daar zijn minder clues waar te
+     * maken en geldt R-PLACE tussen minder genoemde personen (L-3, L-4). Streept de hele keuze niets
+     * meer weg, dan een deel ervan dus ook niet, en de volgorde maakt niet uit (L-6).
      */
-    const combinations = chosen.length > 1 ? [...chosen.map((clue) => [clue]), chosen] : chosen.map((clue) => [clue]);
     const nextStrikes = (): Strikes | undefined => {
       for (const kind of ["row", "column"] as const) {
         for (let index = 0; index < board.size; index++) {
@@ -84,13 +81,7 @@ export function prepareConsequence(puzzle: Puzzle): Consequence {
           }
         }
       }
-      for (const combination of combinations) {
-        const strikes = clueSteps.strikes(combination);
-        if (strikes !== undefined) {
-          return strikes;
-        }
-      }
-      return undefined;
+      return chosen.length > 0 ? clueSteps.strikes(chosen) : undefined;
     };
     for (let strikes = nextStrikes(); strikes !== undefined; strikes = nextStrikes()) {
       board.apply(strikes);

@@ -69,10 +69,10 @@ type State = Cell[][];
 
 const without = <T>(items: readonly T[], index: number): T[] => items.filter((_, other) => other !== index);
 
-/** De cellen van `state` die ook in elke stand van `parts` staan, per persoon. */
-function intersection(state: State, parts: readonly State[]): State {
-  return state.map((cells, person) =>
-    cells.filter(([r, c]) => parts.every((part) => at(part, person).some(([row, col]) => row === r && col === c))),
+/** Per persoon de cellen die in elke stand van `parts` staan. */
+function intersection([first = [], ...rest]: readonly State[]): State {
+  return first.map((cells, person) =>
+    cells.filter(([r, c]) => rest.every((part) => at(part, person).some(([row, col]) => row === r && col === c))),
   );
 }
 
@@ -165,7 +165,7 @@ export function prepareHint(puzzle: Puzzle): HintSource {
          * is een deel van dat van elk deel van de keuze, dus vallen die cellen toch al weg.
          */
         const parts = choice.map((_, index) => smaller.get(String(without(choice, index))) ?? state);
-        return { choice, after: consequence(intersection(state, parts), refsOf(choice)) };
+        return { choice, after: consequence(parts.length === 0 ? state : intersection(parts), refsOf(choice)) };
       });
       smaller = new Map(results.map(({ choice, after }) => [String(choice), after]));
 
