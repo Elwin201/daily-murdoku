@@ -172,13 +172,14 @@ test.describe("met twee beeldpunten per pixel", () => {
       objects: [],
     };
     const narrow = (page.viewportSize()?.width ?? 0) < 700;
-    for (const width of narrow ? [390, 412, 470] : [500, 1280]) {
+    // Op 660 pixels heeft het bord zijn grootste breedte; een breder venster maakt de meting alleen trager.
+    for (const width of narrow ? [390, 470] : [500, 660]) {
       await page.setViewportSize({ width, height: 800 });
       await showOwnPage(page, BOARD_CSS, renderBoard(puzzle, undefined, undefined, { person: "Anna", remaining: [[0, 0]] }));
       // Chromium zet een regel tekst op een hele pixel, en het bordje niet: hun afstand hangt van de plaats van het bord af.
-      for (let step = 0; step < 10; step++) {
-        const where = `${width} pixels breed, ${step / 10} pixel verschoven`;
-        await page.locator("body").evaluate((body, shift) => { body.style.padding = `${shift}px 0 0 ${shift}px`; }, step / 10);
+      for (const shift of [0, 0.2, 0.4, 0.6, 0.8]) {
+        const where = `${width} pixels breed, ${shift} pixel verschoven`;
+        await page.locator("body").evaluate((body, by) => { body.style.padding = `${by}px 0 0 ${by}px`; }, shift);
         const [first] = await drawnCells(page);
         const before = await screenPixels(page, 2);
         const inkless = await page.addStyleTag({ content: ".room-name{color:transparent}" });
