@@ -9,4 +9,5 @@ coverage/
 public/
 test-results/
 playwright-report/
+/screenshots/
 property-report*.json

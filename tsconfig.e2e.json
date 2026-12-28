@@ -7,5 +7,5 @@
     "noEmit": true,
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["e2e/**/*.ts", "e2e-productie/**/*.ts", "playwright.config.ts", "playwright.productie.config.ts"]
+  "include": ["e2e/**/*.ts", "e2e-productie/**/*.ts", "e2e-screenshots/**/*.ts", "playwright.config.ts", "playwright.productie.config.ts", "playwright.screenshots.config.ts"]
 }
