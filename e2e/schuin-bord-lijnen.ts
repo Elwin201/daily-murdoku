@@ -144,9 +144,15 @@ const luminance = ([r, g, b]: [number, number, number]): number => 0.2126 * r + 
 /** De helderheid van de inkt van de muren (#2B2622). */
 const INK_LUMINANCE = luminance([0x2b, 0x26, 0x22]);
 
-/** Leest van elk meetpunt het midden en de breedte van de strook in de pixels van het scherm. */
+/**
+ * Leest van elk meetpunt het midden en de breedte van de strook in de pixels van het scherm. Het vloerpatroon is
+ * dan even weg: de meting vergelijkt met een vloer van één kleur, en een tegel of stip naast de lijn
+ * verschuift het midden. Dat de lijn ook op elk patroon te zien is, meet vloerpatronen.spec.ts.
+ */
 export async function readLines(page: Page, samples: readonly LineSample[], reach = 6): Promise<LineReading[]> {
+  const plain = await page.addStyleTag({ content: ".floor-patterns{visibility:hidden}" });
   const pixels = await screenPixels(page);
+  await plain.evaluate((style) => (style as Element).remove());
   return samples
     .filter((sample) => sample.skip === null)
     .map((sample) => {

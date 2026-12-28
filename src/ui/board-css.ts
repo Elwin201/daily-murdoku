@@ -1,4 +1,4 @@
-import { ROOM_PALETTE } from "./board-drawing.js";
+import { PATTERN_PALETTE, ROOM_PALETTE } from "./board-drawing.js";
 import { WIDE_BOARD_MIN_WIDTH } from "./board-projection.js";
 import { CARD, INK } from "./style.js";
 
@@ -25,9 +25,10 @@ const CROSS_COLOR = "#8F2C26";
 
 /**
  * UI-A11Y: de kleur van de focusrand, op het bord en op de rest van de pagina. Hij verschilt
- * van de inkt van de muren, zodat de rand ook langs een muur en op een gedimde cel opvalt.
+ * van de inkt van de muren, zodat de rand ook langs een muur opvalt, en hij
+ * heeft minstens 3 : 1 met elke vloer: met de kleur en met het patroon, ook in een gedimde cel.
  */
-export const FOCUS_COLOR = "#1A56B8";
+export const FOCUS_COLOR = "#144393";
 
 /** UI-A11Y: de dikte van de focusrand, in CSS-pixels. */
 export const FOCUS_WIDTH_PX = 3;
@@ -58,12 +59,15 @@ export const BOARD_CSS: string = [
   ".board-drawing{display:block;width:100%;height:auto;overflow:visible;stroke-linejoin:round}",
   ".view-wide{display:none}",
   `.cell,.axis span,.room-name{${place("n")}}`,
-  // De tekening: hout, vloer, arcering, lijnen en muren.
+  // De tekening: hout, vloer, vloerpatroon, arcering, lijnen en muren.
   `.plateau-shadow{fill:${INK};opacity:.28;filter:blur(9px);transform:translate(6px,14px)}`,
   `.plateau-front{fill:#9B724A;stroke:${INK}}`,
   `.plateau-top{fill:${WOOD};stroke:${INK}}`,
   ".plateau-trim{fill:none;stroke:#B98D5C}",
   ...ROOM_PALETTE.map((color, index) => `.room-color-${index}{fill:${color}}`),
+  // UI-ROOM: het patroon van een vloer bestaat uit lijnen of uit gevulde vormen, in de toon bij de kamerkleur.
+  ...PATTERN_PALETTE.map((tone, index) => `.pattern-tone-${index}{fill:none;stroke:${tone}}.pattern-tone-${index}.filled{fill:${tone};stroke:none}`),
+  ".floor-patterns{fill-rule:evenodd;stroke-linecap:round}",
   `.hatch{fill:none;stroke:${INK};opacity:.32}`,
   ".lines{fill:none;stroke:#6B5A48;opacity:.6}",
   `.walls{fill:${INK}}`,

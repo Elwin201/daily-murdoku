@@ -12,7 +12,7 @@ import { SOFT_HYPHEN, breakableRoomName } from "./room-name.js";
 /*
  * De plattegrond (spec §9.2): het schuine bord als HTML, met de nummers op de rand en de legenda.
  *
- * `.board` heeft van achter naar voor: de tekening van plateau, vloer, arcering, lijnen en muren
+ * `.board` heeft van achter naar voor: de tekening van plateau, vloer met patroon, arcering, lijnen en muren
  * (board-drawing.ts, in twee beelden), de nummers, een knop per cel en de kamernamen. Een knop is
  * met `clip-path` uitgesneden in de vorm van haar cel, uit hetzelfde rekenmodel als de tekening:
  * klikvlak en getekende cel vallen samen (UI-VIEW). De stijl staat in board-css.ts.
