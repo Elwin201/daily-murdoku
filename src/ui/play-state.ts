@@ -1,10 +1,11 @@
 import { isObjectType, isOccupiable } from "../model/catalog.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
-import type { SolveStep } from "../solver/solve.js";
 import { cellCoordinate, cellKey } from "./board.js";
 import { checkPlacement } from "./check-placement.js";
-import { firstUnprocessedStep, hintText, isHint } from "./hint.js";
+import { hintText, isHint } from "./hint.js";
+import type { BoardItem, HintSource } from "./hint-choice.js";
+import { afterBoardChange, nextHint, NO_HINTS, type HintSeries } from "./hint-series.js";
 
 /*
  * De speltoestand van het speelscherm (spec §9.4): wie gekozen is, wie waar staat, welke cellen
@@ -33,8 +34,8 @@ import { firstUnprocessedStep, hintText, isHint } from "./hint.js";
  * de browser en leest ze bij het openen terug (UI-SAVE, saved-progress.ts).
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/ (en via de
- * controle uit de clue-predicaten, en voor de hint het type van een stap van de solver), en
- * gebruikt geen DOM en geen Node-module.
+ * controle uit de clue-predicaten, en via de hint uit de solver), en gebruikt geen DOM en geen
+ * Node-module.
  */
 
 export interface PlayState {
@@ -58,6 +59,8 @@ export interface PlayState {
    * dan `message` en blijft dat (UI-MESSAGE, besluit V73), en niemand is gekozen (besluit V74).
    */
   readonly solved: boolean;
+  /** UI-HINT: de getoonde hint met zijn niveau, en de vorige hints. Ze worden niet bewaard (UI-SAVE). */
+  readonly hints: HintSeries;
 }
 
 /** UI-BLOCKED-CLICK: de melding bij een klik op een cel met een blokkerend object. */
@@ -82,10 +85,11 @@ export const MESSAGE_DURATION_MS = 5000;
 
 /**
  * De toestand bij het openen van de pagina: niemand gekozen, niemand op het bord, niets
- * doorgestreept, niets afgevinkt, geen melding en geen aankondiging, en niet opgelost.
+ * doorgestreept, niets afgevinkt, geen melding en geen aankondiging, niet opgelost en geen
+ * vorige hints.
  */
 export function initialPlayState(): PlayState {
-  return { selected: null, placements: new Map(), crossed: new Set(), ticked: new Set(), message: null, announcement: null, solved: false };
+  return { selected: null, placements: new Map(), crossed: new Set(), ticked: new Set(), message: null, announcement: null, solved: false, hints: NO_HINTS };
 }
 
 
@@ -145,6 +149,9 @@ export function togglePerson(puzzle: Puzzle, state: PlayState, name: string): Pl
  *
  * De vinkjes bij de clues blijven bij elke klik staan (UI-TICK).
  *
+ * UI-HINT: verandert het bord, dan begint de volgende hint op niveau 1. `hints` onthoudt wat er van
+ * het bord verdween, want daarvan hangt af of de vorige hints nog gelden (`afterBoardChange`).
+ *
  * UI-LOCK: op een vergrendeld bord doet een klik op een cel niets, ook geen melding bij een
  * blokkerend object (UI-BLOCKED-CLICK, besluit V73): dezelfde toestand komt terug.
  *
@@ -167,26 +174,34 @@ export function clickCell(puzzle: Puzzle, state: PlayState, cell: Cell): PlaySta
   const crossed = new Set(state.crossed);
   const key = cellKey(cell);
   if (state.selected !== null) {
+    const removed: BoardItem[] = [];
+    const own = placements.get(state.selected);
+    if (own !== undefined) removed.push({ person: state.selected, cell: own });
     let announcement = `${state.selected} staat op ${coordinate}.`;
     if (occupant !== undefined && occupant !== state.selected) {
       placements.delete(occupant);
+      removed.push({ person: occupant, cell });
       announcement += ` ${occupant} is van het bord gehaald.`;
     }
     placements.set(state.selected, [row, col]);
     // UI-PLACE: een doorstreping op de cel verdwijnt.
-    crossed.delete(key);
-    return { ...state, selected: null, placements, crossed, message: null, announcement };
+    if (crossed.delete(key)) removed.push({ person: null, cell });
+    // Wie op zijn eigen cel wordt gezet, verandert het bord niet.
+    const hints = occupant === state.selected ? state.hints : afterBoardChange(state.hints, removed);
+    return { ...state, selected: null, placements, crossed, message: null, announcement, hints };
   }
   if (occupant !== undefined) {
     placements.delete(occupant);
-    return { ...state, selected: occupant, placements, message: null, announcement: `${occupant} is opgepakt van ${coordinate}.` };
+    const hints = afterBoardChange(state.hints, [{ person: occupant, cell }]);
+    return { ...state, selected: occupant, placements, message: null, announcement: `${occupant} is opgepakt van ${coordinate}.`, hints };
   }
   // UI-CROSS: een vrije cel, en niemand gekozen.
   if (crossed.delete(key)) {
-    return { ...state, crossed, message: null, announcement: `${coordinate} is niet meer doorgestreept.` };
+    const hints = afterBoardChange(state.hints, [{ person: null, cell }]);
+    return { ...state, crossed, message: null, announcement: `${coordinate} is niet meer doorgestreept.`, hints };
   }
   crossed.add(key);
-  return { ...state, crossed, message: null, announcement: `${coordinate} is doorgestreept.` };
+  return { ...state, crossed, message: null, announcement: `${coordinate} is doorgestreept.`, hints: afterBoardChange(state.hints, []) };
 }
 
 /**
@@ -215,19 +230,16 @@ export function tickClue(puzzle: Puzzle, state: PlayState, person: string | null
 
 /**
  * UI-CLEAR: "Wis het bord": alle personen, alle doorstrepingen, de keuze en de melding zijn
- * weg. De vinkjes bij de clues blijven staan. Het wissen wordt alleen aangekondigd (UI-KEYS).
+ * weg. De vinkjes bij de clues blijven staan. Het wissen wordt alleen aangekondigd (UI-KEYS). De
+ * hints beginnen opnieuw, ook als het bord al leeg was (UI-HINT, "Reeks").
  * UI-LOCK: op een vergrendeld bord doet wissen niets: dezelfde toestand komt terug.
  */
 export function clearBoard(state: PlayState): PlayState {
   if (state.solved) return state;
   return {
-    selected: null,
-    placements: new Map(),
-    crossed: new Set(),
+    ...initialPlayState(),
     ticked: state.ticked,
-    message: null,
     announcement: ANNOUNCEMENT_BOARD_CLEARED,
-    solved: false,
   };
 }
 
@@ -243,16 +255,16 @@ export function dismissMessage(state: PlayState): PlayState {
 }
 
 /**
- * UI-HINT: "Geef een hint": de hint bij de eerste stap van `steps` (de stappenlog van
- * `hintSteps`) die nog niet op het bord verwerkt is, als melding (UI-MESSAGE). Net als bij de
- * controle komt er geen aankondiging bij: de statusregio is zelf een live-regio. De keuze, de
- * plaatsingen, de doorstrepingen en de vinkjes blijven; de hint hangt alleen af van de
- * plaatsingen en de doorstrepingen. UI-LOCK: op een vergrendeld bord doet de knop niets:
+ * UI-HINT: "Geef een hint": het volgende niveau van de getoonde hint, of een nieuwe hint, als
+ * melding (UI-MESSAGE). `source` is `prepareHint(puzzle)`. Net als bij de controle komt er geen
+ * aankondiging bij: de statusregio is zelf een live-regio. De keuze, de plaatsingen, de
+ * doorstrepingen en de vinkjes blijven. UI-LOCK: op een vergrendeld bord doet de knop niets:
  * dezelfde toestand komt terug, met "Opgelost. …" er nog in.
  */
-export function askHint(puzzle: Puzzle, state: PlayState, steps: readonly SolveStep[]): PlayState {
+export function askHint(puzzle: Puzzle, state: PlayState, source: HintSource): PlayState {
   if (state.solved) return state;
-  return { ...state, message: hintText(puzzle, firstUnprocessedStep(steps, state)), announcement: null };
+  const hints = nextHint(state.hints, state, source);
+  return { ...state, message: hintText(puzzle, hints.shown.hint, hints.shown.level), announcement: null, hints };
 }
 
 /**
@@ -277,7 +289,7 @@ export function checkSolution(puzzle: Puzzle, state: PlayState): PlayState {
  * uit de oplossing te staan, zoals bij plaatsen met UI-PLACE: een doorstreping op zo'n cel
  * verdwijnt. Daarna is niemand gekozen, en net als een plaatsing wordt het alleen aangekondigd.
  * Wie er stond of gekozen was, doet er niet toe. De andere doorstrepingen en de vinkjes van
- * `state` blijven staan. Mist de oplossing een persoon van de puzzel, dan geeft de functie een
+ * `state` blijven staan, en de hints beginnen opnieuw (UI-HINT, "Reeks"). Mist de oplossing een persoon van de puzzel, dan geeft de functie een
  * fout. UI-LOCK noemt deze knop niet: hij werkt ook op een vergrendeld bord, dat vergrendeld
  * blijft en "Opgelost. …" houdt (UI-MESSAGE, besluit V73).
  */
@@ -302,12 +314,13 @@ export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solutio
     message: state.solved ? state.message : null,
     announcement: ANNOUNCEMENT_SOLUTION_SHOWN,
     solved: state.solved,
+    hints: NO_HINTS,
   };
 }
 
 /**
  * UI-RESTART: "Begin opnieuw (alleen preview)": alle personen, doorstrepingen en vinkjes, de
- * keuze, de melding en de vergrendeling zijn weg (besluit V61). Wat er stond doet er niet toe:
+ * keuze, de melding, de vorige hints en de vergrendeling zijn weg (besluit V61). Wat er stond doet er niet toe:
  * het werkt ook op een vergrendeld bord (UI-LOCK), en alleen deze stap haalt "Opgelost. …" weg
  * (UI-MESSAGE, besluit V73). Net als wissen wordt het alleen aangekondigd. De pagina wist
  * daarbij ook de bewaarde gegevens van de puzzel (UI-SAVE, play.ts).
