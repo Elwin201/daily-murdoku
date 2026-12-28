@@ -87,7 +87,7 @@ function statusOf(html: string, name: string): string {
 
 /** De waarde van `aria-pressed` op de knop van een persoon; faalt als de kaart niet precies één knop heeft. */
 function pressedOf(html: string, name: string): string {
-  const found = [...cardOf(html, name).matchAll(/<button type="button" class="person-select" aria-pressed="([^"]*)">/g)];
+  const found = [...cardOf(html, name).matchAll(/<button type="button" class="person-select" aria-pressed="([^"]*)" /g)];
   assert.equal(found.length, 1, `verwacht precies één knop op de kaart van ${name}`);
   assert.equal(cardOf(html, name).match(/<button\b/g)?.length, 1, `de kaart van ${name} heeft meer dan één knop`);
   return found[0]?.[1] ?? "";
@@ -229,7 +229,7 @@ test("UI-CHIP: op het bord heeft het fiche van het slachtoffer de slachtofferkle
   assert.deepEqual(chips(cellAt(html, [0, 3]).content), [{ name: "Koen", label: "K", victim: false }]);
 });
 
-test("UI-CHIP: het fiche op het bord toont hetzelfde beginstuk als in het dossier: Lotte en Lucas zijn Lo en Lu", () => {
+test("UI-CHIP: het fiche op het bord toont het beginstuk van de naam: Lotte en Lucas zijn Lo en Lu; het dossier toont geen fiche", () => {
   const puzzle = golden("landhuis-6x6");
   let state = place(puzzle, initialPlayState(), "Lotte", [0, 0]);
   state = place(puzzle, state, "Lucas", [5, 5]);
@@ -237,9 +237,7 @@ test("UI-CHIP: het fiche op het bord toont hetzelfde beginstuk als in het dossie
   // Lotte is in landhuis-6x6 het slachtoffer.
   assert.deepEqual(chips(cellAt(html, [0, 0]).content), [{ name: "Lotte", label: "Lo", victim: true }]);
   assert.deepEqual(chips(cellAt(html, [5, 5]).content), [{ name: "Lucas", label: "Lu", victim: false }]);
-  const inDossier = new Map(chips(renderDossier(puzzle)).map((chip) => [chip.name, chip.label]));
-  assert.equal(inDossier.get("Lotte"), "Lo");
-  assert.equal(inDossier.get("Lucas"), "Lu");
+  assert.deepEqual(chips(renderDossier(puzzle, state)), []);
 });
 
 test("UI-BOARD: staan alle zes personen op het bord, dan heeft het bord zes fiches, elk op zijn eigen cel", () => {
@@ -458,16 +456,14 @@ test("UI-DOSSIER: zonder toestand en met de begintoestand is het dossier hetzelf
   }
 });
 
-test('UI-SELECT: elke kaart heeft één knop met het fiche erin, en zonder keuze heeft elke knop aria-pressed="false"', () => {
+test('UI-SELECT: elke kaart heeft één knop met het portret erin, en zonder keuze heeft elke knop aria-pressed="false"', () => {
   const html = renderDossier(golden("feest-6x6"));
   for (const name of FEEST_NAMES) {
     assert.equal(pressedOf(html, name), "false");
-    // Het fiche in de knop geeft de knop zijn toegankelijke naam: de volledige naam (UI-CHIP).
-    const button = cardOf(html, name).match(/<button type="button" class="person-select"[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? "";
-    assert.deepEqual(
-      chips(button).map((chip) => chip.name),
-      [name],
-    );
+    // De toegankelijke naam van de knop is de volledige naam (UI-PORTRAIT); in de knop staat alleen de tekening.
+    const [, attributes = "", content = ""] = cardOf(html, name).match(/<button type="button" class="person-select"([^>]*)>([\s\S]*?)<\/button>/) ?? [];
+    assert.equal(/ aria-label="([^"]*)"/.exec(attributes)?.[1], name);
+    assert.equal(content.match(/<svg class="portrait" aria-hidden="true"/g)?.length, 1);
   }
 });
 
@@ -507,7 +503,7 @@ test('UI-DOSSIER: na verplaatsen toont de status de nieuwe cel, en na oppakken w
   assert.equal(pressedOf(renderDossier(puzzle, pickedUp), "Femke"), "true");
 });
 
-test("UI-DOSSIER: de toestand verandert alleen de knop en de status: naam, rol, geslacht en clues blijven gelijk", () => {
+test("UI-DOSSIER: de toestand verandert alleen de knop en de status: portret, naam, rol, geslacht en clues blijven gelijk (UI-PORTRAIT)", () => {
   const puzzle = golden("feest-6x6");
   const state = togglePerson(puzzle, place(puzzle, initialPlayState(), "Femke", [1, 1]), "Koen");
   const strip = (html: string): string =>

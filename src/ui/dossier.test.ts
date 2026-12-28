@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { parsePuzzle, type Puzzle } from "../model/puzzle.js";
 import { generate } from "../publish/generate.js";
-import { chipLabels } from "./chip.js";
 import { ClueSentenceError, clueSentence } from "./clue-sentence.js";
 import { renderDossier } from "./dossier.js";
+import { renderPortraits } from "./portrait.js";
 
 /*
- * Het dossier (spec §9.3: UI-DOSSIER, UI-GLOBAL, UI-CHIP en UI-CLUE-ERROR). De verwachte
+ * Het dossier (spec §9.3: UI-DOSSIER, UI-GLOBAL, UI-PORTRAIT en UI-CLUE-ERROR). De verwachte
  * zinnen zijn uitgeschreven uit de vertaaltabel (§4.3) en de story (#65), niet uit de code.
  * De puzzels met een fout staan hier in de test: het zijn geen golden fixtures (UI-PREVIEW).
  */
@@ -56,10 +56,10 @@ function parseHtml(html: string): Node {
   const addText = (text: string): void => {
     for (const open of stack) open.parts.push(text);
   };
-  for (const match of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w:-]+(?:="[^"<>]*")?)*)\s*>/g)) {
+  for (const match of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w:-]+(?:="[^"<>]*")?)*)\s*(\/?)>/g)) {
     addText(html.slice(last, match.index));
     last = match.index + match[0].length;
-    const [, closing, tag = "", rawAttrs = ""] = match;
+    const [, closing, tag = "", rawAttrs = "", selfClosing] = match;
     if (closing === "/") {
       const open = stack.pop();
       assert.ok(open !== undefined && stack.length > 0, `</${tag}> zonder open tag`);
@@ -73,8 +73,8 @@ function parseHtml(html: string): Node {
     }
     const node: Node = { tag, attrs, classes: (attrs.class ?? "").split(/\s+/).filter(Boolean), children: [], text: "" };
     stack.at(-1)?.node.children.push(node);
-    // Een `input` heeft geen inhoud en geen sluittag.
-    if (tag === "input") continue;
+    // Een `input` en een vorm in een tekening (`<path …/>`) hebben geen inhoud en geen sluittag.
+    if (tag === "input" || selfClosing === "/") continue;
     stack.push({ node, parts: [] });
   }
   addText(html.slice(last));
@@ -157,11 +157,11 @@ test('UI-DOSSIER: de kaart van Koen toont "Verdachte", "man" en "Nog niet geplaa
   assert.equal(one(card, "person-status").text, "Nog niet geplaatst");
 });
 
-test("UI-DOSSIER: elke kaart toont fiche, naam, rol, geslacht en status, elk precies één keer", () => {
+test("UI-DOSSIER: elke kaart toont portret, naam, rol, geslacht en status, elk precies één keer", () => {
   const all = cards(renderDossier(golden("landhuis-6x6")));
   assert.equal(all.length, 6);
   for (const card of all) {
-    for (const className of ["chip", "person-name", "person-role", "person-gender", "person-status"]) {
+    for (const className of ["portrait", "person-name", "person-role", "person-gender", "person-status"]) {
       assert.equal(withClass(card, className).length, 1, `${card.attrs["data-person"]}: .${className}`);
     }
   }
@@ -276,13 +276,24 @@ for (const fixture of ["atelier-6x6", "tuinhuis-4x4"]) {
 }
 
 // ---------------------------------------------------------------------------
-// UI-CHIP
+// UI-PORTRAIT
 // ---------------------------------------------------------------------------
 
-test("UI-CHIP: in feest-6x6 heeft het fiche van Eva de slachtofferkleur en dat van geen enkele verdachte", () => {
-  const html = renderDossier(golden("feest-6x6"));
+/** Staat het portret op deze kaart in de lijst van het slachtoffer? */
+function hasVictimFrame(card: Node): boolean {
+  return one(card, "portrait-frame").classes.includes("portrait-frame-victim");
+}
+
+/** De tekening van elke persoon van de puzzel volgens portrait.ts, op naam, als boom. */
+function drawings(puzzle: Puzzle): Map<string, Node> {
+  const svgs = renderPortraits(puzzle.persons);
+  return new Map(puzzle.persons.map(({ name }, index) => [name, parseHtml(svgs[index] ?? "").children[0]!]));
+}
+
+test("UI-PORTRAIT: in feest-6x6 heeft alleen het portret van Eva de lijst van het slachtoffer, en de lijst hoort niet bij de tekening", () => {
+  const puzzle = golden("feest-6x6");
   assert.deepEqual(
-    cards(html).map((card) => [one(card, "person-name").text, one(card, "chip").classes.includes("chip-victim")]),
+    cards(renderDossier(puzzle)).map((card) => [one(card, "person-name").text, hasVictimFrame(card)]),
     [
       ["Eva", true],
       ["Femke", false],
@@ -292,25 +303,57 @@ test("UI-CHIP: in feest-6x6 heeft het fiche van Eva de slachtofferkleur en dat v
       ["Tess", false],
     ],
   );
+  // Is Tess het slachtoffer in plaats van Eva, dan verhuist de lijst en blijven alle tekeningen gelijk.
+  const swapped: Puzzle = {
+    ...puzzle,
+    persons: puzzle.persons.map((person) => (person.name === "Eva" ? { ...person, role: "suspect" } : person.name === "Tess" ? { ...person, role: "victim" } : person)),
+  };
+  const [before, after] = [cards(renderDossier(puzzle)), cards(renderDossier(swapped))];
+  assert.deepEqual(after.map(hasVictimFrame), [false, false, false, false, false, true]);
+  assert.deepEqual(after.map((card) => one(card, "portrait")), before.map((card) => one(card, "portrait")));
 });
 
-test("UI-CHIP: de toegankelijke naam van elk fiche is de volledige naam van de persoon (UI-A11Y)", () => {
+test("UI-PORTRAIT: het portret is de knop van de persoon, met precies zijn volledige naam als toegankelijke naam; een schermlezer slaat de tekening over (UI-SELECT, UI-A11Y)", () => {
   for (const fixture of ["feest-6x6", "landhuis-6x6"]) {
     const all = cards(renderDossier(golden(fixture)));
     assert.equal(all.length, 6);
     for (const card of all) {
-      const chip = one(card, "chip");
-      assert.equal(chip.attrs["aria-label"], one(card, "person-name").text);
-      assert.equal(chip.attrs.role, "img");
+      const button = one(card, "person-select");
+      assert.equal(button.tag, "button");
+      assert.equal(button.attrs["aria-label"], one(card, "person-name").text);
+      assert.equal(one(button, "portrait").attrs["aria-hidden"], "true");
     }
   }
 });
 
-test("UI-CHIP: de fiches in het dossier van landhuis-6x6 zijn H, J, Lo, Lu, P en S", () => {
-  assert.deepEqual(
-    cards(renderDossier(golden("landhuis-6x6"))).map((card) => one(card, "chip").text),
-    ["H", "J", "Lo", "Lu", "P", "S"],
-  );
+test("UI-PORTRAIT: elke kaart toont de tekening van haar eigen persoon, gekozen met alle personen van de puzzel, ook in een andere volgorde", () => {
+  const landhuis = golden("landhuis-6x6");
+  for (const puzzle of [golden("feest-6x6"), landhuis, { ...landhuis, persons: [...landhuis.persons].reverse() }]) {
+    const expected = drawings(puzzle);
+    for (const card of cards(renderDossier(puzzle))) {
+      const name = one(card, "person-name").text;
+      assert.deepEqual(one(card, "portrait"), expected.get(name), name);
+    }
+  }
+  // Dezelfde naam in een andere volgorde van `persons`: hetzelfde portret.
+  const reversed = drawings({ ...landhuis, persons: [...landhuis.persons].reverse() });
+  for (const [name, drawing] of drawings(landhuis)) assert.deepEqual(reversed.get(name), drawing, name);
+});
+
+test('UI-CHIP: in het dossier staat geen badge met letters: bij het portret staat geen tekst, ook niet "Lo" en "Lu" in landhuis-6x6', () => {
+  for (const fixture of ["feest-6x6", "landhuis-6x6"]) {
+    const html = renderDossier(golden(fixture));
+    for (const card of cards(html)) {
+      const [button, info] = card.children;
+      assert.equal(button, one(card, "person-select"));
+      assert.equal(button.text, "", fixture);
+      // Alle tekst van de kaart hoort bij de naam, de gegevens, de status en de clues.
+      assert.equal(card.text, info?.text);
+      assert.deepEqual(info?.children.map((child) => child.classes[0]), ["person-name", "person-meta", "person-status", "clues"]);
+      assert.equal(info?.children[0]?.text, card.attrs["data-person"]);
+    }
+    assert.doesNotMatch(html, /\bchip\b/);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -383,11 +426,11 @@ test('ALG: een persoon die "<b>Bas</b>" heet wordt ge-escapet: de HTML bevat gee
   const html = renderDossier(tuinhuisWithName("<b>Bas</b>"));
   assert.ok(!html.includes("<b>"));
   assert.ok(html.includes("&lt;b&gt;Bas&lt;/b&gt;"));
-  // Na het lezen van de HTML is de naam terug, op de kaart, op het fiche en in de zin die hem noemt.
+  // Na het lezen van de HTML is de naam terug, op de kaart, op de knop en in de zin die hem noemt.
   const card = cardOf(html, "<b>Bas</b>");
   assert.equal(card.attrs["data-person"], "<b>Bas</b>");
-  assert.equal(one(card, "chip").attrs["aria-label"], "<b>Bas</b>");
-  assert.equal(one(card, "chip").text, "<");
+  assert.equal(one(card, "person-select").attrs["aria-label"], "<b>Bas</b>");
+  assert.equal(one(card, "person-select").text, "");
   assert.deepEqual(sentences(cardOf(html, "Thijs")), ["Stond precies drie rijen boven <b>Bas</b>."]);
 });
 
@@ -396,7 +439,7 @@ test("ALG: een naam met aanhalingstekens breekt niet uit een attribuut", () => {
   const html = renderDossier(tuinhuisWithName(name));
   const card = cardOf(html, name);
   assert.deepEqual(Object.keys(card.attrs).sort(), ["class", "data-person"]);
-  assert.deepEqual(Object.keys(one(card, "chip").attrs).sort(), ["aria-label", "class", "role", "style"]);
+  assert.deepEqual(Object.keys(one(card, "person-select").attrs).sort(), ["aria-label", "aria-pressed", "class", "type"]);
 });
 
 test("ALG: renderen wijzigt de puzzel niet", () => {
@@ -469,10 +512,10 @@ test("UI-DOSSIER: de volgorde is die van persons, ook als het slachtoffer niet v
   );
 });
 
-test("UI-CHIP: het fiche met de slachtofferkleur hoort bij het slachtoffer, ook als dat niet de eerste kaart is", () => {
+test("UI-PORTRAIT: de lijst in de kleur van het slachtoffer hoort bij het slachtoffer, ook als dat niet de eerste kaart is", () => {
   const html = renderDossier(feestInOrder(["Tess", "Koen", "Eva", "Joost", "Ruben", "Femke"]));
   assert.deepEqual(
-    cards(html).map((card) => [one(card, "person-name").text, one(card, "chip").classes.includes("chip-victim"), one(card, "person-role").text]),
+    cards(html).map((card) => [one(card, "person-name").text, hasVictimFrame(card), one(card, "person-role").text]),
     [
       ["Tess", false, "Verdachte"],
       ["Koen", false, "Verdachte"],
@@ -501,7 +544,7 @@ test("UI-DOSSIER: voor elke golden fixture en elke gegenereerde testpuzzel klopt
       assert.equal(one(card, "person-role").text, person.role === "victim" ? "Slachtoffer" : "Verdachte", `${title}: ${person.name}`);
       assert.equal(one(card, "person-gender").text, person.gender === "m" ? "man" : "vrouw", `${title}: ${person.name}`);
       assert.equal(one(card, "person-status").text, "Nog niet geplaatst", `${title}: ${person.name}`);
-      assert.equal(one(card, "chip").classes.includes("chip-victim"), person.role === "victim", `${title}: ${person.name}`);
+      assert.equal(hasVictimFrame(card), person.role === "victim", `${title}: ${person.name}`);
       assert.equal(sentences(card).length, person.clues.length, `${title}: ${person.name}: aantal zinnen`);
       assert.ok(person.clues.length >= 1);
     });
@@ -545,10 +588,10 @@ test("UI-DOSSIER: het dossier verraadt niets over de plaatsing: elke kaart is ge
     const html = renderDossier(puzzle);
     assert.doesNotMatch(html, /Rij \d+, kolom \d+/, title);
     assert.doesNotMatch(html, /\[\s*\d+\s*,\s*\d+\s*\]/, title);
-    // Elke verdachte heeft een kaart met dezelfde class en hetzelfde fiche: niemand is gemarkeerd, ook de moordenaar niet.
+    // Elke verdachte heeft een kaart met dezelfde class en dezelfde lijst om het portret: niemand is gemarkeerd, ook de moordenaar niet.
     const suspects = cards(html).filter((card) => one(card, "person-role").text === "Verdachte");
     assert.equal(suspects.length, puzzle.size - 1);
-    const shape = (card: Node): string => JSON.stringify([card.classes, Object.keys(card.attrs).sort(), one(card, "chip").classes, withClass(card, "person-status").map((status) => status.text)]);
+    const shape = (card: Node): string => JSON.stringify([card.classes, Object.keys(card.attrs).sort(), one(card, "portrait-frame").classes, withClass(card, "person-status").map((status) => status.text)]);
     assert.equal(new Set(suspects.map(shape)).size, 1, title);
   }
 });
@@ -649,7 +692,7 @@ test("UI-GLOBAL: het blok 'Algemeen' is er precies dan als de puzzel globale clu
   }
 });
 
-// UI-CHIP --------------------------------------------------------------------
+// UI-PORTRAIT ----------------------------------------------------------------
 
 /** feest-6x6 met andere namen voor Femke, Tess en Koen, ook in de clues die hen noemen. */
 function feestRenamed(renamed: Record<string, string>): Puzzle {
@@ -665,32 +708,27 @@ function feestRenamed(renamed: Record<string, string>): Puzzle {
   };
 }
 
-test("UI-CHIP: in het dossier hebben Marieke, Maud en Milan de fiches Mar, Mau en Mi, naast hun naam op de kaart", () => {
-  const html = renderDossier(feestRenamed({ Femke: "Marieke", Tess: "Maud", Koen: "Milan" }));
-  const chips = Object.fromEntries(
-    ["Marieke", "Maud", "Milan", "Eva", "Joost", "Ruben"].map((name) => {
-      const card = cardOf(html, name);
-      const chip = one(card, "chip");
-      assert.equal(chip.attrs["aria-label"], name);
-      // Het fiche staat op dezelfde kaart als de naam, vóór de naam in de documentvolgorde.
-      assert.equal(findAll(card, (node) => node === chip).length, 1);
-      return [name, chip.text];
-    }),
-  );
-  assert.deepEqual(chips, { Marieke: "Mar", Maud: "Mau", Milan: "Mi", Eva: "E", Joost: "J", Ruben: "R" });
+test("UI-CHIP: in het dossier hebben Marieke, Maud en Milan geen badge (Mar, Mau, Mi), maar hun portret met hun volledige naam ernaast", () => {
+  const puzzle = feestRenamed({ Femke: "Marieke", Tess: "Maud", Koen: "Milan" });
+  const html = renderDossier(puzzle);
+  for (const name of ["Marieke", "Maud", "Milan", "Eva", "Joost", "Ruben"]) {
+    const card = cardOf(html, name);
+    // Het portret staat op dezelfde kaart als de naam, vóór de naam in de documentvolgorde.
+    const [button, info] = card.children;
+    assert.equal(button, one(card, "person-select"));
+    assert.equal(button.text, "");
+    assert.equal(button.attrs["aria-label"], name);
+    assert.deepEqual(one(button, "portrait"), drawings(puzzle).get(name));
+    assert.equal(info?.children[0], one(card, "person-name"));
+  }
   assert.deepEqual(sentences(cardOf(html, "Ruben")), ["Was alleen met Maud.", "Stond in de vijfde rij."]);
 });
 
-test("UI-CHIP: de fiches in het dossier van een puzzel verschillen en zijn het begin van de naam (hele puzzel, alle testpuzzels)", () => {
+test("UI-PORTRAIT: de portretten in het dossier van een puzzel verschillen, en elk is de tekening van de persoon op de kaart (hele puzzel, alle testpuzzels)", () => {
   for (const [title, puzzle] of testPuzzles()) {
-    const shown = cards(renderDossier(puzzle)).map((card) => [one(card, "person-name").text, one(card, "chip").text] as const);
-    assert.equal(new Set(shown.map(([, label]) => label)).size, shown.length, `${title}: ${shown.map(([, label]) => label).join(",")}`);
-    for (const [name, label] of shown) assert.ok(label.length >= 1 && name.startsWith(label), `${title}: ${name} -> ${label}`);
-    assert.deepEqual(
-      shown.map(([, label]) => label),
-      chipLabels(puzzle.persons.map((person) => person.name)),
-      title,
-    );
+    const shown = cards(renderDossier(puzzle)).map((card) => [one(card, "person-name").text, one(card, "portrait")] as const);
+    assert.equal(new Set(shown.map(([, portrait]) => JSON.stringify(portrait))).size, puzzle.size, title);
+    assert.deepEqual(new Map(shown), drawings(puzzle), title);
   }
 });
 
@@ -758,15 +796,14 @@ test("UI-CLUE-ERROR: een goedgevormde puzzel geeft alleen tekst terug, en een fo
 
 // ALG ------------------------------------------------------------------------
 
-test("ALG: namen met tekens uit HTML staan ge-escapet op de kaart, het fiche en in de zinnen, en komen er na het lezen identiek uit", () => {
+test("ALG: namen met tekens uit HTML staan ge-escapet op de kaart, de knop en in de zinnen, en komen er na het lezen identiek uit", () => {
   for (const name of ["<script>alert(1)</script>", "Tom & Jerry", "O'Brien", 'Bas"onmouseover="x', "&lt;b&gt;", "<img src=x onerror=1>"]) {
     const html = renderDossier(tuinhuisWithName(name));
     assert.ok(!html.includes(name) || !/[<>"]/.test(name), `${name}: ongeëscaped in de HTML`);
     assert.doesNotMatch(html, /<script|<img/);
     const card = cardOf(html, name);
     assert.equal(card.attrs["data-person"], name);
-    assert.equal(one(card, "chip").attrs["aria-label"], name);
-    assert.ok(name.startsWith(one(card, "chip").text));
+    assert.equal(one(card, "person-select").attrs["aria-label"], name);
     assert.ok(sentences(cardOf(html, "Thijs")).some((sentence) => sentence.includes(name)), name);
   }
   // Niet dubbel ge-escapet.
