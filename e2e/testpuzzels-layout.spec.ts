@@ -1,3 +1,4 @@
+import { cellsWithoutSquare } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, openTestPuzzle } from "./testpuzzels.js";
 
@@ -42,17 +43,8 @@ test.describe("op een smal scherm", () => {
       expect(dossier.top).toBeGreaterThanOrEqual(section.bottom);
       const scrollWidth = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
       expect(scrollWidth).toBeLessThanOrEqual(NARROW.width);
-      const cells = await page.locator(".board button").evaluateAll((buttons) =>
-        buttons.map((button) => {
-          const rect = button.getBoundingClientRect();
-          return { name: button.getAttribute("aria-label") ?? "", width: rect.width, height: rect.height };
-        }),
-      );
-      expect(cells).toHaveLength(puzzle.size * puzzle.size);
-      for (const cell of cells) {
-        expect(cell.width, cell.name).toBeGreaterThanOrEqual(44);
-        expect(cell.height, cell.name).toBeGreaterThanOrEqual(44);
-      }
+      await expect(page.locator(".board button")).toHaveCount(puzzle.size * puzzle.size);
+      expect(await cellsWithoutSquare(page), "cellen kleiner dan 44 × 44").toEqual([]);
     });
   }
 });

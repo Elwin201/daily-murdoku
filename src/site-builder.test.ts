@@ -918,7 +918,7 @@ test("ALG: de modulegraaf vanaf het browser-entrypunt bevat geen node:-import en
     assert.doesNotMatch(file, /^(verifier|generator|publish)\//, `${file} hoort niet in de browser`);
     // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
     // De solver ook: de browser maakt er een hint mee (UI-HINT, G-4, besluit V84).
-    assert.match(file, /^(ui|model|clues|solver)\/[\w-]+\.js$/, `${file} komt niet uit src/ui/, src/model/, src/clues/ of src/solver/`);
+    assert.match(file, /^(ui|ui\/furniture|model|clues|solver)\/[\w-]+\.js$/, `${file} komt niet uit src/ui/, src/model/, src/clues/ of src/solver/`);
     assert.doesNotMatch(file, /\.test\.js$/);
     for (const specifier of importSpecifiers(read(outDir, `js/${file}`))) {
       assert.ok(!specifier.startsWith("node:"), `${file} importeert ${specifier}`);

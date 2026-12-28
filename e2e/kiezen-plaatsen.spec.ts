@@ -178,7 +178,7 @@ test("UI-ROOM: de kamernaam blijft leesbaar als er iemand op de eerste cel van d
   await place(page, "Tess", [2, 0]);
 
   for (const [room, at] of [["Bar", [0, 0]], ["Balzaal", [2, 0]]] as Array<[string, Cell]>) {
-    const name = cell(page, at).getByText(room, { exact: true });
+    const name = page.locator(".board").getByText(room, { exact: true });
     await expect(name).toBeVisible();
     const nameBox = await name.boundingBox();
     const chipBox = await chipsOn(page, at).boundingBox();
@@ -568,6 +568,6 @@ test("ALG: de pagina van een testpuzzel laadt en speelt zonder paginafouten, con
     expect(new URL(url).origin, url).toBe(origin);
     // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
     // De solver ook: de browser maakt er een hint mee (UI-HINT, G-4, besluit V84).
-    expect(new URL(url).pathname, url).toMatch(/^\/js\/(ui|model|clues|solver)\/[\w-]+\.js$/);
+    expect(new URL(url).pathname, url).toMatch(/^\/js\/(ui|ui\/furniture|model|clues|solver)\/[\w-]+\.js$/);
   }
 });

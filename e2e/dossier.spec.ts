@@ -1,5 +1,6 @@
 import { CHIP_CSS } from "../src/ui/chip-css.js";
 import { chipLabels, renderChip } from "../src/ui/chip.js";
+import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test } from "./fixtures.js";
 import { openTestPuzzle } from "./testpuzzels.js";
 
@@ -147,7 +148,7 @@ for (const [names, labels] of [
   test(`UI-CHIP: de fiches van ${names.join(", ")} (${labels.join(", ")}) zijn rond en hun letters passen erin`, async ({ page }) => {
     const shown = chipLabels(names);
     const chips = names.map((name, index) => renderChip({ name, role: index === 0 ? "victim" : "suspect" }, shown[index] ?? ""));
-    await page.setContent(`<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><style>${CHIP_CSS}</style></head><body>${chips.join("")}</body></html>`);
+    await showOwnPage(page, CHIP_CSS, chips.join(""));
     for (const [index, name] of names.entries()) {
       const chip = page.getByRole("img", { name, exact: true });
       await expect(chip).toHaveText(labels[index] ?? "");

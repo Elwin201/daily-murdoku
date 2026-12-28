@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Cell } from "../src/model/puzzle.js";
+import { hasFocusRing } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
@@ -928,16 +929,6 @@ async function setUpRichLandhuis(page: Page): Promise<void> {
   await page.keyboard.press("Enter");
 }
 
-async function focusRing(page: Page): Promise<{ key: string; visible: boolean }> {
-  return page.evaluate(() => {
-    const active = document.activeElement;
-    if (!(active instanceof HTMLElement)) return { key: "geen", visible: false };
-    const style = getComputedStyle(active);
-    const outline = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
-    return { key: `${active.tagName} ${(active.getAttribute("aria-label") ?? active.textContent ?? "").trim().slice(0, 50)}`, visible: outline || style.boxShadow !== "none" };
-  });
-}
-
 test("UI-A11Y: de focus is zichtbaar op elke cel in elke toestand: leeg, met persoon, doorgestreept, blokkerend, gedimd en met een gekozen persoon", async ({ page }) => {
   await openTestPuzzle(page, LANDHUIS);
   await setUpRichLandhuis(page);
@@ -945,8 +936,7 @@ test("UI-A11Y: de focus is zichtbaar op elke cel in elke toestand: leeg, met per
   for (let row = 0; row < 6; row++) {
     for (let col = 0; col < 6; col++) {
       await cell(page, [row, col]).focus();
-      const ring = await focusRing(page);
-      if (!ring.visible) missing.push(ring.key);
+      if (!(await hasFocusRing(page, [row, col]))) missing.push(coordinate([row, col]));
     }
   }
   expect(missing, "cellen met focus zonder zichtbare focusrand").toEqual([]);

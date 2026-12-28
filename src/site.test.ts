@@ -317,22 +317,23 @@ for (const name of GOLDEN_NAMES) {
     assert.ok(board > 0, "de plattegrond staat niet op de pagina");
     assert.ok(dossier > board, "het dossier staat niet na de plattegrond");
     for (const css of [BOARD_CSS, CHIP_CSS, DOSSIER_CSS]) assert.ok(html.includes(css), "een deel van de stijl ontbreekt");
-    assert.equal(html.match(/<button type="button" class="cell /g)?.length, puzzle.size * puzzle.size);
+    assert.equal(html.match(/<button type="button" class="cell[ "]/g)?.length, puzzle.size * puzzle.size);
     assert.equal(html.match(/<li class="person-card"/g)?.length, puzzle.persons.length);
   });
 }
 
 test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnummers, de legenda en zes kaarten (UI-AXIS, UI-BLOCK, UI-DOSSIER)", () => {
   const html = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
-  assert.equal(html.match(/<button type="button" class="cell /g)?.length, 36);
+  assert.equal(html.match(/<button type="button" class="cell[ "]/g)?.length, 36);
   // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT)
   // en de knoppen "Controleer oplossing" (UI-CHECK), "Wis het bord" (UI-CLEAR) en "Geef een
   // hint" (UI-HINT).
   assert.equal(html.match(/<button type="button" class="person-select" /g)?.length, 6);
   assert.equal(html.match(/<button\b/g)?.length, 45);
-  const numbers = "<span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>";
-  assert.ok(html.includes(`<div class="axis axis-cols" aria-hidden="true">${numbers}</div>`));
-  assert.ok(html.includes(`<div class="axis axis-rows" aria-hidden="true">${numbers}</div>`));
+  for (const axis of ["axis-cols", "axis-rows"]) {
+    const numbers = new RegExp(`<div class="axis ${axis}" aria-hidden="true">(.*?)</div>`).exec(html)?.[1] ?? "";
+    assert.deepEqual([...numbers.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((match) => match[1]), ["1", "2", "3", "4", "5", "6"], axis);
+  }
   assert.match(html, /<ul class="legend">[\s\S]*Hier kan niemand staan[\s\S]*Muur tussen kamers[\s\S]*Rij of kolom al bezet[\s\S]*<\/ul>/);
   assert.equal(html.match(/<li class="person-card"/g)?.length, 6);
 });

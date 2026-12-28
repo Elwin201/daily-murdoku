@@ -56,16 +56,15 @@ const TOLERATED_SHARE = 0.1;
  * regels vergeleken met zijn kleur (WCAG). Geeft de teksten waarvan meer dan `TOLERATED_SHARE`
  * van de pixels onder 4,5 : 1 blijft, en het aantal gemeten teksten.
  */
-async function measureReadability(page: Page, ignore = ""): Promise<{ texts: string[]; unreadable: Unreadable[] }> {
+async function measureReadability(page: Page): Promise<{ texts: string[]; unreadable: Unreadable[] }> {
   await fontsReady(page);
-  const nodes = await page.evaluate((ignoreSelector) => {
+  const nodes = await page.evaluate(() => {
     const result: Array<{ text: string; where: string; color: number[]; rects: number[][] }> = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
       const text = (node.textContent ?? "").trim();
       const element = node.parentElement;
       if (text === "" || element === null || element.closest(".visually-hidden, script, style, noscript") !== null) continue;
-      if (ignoreSelector !== "" && element.matches(ignoreSelector)) continue;
       const style = getComputedStyle(element);
       if (style.visibility !== "visible" || style.display === "none") continue;
       const range = document.createRange();
@@ -86,7 +85,7 @@ async function measureReadability(page: Page, ignore = ""): Promise<{ texts: str
     hide.textContent = "*,*::before,*::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important;text-decoration-color:transparent!important}";
     document.head.append(hide);
     return result;
-  }, ignore);
+  });
   let image: Buffer;
   try {
     image = await page.screenshot({ fullPage: true, animations: "disabled" });
@@ -141,16 +140,8 @@ async function measureReadability(page: Page, ignore = ""): Promise<{ texts: str
   return { texts: nodes.map(({ text }) => text), unreadable };
 }
 
-/**
- * Een kamernaam op een cel die ook gearceerd en gedimd is, of doorgestreept: de arcering, de
- * dimlaag en het kruis liggen onder of over de tekst en geven daar op de lijnen een contrast van
- * 3,4 en lager. Dat is bestaand gedrag van het bord (src/ui/board-css.ts, ongewijzigd in #168) en
- * staat als bevinding in het rapport; deze tests meten de rest van de pagina.
- */
-const KNOWN_BOARD_LABELS = ".cell.blocked.dimmed .room-name, .cell.crossed .room-name";
-
-async function expectReadable(page: Page, atLeast: number, ignore = ""): Promise<void> {
-  const { texts, unreadable } = await measureReadability(page, ignore);
+async function expectReadable(page: Page, atLeast: number): Promise<void> {
+  const { texts, unreadable } = await measureReadability(page);
   expect(texts.length, "te weinig tekst gemeten").toBeGreaterThanOrEqual(atLeast);
   // De meting ziet ook de melding zelf, als er een is.
   const region = page.locator("[role=status]");
@@ -287,12 +278,12 @@ test("UI-A11Y: (UI-MESSAGE) op feest-6x6 is elke melding in de statusregio leesb
   await placeAll(page, alternativeOf("feest-6x6"));
   await page.getByRole("button", { name: CHECK, exact: true }).click();
   await expect(status(page)).toHaveText("Dat klopt nog niet. Loop de clues nog eens na.");
-  await expectReadable(page, 40, KNOWN_BOARD_LABELS);
+  await expectReadable(page, 40);
 
   await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
   await page.getByRole("button", { name: HINT, exact: true }).click();
   await expect(status(page)).toHaveText('Hint: iedereen staat goed. Klik op "Controleer oplossing".');
-  await expectReadable(page, 40, KNOWN_BOARD_LABELS);
+  await expectReadable(page, 40);
 });
 
 test("UI-A11Y: (UI-LOCK) op feest-6x6 is na Opgelost alles leesbaar op het vergrendelde bord: de melding, de knoppen, het dossier, de legenda en het bord, ook onder de muis en met de focus", async ({ page }) => {
@@ -300,19 +291,19 @@ test("UI-A11Y: (UI-LOCK) op feest-6x6 is na Opgelost alles leesbaar op het vergr
   await placeAll(page, solutionOf("feest-6x6"));
   await page.getByRole("button", { name: CHECK, exact: true }).click();
   await expect(status(page)).toHaveText(/^Opgelost\. /);
-  await expectReadable(page, 40, KNOWN_BOARD_LABELS);
+  await expectReadable(page, 40);
 
   for (const name of [CHECK, "Wis het bord", HINT, SHOW_SOLUTION]) {
     const button = page.getByRole("button", { name, exact: true });
     await button.scrollIntoViewIfNeeded();
     await button.hover();
-    await expectReadable(page, 40, KNOWN_BOARD_LABELS);
+    await expectReadable(page, 40);
   }
   await page.getByRole("button", { name: "Wis het bord", exact: true }).focus();
-  await expectReadable(page, 40, KNOWN_BOARD_LABELS);
+  await expectReadable(page, 40);
   await person(page, "Tess").click();
   await expect(person(page, "Tess")).toHaveAttribute("aria-pressed", "false");
-  await expectReadable(page, 40, KNOWN_BOARD_LABELS);
+  await expectReadable(page, 40);
 });
 
 test("UI-A11Y: (UI-BLOCK, UI-DIM, UI-CROSS) op landhuis-6x6 blijft de tekst van het bord leesbaar met geplaatste personen, gedimde en doorgestreepte cellen en blokkerende objecten", async ({ page }) => {
@@ -325,7 +316,7 @@ test("UI-A11Y: (UI-BLOCK, UI-DIM, UI-CROSS) op landhuis-6x6 blijft de tekst van 
   for (const at of [[1, 1], [2, 0], [3, 3], [4, 4], [5, 5], [0, 0], [0, 1]] as Cell[]) await cellAt(page, at).click();
   await expect(page.locator(".cell.crossed").first()).toBeVisible();
   await expect(page.locator(".cell.dimmed").first()).toBeVisible();
-  await expectReadable(page, 40, KNOWN_BOARD_LABELS);
+  await expectReadable(page, 40);
 });
 
 // --- Welk lettertype er echt getekend wordt ----------------------------------------------------
@@ -690,7 +681,7 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
   );
 }
 
-/** Waar alles op de pagina staat: elke kaart, knop, het bord en de hoogte van de pagina. */
+/** Waar alles op de pagina staat: elke kaart, knop, het bord en de hoogte van de pagina. Wat niet getekend is, zoals het beeld van het bord voor een andere breedte, heeft geen plaats. */
 async function layoutOfPage(page: Page) {
   return page.evaluate(() => {
     const box = (element: Element) => {
@@ -701,7 +692,7 @@ async function layoutOfPage(page: Page) {
     return {
       height: document.documentElement.scrollHeight,
       width: document.documentElement.scrollWidth,
-      elements: [...document.querySelectorAll(".page-head *, .board-section *, .dossier *")].map((element) => `${element.tagName}.${element.className} ${box(element).join(",")}`),
+      elements: [...document.querySelectorAll(".page-head *, .board-section *, .dossier *")].filter((element) => element.getClientRects().length > 0).map((element) => `${element.tagName}.${element.className} ${box(element).join(",")}`),
     };
   });
 }

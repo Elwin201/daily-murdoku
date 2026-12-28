@@ -38,7 +38,7 @@ export interface SolidStyle {
   readonly taper?: number;
   /** De dikte van de lijn, in cellen. */
   readonly line?: number;
-  /** Een ronde omtrek: de zijkant heeft geen lijnen tussen de vlakjes en loopt in stappen van licht naar donker. */
+  /** Een ronde, bolle omtrek: de zijkant heeft geen lijnen tussen de vlakjes en loopt in stappen van licht naar donker. */
   readonly smooth?: boolean;
 }
 
@@ -116,6 +116,27 @@ function area(points: readonly Point[]): number {
 
 const round = (value: number): number => Math.round(value * 10) / 10;
 
+/** Een hoek van een blok: onderaan en bovenaan. */
+interface Edge {
+  readonly low: Point;
+  readonly high: Point;
+}
+
+/** De omtrek van een bol blok op het scherm: de kleinste bolle veelhoek om alle hoeken heen. */
+function silhouette(edges: readonly Edge[]): Point[] {
+  const points = edges.flatMap(({ low, high }) => [low, high]).sort((a, b) => a.x - b.x || a.y - b.y);
+  /** De ene helft van de omtrek, langs de punten in deze volgorde, zonder haar laatste punt. */
+  const half = (sorted: readonly Point[]): Point[] => {
+    const chain: Point[] = [];
+    for (const point of sorted) {
+      for (let last = chain.at(-1), before = chain.at(-2); last !== undefined && before !== undefined && area([before, last, point]) <= 0; last = chain.at(-1), before = chain.at(-2)) chain.pop();
+      chain.push(point);
+    }
+    return chain.slice(0, -1);
+  };
+  return [...half(points), ...half([...points].reverse())];
+}
+
 /** Een punt waar de tekening komt, met de halve lijndikte eromheen, in CSS-pixels. */
 interface Mark extends Point {
   readonly reach: number;
@@ -171,7 +192,7 @@ function createPen(project: Project, cell: number): { pen: Pen; parts: string[];
     faces.sort((a, b) => a.depth - b.depth);
 
     if (smooth) {
-      outline([...faces.map((face) => face.points), roof], { fill: side, stroke: INK, width: line });
+      outline([silhouette(edges)], { fill: side, stroke: INK, width: line });
       for (const { points, color } of faces) {
         outline([points], { fill: color, stroke: color, width: 0.004 });
       }
@@ -227,6 +248,11 @@ export interface Floor {
   readonly depth: number;
   /** De cellen van het object, vanaf de cel linksachter; samen hoeven ze geen rechthoek te zijn. */
   readonly cells: readonly Spot[];
+  /**
+   * Hoeveel er achterin vrij blijft, in cellen; standaard zoveel als aan de andere kanten. Is het meer, dan
+   * wordt het meubel een stuk kleiner, en worden zijn lijnen ook dunner.
+   */
+  readonly free?: number | undefined;
 }
 
 /**
@@ -238,7 +264,7 @@ export interface Floor {
  * vallen. Daarom staat elk punt hier recht boven zijn plek op de vloer; de vloer zelf, de hoogte en de
  * schaal blijven zoals ze zijn.
  */
-export function drawOnFloor(board: BoardProjection, { row, col, width, depth, cells }: Floor, drawing: Drawing): string {
+export function drawOnFloor(board: BoardProjection, { row, col, width, depth, cells, free = MARGIN }: Floor, drawing: Drawing): string {
   const project: Project = (x, y, z) => ({ ...board.project(col + x, row + y, z), x: board.project(col + x, row + y, 0).x });
   const anchor = project(width / 2, depth - ANCHOR, 0);
   const trial = createPen(project, anchor.scale);
@@ -246,7 +272,7 @@ export function drawOnFloor(board: BoardProjection, { row, col, width, depth, ce
 
   // Langs elke zijde: hoeveel ruimte is er vanaf het ankerpunt, en hoeveel heeft de tekening nodig?
   let factor = 1;
-  const corners = rectangle(MARGIN, MARGIN, width - 2 * MARGIN, depth - 2 * MARGIN).map(([x, y]) => project(x, y, 0));
+  const corners = rectangle(MARGIN, free, width - 2 * MARGIN, depth - MARGIN - free).map(([x, y]) => project(x, y, 0));
   corners.forEach((from, index) => {
     const to = corners[(index + 1) % corners.length] ?? from;
     const length = Math.hypot(to.x - from.x, to.y - from.y);
@@ -262,7 +288,7 @@ export function drawOnFloor(board: BoardProjection, { row, col, width, depth, ce
   const { pen, parts } = createPen((x, y, z) => {
     const point = project(x, y, z);
     return { x: anchor.x + (point.x - anchor.x) * factor, y: anchor.y + (point.y - anchor.y) * factor, scale: point.scale * factor };
-  }, anchor.scale);
+  }, free > MARGIN ? anchor.scale * factor : anchor.scale);
   drawing(pen, width, depth, cells);
   return parts.join("");
 }
