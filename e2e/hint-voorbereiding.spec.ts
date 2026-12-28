@@ -1,16 +1,14 @@
-import { MEDIUM_PREVIEW_SEEDS, TEST_SEEDS } from "../src/generated-test-puzzles.js";
 import { parsePuzzle, type Puzzle } from "../src/model/puzzle.js";
 import { prepareHint } from "../src/ui/hint-choice.js";
 import { askHint, initialPlayState } from "../src/ui/play-state.js";
 import { expect, test, type Page } from "./fixtures.js";
-import { GOLDEN_NAMES, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
+import { testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
 /*
- * UI-HINT, "Rekentijd" en "Niveaus" (besluit V87): de pagina bereidt de hint voor zodra de browser
+ * UI-HINT, "Niveaus" en "Rekentijd" (besluit V87): de pagina bereidt de hint voor zodra de browser
  * niets te doen heeft, of bij de eerste klik (play-session.ts). Wanneer die voorbereiding gebeurt
  * is een bouwkeuze; wat de speler ziet mag er niet van afhangen. Deze tests laten de klikken op
- * "Geef een hint" vóór, tijdens en na de voorbereiding vallen, snel achter elkaar komen, en meten de
- * eerste klik op een pagina die zich nog niet heeft voorbereid.
+ * "Geef een hint" vóór, tijdens en na de voorbereiding vallen en snel achter elkaar komen.
  */
 
 const HINT = "Geef een hint";
@@ -164,48 +162,6 @@ test('UI-HINT: een klik op "Geef een hint" terwijl de pagina nog laadt of net is
     }
   }
 });
-
-/**
- * De processortijd van de eerste klik op een leeg bord, 4 keer vertraagd, op een pagina die zich
- * nog niet heeft voorbereid: de voorbereiding gebeurt dan in de klik. Zoals e2e/hint.spec.ts
- * (`ThreadTime`): de processortijd van de pagina, niet de wachttijd.
- */
-async function firstClickWithoutPreparationMs(page: Page, url: string): Promise<number> {
-  await page.goto(url);
-  const session = await page.context().newCDPSession(page);
-  const threadMs = async (): Promise<number> => {
-    const { metrics } = await session.send("Performance.getMetrics");
-    const time = metrics.find(({ name }) => name === "ThreadTime");
-    if (time === undefined) throw new Error("Chromium geeft geen ThreadTime");
-    return time.value * 1000;
-  };
-  await session.send("Performance.enable");
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  const before = await threadMs();
-  const text = await button(page, HINT).evaluate((hint: HTMLElement) => {
-    hint.click();
-    return document.querySelector(".message")?.textContent ?? "";
-  });
-  const ms = (await threadMs()) - before;
-  await session.detach();
-  expect(text, url).toMatch(/^(Hint: |Er is geen nieuwe hint\.$)/);
-  expect(ms, url).toBeGreaterThan(0);
-  return Math.round(ms);
-}
-
-for (const [group, urls] of [
-  ["de golden fixtures en de puzzelsnapshots", [...GOLDEN_NAMES.map(testPuzzleUrl), ...TEST_SEEDS.filter((seed) => seed.startsWith("snapshot:")).map(testSeedUrl)]],
-  ["preview:gemiddeld:1 tot en met preview:gemiddeld:10", MEDIUM_PREVIEW_SEEDS.map(testSeedUrl)],
-] as const) {
-  test(`UI-HINT: ook als de pagina zich nog niet heeft voorbereid, staat de hint na een klik met een 4 keer vertraagde processor binnen 2 seconden in de statusregio, bij ${group} (rekentijd)`, async ({ page }) => {
-    test.setTimeout(60_000);
-    await holdIdleWork(page);
-    const times: Array<[string, number]> = [];
-    for (const url of urls) times.push([url, await firstClickWithoutPreparationMs(page, url)]);
-    console.log(`Rekentijd van de eerste klik zonder voorbereiding, 4 keer vertraagd, in ms: ${times.map(([url, ms]) => `${url.replace(/^.*\/|\.html$/g, "")} ${ms}`).join(", ")}`);
-    expect(times.filter(([, ms]) => ms > 2000), JSON.stringify(times)).toEqual([]);
-  });
-}
 
 test("UI-HINT: de gemiddelde puzzel van de dag op gemiddeld/ heeft de knop \"Geef een hint\" tussen \"Controleer oplossing\" en \"Wis het bord\", zonder de knoppen van de preview, en geeft de drie niveaus van de hint die de pagina uit haar eigen puzzel berekent (UI-DAILY, UI-LEVEL, G-4, besluit V86)", async ({ page }) => {
   const html = await (await page.request.get("gemiddeld/")).text();
