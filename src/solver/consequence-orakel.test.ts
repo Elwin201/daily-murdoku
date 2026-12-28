@@ -298,7 +298,6 @@ test("L-12: vanaf een stand waar solve met k = 0, 1 of 2 op vastloopt geeft prep
       }
     }
   });
-  console.error(cases, strikesSomething, needsMoreThanOne);
   assert.ok(cases >= 100, `${cases} gevallen`);
   assert.ok(strikesSomething >= 30, `${strikesSomething} keer iets weggestreept`);
   assert.ok(needsMoreThanOne >= 5, `${needsMoreThanOne} keer waren de clues samen nodig`);
