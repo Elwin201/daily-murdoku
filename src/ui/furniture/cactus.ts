@@ -3,7 +3,6 @@ import { circle, INK, lift, type Spot } from "./pen.js";
 
 /** Een zuilcactus met twee armen en een bloem, in een geglazuurde pot: rond en glad waar de plant uitwaaiert. */
 export const cactus: Furniture = {
-  plumb: true,
   draw(pen) {
     const pot: Spot = [0.5, 0.68];
     pen.shadow(circle(pot, 0.22));

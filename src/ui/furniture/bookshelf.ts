@@ -10,7 +10,6 @@ const BOOKS = [
 
 /** Een open boekenplank met drie rijen boeken van verschillende hoogte. */
 export const bookshelf: Furniture = {
-  plumb: true,
   spansBeside: true,
   draw(pen, width) {
     const [left, right] = [0.17, width - 0.17];

@@ -5,7 +5,6 @@ const [BACK, FRONT] = [0.74, 0.86];
 
 /** Een smalle, hoge en gesloten linnenkast met een gebogen kuif; over twee cellen is ze lager en heeft ze vier deuren. */
 export const cabinet: Furniture = {
-  plumb: true,
   spansBeside: true,
   draw(pen, width) {
     const [left, right] = [0.18, width - 0.18];

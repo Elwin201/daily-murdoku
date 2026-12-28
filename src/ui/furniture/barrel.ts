@@ -17,7 +17,6 @@ const wall = (degrees: number, z: number): Spot3 => {
 
 /** Een houten ton met drie ijzeren hoepels. */
 export const barrel: Furniture = {
-  plumb: true,
   draw(pen) {
     pen.shadow(circle(CENTER, 0.24));
     LEVELS.slice(1).forEach((to, index) => {

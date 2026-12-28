@@ -10,7 +10,6 @@ function scaled(path: string, size: number): string {
 
 /** Een bakstenen haard met een brandend vuur onder een boog, een klok en twee kaarsen op de schouw. */
 export const fireplace: Furniture = {
-  plumb: true,
   spansBeside: true,
   draw(pen, width) {
     // Over twee cellen lager en tot dichter bij de rand, met kleinere spullen: zo blijft hij na het passend maken breed.

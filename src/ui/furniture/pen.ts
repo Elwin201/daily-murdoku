@@ -230,23 +230,16 @@ export interface Floor {
 }
 
 /**
- * UI-VIEW: een projectie waarin alles wat rechtop staat, op het scherm recht omhoog loopt. De camera
- * kijkt omlaag en trekt een hoog punt naar de zijkant van het bord, waardoor een kast in een
- * buitenste kolom lijkt om te vallen. Hier staat elk punt recht boven zijn plek op de vloer; de
- * vloer zelf, de hoogte en de schaal blijven zoals ze zijn.
- */
-function plumbed(project: Project): Project {
-  return (x, y, z) => ({ ...project(x, y, z), x: project(x, y, 0).x });
-}
-
-/**
  * UI-ICON: de vormen van een meubel op deze vloer. Een meubel dat, met zijn schaduw, niet binnen de
- * vloer past, krimpt net zo ver tot het past. Een tekening die al past, blijft zoals ze is. Met
- * `plumb` lopen de staande randen op het scherm recht omhoog.
+ * vloer past, krimpt net zo ver tot het past. Een tekening die al past, blijft zoals ze is.
+ *
+ * UI-VIEW: alles wat rechtop staat, loopt op het scherm recht omhoog. De camera kijkt omlaag en trekt
+ * een hoog punt naar de zijkant van het bord, waardoor een kast in een buitenste kolom lijkt om te
+ * vallen. Daarom staat elk punt hier recht boven zijn plek op de vloer; de vloer zelf, de hoogte en de
+ * schaal blijven zoals ze zijn.
  */
-export function drawOnFloor(board: BoardProjection, { row, col, width, depth, cells }: Floor, drawing: Drawing, plumb = false): string {
-  const onBoard: Project = (x, y, z) => board.project(col + x, row + y, z);
-  const project = plumb ? plumbed(onBoard) : onBoard;
+export function drawOnFloor(board: BoardProjection, { row, col, width, depth, cells }: Floor, drawing: Drawing): string {
+  const project: Project = (x, y, z) => ({ ...board.project(col + x, row + y, z), x: board.project(col + x, row + y, 0).x });
   const anchor = project(width / 2, depth - ANCHOR, 0);
   const trial = createPen(project, anchor.scale);
   drawing(trial.pen, width, depth, cells);
