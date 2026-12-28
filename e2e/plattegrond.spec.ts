@@ -1,15 +1,18 @@
 import type { ObjectType } from "../src/model/catalog.js";
-import type { Cell, Puzzle } from "../src/model/puzzle.js";
+import type { Puzzle } from "../src/model/puzzle.js";
 import { BOARD_CSS, ROOM_PALETTE } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
+import { colorDistance, drawnCells, hatchedCells, hexToRgb, pointIn, screenPixels, type DrawnCell } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
 /*
  * De plattegrond in een echte browser (spec §9.2; §7, rij "Speelscherm"). De unit-tests in
  * src/ui/board.test.ts lezen de HTML van `renderBoard`; deze tests meten wat de browser er
- * met de stijl (`BOARD_CSS`) van maakt: de plaats van cellen en nummers, de dikte van de
- * lijnen, de arcering en de kleuren. Ze draaien in de twee viewports van UI-MOBILE.
+ * met de stijl (`BOARD_CSS`) van maakt: de plaats van cellen en nummers, en de lijnen, de
+ * arcering en de kleuren in de pixels van het scherm. Het bord ligt schuin (UI-VIEW): de plaats
+ * van een cel is die van haar tekening (bord.ts). Of het klikvlak daarmee samenvalt, bewijst
+ * schuin-bord.spec.ts. Ze draaien in de twee viewports van UI-MOBILE.
  *
  * De tests over een golden fixture openen de pagina van die testpuzzel op de geteste site
  * (`openTestPuzzle`): in CI en lokaal de preview-build uit public/, lokaal geserveerd
@@ -32,40 +35,6 @@ interface Box {
   bottom: number;
 }
 
-interface MeasuredCell {
-  name: string;
-  box: Box;
-  /** De dikte van de lijn aan elke zijde, in CSS-pixels. */
-  border: { top: number; right: number; bottom: number; left: number };
-  backgroundColor: string;
-  backgroundImage: string;
-  /** De rechthoek van het icoon in de cel, als er een is. */
-  icon: Box | null;
-}
-
-/** Wat de browser van elke celknop maakt, in de volgorde van het document. */
-async function measureCells(page: Page): Promise<MeasuredCell[]> {
-  return page.locator(".board button").evaluateAll((buttons) =>
-    buttons.map((button) => {
-      const box = (element: Element): { left: number; top: number; right: number; bottom: number } => {
-        const rect = element.getBoundingClientRect();
-        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
-      };
-      const style = getComputedStyle(button);
-      const width = (side: string): number => (style.getPropertyValue(`border-${side}-style`) === "solid" ? Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) : 0);
-      const icon = button.querySelector("svg");
-      return {
-        name: button.getAttribute("aria-label") ?? "",
-        box: box(button),
-        border: { top: width("top"), right: width("right"), bottom: width("bottom"), left: width("left") },
-        backgroundColor: style.backgroundColor,
-        backgroundImage: style.backgroundImage,
-        icon: icon === null ? null : box(icon),
-      };
-    }),
-  );
-}
-
 async function boxOf(page: Page, selector: string): Promise<Box> {
   return page.locator(selector).evaluate((element) => {
     const rect = element.getBoundingClientRect();
@@ -73,31 +42,31 @@ async function boxOf(page: Page, selector: string): Promise<Box> {
   });
 }
 
-/** `#RRGGBB` zoals de browser een kleur teruggeeft: `rgb(r, g, b)`. */
-function rgb(hex: string): string {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return `rgb(${value >> 16}, ${(value >> 8) & 255}, ${value & 255})`;
-}
+/** De inkt van de muren en de dikke lijn rond het bord. */
+const INK = hexToRgb("#2B2622");
 
 for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
-  test(`UI-BOARD: de browser toont ${name} als N × N vierkante knoppen in leesvolgorde, elk met zijn toegankelijke naam`, async ({ page }) => {
+  test(`UI-BOARD: de browser toont ${name} als N × N knoppen in leesvolgorde, elk op de plek van haar getekende cel en met haar toegankelijke naam`, async ({ page }) => {
     const puzzle = await openTestPuzzle(page, name);
     const n = puzzle.size;
     await expect(page.locator(".board").getByRole("button")).toHaveCount(n * n);
 
-    const cells = await measureCells(page);
-    const first = cells[0];
-    if (first === undefined) throw new Error("geen cellen");
-    const side = first.box.right - first.box.left;
-    expect(side).toBeGreaterThan(0);
-    cells.forEach((cell, index) => {
+    const cells = await drawnCells(page);
+    const boxes = await page.locator(".board button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON() as { left: number; top: number; right: number; bottom: number }));
+    cells.forEach(({ name: cellName, quad: [tl, tr, br, bl] }, index) => {
       const [row, col] = [Math.floor(index / n), index % n];
-      // Knop i staat op rij (i div N) en kolom (i mod N) van een raster van gelijke vierkanten.
-      expect(cell.box.left - first.box.left, cell.name).toBeCloseTo(col * side, 0);
-      expect(cell.box.top - first.box.top, cell.name).toBeCloseTo(row * side, 0);
-      expect(cell.box.right - cell.box.left, cell.name).toBeCloseTo(side, 0);
-      expect(cell.box.bottom - cell.box.top, cell.name).toBeCloseTo(side, 0);
-      expect(cell.name.startsWith(`Rij ${row + 1}, kolom ${col + 1}, `), cell.name).toBe(true);
+      expect(cellName.startsWith(`Rij ${row + 1}, kolom ${col + 1}, `), cellName).toBe(true);
+      // Een cel ligt rechts van de vorige in haar rij en onder die erboven, en ze sluiten aan (UI-VIEW).
+      const left = cells[index - 1]?.quad;
+      if (col > 0) expect(Math.hypot(tl.x - (left?.[1].x ?? 0), tl.y - (left?.[1].y ?? 0)), cellName).toBeLessThan(0.1);
+      const above = cells[index - n]?.quad;
+      if (row > 0) expect(Math.hypot(tl.x - (above?.[3].x ?? 0), tl.y - (above?.[3].y ?? 0)), cellName).toBeLessThan(0.1);
+      // De knop ligt om haar getekende cel heen.
+      const box = boxes[index];
+      expect(Math.abs((box?.left ?? 0) - Math.min(tl.x, bl.x)), cellName).toBeLessThan(0.5);
+      expect(Math.abs((box?.right ?? 0) - Math.max(tr.x, br.x)), cellName).toBeLessThan(0.5);
+      expect(Math.abs((box?.top ?? 0) - tl.y), cellName).toBeLessThan(0.5);
+      expect(Math.abs((box?.bottom ?? 0) - bl.y), cellName).toBeLessThan(0.5);
     });
   });
 }
@@ -120,8 +89,7 @@ for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
   test(`UI-AXIS: bij ${name} staat elk kolomnummer boven zijn kolom en elk rijnummer links van zijn rij`, async ({ page }) => {
     const puzzle = await openTestPuzzle(page, name);
     const n = puzzle.size;
-    const cells = await measureCells(page);
-    const board = await boxOf(page, ".board");
+    const cells = await drawnCells(page);
     const numbers = async (selector: string): Promise<Array<{ text: string; box: Box }>> =>
       page.locator(selector).evaluateAll((spans) =>
         spans.map((span) => {
@@ -137,9 +105,9 @@ for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
       const cell = cells[col];
       if (cell === undefined) throw new Error(`geen cel in kolom ${col}`);
       const center = (number.box.left + number.box.right) / 2;
-      expect(center, `kolom ${col + 1}`).toBeGreaterThan(cell.box.left);
-      expect(center, `kolom ${col + 1}`).toBeLessThan(cell.box.right);
-      expect(number.box.bottom, `kolom ${col + 1}`).toBeLessThanOrEqual(board.top);
+      expect(center, `kolom ${col + 1}`).toBeGreaterThan(cell.quad[0].x);
+      expect(center, `kolom ${col + 1}`).toBeLessThan(cell.quad[1].x);
+      expect(number.box.bottom, `kolom ${col + 1}`).toBeLessThanOrEqual(cell.quad[0].y);
     });
 
     const rows = await numbers(".axis-rows span");
@@ -148,9 +116,9 @@ for (const name of ["feest-6x6", "tuinhuis-4x4"]) {
       const cell = cells[row * n];
       if (cell === undefined) throw new Error(`geen cel in rij ${row}`);
       const center = (number.box.top + number.box.bottom) / 2;
-      expect(center, `rij ${row + 1}`).toBeGreaterThan(cell.box.top);
-      expect(center, `rij ${row + 1}`).toBeLessThan(cell.box.bottom);
-      expect(number.box.right, `rij ${row + 1}`).toBeLessThanOrEqual(board.left);
+      expect(center, `rij ${row + 1}`).toBeGreaterThan(cell.quad[0].y);
+      expect(center, `rij ${row + 1}`).toBeLessThan(cell.quad[3].y);
+      expect(number.box.right, `rij ${row + 1}`).toBeLessThanOrEqual(pointIn(cell, 0, 0.5).x);
     });
 
     // De nummers zijn zichtbaar en geen knoppen.
@@ -195,12 +163,17 @@ for (const [name, open] of ROOM_BOARDS) {
   test(`UI-ROOM: in ${name} heeft elke cel de kleur van haar kamer uit het palet, en staat elke kamernaam één keer, helemaal binnen zijn kamer`, async ({ page }) => {
     const puzzle = await open(page);
     const n = puzzle.size;
-    const cells = await measureCells(page);
+    const cells = await drawnCells(page);
+    const pixels = await screenPixels(page);
     const flat = puzzle.roomGrid.flat();
 
     cells.forEach((cell, index) => {
       const roomIndex = puzzle.rooms.findIndex((room) => room.id === flat[index]);
-      expect(cell.backgroundColor, cell.name).toBe(rgb(ROOM_PALETTE[roomIndex % 8] ?? ""));
+      const color = hexToRgb(ROOM_PALETTE[roomIndex % 8] ?? "");
+      // Langs de onderkant van de cel, waar geen kamernaam staat, is de vloer op de meeste punten te
+      // zien, naast de arcering en het icoon.
+      const seen = [0.12, 0.16, 0.2, 0.24, 0.76, 0.8, 0.84, 0.88].filter((along) => colorDistance(pixels(pointIn(cell, along, 0.85)), color) <= 2);
+      expect(seen.length, cell.name).toBeGreaterThanOrEqual(3);
     });
 
     for (const room of puzzle.rooms) {
@@ -220,13 +193,22 @@ for (const [name, open] of ROOM_BOARDS) {
         const rect = element.getBoundingClientRect();
         return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, cut: element.scrollWidth > element.clientWidth };
       });
-      expect(box.left, room.name).toBeGreaterThanOrEqual(firstCell.box.left);
-      expect(box.top, room.name).toBeGreaterThanOrEqual(firstCell.box.top);
-      expect(box.right, room.name).toBeLessThanOrEqual(lastCell.box.right);
-      expect(box.bottom, room.name).toBeLessThanOrEqual(firstCell.box.bottom);
+      // De cellen lopen schuin: het vak van de naam past ook onderaan nog binnen zijn kamer.
+      expect(box.left, room.name).toBeGreaterThanOrEqual(Math.max(firstCell.quad[0].x, firstCell.quad[3].x));
+      expect(box.top, room.name).toBeGreaterThanOrEqual(firstCell.quad[0].y);
+      expect(box.right, room.name).toBeLessThanOrEqual(Math.min(lastCell.quad[1].x, lastCell.quad[2].x));
+      expect(box.bottom, room.name).toBeLessThanOrEqual(firstCell.quad[3].y);
       expect(box.cut, `${room.name} is afgekapt`).toBe(false);
-      // De naam ligt boven de cellen waar hij overheen loopt, niet erachter.
-      expect(await label.evaluate((element) => getComputedStyle(element).zIndex), room.name).toBe("1");
+      // De naam ligt boven de cellen: hij komt erna in het document, en een klik erop gaat naar de cel eronder.
+      const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+      const under = await label.evaluate(
+        (element, point) => {
+          const cell = document.elementFromPoint(point.x, point.y)?.closest(".cell") ?? null;
+          return cell === null ? null : (cell.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        },
+        { x, y },
+      );
+      expect(under, room.name).toBe(true);
     }
   });
 }
@@ -243,71 +225,68 @@ test("UI-ROOM: een naam die niet in één cel past, loopt door over de cellen va
   }
 });
 
+/** De helderheid langs een grens, dwars erop: hoeveel van de `reach` pixels aan weerszijden zo donker zijn als een muur. */
+function wallPixels(pixels: (point: { x: number; y: number }) => [number, number, number], at: { x: number; y: number }, dx: number, dy: number, reach = 7): number {
+  return Array.from({ length: 2 * reach + 1 }, (_, index) => index - reach).filter((step) => colorDistance(pixels({ x: at.x + step * dx, y: at.y + step * dy }), INK) < 40).length;
+}
+
 for (const name of GOLDEN_NAMES) {
   test(`UI-WALL: in ${name} is de lijn tussen twee buurcellen dik als en alleen als ze in verschillende kamers liggen, en de rand rond het bord dik`, async ({ page }) => {
     const puzzle = await openTestPuzzle(page, name);
     const n = puzzle.size;
-    const cells = await measureCells(page);
+    const cells = await drawnCells(page);
+    // Zonder iconen: die mogen de lijn onder een cel raken, en ze zijn net zo donker als een muur.
+    await page.addStyleTag({ content: ".icon{visibility:hidden}" });
+    const pixels = await screenPixels(page);
     const room = (row: number, col: number): string | undefined => puzzle.roomGrid[row]?.[col];
+    const at = (row: number, col: number): DrawnCell => cells[row * n + col] as DrawnCell;
 
-    const walls = new Set<number>();
-    const lines = new Set<number>();
-    cells.forEach((cell, index) => {
-      const [row, col] = [Math.floor(index / n), index % n];
-      // De lijn met de buur erboven en links tekent de cel zelf. Rechts en onder tekent ze niets,
-      // zodat elke grens precies één lijn is. Aan de rand van het bord staat de rand van het bord.
-      expect(cell.border.right, cell.name).toBe(0);
-      expect(cell.border.bottom, cell.name).toBe(0);
-      if (row === 0) expect(cell.border.top, cell.name).toBe(0);
-      else (room(row - 1, col) === room(row, col) ? lines : walls).add(cell.border.top);
-      if (col === 0) expect(cell.border.left, cell.name).toBe(0);
-      else (room(row, col - 1) === room(row, col) ? lines : walls).add(cell.border.left);
-    });
-
-    // Alle muren zijn even dik, alle lijnen binnen een kamer even dun.
-    expect([...walls]).toHaveLength(1);
-    expect([...lines]).toHaveLength(1);
-    const [wall] = [...walls];
-    const [line] = [...lines];
-    if (wall === undefined || line === undefined) throw new Error("geen muur of geen lijn gemeten");
-    expect(line).toBeGreaterThan(0);
-    expect(wall).toBeGreaterThanOrEqual(3 * line);
-
-    const border = await page.locator(".board").evaluate((board) => {
-      const style = getComputedStyle(board);
-      return ["top", "right", "bottom", "left"].map((side) =>
-        style.getPropertyValue(`border-${side}-style`) === "solid" ? Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) : 0,
-      );
-    });
-    expect(border).toEqual([wall, wall, wall, wall]);
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) {
+        // De grens met de cel erboven en links, op drie plekken; aan de rand is dat de lijn rond het bord.
+        for (const along of [0.3, 0.6, 0.85]) {
+          const top = wallPixels(pixels, pointIn(at(row, col), along, 0), 0, 1);
+          const left = wallPixels(pixels, pointIn(at(row, col), 0, along), 1, 0);
+          const [above, before] = [room(row - 1, col), room(row, col - 1)];
+          if (above !== room(row, col)) expect(top, `boven [${row}, ${col}]`).toBeGreaterThanOrEqual(4);
+          else expect(top, `boven [${row}, ${col}]`).toBe(0);
+          if (before !== room(row, col)) expect(left, `links van [${row}, ${col}]`).toBeGreaterThanOrEqual(4);
+          else expect(left, `links van [${row}, ${col}]`).toBe(0);
+        }
+      }
+    }
+    for (let index = 0; index < n; index++) {
+      expect(wallPixels(pixels, pointIn(at(n - 1, index), 0.5, 1), 0, 1), `onder kolom ${index + 1}`).toBeGreaterThanOrEqual(4);
+      expect(wallPixels(pixels, pointIn(at(index, n - 1), 1, 0.5), 1, 0), `rechts van rij ${index + 1}`).toBeGreaterThanOrEqual(4);
+    }
   });
 }
 
-test("UI-WALL: in feest-6x6 dik tussen [0, 2] en [0, 3], [1, 0] en [2, 0], [2, 3] en [2, 4]; dun tussen [0, 0] en [0, 1] en tussen de tafelcellen", async ({ page }) => {
+test("UI-WALL: tussen [1, 3] en [1, 4] in feest-6x6, de twee cellen van de tafel, staat een dunne lijn: te zien, maar geen muur", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
-  const cells = await measureCells(page);
-  const at = ([row, col]: Cell): MeasuredCell => {
-    const cell = cells[row * 6 + col];
-    if (cell === undefined) throw new Error(`geen cel [${row}, ${col}]`);
-    return cell;
-  };
-  const thin = at([0, 1]).border.left;
-  expect(thin).toBeGreaterThan(0);
-  expect(at([0, 3]).border.left).toBeGreaterThanOrEqual(3 * thin);
-  expect(at([2, 0]).border.top).toBeGreaterThanOrEqual(3 * thin);
-  expect(at([2, 4]).border.left).toBeGreaterThanOrEqual(3 * thin);
-  // De tafel op [1, 3] en [1, 4] is één object van twee cellen: objecten zijn geen muur.
-  expect(at([1, 4]).border.left).toBe(thin);
+  const cells = await drawnCells(page);
+  const pixels = await screenPixels(page);
+  const [table, free] = [cells[1 * 6 + 4], cells[0 * 6 + 4]];
+  if (table === undefined || free === undefined) throw new Error("geen cel");
+  // De lijn is donkerder dan de vloer 4 pixels ernaast. Tussen de streep van de arcering door gemeten: op tien plekken.
+  const darker = (cell: DrawnCell): number =>
+    Array.from({ length: 10 }, (_, index) => pointIn(cell, 0, 0.1 + 0.05 * index)).filter((point) => {
+      const light = (dx: number): number => pixels({ x: point.x + dx, y: point.y }).reduce((sum, value) => sum + value, 0);
+      return Math.min(light(-1), light(0), light(1)) < Math.max(light(-4), light(4)) - 45;
+    }).length;
+  expect(darker(table)).toBeGreaterThanOrEqual(8);
+  expect(darker(free), "ook tussen twee cellen zonder object").toBeGreaterThanOrEqual(8);
+  expect(wallPixels(pixels, pointIn(table, 0, 0.3), 1, 0)).toBe(0);
 });
 
 test("UI-BLOCK: in feest-6x6 zijn precies de cellen met een blokkerend object gearceerd, en verklaart de legenda onder het bord arcering en muur", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
-  const cells = await measureCells(page);
+  const cells = await drawnCells(page);
+  const hatched = await hatchedCells(page);
   // Tafel [1, 3] en [1, 4], plant [2, 4], standbeeld [3, 2] en piano [5, 1]; de krukken niet.
   const blocked = new Set([1 * 6 + 3, 1 * 6 + 4, 2 * 6 + 4, 3 * 6 + 2, 5 * 6 + 1]);
   cells.forEach((cell, index) => {
-    expect(cell.backgroundImage.includes("repeating-linear-gradient"), cell.name).toBe(blocked.has(index));
-    if (!blocked.has(index)) expect(cell.backgroundImage, cell.name).toBe("none");
+    expect(hatched.includes(`${Math.floor(index / 6)},${index % 6}`), cell.name).toBe(blocked.has(index));
     expect(cell.name.endsWith("hier kan niemand staan"), cell.name).toBe(blocked.has(index));
   });
 
@@ -319,14 +298,13 @@ test("UI-BLOCK: in feest-6x6 zijn precies de cellen met een blokkerend object ge
     const box = await item.evaluate((element) => element.getBoundingClientRect().top);
     expect(box, text).toBeGreaterThanOrEqual(board.bottom);
   }
-  // Het vakje bij de arcering is zelf gearceerd; het streepje bij de muur is even dik als een muur.
+  // Het vakje bij de arcering is zelf gearceerd; dat bij de muur is een dikke lijn in de kleur van de muren.
   const hatch = await page.locator(".legend-blocked").evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(hatch).toContain("repeating-linear-gradient");
-  const wallSwatch = await boxOf(page, ".legend-wall");
-  const wall = cells[3]?.border.left ?? 0;
-  expect(wall).toBeGreaterThan(0);
-  expect(wallSwatch.bottom - wallSwatch.top).toBeCloseTo(wall, 1);
-  expect(wallSwatch.right - wallSwatch.left).toBeGreaterThan(wall);
+  const swatch = await page.locator(".legend-wall").evaluate((element) => ({ width: element.clientWidth, height: element.clientHeight, color: getComputedStyle(element).backgroundColor }));
+  expect(swatch.color).toBe(`rgb(${INK.join(", ")})`);
+  expect(swatch.height).toBeGreaterThanOrEqual(5);
+  expect(swatch.width).toBeGreaterThan(swatch.height);
 });
 
 // De 18 typen van R-OBJ-CAT (spec §2.3), elk op een eigen cel van een bord van 6 × 6.
@@ -341,20 +319,27 @@ test("UI-ICON: elk van de 18 objecttypen toont in zijn cel een zichtbaar icoon d
     objects: ALL_TYPES.map((type, index) => ({ type, cells: [[Math.floor(index / 6), index % 6]] })),
   };
   await show(page, puzzle);
-  const cells = await measureCells(page);
+  const cells = await drawnCells(page);
+  const icons = await page.locator(".board button").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const rect = button.querySelector("svg")?.getBoundingClientRect();
+      return rect === undefined ? null : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+    }),
+  );
   cells.forEach((cell, index) => {
     if (index >= ALL_TYPES.length) {
-      expect(cell.icon, cell.name).toBeNull();
+      expect(icons[index], cell.name).toBeNull();
       return;
     }
-    const icon = cell.icon;
-    if (icon === null) throw new Error(`geen icoon in ${cell.name}`);
+    const icon = icons[index];
+    if (icon === null || icon === undefined) throw new Error(`geen icoon in ${cell.name}`);
     expect(icon.right - icon.left, cell.name).toBeGreaterThan(16);
     expect(icon.bottom - icon.top, cell.name).toBeGreaterThan(16);
-    expect(icon.left, cell.name).toBeGreaterThanOrEqual(cell.box.left);
-    expect(icon.top, cell.name).toBeGreaterThanOrEqual(cell.box.top);
-    expect(icon.right, cell.name).toBeLessThanOrEqual(cell.box.right);
-    expect(icon.bottom, cell.name).toBeLessThanOrEqual(cell.box.bottom);
+    const [tl, tr, br, bl] = cell.quad;
+    expect(icon.left, cell.name).toBeGreaterThanOrEqual(Math.max(tl.x, bl.x));
+    expect(icon.top, cell.name).toBeGreaterThanOrEqual(tl.y);
+    expect(icon.right, cell.name).toBeLessThanOrEqual(Math.min(tr.x, br.x));
+    expect(icon.bottom, cell.name).toBeLessThanOrEqual(bl.y);
   });
 
   // Elk icoon tekent ook echt iets: de tekening heeft een oppervlak en een zichtbare lijn.

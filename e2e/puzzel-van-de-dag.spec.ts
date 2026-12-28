@@ -4,6 +4,7 @@ import { generate, type Published } from "../src/publish/generate.js";
 import { renderBoard } from "../src/ui/board.js";
 import { amsterdamDate, dailyTitle } from "../src/ui/daily-date.js";
 import { renderDossier } from "../src/ui/dossier.js";
+import { cellsWithoutSquare } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 
 /*
@@ -377,12 +378,8 @@ test.describe("op een smal scherm", () => {
     expect(board !== null && dossier !== null && dossier.y >= board.y + board.height).toBe(true);
     const scrollWidth = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
     expect(scrollWidth).toBeLessThanOrEqual(390);
-    const cells = await page.locator(".board .cell").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect()).map(({ width, height }) => ({ width, height })));
-    expect(cells).toHaveLength(36);
-    for (const { width, height } of cells) {
-      expect(width).toBeGreaterThanOrEqual(44);
-      expect(height).toBeGreaterThanOrEqual(44);
-    }
+    await expect(page.locator(".board .cell")).toHaveCount(36);
+    expect(await cellsWithoutSquare(page), "cellen kleiner dan 44 × 44").toEqual([]);
   });
 });
 

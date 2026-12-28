@@ -1,7 +1,7 @@
 import { FOCUS_COLOR } from "../src/ui/board-css.js";
 import { type Rgb, cellsWithoutSquare, checkClickAreas, colorDistance, drawnCell, hexToRgb, pointIn, screenPixels, showBoard } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
-import { openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
+import { GOLDEN_NAMES, openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
 
 /*
  * Het schuine bord (story #172; spec UI-VIEW, besluit V88): de speler klikt wat hij ziet, elke cel is
@@ -213,6 +213,70 @@ test.describe("Logeerkamer in preview:9 op 390 breed", () => {
     expect(letters.fontSize).toBeGreaterThanOrEqual(10);
   });
 });
+
+// --- UI-ROOM, UI-A11Y: niets bedekt een kamernaam ---------------------------------------------------
+
+/** Van elke kamernaam de pixels van zijn bordje, zonder de afgeronde hoek, als tekst; en de lichtste en donkerste pixel. */
+async function labelPixels(page: Page): Promise<Record<string, { pixels: string; contrast: number }>> {
+  await showBoard(page);
+  const boxes = await page.locator(".room-name").evaluateAll((labels) =>
+    labels.map((label) => {
+      const { left, top, right, bottom } = label.getBoundingClientRect();
+      return { name: (label.textContent ?? "").replace("\u00AD", ""), left: Math.ceil(left), top: Math.ceil(top), right: Math.floor(right) - 3, bottom: Math.floor(bottom) };
+    }),
+  );
+  const pixels = await screenPixels(page);
+  const linear = (value: number): number => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+  const relative = ([r, g, b]: Rgb): number => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return Object.fromEntries(
+    boxes.map(({ name, left, top, right, bottom }) => {
+      const colors: Rgb[] = [];
+      for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) colors.push(pixels({ x, y }));
+      const lights = colors.map(relative);
+      return [name, { pixels: colors.join(" "), contrast: (Math.max(...lights) + 0.05) / (Math.min(...lights) + 0.05) }];
+    }),
+  );
+}
+
+for (const name of GOLDEN_NAMES) {
+  test(`UI-ROOM: op ${name} bedekt niets een kamernaam: elk bordje blijft pixel voor pixel gelijk en haalt 4,5 : 1 bij arcering, dimmen, een kruis, een persoon en elke combinatie daarvan (UI-A11Y)`, async ({ page }) => {
+    const puzzle = await openTestPuzzle(page, name);
+    await page.evaluate(() => document.fonts.ready);
+    const n = puzzle.size;
+    const button = (text: string) => page.getByRole("button", { name: text, exact: true });
+    const firstCells = puzzle.rooms.map((room) => puzzle.roomGrid.flat().indexOf(room.id)).map((index) => [Math.floor(index / n), index % n] as const);
+    const isFree = async (row: number, col: number): Promise<boolean> => !((await cell(page, row, col).getAttribute("aria-label")) ?? "").includes("hier kan niemand staan");
+
+    const empty = await labelPixels(page);
+    expect(Object.keys(empty).sort()).toEqual(puzzle.rooms.map((room) => room.name).sort());
+    for (const [room, { contrast }] of Object.entries(empty)) expect(contrast, room).toBeGreaterThanOrEqual(4.5);
+    const expectSame = async (what: string): Promise<void> => {
+      // De muis en de focus staan niet op het bord: alleen de toestand van de cellen verandert.
+      await page.mouse.move(0, 0);
+      for (const [room, { pixels }] of Object.entries(await labelPixels(page))) expect(pixels === empty[room]?.pixels, `${room}: ${what}`).toBe(true);
+    };
+
+    // Personen op de eerste cellen van de kamers: een persoon onder de naam, en gedimde en gearceerde cellen.
+    const persons = puzzle.persons.map((person) => person.name);
+    for (const [row, col] of firstCells) {
+      const person = persons[0];
+      if (person === undefined || !(await isFree(row, col))) continue;
+      persons.shift();
+      await button(person).click();
+      await cell(page, row, col).click();
+    }
+    await expect(page.locator(".board .chip")).toHaveCount(n - persons.length);
+    await expectSame("personen op de eerste cellen");
+
+    // Een kruis op elke vrije cel, dan ook met alles buiten de personen gedimd.
+    await button("Wis het bord").click();
+    for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) if (await isFree(row, col)) await cell(page, row, col).click();
+    await expectSame("een kruis op elke vrije cel");
+    await button("Toon oplossing (alleen preview)").click();
+    await expect(page.locator(".cell.dimmed")).toHaveCount(n * n - n);
+    await expectSame("gedimd, met kruisen en personen");
+  });
+}
 
 // --- UI-CROSS, UI-BLOCK, UI-DIM: op een schuine cel -------------------------------------------------
 
