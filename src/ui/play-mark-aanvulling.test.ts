@@ -318,7 +318,7 @@ test("UI-MARK: een speler die elke plaatshint volgt tot \"Opgelost.\" ziet bij g
   }
 });
 
-test("UI-MARK, UI-LOCK: op een vergrendeld bord geeft een klik op \"Geef een hint\" niets, ook geen markering (UI-HINT)", () => {
+test("UI-MARK: op een vergrendeld bord geeft een klik op \"Geef een hint\" niets, ook geen markering (UI-LOCK, UI-HINT)", () => {
   for (const fixture of FIXTURES) {
     const { puzzle, solution } = fixture;
     const source = prepareHint(puzzle);
@@ -332,7 +332,7 @@ test("UI-MARK, UI-LOCK: op een vergrendeld bord geeft een klik op \"Geef een hin
   }
 });
 
-test("UI-MARK, UI-HINT: kiezen en weer opheffen tussen twee klikken brengt de markering op hetzelfde niveau terug: de plaatshint blijft op niveau 3, een staphint gaat naar de volgende hint (Niveaus)", () => {
+test("UI-MARK: kiezen en weer opheffen tussen twee klikken brengt de markering op hetzelfde niveau terug: de plaatshint blijft op niveau 3, een staphint gaat naar de volgende hint (UI-HINT, Niveaus)", () => {
   const landhuis = FIXTURES.find(({ name }) => name === "landhuis-6x6") as Case;
   const feest = FIXTURES.find(({ name }) => name === "feest-6x6") as Case;
   for (const fixture of [landhuis, feest]) {

@@ -111,7 +111,7 @@ test("UI-MARK: een speler die op feest-6x6 elke plaatshint volgt, ziet bij elke 
   expect(await shown(page)).toMatchObject({ marked: [], legend: LEGEND });
 });
 
-test("UI-MARK, UI-HINT: een onderbreking die het bord niet verandert (kiezen, de controle, een blokkerend object) haalt de markering weg, en de volgende klik brengt hem op hetzelfde niveau terug; een staphint gaat daarna naar de volgende hint (Niveaus, UI-MESSAGE)", async ({ page }) => {
+test("UI-MARK: een onderbreking die het bord niet verandert (kiezen, de controle, een blokkerend object) haalt de markering weg, en de volgende klik brengt hem op hetzelfde niveau terug; een staphint gaat daarna naar de volgende hint (UI-HINT, Niveaus, UI-MESSAGE)", async ({ page }) => {
   await openTestPuzzle(page, "landhuis-6x6");
   await button(page, HINT).click();
   await button(page, HINT).click();
@@ -144,7 +144,7 @@ test("UI-MARK, UI-HINT: een onderbreking die het bord niet verandert (kiezen, de
   await expect(status(page)).toHaveText(/kan Joost nog op 2 vakken staan\.$/);
 });
 
-test("UI-MARK, UI-MOBILE: wisselt de schermbreedte terwijl een hint gemarkeerd is, dan blijven dezelfde cellen en de melding staan, elk teken ligt binnen zijn eigen cel, en de pagina scrolt niet horizontaal (UI-VIEW)", async ({ page }) => {
+test("UI-MARK: wisselt de schermbreedte terwijl een hint gemarkeerd is, dan blijven dezelfde cellen en de melding staan, elk teken ligt binnen zijn eigen cel, en de pagina scrolt niet horizontaal (UI-MOBILE, UI-VIEW)", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
   await button(page, HINT).click();
   await button(page, HINT).click();
@@ -174,7 +174,7 @@ for (const [name, open] of [
   ["de gemiddelde puzzel van de dag", (page: Page) => page.goto("/gemiddeld/")],
   ["de gemiddelde testpuzzel preview:gemiddeld:1", (page: Page) => page.goto(testSeedUrl("preview:gemiddeld:1"))],
 ] as const) {
-  test(`UI-MARK, UI-DAILY, UI-HINT: bij ${name} (zonder de oplossing te kennen, hints achter elkaar op een leeg bord) horen de gemarkeerde cellen bij de melding; er is minstens één gemarkeerde hint (D-6)`, async ({ page }) => {
+  test(`UI-MARK: bij ${name} (zonder de oplossing te kennen, hints achter elkaar op een leeg bord) horen de gemarkeerde cellen bij de melding; er is minstens één gemarkeerde hint (UI-DAILY, UI-HINT, D-6)`, async ({ page }) => {
     await open(page);
     // Zonder plaatsen: staphints lopen door tot een plaatshint, die op niveau 3 blijft staan.
     const seen = { narrow: 0, place: 0, none: 0 };
