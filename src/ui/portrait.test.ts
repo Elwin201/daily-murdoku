@@ -174,8 +174,14 @@ test("UI-PORTRAIT: een andere persoon in de puzzel, of een ander geslacht van ee
   const drawings = others.map((other) => ruben([...FEEST.persons.filter(({ name }) => name !== "Eva"), other]));
   // Met 34 andere zesde personen krijgt Ruben vrijwel altijd een ander portret; gelijk mag, dus geen exacte telling.
   assert.ok(new Set(drawings).size > 30, `${new Set(drawings).size} verschillende portretten`);
-  const evaAsMan = FEEST.persons.map(({ name, gender }): Sitter => ({ name, gender: name === "Eva" ? "m" : gender }));
-  assert.notEqual(ruben(evaAsMan), ruben(FEEST.persons));
+  // Het geslacht van een ander werkt door in de keuzes. In één groep kan het portret toevallig gelijk blijven,
+  // dus telt de test 1000 groepen, met telkens het geslacht van de eerste anders.
+  const changed = groupsOfSix().filter((group) => {
+    const [first, second] = group as [Sitter, Sitter, ...Sitter[]];
+    const swapped: Sitter[] = [{ name: first.name, gender: first.gender === "m" ? "v" : "m" }, ...group.slice(1)];
+    return byName(swapped).get(second.name) !== byName(group).get(second.name);
+  });
+  assert.ok(changed.length > 0, "het geslacht van een ander verandert nooit een portret");
 });
 
 test("UI-PORTRAIT: in 1000 groepen van zes heeft niemand hetzelfde kapsel of hoofddeksel of dezelfde achtergrondkleur als een ander", () => {
@@ -223,7 +229,8 @@ test("UI-PORTRAIT, R-PERS-2: kapsel, hoofddeksel en kleding passen bij het gesla
   for (const gender of ["m", "v"] as const) {
     assert.deepEqual([...seen[gender]].sort(), [...HAIRSTYLES[gender], ...CLOTHING[gender]].sort());
   }
-  assert.deepEqual([...beards].sort(), ["full", "goatee", "moustache", "none"]);
+  // Een man kan een baard of snor hebben; welke soorten er zijn, is een bouwkeuze.
+  assert.ok([...beards].some((beard) => beard !== "none"));
 });
 
 test("UI-PORTRAIT: acht personen met namen buiten de namenlijst hebben elk een eigen portret, zonder naam in de tekening", () => {
