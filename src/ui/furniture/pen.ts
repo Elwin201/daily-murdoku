@@ -77,6 +77,11 @@ export function lift(spots: readonly Spot[], z: number): Spot3[] {
   return spots.map(([x, y]) => [x, y, z]);
 }
 
+/** Een rechthoek in een vlak dat naar de speler toe staat, op diepte `y`: een deur, een plank of een la. */
+export function front(x: number, width: number, from: number, to: number, y: number): Spot3[] {
+  return [[x, y, to], [x + width, y, to], [x + width, y, from], [x, y, from]];
+}
+
 function mix(from: string, to: string, part: number): string {
   const channel = (color: string, at: number): number => Number.parseInt(color.slice(at, at + 2), 16);
   return `#${[1, 3, 5].map((at) => Math.round(channel(from, at) + (channel(to, at) - channel(from, at)) * part).toString(16).padStart(2, "0")).join("")}`;
