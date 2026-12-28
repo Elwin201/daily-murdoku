@@ -2,7 +2,7 @@ import { expect, target, test } from "./fixtures.js";
 import { testPuzzleUrl } from "./testpuzzels.js";
 
 /*
- * De huisstijl van mock-up v0.1 met zelf gehoste fonts (spec UI-FONTS, besluiten V43 en V71;
+ * De zelf gehoste fonts van de huisstijl (spec UI-FONTS, UI-STYLE, besluiten V43 en V71;
  * story F8): de titel staat in de schreefletter Fraunces en de tekst in Inter, en de browser
  * haalt beide fonts van de eigen site.
  */

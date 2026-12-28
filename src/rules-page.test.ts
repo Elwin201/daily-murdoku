@@ -252,7 +252,7 @@ test("UI-FONTS: de spelregelpagina verwijst nergens naar een ander bestand of ee
   assert.doesNotMatch(PAGE, /https?:|\/\//i);
 });
 
-test("UI-FONTS: de koppen van de spelregels staan in de zelf gehoste schreefletter Fraunces, de tekst in Inter (mock-up v0.1)", () => {
+test("UI-FONTS: de koppen van de spelregels staan in de zelf gehoste schreefletter Fraunces, de tekst in Inter (UI-STYLE)", () => {
   const css = /<style>([\s\S]*?)<\/style>/.exec(PAGE)?.[1] ?? "";
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, declarations]) => ({
     selectors: (selectors ?? "").split(",").map((part) => part.trim()),
