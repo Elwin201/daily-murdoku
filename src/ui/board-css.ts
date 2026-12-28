@@ -87,7 +87,7 @@ export const BOARD_CSS: string = [
   // heen en net onder het midden, zodat de kamernaam bovenin leesbaar blijft (UI-ROOM). Op een
   // kleine cel is het fiche kleiner dan in het dossier. Een klik erop is een klik op de cel.
   ".cell .chip{position:absolute;z-index:2;top:calc(50% + 6px);left:50%;transform:translate(-50%,-50%);min-width:0;width:62%;height:62%;max-width:40px;max-height:40px;pointer-events:none}",
-  ".legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;font-size:13px;color:#4A423B}",
+  ".legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:8px}",
   ".legend-swatch{flex:none;width:18px}",
   `.legend-blocked{height:18px;box-sizing:border-box;border:1px solid #8A7F72;background-image:${HATCH}}`,
