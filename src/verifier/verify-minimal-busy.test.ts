@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validatePuzzle } from "../model/validate-puzzle.js";
+import { measureCpuTime } from "./cpu-time-fixture.js";
 import { busyPuzzle } from "./deduce-puzzles-fixture.js";
 import { withoutClue } from "./golden-fixtures.js";
 import { verifyPuzzle, type VerifyResult } from "./verify.js";
@@ -21,17 +22,17 @@ function verifiedBusy(): VerifyResult {
   return busyVerdict;
 }
 
-test("ALG: V-MINIMAL is snel genoeg voor een drukke 6×6-puzzel: verifyPuzzle(busyPuzzle) beoordeelt V-MINIMAL en duurt hoogstens 15 seconden", () => {
+test("ALG: V-MINIMAL is snel genoeg voor een drukke 6×6-puzzel: verifyPuzzle(busyPuzzle) beoordeelt V-MINIMAL en kost hoogstens 15 seconden rekentijd", (t) => {
   // Vijftien clues mogen worden weggelaten: elke verdachte heeft er minstens twee, plus de twee globale.
   const suspects = BUSY.persons.filter((person) => person.role === "suspect");
   assert.ok(suspects.every((person) => person.clues.length >= 2));
   assert.equal(suspects.flatMap((person) => person.clues).length + BUSY.globalClues.length, 15);
 
-  const start = performance.now();
-  const result = verifyPuzzle(BUSY);
-  const elapsed = performance.now() - start;
+  // Rekentijd, geen kloktijd: wachten op een core op een drukke machine telt niet mee.
+  const { result, cpuMs, wallMs } = measureCpuTime(() => verifyPuzzle(BUSY));
+  t.diagnostic(`busyPuzzle: ${cpuMs.toFixed(0)} ms rekentijd, ${wallMs.toFixed(0)} ms kloktijd`);
   assert.ok(!result.notChecked.includes("V-MINIMAL"));
-  assert.ok(elapsed <= 15_000, `verifyPuzzle duurde ${Math.round(elapsed)} ms`);
+  assert.ok(cpuMs <= 15_000, `verifyPuzzle kostte ${Math.round(cpuMs)} ms rekentijd`);
   busyVerdict = result;
 });
 
