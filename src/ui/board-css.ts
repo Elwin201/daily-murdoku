@@ -48,8 +48,15 @@ const MARK_INSET_PX = 1.5;
 const MARK_WIDTH_PX = CELL_FOCUS_WIDTH_PX - MARK_INSET_PX;
 /** UI-MARK: hoe dik het koord is op een cel met een kamernaam én de focus. */
 const NAMED_MARK_WIDTH_PX = 2;
-/** UI-ROOM: de lege rand van het bordje boven en links van de letters, die dan voor het koord wegvalt. */
-const NAME_MARGIN_PX = 1.7;
+/**
+ * UI-ROOM: de strook van een kamernaam die dan voor het koord wegvalt: links blijft hij net voor de letters, boven is hij zo
+ * breed als het koord. De browser zet een regel tekst op een hele pixel en het bordje niet; hoe ver een hoge letter in die
+ * strook steekt, hangt dus van de plaats van het bord af. Daarom houdt elke letter daar zelf een randje papier onder zich:
+ * zo ziet hij er overal uit als op het bordje. Het randje is een halve en een hele pixel breed, voor schermen met twee
+ * beeldpunten per pixel en met één.
+ */
+const NAME_STRIP = `1.5px ${NAMED_MARK_WIDTH_PX}px`;
+const NAME_HALO = [0.5, 1].flatMap((up) => [-up, 0, up].map((x) => `${x}px ${-up}px ${CARD}`)).join(",");
 /** UI-MARK: de breedte van "Hier kan Marieke nog staan" in de legenda, met het vakje ervoor. */
 const LEGEND_MARK_WIDTH_PX = 195;
 // UI-DIM: de donkere laag over een cel in een bezette rij of kolom.
@@ -105,9 +112,10 @@ export const BOARD_CSS: string = [
   // De focusrand ligt op dezelfde strook: het koord ligt dan erbinnen, zodat allebei te zien zijn (UI-A11Y).
   `.cell:focus-visible .mark{--in:${CELL_FOCUS_WIDTH_PX + 1 + MARK_WIDTH_PX / 2}px}`,
   // Onder een kamernaam is daar geen plaats voor. Het koord ligt dan smaller en strak tegen de focusrand,
-  // en de bordjes laten daar hun lege rand weg: het koord is langs alle zijden te zien, en er valt geen letter weg (UI-ROOM).
+  // en het papier van de bordjes laat die strook vrij: het koord is langs alle zijden te zien, en er verandert geen
+  // letter (UI-ROOM).
   `.cell.named:focus-visible .mark{--in:${CELL_FOCUS_WIDTH_PX + NAMED_MARK_WIDTH_PX / 2}px;stroke-width:${NAMED_MARK_WIDTH_PX}px}`,
-  `.board:has(.cell.named.marked:focus-visible) .room-name{clip-path:inset(${NAME_MARGIN_PX}px 0 0 ${NAME_MARGIN_PX}px)}`,
+  `.board:has(.cell.named.marked:focus-visible) .room-name{background:linear-gradient(${CARD},${CARD}) ${NAME_STRIP} no-repeat;text-shadow:${NAME_HALO}}`,
   // UI-CHIP: een pion staat onderaan in zijn cel en is bijna zo hoog als de cel. Op een meubel staat hij iets
   // hoger, zodat er onder hem nog iets van dat meubel te zien is (UI-ICON). Een klik erop is een klik op de cel.
   ".cell .chip{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);height:84%;font-size:10px;font-size:clamp(10px,2.2cqw,14px);pointer-events:none}",

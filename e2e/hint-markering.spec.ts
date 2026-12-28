@@ -59,9 +59,12 @@ function alongSides(at: DrawnCell, inside: number): Point[][] {
 /** Het deel van de punten met ongeveer deze kleur. */
 const share = (pixels: Pixels, points: readonly Point[], color: Rgb): number => points.filter((point) => colorDistance(pixels(point), color) < 50).length / points.length;
 
+/** Per zijde van de cel: staan er om en om donkere en lichte strepen, op `inside` pixels van haar grens? */
+const cordSides = (pixels: Pixels, at: DrawnCell, inside: number): boolean[] =>
+  alongSides(at, inside).map((side) => share(pixels, side, GREEN) >= 0.35 && share(pixels, side, LIGHT) >= 0.2);
+
 /** Heeft de cel langs elk van haar vier zijden om en om donkere en lichte strepen, op `inside` pixels van haar grens? */
-const hasCord = (pixels: Pixels, at: DrawnCell, inside = 2.75): boolean =>
-  alongSides(at, inside).every((side) => share(pixels, side, GREEN) >= 0.35 && share(pixels, side, LIGHT) >= 0.2);
+const hasCord = (pixels: Pixels, at: DrawnCell, inside = 2.75): boolean => cordSides(pixels, at, inside).every(Boolean);
 
 const isMarked = ({ name }: DrawnCell): boolean => name.endsWith(" nog staan");
 
@@ -156,6 +159,54 @@ test.describe("met twee beeldpunten per pixel", () => {
     for (let y = name.top + 1; y < name.bottom; y += 0.5) for (let x = name.left + 0.25; x < name.right; x += 0.5) if (colorDistance(before({ x, y }), WALL) < 100) letters.push({ x, y });
     expect(letters.length).toBeGreaterThan(200);
     expect(letters.filter((point) => colorDistance(pixels(point), before(point)) > 40)).toEqual([]);
+  });
+
+  test("UI-ROOM: krijgt een gemarkeerde cel met een kamernaam de focus, dan blijft elke letter van alle 20 kamernamen gelijk en is het koord langs alle vier de zijden te zien, waar het bord ook tussen twee pixels ligt (UI-MARK, UI-A11Y)", async ({ page }) => {
+    test.slow(); // Drie schermafbeeldingen per plaats van het bord.
+    // Zestien kamers van twee cellen en vier van één cel: zo staan alle namen op één bord, ook op twee regels.
+    const roomAt = (index: number): string => `k${index < 32 ? Math.floor(index / 2) : index - 16}`;
+    const puzzle: Puzzle = {
+      ...golden("feest-6x6"),
+      rooms: ROOM_NAMES.map(({ name }, index) => ({ id: `k${index}`, name })),
+      roomGrid: Array.from({ length: 6 }, (_, row) => Array.from({ length: 6 }, (_, col) => roomAt(row * 6 + col))),
+      objects: [],
+    };
+    const narrow = (page.viewportSize()?.width ?? 0) < 700;
+    for (const width of narrow ? [390, 412, 470] : [500, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await showOwnPage(page, BOARD_CSS, renderBoard(puzzle, undefined, undefined, { person: "Anna", remaining: [[0, 0]] }));
+      // Chromium zet een regel tekst op een hele pixel, en het bordje niet: hun afstand hangt van de plaats van het bord af.
+      for (let step = 0; step < 10; step++) {
+        const where = `${width} pixels breed, ${step / 10} pixel verschoven`;
+        await page.locator("body").evaluate((body, shift) => { body.style.padding = `${shift}px 0 0 ${shift}px`; }, step / 10);
+        const [first] = await drawnCells(page);
+        const before = await screenPixels(page, 2);
+        const inkless = await page.addStyleTag({ content: ".room-name{color:transparent}" });
+        const bare = await screenPixels(page, 2);
+        await inkless.evaluate((element) => (element as Element).remove());
+        await cell(page, [0, 0]).focus();
+        await expect(page.locator(".cell:focus-visible")).toHaveCount(1);
+        const pixels = await screenPixels(page, 2);
+        await cell(page, [0, 0]).blur();
+        // De focusrand eindigt op 4 pixels, afgerond op een beeldpunt: op 4,75 pixels ligt hij aan een zijde soms nog net.
+        const [near, far] = [4.75, 5].map((inside) => cordSides(pixels, first as DrawnCell, inside));
+        expect(near?.map((visible, side) => visible || far?.[side]), `het koord, ${where}`).toEqual([true, true, true, true]);
+
+        const names = await page.locator(".room-name").evaluateAll((labels) => labels.map((label) => {
+          const { left, top, right, bottom } = label.getBoundingClientRect();
+          return { name: label.textContent, left, top, right, bottom };
+        }));
+        expect(names).toHaveLength(20);
+        for (const { name, left, top, right, bottom } of names) {
+          const ink: Point[] = [];
+          for (let y = Math.floor(top * 2) / 2 + 0.25; y < bottom; y += 0.5) for (let x = Math.floor(left * 2) / 2 + 0.25; x < right; x += 0.5) if (colorDistance(before({ x, y }), bare({ x, y })) > 40) ink.push({ x, y });
+          expect(ink.length, `letters van ${name}, ${where}`).toBeGreaterThan(50);
+          // Op de rand van een letter rondt Chromium de kleur af, per systeem anders: gemeten hoogstens 27 van de 255.
+          const touched = ink.filter((point) => colorDistance(pixels(point), before(point)) > 40);
+          expect(touched.map((point) => `(${point.x - left}, ${point.y - top}): ${before(point)} werd ${pixels(point)}`), `letters van ${name}, ${where}`).toEqual([]);
+        }
+      }
+    }
   });
 });
 
