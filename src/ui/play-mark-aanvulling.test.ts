@@ -190,6 +190,21 @@ function walk(fixture: Case, source: HintSource, seed: number, seen: Seen): void
   const place = (state: PlayState, person: string, cell: Cell): PlayState => clickCell(puzzle, togglePerson(puzzle, state, person), cell);
   const allCells: Cell[] = Array.from({ length: puzzle.size * puzzle.size }, (_, index) => [Math.floor(index / puzzle.size), index % puzzle.size]);
   let state = initialPlayState();
+  // Elke wandeling begint gericht, zodat fouthint en staphint niet van de seed afhangen: de speler streept een vak uit de
+  // oplossing door, de hint meldt dat en noemt het vak, de speler herstelt het en klikt door naar het laatste niveau van een hint.
+  const crossed = solutionCell(pick(names));
+  state = clickCell(puzzle, state, crossed);
+  for (const text of [/^Hint: op een doorgestreept vak staat toch iemand\.$/, new RegExp(`^Hint: haal de doorstreping op Rij ${crossed[0] + 1}, kolom ${crossed[1] + 1} weg\\.`)]) {
+    state = askHint(puzzle, state, source);
+    assert.match(state.message ?? "", text, `${fixture.name}, seed ${seed}`);
+    checkMark(fixture, state, seen);
+  }
+  state = clickCell(puzzle, state, crossed);
+  for (let click = 0; click < 3 && hintMark(state) === null; click++) {
+    state = askHint(puzzle, state, source);
+    checkMark(fixture, state, seen);
+  }
+  assert.notEqual(hintMark(state), null, `${fixture.name}, seed ${seed}: geen markering`);
 
   for (let step = 0; step < 600 && !state.solved; step++) {
     const roll = next();
