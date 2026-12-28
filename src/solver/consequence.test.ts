@@ -231,6 +231,21 @@ test("L-12: een clue buiten de keuze telt niet mee: zonder clues valt er in vill
   assert.deepEqual(consequence(start, []), start);
 });
 
+test("L-12: de moordregel telt alleen mee als hij gekozen is: staat Anna in villa-6x6 vast en kan alleen Esther bij haar in de kamer staan, dan staat Esther daar met R-KILL-1 en is dat zonder nog open", () => {
+  const { puzzle, solution } = golden("villa-6x6");
+  const roomOf = ([r, c]: Cell): string => puzzle.roomGrid[r]![c]!;
+  const anna = solution.placements.Anna!;
+  const state = puzzle.persons.map(({ name }) => {
+    const cells = startCells(puzzle);
+    if (name === "Anna") return [anna];
+    return name === "Esther" ? cells : cells.filter((cell) => roomOf(cell) !== roomOf(anna));
+  });
+  const esther = (clues: ClueRef[]): Cell[] => prepareConsequence(puzzle)(state, clues)[indexOf(puzzle, "Esther")]!;
+  const inside = (cell: Cell): boolean => roomOf(cell) === roomOf(anna);
+  assert.ok(esther([clueOf("Anna")]).length > 0 && esther([clueOf("Anna")]).every(inside));
+  assert.ok(esther([]).some(inside) && !esther([]).every(inside));
+});
+
 test("L-12: een stand waar geen oplossing bij past, laat niemand een cel: Henk en Julia allebei alleen op [0, 5] in landhuis-6x6 (L-5, L-10)", () => {
   const { puzzle } = golden("landhuis-6x6");
   const state = puzzle.persons.map(({ name }): Cell[] => (name === "Henk" || name === "Julia" ? [[0, 5]] : startCells(puzzle)));
