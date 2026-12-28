@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { CLUE_PARAMETERS, type Clue } from "../model/clue.js";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
+import { measureCpuTime } from "./cpu-time-fixture.js";
 import { deduce, type DeduceResult } from "./deduce.js";
 import { loadGoldenFixtures, withClueNegated, withoutClue } from "./golden-fixtures.js";
 import { verifyPuzzle } from "./verify.js";
@@ -623,13 +624,12 @@ test("ALG: de denkstappen zijn snel genoeg voor 6×6: elke golden fixture met ma
   }
 });
 
-test("ALG: een zware, niet-unieke 6×6-puzzel met vooral zwakke clues kost met maxClues 2 hoogstens 5 seconden en laat de bekende plaatsing mogelijk", { timeout: 60_000 }, (t) => {
+test("ALG: een zware, niet-unieke 6×6-puzzel met vooral zwakke clues kost met maxClues 2 hoogstens 5 seconden rekentijd en laat de bekende plaatsing mogelijk", { timeout: 60_000 }, (t) => {
   const puzzle = parse(OUTCOMES.perf.puzzle, "perf");
-  const start = performance.now();
-  const result = deduce(puzzle, 2);
-  const elapsed = performance.now() - start;
-  t.diagnostic(`perf, k = 2: ${elapsed.toFixed(1)} ms`);
-  assert.ok(elapsed <= LIMIT_MS, `${Math.round(elapsed)} ms`);
+  // Rekentijd, geen kloktijd: deze aanroep is zwaar genoeg om op een drukke machine de grens te halen door wachten.
+  const { result, cpuMs, wallMs } = measureCpuTime(() => deduce(puzzle, 2));
+  t.diagnostic(`perf, k = 2: ${cpuMs.toFixed(1)} ms rekentijd, ${wallMs.toFixed(1)} ms kloktijd`);
+  assert.ok(cpuMs <= LIMIT_MS, `${Math.round(cpuMs)} ms rekentijd`);
   assert.equal(result.solved, false);
   puzzle.persons.forEach((person, index) => {
     const cell = OUTCOMES.perf.knownSolution[person.name];

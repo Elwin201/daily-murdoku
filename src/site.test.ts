@@ -4,8 +4,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
 import { parsePuzzle, type Puzzle } from "./model/puzzle.js";
 import { parseSolution, type Solution } from "./model/solution.js";
-import { RULES_LINK_TEXT, RULES_PAGE_PATH } from "./rules-page.js";
-import { PAGE_CSS, PREVIEW_CSS, renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
+import { RULES_LINK_TEXT, RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
+import { PAGE_CSS, PREVIEW_CSS, renderMediumPage, renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
 import { BOARD_CSS } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
@@ -14,6 +14,7 @@ import { renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { renderDossier } from "./ui/dossier.js";
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
+import { BASE_CSS, INK, LINK, PAPER } from "./ui/style.js";
 
 /** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
 const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../src/fixtures/golden/", import.meta.url))
@@ -316,22 +317,23 @@ for (const name of GOLDEN_NAMES) {
     assert.ok(board > 0, "de plattegrond staat niet op de pagina");
     assert.ok(dossier > board, "het dossier staat niet na de plattegrond");
     for (const css of [BOARD_CSS, CHIP_CSS, DOSSIER_CSS]) assert.ok(html.includes(css), "een deel van de stijl ontbreekt");
-    assert.equal(html.match(/<button type="button" class="cell /g)?.length, puzzle.size * puzzle.size);
+    assert.equal(html.match(/<button type="button" class="cell[ "]/g)?.length, puzzle.size * puzzle.size);
     assert.equal(html.match(/<li class="person-card"/g)?.length, puzzle.persons.length);
   });
 }
 
 test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnummers, de legenda en zes kaarten (UI-AXIS, UI-BLOCK, UI-DOSSIER)", () => {
   const html = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
-  assert.equal(html.match(/<button type="button" class="cell /g)?.length, 36);
+  assert.equal(html.match(/<button type="button" class="cell[ "]/g)?.length, 36);
   // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT)
   // en de knoppen "Controleer oplossing" (UI-CHECK), "Wis het bord" (UI-CLEAR) en "Geef een
   // hint" (UI-HINT).
   assert.equal(html.match(/<button type="button" class="person-select" /g)?.length, 6);
   assert.equal(html.match(/<button\b/g)?.length, 45);
-  const numbers = "<span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>";
-  assert.ok(html.includes(`<div class="axis axis-cols" aria-hidden="true">${numbers}</div>`));
-  assert.ok(html.includes(`<div class="axis axis-rows" aria-hidden="true">${numbers}</div>`));
+  for (const axis of ["axis-cols", "axis-rows"]) {
+    const numbers = new RegExp(`<div class="axis ${axis}" aria-hidden="true">(.*?)</div>`).exec(html)?.[1] ?? "";
+    assert.deepEqual([...numbers.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((match) => match[1]), ["1", "2", "3", "4", "5", "6"], axis);
+  }
   assert.match(html, /<ul class="legend">[\s\S]*Hier kan niemand staan[\s\S]*Muur tussen kamers[\s\S]*Rij of kolom al bezet[\s\S]*<\/ul>/);
   assert.equal(html.match(/<li class="person-card"/g)?.length, 6);
 });
@@ -570,7 +572,7 @@ function declarationsFor(page: string, selector: string): string[] {
     .map(([, , declarations]) => declarations ?? "");
 }
 
-test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter Fraunces, de tekst in Inter (mock-up v0.1)", () => {
+test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter Fraunces, de tekst in Inter (UI-STYLE)", () => {
   for (const [page, , title] of allPages()) {
     assert.ok(declarationsFor(page, "body").some((rule) => rule.includes(`font-family:${SANS_FONT}`)), "body staat niet in Inter");
     assert.equal(page.match(/<h1\b/g)?.length, 1);
@@ -580,6 +582,15 @@ test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter 
   const puzzlePage = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
   for (const selector of [".dossier-title", ".person-name", ".chip"]) {
     assert.ok(declarationsFor(puzzlePage, selector).some((rule) => rule.includes(`font-family:${SERIF_FONT}`)), `${selector} staat niet in Fraunces`);
+  }
+});
+
+test("UI-STYLE: elke pagina, ook gemiddeld/ en de spelregels, heeft dezelfde basisstijl, en alleen die zet de papieren achtergrond en de kleur van tekst en links (besluit V88)", () => {
+  for (const page of [...allPages().map(([html]) => html), renderMediumPage(), renderRulesPage()]) {
+    assert.equal(page.split(BASE_CSS).length, 2, "de basisstijl staat er niet precies één keer");
+    const colors = declarationsFor(page, "body").flatMap((rule) => rule.split(";").filter((part) => /^(color|background)/.test(part)));
+    assert.deepEqual(colors, [`color:${INK}`, `background-color:${PAPER}`]);
+    assert.deepEqual(declarationsFor(page, "a"), [`color:${LINK}`]);
   }
 });
 

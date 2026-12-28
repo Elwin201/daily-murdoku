@@ -1,5 +1,6 @@
 import type { Cell } from "../src/model/puzzle.js";
 import { MESSAGE_DURATION_MS } from "../src/ui/play-state.js";
+import { drawnCell, hatchedCells } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { openTestPuzzle } from "./testpuzzels.js";
 
@@ -92,23 +93,24 @@ interface SeenCell {
   hatched: boolean;
 }
 
-/** Wat de browser van elke cel toont: de laag van het dimmen, het kruis en de arcering, uit de berekende stijl. */
+/** Wat de browser van elke cel toont: de laag van het dimmen, het kruis en de arcering. */
 async function seenCells(page: Page): Promise<SeenCell[]> {
-  return page.locator(".board .cell").evaluateAll((cells) =>
+  const hatched = await hatchedCells(page);
+  const cells = await page.locator(".board .cell").evaluateAll((cells) =>
     cells.map((element) => {
       const cell = element as HTMLElement;
       const layer = getComputedStyle(cell, "::before");
-      const cross = getComputedStyle(cell, "::after");
+      const cross = cell.querySelector(".cross path");
       const visible = (color: string): boolean => color !== "rgba(0, 0, 0, 0)" && color !== "transparent";
       return {
         key: `${cell.dataset.row},${cell.dataset.col}`,
         name: cell.getAttribute("aria-label") ?? "",
         dimmed: layer.content !== "none" && visible(layer.backgroundColor),
-        crossed: cross.content !== "none" && cross.backgroundImage.includes("linear-gradient"),
-        hatched: getComputedStyle(cell).backgroundImage.includes("repeating-linear-gradient"),
+        crossed: cross?.checkVisibility() === true && getComputedStyle(cross).stroke !== "none",
       };
     }),
   );
+  return cells.map((cell) => ({ ...cell, hatched: hatched.includes(cell.key) }));
 }
 
 /** De sleutels ("r,c") van de cellen die aan de voorwaarde voldoen. */
@@ -182,12 +184,12 @@ test("UI-DIM: een gedimde cel is duidelijk donkerder dan dezelfde cel zonder dim
   const layer = await cell(page, [1, 1]).evaluate((element) => {
     const style = getComputedStyle(element, "::before");
     const box = element.getBoundingClientRect();
-    return { color: style.backgroundColor, width: Number.parseFloat(style.width), height: Number.parseFloat(style.height), cell: box.width };
+    return { color: style.backgroundColor, width: Number.parseFloat(style.width), height: Number.parseFloat(style.height), cell: box };
   });
   // De laag is doorzichtig genoeg om de cel te blijven zien, en bedekt de hele cel.
   expect(layer.color).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
-  expect(layer.width).toBeGreaterThan(layer.cell * 0.9);
-  expect(layer.height).toBeGreaterThan(layer.cell * 0.9);
+  expect(layer.width).toBeGreaterThanOrEqual(layer.cell.width);
+  expect(layer.height).toBeGreaterThanOrEqual(layer.cell.height);
   await expect(cell(page, [1, 1]).locator("svg")).toBeVisible();
 });
 
@@ -241,16 +243,20 @@ test("UI-CROSS: het kruis past binnen de cel en ligt over het icoon van een beze
   await openTestPuzzle(page, LANDHUIS);
   // [4, 1] is de fauteuil.
   await cell(page, [4, 1]).click();
-  const cross = await cell(page, [4, 1]).evaluate((element) => {
-    const style = getComputedStyle(element, "::after");
-    const box = element.getBoundingClientRect();
-    return { width: Number.parseFloat(style.width), height: Number.parseFloat(style.height), cell: box.width };
-  });
-  expect(cross.width).toBeGreaterThan(cross.cell * 0.5);
-  expect(cross.width).toBeLessThanOrEqual(cross.cell);
-  expect(cross.height).toBeGreaterThan(cross.cell * 0.5);
+  const { quad: [tl, tr, br, bl] } = await drawnCell(page, [4, 1]);
+  const cross = await cell(page, [4, 1]).locator(".cross path").boundingBox();
+  if (cross === null) throw new Error("geen kruis");
+  // Het kruis blijft in elke hoek binnen de schuine cel, en is minstens 40% zo breed en hoog.
+  expect(cross.x).toBeGreaterThan(Math.max(tl.x, bl.x));
+  expect(cross.x + cross.width).toBeLessThan(Math.min(tr.x, br.x));
+  expect(cross.y).toBeGreaterThan(tl.y);
+  expect(cross.y + cross.height).toBeLessThan(bl.y);
+  expect(cross.width).toBeGreaterThan((tr.x - tl.x) * 0.4);
+  expect(cross.height).toBeGreaterThan((bl.y - tl.y) * 0.4);
+  // Het ligt over het icoon: het komt erna in de cel.
+  expect(await cell(page, [4, 1]).evaluate((element) => [...element.children].map((child) => child.classList[0]))).toEqual(["icon", "cross"]);
   await expect(cell(page, [4, 1])).toHaveAccessibleName("Rij 5, kolom 2, Bibliotheek, fauteuil, doorgestreept");
-  await expect(cell(page, [4, 1]).locator("svg")).toBeVisible();
+  await expect(cell(page, [4, 1]).locator("svg.icon")).toBeVisible();
 });
 
 test("UI-CROSS: een gedimde cel met een bezetbaar object is door te strepen: met Sophie op [1, 2] is [1, 1] (bank) gedimd en doorgestreept (UI-DIM)", async ({ page }) => {

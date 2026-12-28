@@ -48,10 +48,20 @@ export function renderRulesLink(rulesHref: string): string {
 export interface PlayHeaderOptions {
   /** UI-RULES: het adres van de spelregels vanaf de pagina. */
   rulesHref: string;
-  /** UI-DAILY: de sitenaam als gewone tekstregel boven de kop; `undefined` zonder die regel. */
+  /** UI-DAILY: de sitenaam als gewone tekst vóór de graadkiezer; `undefined` zonder die tekst. */
   siteName?: string;
-  /** UI-LEVEL: de graadkiezer als HTML, direct boven de kop en onder de sitenaam; `undefined` zonder graadkiezer. */
+  /** UI-LEVEL: de graadkiezer als HTML, boven de kop; `undefined` op een pagina zonder graadkiezer (en dus zonder sitenaam). */
   levelPicker?: string;
+}
+
+/**
+ * UI-LEVEL, UI-DAILY: de regel boven de kop (`div.site-bar`): de sitenaam als gewone tekst
+ * (`p.site-name`, geen kop en geen link) en daarna de graadkiezer. De stijl zet ze naast elkaar,
+ * en onder elkaar als dat niet past (besluit V88). Zonder puzzel van vandaag is er geen
+ * `siteName`: dan staat die al in de kop.
+ */
+export function renderSiteBar(levelPicker: string, siteName?: string): string {
+  return ['<div class="site-bar">', ...(siteName === undefined ? [] : [`<p class="site-name">${escapeHtml(siteName)}</p>`]), levelPicker, "</div>"].join("\n");
 }
 
 /**
@@ -72,8 +82,8 @@ export function difficultyText({ difficulty }: Puzzle): string {
  * UI-HEAD: de kop van het speelscherm (`header.page-head`): de titel (`h1.puzzle-title`), de
  * graad in woorden (`.puzzle-difficulty`: "Makkelijk", "Gemiddeld" of "Moeilijk", uit
  * `difficulty`, D-1), de rastergrootte (`.puzzle-size`: "6 × 6") en de link naar de spelregels
- * (UI-RULES). Met `siteName` staat die naam erboven als gewone tekstregel (`p.site-name`, geen
- * kop; UI-DAILY), en met `levelPicker` staat de graadkiezer daartussen (UI-LEVEL).
+ * (UI-RULES). Met `levelPicker` staat daarboven de regel met de sitenaam en de graadkiezer
+ * (`renderSiteBar`; UI-DAILY, UI-LEVEL).
  *
  * De puzzel moet door `validatePuzzle` zijn gekomen. Is `difficulty` toch geen waarde uit D-1,
  * dan gooit de functie de fout van `difficultyText`.
@@ -81,8 +91,7 @@ export function difficultyText({ difficulty }: Puzzle): string {
 export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, siteName, levelPicker }: PlayHeaderOptions): string {
   return [
     '<header class="page-head">',
-    ...(siteName === undefined ? [] : [`<p class="site-name">${escapeHtml(siteName)}</p>`]),
-    ...(levelPicker === undefined ? [] : [levelPicker]),
+    ...(levelPicker === undefined ? [] : [renderSiteBar(levelPicker, siteName)]),
     `<h1 class="puzzle-title">${escapeHtml(title)}</h1>`,
     '<p class="puzzle-meta">',
     `<span class="puzzle-difficulty">${difficultyText(puzzle)}</span>`,
@@ -96,9 +105,9 @@ export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, sit
 /**
  * Het spel onder de kop (`main.play`): het bord (§9.2) met eronder de statusregio voor de
  * meldingen (UI-MESSAGE), de visueel verborgen live-regio voor de aankondigingen (UI-ANNOUNCE)
- * en de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR), bij een puzzel
- * met `difficulty` `makkelijk` of `gemiddeld` direct gevolgd door "Geef een hint" (UI-HINT,
- * besluiten V84 en V86), en daarnaast het dossier (§9.3). `previewTools` komt onder die
+ * en de knoppen "Controleer oplossing" (UI-CHECK), "Geef een hint" bij een puzzel met
+ * `difficulty` `makkelijk` of `gemiddeld` (UI-HINT, besluit V87) en "Wis het bord" (UI-CLEAR), en
+ * daarnaast het dossier (§9.3). `previewTools` komt onder die
  * knoppen: op de pagina van een testpuzzel de knoppen "Toon oplossing (alleen preview)"
  * (UI-PREVIEW) en "Begin opnieuw (alleen preview)" (UI-RESTART). Die maakt src/site.ts, zodat
  * hun tekst niet in de browsercode van de startpagina staat.
@@ -115,9 +124,9 @@ export function renderPlay(puzzle: Puzzle, previewTools: readonly string[] = [])
     '<p class="announcement visually-hidden" aria-live="polite"></p>',
     '<div class="board-tools">',
     `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
-    `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
     // UI-HINT: alleen een graad met een k voor de hint heeft de knop; `moeilijk` wacht op D-4.
     ...(hintK(puzzle.difficulty) !== undefined ? [`<button type="button" class="give-hint">${HINT_TEXT}</button>`] : []),
+    `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
     "</div>",
     ...previewTools,
     "</div>",

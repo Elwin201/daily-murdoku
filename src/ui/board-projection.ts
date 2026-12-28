@@ -39,8 +39,10 @@ export interface BoardProjection {
   readonly cells: readonly (readonly Quad[])[];
   /** De zichtbare vlakken van het houten plateau: het bovenvlak, met de speelvloer erin, en de voorkant. */
   readonly plateau: { readonly top: Quad; readonly front: Quad };
-  /** De breedte van de houten rand rond de speelvloer, in cellen; de nummers van UI-AXIS liggen daarop. */
+  /** De breedte van de houten rand links, rechts en vóór de speelvloer, in cellen; de rijnummers van UI-AXIS liggen daarop. */
   readonly rim: number;
+  /** De breedte van de houten rand achter de speelvloer, in cellen; de kolomnummers van UI-AXIS liggen daarop. */
+  readonly rimBack: number;
   /** Het punt (x, y) van het bord op hoogte z, alles in cellen. Een punt naast de speelvloer mag ook. */
   project(x: number, y: number, z?: number): ProjectedPoint;
 }
@@ -51,8 +53,14 @@ interface Camera {
   readonly pitch: number;
   /** De afstand tot het midden van de speelvloer: hoe verder, hoe minder perspectief. */
   readonly distance: number;
-  /** De breedte van de houten rand rond de speelvloer. */
+  /** De breedte van de houten rand links, rechts en vóór de speelvloer. */
   readonly rim: number;
+  /**
+   * De breedte van de rand achter de speelvloer. De camera drukt hem plat, dus hij is breder dan in het
+   * ontwerp: zo staan de kolomnummers los van de buitenrand en van de muur (UI-AXIS). De cellen worden
+   * er niet kleiner van, want de schaal volgt uit de voorkant.
+   */
+  readonly rimBack: number;
   /** De ruimte in de tekening links en rechts van het plateau, voor de lijn eromheen. */
   readonly marginSide: number;
   /** De ruimte onder het plateau, voor de lijn eromheen en de schaduw. */
@@ -67,9 +75,9 @@ const THICKNESS = 30;
 const MARGIN_TOP = 6;
 
 /** De camera van het telefoonontwerp: steiler, zodat ook op een smal bord elke cel hoog genoeg is (UI-MOBILE). */
-const NARROW: Camera = { pitch: 67, distance: 4600, rim: 36, marginSide: 5, marginBottom: 24 };
+const NARROW: Camera = { pitch: 67, distance: 4600, rim: 36, rimBack: 46, marginSide: 5, marginBottom: 24 };
 /** De camera van het brede ontwerp. */
-const WIDE: Camera = { pitch: 57, distance: 2600, rim: 46, marginSide: 9, marginBottom: 34 };
+const WIDE: Camera = { pitch: 57, distance: 2600, rim: 46, rimBack: 54, marginSide: 9, marginBottom: 34 };
 
 /**
  * UI-MOBILE: vanaf deze bordbreedte, in CSS-pixels, geldt de camera van het brede ontwerp. Met die
@@ -109,8 +117,9 @@ export function projectBoard(size: number, width: number): BoardProjection {
 
   // De voorste bovenrand van het plateau is het breedst, de achterste het hoogst op het scherm.
   const rim = camera.rim / unitsPerCell;
+  const rimBack = camera.rimBack / unitsPerCell;
   const bottom = -THICKNESS / unitsPerCell;
-  const drawingTop = view(size / 2, -rim, 0).y - MARGIN_TOP;
+  const drawingTop = view(size / 2, -rimBack, 0).y - MARGIN_TOP;
   const drawingBottom = view(size / 2, size + rim, bottom).y + camera.marginBottom;
   const pixelsPerUnit = width / (2 * (view(size + rim, size + rim, 0).x + camera.marginSide));
 
@@ -137,10 +146,11 @@ export function projectBoard(size: number, width: number): BoardProjection {
       indexes.map((col): Quad => [corner(col, row), corner(col + 1, row), corner(col + 1, row + 1), corner(col, row + 1)]),
     ),
     plateau: {
-      top: [corner(far, far), corner(near, far), corner(near, near), corner(far, near)],
+      top: [corner(far, -rimBack), corner(near, -rimBack), corner(near, near), corner(far, near)],
       front: [corner(far, near), corner(near, near), corner(near, near, bottom), corner(far, near, bottom)],
     },
     rim,
+    rimBack,
     project,
   };
 }

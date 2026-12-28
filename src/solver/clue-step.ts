@@ -3,7 +3,7 @@ import { holds, holdsGlobal, holdsKillRule } from "../clues/holds.js";
 import type { Clue, ClueType } from "../model/clue.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
-import { at, type Candidates, type Strikes } from "./candidates.js";
+import { at, byteAt, intAt, type Candidates, type Strikes } from "./candidates.js";
 
 /*
  * L-4: de denkstap met clues. Kies een aantal clues en bekijk alle plaatsingen waarin elke
@@ -114,6 +114,8 @@ interface PreparedClue {
   table: Uint8Array | undefined;
   /** De al opgevraagde uitkomsten van een tellende clue, per telling. */
   truth: Map<number | string, boolean>;
+  /** De al opgevraagde antwoorden van `canHold` van een clue die in één kamer telt: 0 is onbekend, 1 onwaar, 2 waar. */
+  reachable: Uint8Array;
 }
 
 /** Een controle tussen twee genoemde personen in de zoektocht: de tabel van een clue over twee cellen. */
@@ -133,7 +135,12 @@ interface PairCheck {
 interface RoomPart {
   feasible: boolean;
   roomOk: Uint8Array[];
-  merged: boolean;
+}
+
+/** De onthouden uitkomsten van `roomPartOf`: per verdeling van de genoemde personen over de kamers, en per telling. */
+interface KnownParts {
+  byRooms: Map<number | string, RoomPart>;
+  byCounts: Map<string, RoomPart>;
 }
 
 /** Maakt van een rij kleine getallen één sleutel voor een Map: een getal als dat past, anders tekst. */
@@ -159,10 +166,12 @@ export class ClueSteps {
   /** Per kamer een cel in die kamer (R-ROOM-5) en een cel erbuiten (R-ROOM-4). */
   private readonly cellInside: Cell[];
   private readonly cellOutside: Cell[];
+  /** Per sleutel van `partsFor` de onthouden uitkomsten van `roomPartOf`. */
+  private readonly knownParts = new Map<string, KnownParts>();
 
   constructor(
     puzzle: Puzzle,
-    private readonly candidates: Candidates,
+    readonly candidates: Candidates,
   ) {
     this.names = puzzle.persons.map((person) => person.name);
     const personIndex = new Map(this.names.map((name, index) => [name, index]));
@@ -184,6 +193,7 @@ export class ClueSteps {
         holds: clueHolds,
         table: undefined,
         truth: new Map(),
+        reachable: new Uint8Array(CLUE_TRAITS[clue.type].counts === "none" ? 0 : puzzle.rooms.length * (this.names.length + 1) ** 2 * 3),
       };
     };
 
@@ -292,6 +302,31 @@ export class ClueSteps {
   }
 
   /**
+   * Kan een clue die in één kamer telt nog waar worden, als er al `count` getelde personen (de
+   * eigenaar niet meegerekend) in die kamer staan en er nog `open` getelde personen een kamer
+   * krijgen? `other` staat al binnen (`inside` 1) of buiten (0), of krijgt nog een kamer (2). Zo
+   * niet, dan is de clue bij elke telling die nog kan ontstaan onwaar (`countTruth`).
+   */
+  private canHold(clue: PreparedClue, room: number, count: number, open: number, inside: 0 | 1 | 2): boolean {
+    const base = this.names.length + 1;
+    const key = ((room * base + count) * base + open) * 3 + inside;
+    const answer = byteAt(clue.reachable, key);
+    let known = answer === 2;
+    if (answer === 0) {
+      for (const otherInside of inside === 2 ? [false, true] : [inside === 1]) {
+        // De `other` die nog een kamer krijgt, telt binnen altijd mee en buiten nooit.
+        const least = count + (inside === 2 && otherInside ? 1 : 0);
+        const most = count + open - (inside === 2 && !otherInside ? 1 : 0);
+        for (let total = least; total <= most && !known; total++) {
+          known = this.countTruth(clue, room, total, otherInside);
+        }
+      }
+      clue.reachable[key] = known ? 2 : 1;
+    }
+    return known;
+  }
+
+  /**
    * Is een clue die in elke kamer telt (`everyRoom`) waar als er per kamer `counts[kamer]`
    * personen staan? Net als `countTruth`: het gedeelde predicaat op één voorbeeldplaatsing
    * met die telling, want volgens `CLUE_TRAITS` hangt de clue alleen van de tellingen af.
@@ -330,7 +365,7 @@ export class ClueSteps {
     const named: number[] = [];
     const unnamed: number[] = [];
     for (let person = 0; person < personCount; person++) {
-      if (at(position, person) === 0) {
+      if (intAt(position, person) === 0) {
         position[person] = named.length;
         named.push(person);
       } else {
@@ -353,11 +388,11 @@ export class ClueSteps {
         continue;
       }
       const table = this.tableOf(clue);
-      const owner = at(position, clue.owner);
+      const owner = intAt(position, clue.owner);
       if (clue.other < 0) {
-        domains[owner] = at(domains, owner).filter((cell) => at(table, cell) === 1);
+        domains[owner] = at(domains, owner).filter((cell) => byteAt(table, cell) === 1);
       } else {
-        const other = at(position, clue.other);
+        const other = intAt(position, clue.other);
         at(checks, owner).push({ partner: other, table, isOwner: true });
         at(checks, other).push({ partner: owner, table, isOwner: false });
       }
@@ -384,20 +419,24 @@ export class ClueSteps {
      *
      * De tellende clues hangen van de genoemde personen alleen af via hun kamers. Per
      * verdeling van de genoemde personen over de kamers wordt daarom één keer uitgerekend wat
-     * de tellende clues toelaten (`roomPartOf`), en dat wordt binnen deze denkstap onthouden.
+     * de tellende clues toelaten (`roomPartOf`), en dat wordt onthouden, ook voor latere denkstappen
+     * (`partsFor`).
      */
-    const roomParts = new Map<number | string, RoomPart>();
+    let known: KnownParts | undefined;
+    /** De uitkomsten die al in `roomOk` staan. */
+    const mergedParts = new Set<RoomPart>();
     const roomsKey = keyMaker(roomCount, named.length);
     const namedRooms = new Int32Array(named.length);
     const roomPart = (): RoomPart => {
       for (let i = 0; i < named.length; i++) {
-        namedRooms[i] = at(roomOf, at(cellAt, i));
+        namedRooms[i] = intAt(roomOf, intAt(cellAt, i));
       }
       const key = roomsKey(namedRooms);
-      let part = roomParts.get(key);
+      known ??= this.partsFor(counting, unnamed);
+      let part = known.byRooms.get(key);
       if (part === undefined) {
-        part = this.roomPartOf(counting, named, namedRooms, unnamed);
-        roomParts.set(key, part);
+        part = this.roomPartOf(counting, named, namedRooms, unnamed, known.byCounts);
+        known.byRooms.set(key, part);
       }
       return part;
     };
@@ -406,15 +445,15 @@ export class ClueSteps {
     const accept = (): boolean => {
       if (counting.length > 0) {
         const part = roomPart();
-        if (!part.feasible || (wantUnnamed >= 0 && at(at(part.roomOk, wantUnnamed), wantRoom) === 0)) {
+        if (!part.feasible || (wantUnnamed >= 0 && byteAt(at(part.roomOk, wantUnnamed), wantRoom) === 0)) {
           return false;
         }
-        if (!part.merged) {
-          part.merged = true;
+        if (!mergedParts.has(part)) {
+          mergedParts.add(part);
           part.roomOk.forEach((rooms, index) => {
             const total = at(roomOk, index);
             for (let room = 0; room < roomCount; room++) {
-              if (at(rooms, room) === 1) {
+              if (byteAt(rooms, room) === 1) {
                 total[room] = 1;
               }
             }
@@ -422,7 +461,7 @@ export class ClueSteps {
         }
       }
       for (let i = 0; i < named.length; i++) {
-        at(supported, i)[at(cellAt, i)] = 1;
+        at(supported, i)[intAt(cellAt, i)] = 1;
       }
       found = true;
       return true;
@@ -431,12 +470,55 @@ export class ClueSteps {
     /** Past cel `cell` voor de genoemde persoon op plek `i` bij de personen die al staan? */
     const fits = (i: number, cell: number): boolean => {
       for (const check of at(checks, i)) {
-        const partnerCell = at(cellAt, check.partner);
+        const partnerCell = intAt(cellAt, check.partner);
         if (partnerCell >= 0) {
           const index = check.isOwner ? cell * cellCount + partnerCell : partnerCell * cellCount + cell;
-          if (at(check.table, index) === 0) {
+          if (byteAt(check.table, index) === 0) {
             return false;
           }
+        }
+      }
+      return true;
+    };
+
+    /** De clues die in één kamer tellen, met van de overige personen hoeveel er meetellen. */
+    const countingInRoom = counting
+      .filter(({ traits }) => traits.counts !== "everyRoom")
+      .map((clue) => ({ clue, openUnnamed: unnamed.filter((person) => clue.counted(person)).length }));
+
+    /*
+     * Versnelling: zodra een tellende clue niet meer waar kan worden, wat de personen die nog geen
+     * cel hebben ook doen, zoekt de solver niet verder. Zelfde uitkomst: `accept` keurt elke
+     * plaatsing die daarna nog kan volgen toch af.
+     */
+    const countsPossible = (): boolean => {
+      for (const { clue, openUnnamed } of countingInRoom) {
+        let room = clue.room;
+        if (clue.owner >= 0) {
+          const ownerCell = intAt(cellAt, intAt(position, clue.owner));
+          if (ownerCell < 0) {
+            continue;
+          }
+          room = intAt(roomOf, ownerCell);
+        }
+        let count = 0;
+        let open = openUnnamed;
+        for (let i = 0; i < named.length; i++) {
+          const person = at(named, i);
+          if (person === clue.owner || !clue.counted(person)) {
+            continue;
+          }
+          const cell = intAt(cellAt, i);
+          if (cell < 0) {
+            open++;
+          } else if (intAt(roomOf, cell) === room) {
+            count++;
+          }
+        }
+        const otherCell = clue.other < 0 ? -1 : intAt(cellAt, intAt(position, clue.other));
+        const inside = clue.other < 0 ? 0 : otherCell < 0 ? 2 : intAt(roomOf, otherCell) === room ? 1 : 0;
+        if (!this.canHold(clue, room, count, open, inside)) {
+          return false;
         }
       }
       return true;
@@ -460,13 +542,13 @@ export class ClueSteps {
         const row = board.rowOf(cell);
         const column = board.columnOf(cell);
         // R-PLACE tussen de genoemde personen: verschillende rijen en kolommen (en dus cellen).
-        if (at(rowUsed, row) === 1 || at(columnUsed, column) === 1 || !fits(i, cell)) {
+        if (byteAt(rowUsed, row) === 1 || byteAt(columnUsed, column) === 1 || !fits(i, cell)) {
           continue;
         }
         cellAt[i] = cell;
         rowUsed[row] = 1;
         columnUsed[column] = 1;
-        const done = place(depth + 1);
+        const done = countsPossible() && place(depth + 1);
         cellAt[i] = -1;
         rowUsed[row] = 0;
         columnUsed[column] = 0;
@@ -478,40 +560,33 @@ export class ClueSteps {
     };
     // De personen met de minste cellen eerst: dan loopt een doodlopende tak het vroegst vast.
     const bySize = named.map((_, i) => i).sort((a, b) => at(domains, a).length - at(domains, b).length);
-    /** Zoekt één plaatsing, zo nodig met de genoemde persoon op plek `fixed` vast op `cell`. */
-    const search = (fixed: number, cell: number): void => {
-      if (fixed < 0) {
-        order = bySize;
-        place(0);
-        return;
-      }
-      order = [fixed, ...bySize.filter((i) => i !== fixed)];
-      const domain = at(domains, fixed);
-      domains[fixed] = [cell];
-      place(0);
-      domains[fixed] = domain;
-    };
 
     // L-4: elke persoon staat op een mogelijke cel. Heeft iemand er geen, dan is er geen plaatsing.
     const someoneEmpty = board.count.includes(0);
     if (!someoneEmpty) {
       named.forEach((_, i) => {
-        for (const cell of at(domains, i)) {
-          if (at(at(supported, i), cell) === 0) {
-            search(i, cell);
+        const domain = at(domains, i);
+        order = [i, ...bySize.filter((other) => other !== i)];
+        for (const cell of domain) {
+          if (byteAt(at(supported, i), cell) === 0) {
+            // Eén plaatsing met deze persoon vast op deze cel.
+            domains[i] = [cell];
+            place(0);
           }
         }
+        domains[i] = domain;
       });
+      order = bySize;
       if (named.length === 0) {
-        search(-1, -1);
+        place(0);
       }
       if (found && counting.length > 0) {
         unnamed.forEach((person, index) => {
           for (let room = 0; room < roomCount; room++) {
-            if (board.inRoom(person, room) > 0 && at(at(roomOk, index), room) === 0) {
+            if (board.inRoom(person, room) > 0 && byteAt(at(roomOk, index), room) === 0) {
               wantUnnamed = index;
               wantRoom = room;
-              search(-1, -1);
+              place(0);
             }
           }
         });
@@ -521,21 +596,46 @@ export class ClueSteps {
     const strikes: Strikes = [];
     let any = false;
     for (let person = 0; person < personCount; person++) {
-      const i = at(position, person);
+      const i = intAt(position, person);
       const index = unnamed.indexOf(person);
       const struck = board.cellsOf(person).filter((cell) => {
         if (!found) {
           return true;
         }
         if (i >= 0) {
-          return at(at(supported, i), cell) === 0;
+          return byteAt(at(supported, i), cell) === 0;
         }
-        return counting.length > 0 && at(at(roomOk, index), at(roomOf, cell)) === 0;
+        return counting.length > 0 && byteAt(at(roomOk, index), intAt(roomOf, cell)) === 0;
       });
       any ||= struck.length > 0;
       strikes.push(struck);
     }
     return any ? strikes : undefined;
+  }
+
+  /**
+   * De onthouden uitkomsten van `roomPartOf` bij de tellende clues `counting` en de overige personen
+   * `unnamed`, op de stand van nu.
+   *
+   * Zelfde uitkomst: van de stand leest `roomPartOf` alleen in welke kamers elke overige persoon nog
+   * een mogelijke cel heeft, en de genoemde personen zijn alle andere. Dat staat allemaal in de
+   * sleutel, dus een eerdere denkstap met dezelfde sleutel kreeg dezelfde uitkomsten.
+   */
+  private partsFor(counting: readonly PreparedClue[], unnamed: readonly number[]): KnownParts {
+    const { roomCount } = this.candidates;
+    let key = counting.map((clue) => this.clues.indexOf(clue)).join(",");
+    for (const person of unnamed) {
+      key += `|${person}:`;
+      for (let room = 0; room < roomCount; room++) {
+        key += this.candidates.inRoom(person, room) > 0 ? "1" : "0";
+      }
+    }
+    let parts = this.knownParts.get(key);
+    if (parts === undefined) {
+      parts = { byRooms: new Map(), byCounts: new Map() };
+      this.knownParts.set(key, parts);
+    }
+    return parts;
   }
 
   /**
@@ -552,12 +652,19 @@ export class ClueSteps {
    * hangt alleen van zijn eigen kamer af. Een kamer is voor een overige persoon goed als er
    * een bereikbare telling vóór hem is die via die kamer bij een telling komt van waaruit
    * alle clues nog waar kunnen worden.
+   *
+   * Versnelling: `known` onthoudt de uitkomst per telling van de genoemde personen. Zelfde
+   * uitkomst: van `namedRooms` telt hieronder alleen naar welke kamers de clues kijken
+   * (`watched`), wat de genoemde personen aan de tellingen bijdragen (`start`) en of de persoon
+   * die een clue noemt in die kamer staat (`otherInside`). `known` hoort bij één sleutel van
+   * `partsFor`: `counting`, `named`, `unnamed` en hun kamers zijn dan steeds dezelfde.
    */
   private roomPartOf(
     counting: readonly PreparedClue[],
     named: readonly number[],
     namedRooms: Int32Array,
     unnamed: readonly number[],
+    known: Map<string, RoomPart>,
   ): RoomPart {
     const board = this.candidates;
     const { roomCount } = board;
@@ -596,6 +703,13 @@ export class ClueSteps {
         start[slot] = at(start, slot) + 1;
       }
     });
+
+    const otherInside = counting.map((clue, index) => clue.other >= 0 && at(namedRooms, named.indexOf(clue.other)) === at(watched, index));
+    const knownKey = `${watched}|${start}|${otherInside}`;
+    const earlier = known.get(knownKey);
+    if (earlier !== undefined) {
+      return earlier;
+    }
 
     // Per overige persoon zijn verschillende keuzes: kamers met hetzelfde effect vallen samen.
     const options: number[][][] = [];
@@ -653,8 +767,7 @@ export class ClueSteps {
           return this.everyRoomTruth(clue, counts.slice(slot, slot + roomCount));
         }
         const room = at(watched, index);
-        const otherInside = clue.other >= 0 && at(namedRooms, named.indexOf(clue.other)) === room;
-        return this.countTruth(clue, room, at(counts, slot), otherInside);
+        return this.countTruth(clue, room, at(counts, slot), at(otherInside, index));
       });
       if (allTrue) {
         good.add(key);
@@ -688,6 +801,8 @@ export class ClueSteps {
       }
       return ok;
     });
-    return { feasible, roomOk, merged: false };
+    const part: RoomPart = { feasible, roomOk };
+    known.set(knownKey, part);
+    return part;
   }
 }

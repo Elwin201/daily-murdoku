@@ -1,15 +1,21 @@
 import { isObjectType, isOccupiable, type ObjectType } from "../model/catalog.js";
 import type { Cell, Person, Puzzle } from "../model/puzzle.js";
-import { ROOM_PALETTE } from "./board-css.js";
+import { BOARD_VIEWS, renderBoardDrawing, woodMiddle } from "./board-drawing.js";
+import { type BoardProjection, projectBoard } from "./board-projection.js";
 import { chipLabels, renderChip } from "./chip.js";
 import { escapeHtml } from "./html.js";
 import { objectIcon } from "./object-icons.js";
 import { OBJECT_NAMES } from "./object-names.js";
 import type { PlayState } from "./play-state.js";
+import { SOFT_HYPHEN, breakableRoomName } from "./room-name.js";
 
 /*
- * De plattegrond (spec §9.2): het bord als HTML, met de nummers langs de rand en de legenda.
- * De stijl staat in board-css.ts.
+ * De plattegrond (spec §9.2): het schuine bord als HTML, met de nummers op de rand en de legenda.
+ *
+ * `.board` heeft van achter naar voor: de tekening van plateau, vloer, arcering, lijnen en muren
+ * (board-drawing.ts, in twee beelden), de nummers, een knop per cel en de kamernamen. Een knop is
+ * met `clip-path` uitgesneden in de vorm van haar cel, uit hetzelfde rekenmodel als de tekening:
+ * klikvlak en getekende cel vallen samen (UI-VIEW). De stijl staat in board-css.ts.
  *
  * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, en
  * bouwt de HTML als tekst, zonder DOM.
@@ -59,11 +65,89 @@ function chipsByCell(puzzle: Puzzle, state: PlayState | undefined): Map<string, 
   return chips;
 }
 
-/** De nummers 1 tot en met N van een as (UI-AXIS). Het zijn geen knoppen; de cellen noemen hun coördinaat zelf. */
-function axis(className: string, size: number): string {
-  const numbers = Array.from({ length: size }, (_, index) => `<span>${index + 1}</span>`).join("");
-  return `<div class="axis ${className}" aria-hidden="true">${numbers}</div>`;
+/** De plaatsen op het bord in de twee beelden (`BOARD_VIEWS`): die van een smal en die van een breed bord. */
+type Projections = readonly [narrow: BoardProjection, wide: BoardProjection];
+
+/** Een getal met hoogstens drie decimalen: bij een bord van 600 pixels breed minder dan 0,01 pixel. */
+const round = (value: number): number => Number(value.toFixed(3));
+
+/**
+ * Een plaats op het bord als CSS-variabelen, in procenten: `--n-…` voor een smal en `--w-…` voor een
+ * breed bord. board-css.ts kiest er een van. `place` geeft de waarden per beeld.
+ */
+function placeStyle(projections: Projections, place: (projection: BoardProjection) => Record<string, number>): string {
+  return ["n", "w"]
+    .flatMap((prefix, index) => Object.entries(place(projections[index] as BoardProjection)).map(([name, value]) => `--${prefix}-${name}:${round(value)}%`))
+    .join(";");
 }
+
+/**
+ * UI-VIEW: hoe ver een cel doorloopt onder de cel rechts en de cel eronder, in procenten van het
+ * bord: ongeveer een tiende pixel. De browser rondt elke plaats af op 1/64 pixel, dus zonder die
+ * overlap kan er een spleetje tussen twee klikvlakken vallen. De latere cel ligt boven, dus de grens
+ * blijft waar hij getekend is. Langs de rand van de speelvloer loopt een cel net zo ver door.
+ */
+const OVERLAP = 0.02;
+
+/** Een punt in procenten van het bord. */
+interface Percent {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * UI-VIEW: de vorm van cel `[row, col]`: de rechthoek eromheen (x, y, w en h, in procenten van het
+ * bord) en daarbinnen de vier hoeken. De boven- en onderkant lopen horizontaal, dus van een hoek is
+ * alleen de plaats langs de breedte nodig: tl, tr, br en bl, in procenten van die rechthoek.
+ */
+function cellShape({ cells, width, height }: BoardProjection, row: number, col: number): Record<string, number> {
+  const quad = cells[row]?.[col];
+  if (quad === undefined) throw new Error(`cel [${row}, ${col}] ligt niet op het bord`);
+  const [tl, tr, br, bl] = quad.map(({ x, y }) => ({ x: (x / width) * 100, y: (y / height) * 100 })) as [Percent, Percent, Percent, Percent];
+  const left = col === 0 ? OVERLAP : 0;
+  const top = row === 0 ? OVERLAP : 0;
+  const x = Math.min(tl.x, bl.x) - left;
+  const y = tl.y - top;
+  const w = Math.max(tr.x, br.x) + OVERLAP - x;
+  const along = (value: number): number => ((value - x) / w) * 100;
+  return { x, y, w, h: bl.y + OVERLAP - y, tl: along(tl.x - left), tr: along(tr.x + OVERLAP), br: along(br.x + OVERLAP), bl: along(bl.x - left) };
+}
+
+/**
+ * De nummers 1 tot en met N van een as (UI-AXIS), op de houten rand. Het zijn geen
+ * knoppen; de cellen noemen hun coördinaat zelf. `at` geeft de plaats van een nummer op het bord, in cellen:
+ * midden op het hout (`woodMiddle`).
+ */
+function axis(className: string, projections: Projections, at: (index: number, projection: BoardProjection) => [x: number, y: number]): string {
+  const numbers = projections[0].cells.map((_, index) => {
+    const style = placeStyle(projections, (projection) => {
+      const { x, y } = projection.project(...at(index, projection));
+      return { x: (x / projection.width) * 100, y: (y / projection.height) * 100 };
+    });
+    return `<span style="${style}">${index + 1}</span>`;
+  });
+  return `<div class="axis ${className}" aria-hidden="true">${numbers.join("")}</div>`;
+}
+
+/**
+ * UI-ROOM: de zichtbare kamernaam, linksboven in cel `[row, col]`. Hij mag doorlopen over `run` cellen
+ * van zijn kamer. Het vak van de naam (x, y en w) begint rechts van de schuine linkerkant van die cel.
+ */
+function roomLabel(name: string, projections: Projections, row: number, col: number, run: number): string {
+  const style = placeStyle(projections, ({ cells, width, height }) => {
+    const [first, last] = [cells[row]?.[col], cells[row]?.[col + run - 1]];
+    if (first === undefined || last === undefined) throw new Error(`cel [${row}, ${col}] ligt niet op het bord`);
+    // Het smalste deel van de cellen over hun bovenste helft: daar staat de naam.
+    const halfway = (top: number, bottom: number): number => (top + bottom) / 2;
+    const left = Math.max(first[0].x, halfway(first[0].x, first[3].x));
+    const right = Math.min(last[1].x, halfway(last[1].x, last[2].x));
+    return { x: (left / width) * 100, y: (first[0].y / height) * 100, w: ((right - left) / width) * 100 };
+  });
+  return `<span class="room-name" style="${style}">${escapeHtml(breakableRoomName(name))}</span>`;
+}
+
+/** UI-CROSS: het kruis over een doorgestreepte cel, in een vak dat met de cel meeschaalt. */
+const CROSS = '<svg class="cross" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M27 27L73 73M73 27L27 73"/></svg>';
 
 /**
  * De plattegrond van een puzzel als HTML (spec §9.2). Zonder `state` staat er niemand op het
@@ -75,21 +159,22 @@ function axis(className: string, size: number): string {
  *   er zijn, gescheiden door ", ".
  * - UI-CHIP: een cel waar een persoon staat bevat zijn fiche (`.chip`), hetzelfde als in het
  *   dossier.
+ * - UI-VIEW: de vorm van een cel staat op de knop als CSS-variabelen, voor een smal en voor een
+ *   breed bord (`cellShape`).
  * - UI-AXIS: de kolomnummers in `.axis-cols` en de rijnummers in `.axis-rows`.
- * - UI-ROOM: de kamernaam als `.room-name` in de eerste cel van de kamer in leesvolgorde; een
- *   cel van kamer `i` heeft de class `room-color-{i mod 8}`. `--room-run` op de naam is het
- *   aantal cellen van de kamer vanaf die cel naar rechts: zo breed mag de naam worden.
- * - UI-WALL: een cel heeft `wall-top` als de cel erboven in een andere kamer ligt en
- *   `wall-left` als de cel links ervan in een andere kamer ligt. De rand rond het bord is van
- *   `.board` zelf.
+ * - UI-ROOM, UI-WALL: de kleur van elke kamer, de muren en de dunne lijnen staan in de tekening
+ *   (`.board-drawing`). De kamernamen (`.room-name`) staan in `.room-names`, na de knoppen: zo ligt
+ *   een naam boven alles en kan hij over de cellen van zijn kamer doorlopen. Een klik erop gaat
+ *   naar de cel eronder. Het zijn versieringen voor een schermlezer: de cellen noemen hun kamer zelf.
+ *   Een cel waarin de naam misschien op twee regels staat, heeft de class `long-name`.
  * - UI-ICON: een cel met een object bevat het icoon van zijn type (`svg` met `data-icon`).
- * - UI-BLOCK: een cel met een blokkerend object heeft de class `blocked`, en haar naam eindigt
- *   op "hier kan niemand staan". Na het bord volgt de legenda (`.legend`).
+ * - UI-BLOCK: een cel met een blokkerend object heeft de class `blocked` en is in de tekening
+ *   gearceerd, en haar naam eindigt op "hier kan niemand staan". Na het bord volgt de legenda (`.legend`).
  * - UI-DIM: staat een persoon op een cel, dan heeft elke andere cel in zijn rij en in zijn
  *   kolom de class `dimmed`, ongeacht haar object, en noemt haar naam "rij of kolom bezet". Ook
  *   een cel waar zelf iemand staat is gedimd als er een ander in haar rij of kolom staat. De
  *   legenda verklaart het dimmen ("Rij of kolom al bezet").
- * - UI-CROSS: een doorgestreepte cel heeft de class `crossed`, en haar naam eindigt op
+ * - UI-CROSS: een doorgestreepte cel heeft de class `crossed` en een kruis (`svg.cross`), en haar naam eindigt op
  *   "doorgestreept".
  * - UI-KEYS: het bord is één tabstop (roving tabindex): cel `tabStop` heeft `tabindex="0"`,
  *   elke andere cel `tabindex="-1"`. Zonder `tabStop`, of met een cel buiten het bord, is dat
@@ -116,6 +201,9 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
     inCol[col] = (inCol[col] ?? 0) + 1;
   }
 
+  const projections: Projections = [projectBoard(size, BOARD_VIEWS[0].width), projectBoard(size, BOARD_VIEWS[1].width)];
+  const blockedCells: Cell[] = [];
+  const roomNames: string[] = [];
   const cells: string[] = [];
   for (let row = 0; row < size; row++) {
     for (let col = 0; col < size; col++) {
@@ -134,11 +222,7 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
       const dimmed = (inRow[row] ?? 0) > here || (inCol[col] ?? 0) > here;
       const crossed = state?.crossed.has(key) === true;
 
-      // UI-ROOM: kamer i krijgt kleur i mod 8 uit het palet (besluit V62).
-      const classes = ["cell", `room-color-${roomIndex % ROOM_PALETTE.length}`];
-      // Een muur is de grens tussen twee buurcellen van verschillende kamers (§4.1). Objecten zijn geen muur.
-      if (row > 0 && roomIdAt(row - 1, col) !== roomId) classes.push("wall-top");
-      if (col > 0 && roomIdAt(row, col - 1) !== roomId) classes.push("wall-left");
+      const classes = ["cell"];
       if (blocked) classes.push("blocked");
       if (dimmed) classes.push("dimmed");
       if (crossed) classes.push("crossed");
@@ -149,35 +233,41 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
       if (objectType !== undefined) name.push(OBJECT_NAMES[objectType]);
       if (occupant !== undefined) name.push(occupant.person.name);
       if (dimmed) name.push("rij of kolom bezet");
+      if (blocked) blockedCells.push([row, col]);
       if (blocked) name.push("hier kan niemand staan");
       if (crossed) name.push("doorgestreept");
 
-      // De cellen komen in leesvolgorde langs: de eerste cel van een kamer krijgt de naam.
-      const showName = !namedRooms.has(roomIndex);
-      namedRooms.add(roomIndex);
-
-      // De naam mag doorlopen over de cellen van dezelfde kamer rechts van deze cel, niet verder.
-      let run = 1;
-      while (showName && col + run < size && roomIdAt(row, col + run) === roomId) run++;
+      // De cellen komen in leesvolgorde langs: in de eerste cel van een kamer staat de naam. Die mag
+      // doorlopen over de cellen van dezelfde kamer rechts van deze cel, niet verder.
+      if (!namedRooms.has(roomIndex)) {
+        namedRooms.add(roomIndex);
+        let run = 1;
+        while (col + run < size && roomIdAt(row, col + run) === roomId) run++;
+        roomNames.push(roomLabel(room.name, projections, row, col, run));
+        if (run === 1 && breakableRoomName(room.name).includes(SOFT_HYPHEN)) classes.push("long-name");
+      }
 
       const content = [
-        showName ? `<span class="room-name" style="--room-run:${run}">${escapeHtml(room.name)}</span>` : "",
         objectType === undefined ? "" : objectIcon(objectType),
         occupant === undefined ? "" : occupant.chip,
+        crossed ? CROSS : "",
       ].join("");
+      const shape = placeStyle(projections, (projection) => cellShape(projection, row, col));
       cells.push(
-        `<button type="button" class="${classes.join(" ")}" data-row="${row}" data-col="${col}" aria-label="${escapeHtml(name.join(", "))}" tabindex="${row === stopRow && col === stopCol ? 0 : -1}">${content}</button>`,
+        `<button type="button" class="${classes.join(" ")}" data-row="${row}" data-col="${col}" aria-label="${escapeHtml(name.join(", "))}" tabindex="${row === stopRow && col === stopCol ? 0 : -1}" style="${shape}">${content}</button>`,
       );
     }
   }
 
   return [
     '<section class="board-section" aria-label="Plattegrond">',
-    `<div class="board-frame" style="--board-size:${size}">`,
-    axis("axis-cols", size),
-    axis("axis-rows", size),
-    `<div class="board">`,
+    '<div class="board-frame">',
+    '<div class="board">',
+    ...BOARD_VIEWS.map((view) => renderBoardDrawing(puzzle, view, blockedCells)),
+    axis("axis-cols", projections, (index, { rimBack }) => [index + 0.5, -woodMiddle(size, rimBack)]),
+    axis("axis-rows", projections, (index, { rim }) => [-woodMiddle(size, rim), index + 0.5]),
     ...cells,
+    `<div class="room-names" aria-hidden="true">${roomNames.join("")}</div>`,
     "</div>",
     "</div>",
     '<ul class="legend">',

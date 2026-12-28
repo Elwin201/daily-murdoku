@@ -174,7 +174,7 @@ test("UI-ROOM: de kamernaam blijft leesbaar als er iemand op de eerste cel van d
   await place(page, "Tess", [2, 0]);
 
   for (const [room, at] of [["Bar", [0, 0]], ["Balzaal", [2, 0]]] as Array<[string, Cell]>) {
-    const name = cell(page, at).getByText(room, { exact: true });
+    const name = page.locator(".board").getByText(room, { exact: true });
     await expect(name).toBeVisible();
     const nameBox = await name.boundingBox();
     const chipBox = await chipsOn(page, at).boundingBox();
