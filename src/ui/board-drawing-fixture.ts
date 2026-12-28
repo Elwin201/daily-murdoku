@@ -6,8 +6,8 @@ import { SOFT_HYPHEN } from "./room-name.js";
 
 /*
  * Leest in tests wat er op het schuine bord getekend is (board-drawing.ts), uit de HTML van
- * `renderBoard`: de kleur, het vloerpatroon en de arcering van een cel, de lijnen en de muren, en in
- * welke cel een kamernaam staat. Het kijkt naar punten op het scherm, niet naar hoe de tekening is opgebouwd: een
+ * `renderBoard`: de kleur, het vloerpatroon, de arcering en het meubel van een cel, de lijnen en de
+ * muren, en in welke cel een kamernaam staat. Het kijkt naar punten op het scherm, niet naar hoe de tekening is opgebouwd: een
  * cel is gekleurd als haar midden in een vlak met die kleur ligt. Dat de punten van het rekenmodel
  * kloppen, bewijst board-projection.test.ts.
  */
@@ -31,6 +31,49 @@ export interface DrawnBoard {
   outerWall(): boolean;
   /** Het aantal strepen van de arcering met hun midden in de cel. */
   hatchLines(cell: Cell): number;
+  /**
+   * De typen van de meubels die in de cel getekend zijn (UI-ICON): per meubel met minstens drie punten binnen de
+   * cel zijn `data-furniture`. Op een goed bord is dat er precies één in een cel met een object, en geen in een andere.
+   */
+  furniture(cell: Cell): string[];
+}
+
+/** De inhoud van `g.furniture` in het beeld `view`: de meubels, als laatste laag van de tekening. */
+export function furnitureLayer(html: string, view: BoardView): string {
+  const layer = new RegExp(`<svg class="board-drawing view-${view.name}"[^>]*>(?:(?!</svg>)[\\s\\S])*<g class="furniture">([\\s\\S]*?)</g></svg>`).exec(html)?.[1];
+  check(layer !== undefined, `beeld ${view.name} heeft geen laag met meubels`);
+  return layer;
+}
+
+/** Een getekend meubel: zijn type, zijn vormen zonder hun `d`, en alle punten van die vormen. */
+export interface DrawnPiece {
+  type: string;
+  shapes: string[];
+  points: Point[];
+}
+
+/** Leest de meubels in een stuk SVG: elke `g` met `data-furniture`. */
+export function furniturePieces(svg: string): DrawnPiece[] {
+  return [...svg.matchAll(/<g data-furniture="([^"]*)"[^>]*>([\s\S]*?)<\/g>/g)].map(([, type = "", inner = ""]) => ({
+    type,
+    shapes: (inner.match(/<\w+ [^>]*>/g) ?? []).map((shape) => shape.replace(/ d="[^"]*"/, "")),
+    points: [...inner.matchAll(/ d="([^"]*)"| cx="([^"]*)" cy="([^"]*)"/g)].flatMap(([, d, cx, cy]) => pathPoints(d ?? `M${cx} ${cy}`)),
+  }));
+}
+
+/** De punten van een pad met M, L, C en Z (absoluut) en l (relatief), op een tiende pixel; ook de stuurpunten van een kromme. */
+function pathPoints(d: string): Point[] {
+  check(/^(?:[MLCl][\d. -]+|Z)+$/.test(d), `niet te lezen: ${d.slice(0, 40)}`);
+  const points: Point[] = [];
+  for (const [, command, rest] of d.matchAll(/([MLCl])([\d. -]+)/g)) {
+    const values = (rest?.match(/-?[\d.]+/g) ?? []).map(Number);
+    check(values.length % 2 === 0, `een half punt: ${d.slice(0, 40)}`);
+    for (let index = 0; index < values.length; index += 2) {
+      const from = command === "l" ? (points.at(-1) ?? { x: 0, y: 0 }) : { x: 0, y: 0 };
+      points.push({ x: Number((from.x + (values[index] ?? 0)).toFixed(1)), y: Number((from.y + (values[index + 1] ?? 0)).toFixed(1)) });
+    }
+  }
+  return points;
 }
 
 /** Vult de stijl de vloerpatronen met de even-oneven-regel? Zonder die regel vult de browser ook waar twee vormen over elkaar liggen. */
@@ -131,6 +174,8 @@ export function drawnBoard(html: string, puzzle: Puzzle, view: BoardView): Drawn
       return away < 0.5 && along >= 0 && along <= length;
     });
 
+  const pieces = furniturePieces(furnitureLayer(html, view));
+
   return {
     floors: ([row, col]) => floors.filter(({ quads }) => quads.some((quad) => inside(quad, project(col + 0.5, row + 0.5)))).map(({ className }) => className),
     // Een vorm van een patroon hoort bij de cel waar het midden van het vak eromheen in ligt.
@@ -161,6 +206,7 @@ export function drawnBoard(html: string, puzzle: Puzzle, view: BoardView): Drawn
       const quad = quadOf(cell);
       return hatch.filter(([from, to]) => from !== undefined && to !== undefined && inside(quad, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })).length;
     },
+    furniture: (cell) => pieces.filter(({ points }) => points.filter((point) => inside(quadOf(cell), point)).length >= 3).map(({ type }) => type),
   };
 }
 

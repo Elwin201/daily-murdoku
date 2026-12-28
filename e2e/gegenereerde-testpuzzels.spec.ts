@@ -153,6 +153,8 @@ test('UI-PREVIEW: de link van "preview:gemiddeld:1" op de startpagina van de pre
   for (const text of ["Gemiddeld", "6 × 6"]) await expect(header.getByText(text, { exact: true })).toBeVisible();
   expect(await page.locator("#puzzle-data").textContent()).toBe(serializePuzzle(published.puzzle));
 
+  // De knoppen werken pas als de browsercode geladen is; na een klik op een link wacht Playwright daar, anders dan bij goto, niet op.
+  await page.waitForLoadState("load");
   await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
   await expectSolved(page, published);
 

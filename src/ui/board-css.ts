@@ -54,12 +54,12 @@ export const BOARD_CSS: string = [
   // op een telefoon elke cel groot genoeg is (UI-MOBILE). Het beeld volgt uit de breedte van het bord.
   `.board-frame{container-type:inline-size;margin-left:-8px;width:min(100% + 16px,${MAX_BOARD_WIDTH_PX}px)}`,
   // UI-A11Y: ook met een contrastthema van het systeem houdt het bord zijn eigen kleuren, anders vallen de
-  // focusrand en de iconen weg tegen de vloer.
+  // focusrand en de nummers weg tegen de vloer.
   `.board{position:relative;color:${INK};forced-color-adjust:none}`,
   ".board-drawing{display:block;width:100%;height:auto;overflow:visible;stroke-linejoin:round}",
   ".view-wide{display:none}",
   `.cell,.axis span,.room-name{${place("n")}}`,
-  // De tekening: hout, vloer, vloerpatroon, arcering, lijnen en muren.
+  // De tekening: hout, vloer, vloerpatroon, arcering, lijnen en muren. De meubels hebben hun kleuren in de SVG.
   `.plateau-shadow{fill:${INK};opacity:.28;filter:blur(9px);transform:translate(6px,14px)}`,
   `.plateau-front{fill:#9B724A;stroke:${INK}}`,
   `.plateau-top{fill:${WOOD};stroke:${INK}}`,
@@ -77,21 +77,19 @@ export const BOARD_CSS: string = [
   ".axis span{--flat:.92;position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,calc(-50% + .4px)) scaleY(var(--flat));font-size:11px;font-size:clamp(11px,2.95cqw,18px);font-weight:600;line-height:1;text-box:trim-both cap alphabetic;pointer-events:none}",
   `@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){.view-narrow{display:none}.view-wide{display:block}.cell,.axis span,.room-name{${place("w")}}.axis span{--flat:.84}.room-name{--leading:1.08;--above:1px}}`,
   // UI-VIEW: een cel is precies zo groot als ze getekend is; ook haar klikvlak en alles erin.
-  ".cell{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);clip-path:polygon(var(--tl) 0,var(--tr) 0,var(--br) 100%,var(--bl) 100%);display:flex;align-items:flex-end;justify-content:center;margin:0;padding:0;border:0;border-radius:0;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
-  // UI-DIM: een eigen laag over de cel, zodat de kamerkleur en de arcering van een blokkerende
-  // cel eronder blijven staan (UI-BLOCK). Ze steekt een pixel uit, zodat er langs de cel geen lichte
-  // naad blijft; `clip-path` houdt haar in de cel. Het icoon, het fiche en de kamernaam liggen erboven.
+  ".cell{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);clip-path:polygon(var(--tl) 0,var(--tr) 0,var(--br) 100%,var(--bl) 100%);display:block;margin:0;padding:0;border:0;border-radius:0;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
+  // UI-DIM: een eigen laag over de cel, met de vloer, de arcering (UI-BLOCK) en het meubel (UI-ICON) eronder: ook
+  // een tapijt dat de cel bijna vult, wordt donkerder. Ze steekt een pixel uit, zodat er langs de cel geen
+  // lichte naad blijft; `clip-path` houdt haar in de cel. Het fiche en de kamernaam liggen erboven.
   `.cell.dimmed::before{content:"";position:absolute;inset:-1px;background-color:${DIM};pointer-events:none}`,
-  ".icon{position:relative;width:62%;height:62%;margin-bottom:5%;pointer-events:none}",
-  // UI-CHIP: het fiche van een persoon staat onderaan in de cel, over het icoon van een bezetbaar
+  // UI-CHIP: het fiche van een persoon staat onderaan in de cel, over het meubel van een bezetbaar
   // object heen, zodat de kamernaam bovenin leesbaar blijft (UI-ROOM). Een klik erop is een klik
   // op de cel.
   ".cell .chip{position:absolute;bottom:9%;left:50%;transform:translateX(-50%);min-width:0;height:56%;width:auto;aspect-ratio:1;padding:0;font-size:11px;font-size:clamp(11px,calc(4.6cqw - .75cqw*var(--chip-chars,1)),20px);pointer-events:none}",
-  // Staat de naam op twee regels, dan zijn icoon en fiche kleiner, en de letters van het fiche nog iets meer:
+  // Staat de naam op twee regels, dan is het fiche kleiner, en zijn letters nog iets meer:
   // ze staan onder het bordje, en ook "Mar" past in het rondje.
-  ".long-name .icon{height:42%}",
   ".cell.long-name .chip{bottom:4%;height:52%;font-size:10px;font-size:max(10px,11.3px - .4px*var(--chip-chars,1),2.5cqw - .25cqw*var(--chip-chars,1))}",
-  // UI-CROSS: het kruis ligt over het icoon heen, ook op een gedimde cel.
+  // UI-CROSS: het kruis ligt over het meubel heen, ook op een gedimde cel.
   `.cross{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:${CROSS_COLOR};stroke-width:3px;stroke-width:max(3px,.95cqw);stroke-linecap:round;pointer-events:none}`,
   ".cross path{vector-effect:non-scaling-stroke}",
   ".long-name .cross{top:14%}",

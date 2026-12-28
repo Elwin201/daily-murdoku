@@ -1,7 +1,7 @@
 import type { ParseResult } from "../model/format.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
-import { renderBoard } from "./board.js";
+import { renderCells } from "./board.js";
 import { arrowTarget } from "./board-keys.js";
 import { renderDossier } from "./dossier.js";
 import { hintK, isHint } from "./hint.js";
@@ -27,8 +27,9 @@ import { restoreProgress, serializeProgress } from "./saved-progress.js";
  * een testpuzzel, met de puzzel en de oplossing van de pagina, en src/ui/daily.ts op de
  * startpagina, met de puzzel van vandaag en zonder oplossing (UI-DAILY).
  *
- * Elke klik en elk vinkje is één stap op de speltoestand; daarna tekent de pagina bord en
- * dossier opnieuw met dezelfde functies als de build (`renderBoard`, `renderDossier`). Een
+ * Elke klik en elk vinkje is één stap op de speltoestand; daarna tekent de pagina de cellen van het
+ * bord en het dossier opnieuw met dezelfde functies als de build (`renderCells`, `renderDossier`). De
+ * tekening onder de cellen, met de meubels, hangt niet van de toestand af en blijft staan. Een
  * melding voor de speler komt zichtbaar in de statusregio (UI-MESSAGE) en verdwijnt na
  * `MESSAGE_DURATION_MS` vanzelf, behalve "Opgelost. …" op een vergrendeld bord (UI-LOCK);
  * plaatsen, doorstrepen en wissen worden alleen voor een schermlezer aangekondigd, in de
@@ -202,10 +203,10 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
     }, MESSAGE_DURATION_MS);
   }
 
-  /** Tekent bord en dossier opnieuw uit de toestand, en zet de focus terug waar hij stond. */
+  /** Tekent de cellen van het bord en het dossier opnieuw uit de toestand, en zet de focus terug waar hij stond. */
   function draw(): void {
     const restoreFocus = rememberFocus();
-    element(".board-section").outerHTML = renderBoard(puzzle, state, tabStop).trim();
+    element(".cells").outerHTML = renderCells(puzzle, state, tabStop);
     element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
     restoreFocus();
   }

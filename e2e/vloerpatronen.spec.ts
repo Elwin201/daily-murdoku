@@ -51,8 +51,8 @@ async function showStates(page: Page, name: string, colors: readonly number[]): 
     placements: new Map<string, Cell>([[base.persons[0]?.name ?? "", [ROW.dimmed, 5]], [base.persons[1]?.name ?? "", [ROW.dimmedAndHatched, 5]]]),
     crossed: new Set(columns.map((col) => `${ROW.crossed},${col}`)),
   };
-  // Zonder iconen: het gaat om de vloer, de arcering, het dimmen en het kruis.
-  await showOwnPage(page, `${BOARD_CSS}.icon{visibility:hidden}`, renderBoard(puzzle, state));
+  // Zonder meubels: het gaat om de vloer, de arcering, het dimmen en het kruis.
+  await showOwnPage(page, `${BOARD_CSS}.furniture{visibility:hidden}`, renderBoard(puzzle, state));
 }
 
 /** De pixels in het midden van een cel, los van de lijnen en van de focusrand: 28 × 28 punten. */

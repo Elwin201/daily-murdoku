@@ -1,13 +1,16 @@
-import type { Cell, Puzzle } from "../model/puzzle.js";
+import { isObjectType, isOccupiable } from "../model/catalog.js";
+import type { Puzzle } from "../model/puzzle.js";
 import { type BoardProjection, type Point, type Quad, projectBoard } from "./board-projection.js";
 import { FLOOR_PATTERNS, type FloorPattern, floorPatternIndex } from "./floor-pattern.js";
+import { drawFurniture } from "./furniture/furniture.js";
+import { longNameCells } from "./room-name.js";
 
 /*
- * De tekening onder de cellen van het bord (spec UI-VIEW, UI-WALL, UI-ROOM, UI-BLOCK; besluit
+ * De tekening onder de cellen van het bord (spec UI-VIEW, UI-WALL, UI-ROOM, UI-BLOCK, UI-ICON; besluit
  * V88): het houten plateau met de vloer van elke kamer en haar patroon (floor-pattern.ts), de
- * arcering, de lijnen en de muren, als één `<svg>`. Alles ligt plat op het plateau en komt uit het
+ * arcering, de lijnen, de muren en de meubels (furniture/), als één `<svg>`. Alles komt uit het
  * rekenmodel van board-projection.ts, net als de klikvlakken van de cellen (board.ts). Het ontwerp
- * staat in docs/ontwerp/ronde-3/.
+ * staat in docs/ontwerp/ronde-3/. De tekening hangt alleen van de puzzel af, niet van de speltoestand.
  *
  * De camera hangt af van de breedte van het bord (`WIDE_BOARD_MIN_WIDTH`), en die kent `renderBoard`
  * niet. Daarom staat elk bord er in twee beelden op (`BOARD_VIEWS`); board-css.ts toont het beeld
@@ -80,6 +83,23 @@ const at = ({ x, y }: Point): string => `${round(x)} ${round(y)}`;
 const line = (from: Point, to: Point): string => `M${at(from)}L${at(to)}`;
 const shape = (points: readonly Point[]): string => `M${points.map(at).join("L")}Z`;
 
+/**
+ * Dezelfde tekening met de rechte lijnen relatief geschreven ("l3.1 0" vanaf het vorige punt in plaats van
+ * "L190.9 155.7"). Alle punten blijven precies gelijk, en de meubels zijn een zevende minder tekst. Een pad
+ * met een kromme blijft zoals het is.
+ */
+function relativeLines(svg: string): string {
+  return svg.replace(/M([\d.-]+ [\d.-]+(?:L[\d.-]+ [\d.-]+)+)(?=[MZ"])/g, (_, list: string) => {
+    const points = list.split("L").map((pair) => pair.split(" ").map(Number) as [number, number]);
+    const steps = points.slice(1).map(([x, y], index) => {
+      const [fromX, fromY] = points[index] as [number, number];
+      return `${Number((x - fromX).toFixed(1))} ${Number((y - fromY).toFixed(1))}`;
+    });
+    // Een minteken scheidt al: daar hoeft geen spatie voor.
+    return `M${points[0]?.join(" ")}l${steps.join(" ").replace(/ -/g, "-")}`;
+  });
+}
+
 /** De rechthoek op de vloer van (x0, y0) tot (x1, y1), in cellen, zoals hij op het scherm komt. */
 function floorQuad(projection: BoardProjection, x0: number, y0: number, x1: number, y1: number): Quad {
   return [projection.project(x0, y0), projection.project(x1, y0), projection.project(x1, y1), projection.project(x0, y1)];
@@ -103,11 +123,14 @@ export function woodMiddle(size: number, rim: number): number {
  * - UI-ROOM: in `g.floor-patterns` staat per kamer één `path` met het patroon van haar vloer, met de classes
  *   `floor-pattern-{nummer}` (`FLOOR_PATTERNS`) en `pattern-tone-{i mod 8}` (`PATTERN_PALETTE`), en
  *   `filled` bij een patroon van gevulde vormen. Elke cel van de kamer heeft hetzelfde patroon.
- * - UI-BLOCK: `path.hatch` heeft de arcering van de cellen in `blocked`.
+ * - UI-BLOCK: `path.hatch` heeft de arcering van elke cel met een blokkerend object.
  * - UI-WALL: `path.lines` heeft de dunne lijnen over het hele bord en `path.walls` de muren: een
  *   vlak langs elke zijde tussen twee kamers en langs de rand van de speelvloer.
+ * - UI-ICON: `g.furniture` heeft de meubels van elk object (`drawFurniture`), elk in een `g` met
+ *   `data-furniture`. Een meubel blijft binnen de cellen van zijn object en laat de muur eromheen vrij.
+ *   In een cel waar de kamernaam op twee regels staat, is het zo klein dat het onder die naam past (UI-ROOM).
  */
-export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: readonly Cell[]): string {
+export function renderBoardDrawing(puzzle: Puzzle, view: BoardView): string {
   const { size } = puzzle;
   const projection = projectBoard(size, view.width);
   const { cells, plateau, rim, rimBack } = projection;
@@ -135,11 +158,14 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: rea
 
   const [trim, trimBack] = [rim - TRIM * unit, rimBack - TRIM * unit];
 
+  const blocked = puzzle.objects.filter(({ type }) => isObjectType(type) && !isOccupiable(type)).flatMap((object) => object.cells);
   const hatch = blocked.flatMap(([row, col]) => {
     // Strepen op gelijke afstand onder 45 graden, van de boven- of rechterzijde naar de linker- of onderzijde.
+    // Een streep stopt een halve streepdikte vóór de zijde: zo steekt haar rechte einde niet in de cel ernaast.
+    const end = (HATCH_WIDTH / 2) * unit;
     return Array.from({ length: 2 * HATCH_LINES }, (_, index) => {
       const along = (index + 0.5) / HATCH_LINES;
-      const [near, far] = [Math.min(along, 1), Math.max(along - 1, 0)];
+      const [near, far] = [Math.min(along, 1) - end, Math.max(along - 1, 0) + end];
       return line(projection.project(col + near, row + far), projection.project(col + far, row + near));
     });
   });
@@ -162,6 +188,9 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: rea
     }
   }
 
+  const lowered = longNameCells(puzzle);
+  const furniture = puzzle.objects.flatMap(({ type, cells: on }) => drawFurniture(projection, type, on, lowered).map((piece) => relativeLines(piece.svg)));
+
   return [
     `<svg class="board-drawing view-${view.name}" aria-hidden="true" viewBox="0 0 ${view.width} ${round(projection.height)}">`,
     `<path class="plateau-shadow" d="${shape([plateau.top[0], plateau.top[1], plateau.front[2], plateau.front[3]])}"/>`,
@@ -173,6 +202,7 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: rea
     `<path class="hatch" ${stroke(HATCH_WIDTH)} d="${hatch.join("")}"/>`,
     `<path class="lines" ${stroke(LINE)} d="${lines.join("")}"/>`,
     `<path class="walls" d="${walls.join("")}"/>`,
+    `<g class="furniture">${furniture.join("")}</g>`,
     "</svg>",
   ].join("");
 }

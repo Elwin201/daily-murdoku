@@ -260,10 +260,10 @@ test("UI-A11Y: de toegankelijkheidsboom van het bord heeft precies de 36 cellen,
   const buttons = tree.filter((line) => line.startsWith("- button"));
   expect(buttons).toHaveLength(36);
   expect(new Set(buttons).size, "elke cel één keer").toBe(36);
-  // De nummers langs de rand, de kamernamen, de tekening en de iconen zijn er niet bij: alleen de cellen en de legenda.
+  // De nummers langs de rand, de kamernamen, en de tekening met de meubels zijn er niet bij: alleen de cellen en de legenda.
   const others = tree.filter((line) => !line.startsWith("- button") && !line.startsWith("- list") && !line.startsWith("- listitem") && !line.startsWith("- region") && !line.startsWith("- text:") && !line.startsWith("- img"));
   expect(others, "andere dingen dan cellen, een fiche en de legenda").toEqual([]);
-  // Het fiche van Henk heet "Henk": de enige afbeelding, binnen de knop van zijn cel (UI-CHIP). De tekening en de iconen staan er niet in.
+  // Het fiche van Henk heet "Henk": de enige afbeelding, binnen de knop van zijn cel (UI-CHIP). De tekening staat er niet in.
   expect(tree.filter((line) => line.startsWith("- img")), "de afbeeldingen in de boom").toEqual(['- img "Henk": H']);
   const texts = tree.filter((line) => line.startsWith("- text:") || line.startsWith("- listitem")).join(" ");
   for (const lone of ["1", "2", "3", "4", "5", "6"]) expect(texts, `het nummer ${lone} staat niet los in de boom`).not.toMatch(new RegExp(`text: "?${lone}"?$`, "m"));
@@ -276,7 +276,7 @@ test("UI-A11Y: de toegankelijkheidsboom van het bord heeft precies de 36 cellen,
   const names = await page.locator(".board .cell").evaluateAll((cells) => cells.map((element) => element.getAttribute("aria-label") ?? ""));
   expect(names.filter((name) => name.includes("­") || /[a-z]-[a-z]/i.test(name.replace(/Rij \d+, kolom \d+/, "")))).toEqual([]);
 
-  // Een id komt in het hele document één keer voor: de tekening staat er twee keer in, de iconen vaker.
+  // Een id komt in het hele document één keer voor: de tekening staat er twee keer in.
   const ids = await page.evaluate(() => [...document.querySelectorAll("[id]")].map((element) => element.id));
   expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
   // Verder staat niets van het bord in de tabvolgorde, behalve de ene cel (UI-KEYS) en de rest van de pagina.

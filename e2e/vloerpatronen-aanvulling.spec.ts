@@ -40,7 +40,7 @@ async function showColumns(page: Page, name: string): Promise<void> {
     roomGrid: Array.from({ length: 6 }, () => Array.from({ length: 6 }, (__, col) => `k${col}`)),
     objects: [],
   };
-  await showOwnPage(page, `${BOARD_CSS}.icon{visibility:hidden}`, renderBoard(puzzle));
+  await showOwnPage(page, `${BOARD_CSS}.furniture{visibility:hidden}`, renderBoard(puzzle));
 }
 
 const ink = hexToRgb(INK);
