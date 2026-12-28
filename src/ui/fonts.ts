@@ -20,13 +20,13 @@ export interface SiteFont {
 export const FONT_DIR = "fonts";
 
 /**
- * De fonts van mock-up v0.1: Fraunces, een schreefletter, voor titels en namen, en Inter voor
+ * De fonts van de huisstijl (UI-STYLE): Fraunces, een schreefletter, voor titels en namen, en Inter voor
  * de rest. Elk bestand is de Latin-subset van Google Fonts, variabel in de gewichten die de site
  * gebruikt (bron en versie: assets/fonts/README.md).
  */
 export const FONTS: readonly SiteFont[] = [
   { family: "Fraunces", file: "fraunces-latin.woff2", license: "OFL-fraunces.txt", weight: "500 700" },
-  { family: "Inter", file: "inter-latin.woff2", license: "OFL-inter.txt", weight: "400 600" },
+  { family: "Inter", file: "inter-latin.woff2", license: "OFL-inter.txt", weight: "400 700" },
 ];
 
 /** De schreefletter voor titels, namen en fiches, met een systeemfont als het font (nog) niet geladen is. */
