@@ -1,29 +1,22 @@
-import type { Puzzle } from "../src/model/puzzle.js";
 import { CHIP_CSS } from "../src/ui/chip-css.js";
-import { DOSSIER_CSS } from "../src/ui/dossier-css.js";
-import { renderDossier } from "../src/ui/dossier.js";
+import { chipLabels, renderChip } from "../src/ui/chip.js";
 import { showOwnPage } from "./eigen-pagina.js";
-import { expect, test, type Page } from "./fixtures.js";
-import { golden, openTestPuzzle } from "./testpuzzels.js";
+import { expect, test } from "./fixtures.js";
+import { openTestPuzzle } from "./testpuzzels.js";
 
 /*
  * Het dossier in een echte browser (spec §9.3; §7, rij "Speelscherm"). De unit-tests in
- * src/ui/dossier.test.ts en src/ui/chip.test.ts lezen de HTML van `renderDossier`; deze tests
- * kijken wat de browser er met de stijl (`DOSSIER_CSS` en `CHIP_CSS`) van maakt: wat zichtbaar
- * is, in welke volgorde, en hoe de fiches eruitzien. Ze draaien in de twee viewports van
- * UI-MOBILE.
+ * src/ui/dossier.test.ts lezen de HTML van `renderDossier`; deze tests kijken wat de browser er
+ * met de stijl (`DOSSIER_CSS`) van maakt: wat zichtbaar is en in welke volgorde. De portretten
+ * op de kaarten staan in portretten-dossier.spec.ts. Hier staan ook de tests van hoe de fiches
+ * eruitzien (`CHIP_CSS`, UI-CHIP): sinds het portret op de kaart staat (story #170), staan die
+ * alleen nog op het bord. Alles draait in de twee viewports van UI-MOBILE.
  *
  * De tests over een golden fixture openen de pagina van die testpuzzel op de geteste site
  * (`openTestPuzzle`): in CI en lokaal de preview-build uit public/, lokaal geserveerd
- * (besluit V82). Eén test meet een dossier dat geen testpuzzel is (de fiches van Marieke,
- * Maud en Milan). Die zet de HTML van `renderDossier` zelf in een lege pagina (`show`) en
- * doet geen verzoek naar de site.
+ * (besluit V82). De tests van een los fiche, met zijn eigen maat, zetten de HTML van
+ * `renderChip` zelf in een lege pagina en doen geen verzoek naar de site.
  */
-
-/** Zet een dossier dat geen testpuzzel is in een lege pagina, met de stijl van het dossier. */
-async function show(page: Page, puzzle: Puzzle): Promise<void> {
-  await showOwnPage(page, `${CHIP_CSS}\n${DOSSIER_CSS}`, renderDossier(puzzle));
-}
 
 /** `#RRGGBB` zoals de browser een kleur teruggeeft: `rgb(r, g, b)`. */
 function rgb(hex: string): string {
@@ -106,8 +99,10 @@ for (const name of ["atelier-6x6", "tuinhuis-4x4"]) {
   });
 }
 
-test("UI-CHIP: elk fiche van feest-6x6 is rond, toont zijn beginstuk leesbaar en heet zoals de persoon; alleen dat van Eva heeft de slachtofferkleur", async ({ page }) => {
+test("UI-CHIP: elk fiche op het bord van feest-6x6 toont zijn beginstuk leesbaar en heet zoals de persoon; alleen dat van Eva heeft de slachtofferkleur", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
+  await page.getByRole("button", { name: "Toon oplossing (alleen preview)", exact: true }).click();
+  await expect(page.locator(".board .chip")).toHaveCount(6);
   const chips = await page.getByRole("img").evaluateAll((elements) =>
     elements.map((element) => {
       const rect = element.getBoundingClientRect();
@@ -125,55 +120,50 @@ test("UI-CHIP: elk fiche van feest-6x6 is rond, toont zijn beginstuk leesbaar en
     }),
   );
   expect(chips.map((chip) => [chip.name, chip.text])).toEqual([
-    ["Eva", "E"],
-    ["Femke", "F"],
-    ["Joost", "J"],
+    // In leesvolgorde van het bord; op de kaarten in het dossier staat geen fiche.
     ["Koen", "K"],
-    ["Ruben", "R"],
+    ["Femke", "F"],
     ["Tess", "T"],
+    ["Eva", "E"],
+    ["Ruben", "R"],
+    ["Joost", "J"],
   ]);
   for (const chip of chips) {
     expect(chip.width, String(chip.name)).toBeGreaterThanOrEqual(24);
-    expect(chip.width, String(chip.name)).toBeCloseTo(chip.height, 1);
-    expect(chip.radius, String(chip.name)).toBeGreaterThanOrEqual(chip.width / 2);
+    // Geheel afgeronde hoeken. Op 390 pixels is een cel van dit bord iets hoger dan breed, en het fiche dus ook; de tests hieronder meten het fiche in zijn eigen maat.
+    expect(chip.radius, String(chip.name)).toBeGreaterThanOrEqual(Math.max(chip.width, chip.height) / 2);
     expect(chip.cut, `${chip.name} is afgekapt`).toBe(false);
     expect(chip.color, String(chip.name)).not.toBe(chip.background);
   }
-  const [victim, ...suspects] = chips.map((chip) => chip.background);
-  expect(victim).toBe(rgb("#7A2622"));
-  expect(new Set(suspects)).toEqual(new Set([rgb("#2B2622")]));
+  for (const chip of chips) expect(chip.background, String(chip.name)).toBe(rgb(chip.name === "Eva" ? "#7A2622" : "#2B2622"));
   for (const person of ["Eva", "Femke", "Joost", "Koen", "Ruben", "Tess"]) {
     await expect(page.getByRole("img", { name: person, exact: true })).toBeVisible();
   }
 });
 
-test("UI-CHIP: de fiches van Marieke, Maud en Milan (Mar, Mau, Mi) passen in een rond fiche en zijn alle drie anders", async ({ page }) => {
-  const puzzle = golden("feest-6x6");
-  const renamed: Record<string, string> = { Femke: "Marieke", Tess: "Maud", Koen: "Milan" };
-  const rename = (name: string): string => renamed[name] ?? name;
-  await show(page, {
-    ...puzzle,
-    persons: puzzle.persons.map((person) => ({
-      ...person,
-      name: rename(person.name),
-      clues: person.clues.map((clue) => ("person" in clue ? { ...clue, person: rename(clue.person) } : clue)),
-    })),
+for (const [names, labels] of [
+  [["Eva", "Femke", "Joost", "Koen", "Ruben", "Tess"], ["E", "F", "J", "K", "R", "T"]],
+  [["Eva", "Marieke", "Joost", "Milan", "Ruben", "Maud"], ["E", "Mar", "J", "Mi", "R", "Mau"]],
+] as const) {
+  test(`UI-CHIP: de fiches van ${names.join(", ")} (${labels.join(", ")}) zijn rond en hun letters passen erin`, async ({ page }) => {
+    const shown = chipLabels(names);
+    const chips = names.map((name, index) => renderChip({ name, role: index === 0 ? "victim" : "suspect" }, shown[index] ?? ""));
+    await showOwnPage(page, CHIP_CSS, chips.join(""));
+    for (const [index, name] of names.entries()) {
+      const chip = page.getByRole("img", { name, exact: true });
+      await expect(chip).toHaveText(labels[index] ?? "");
+      const box = await chip.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
+        return { width: rect.width, height: rect.height, radius, cut: element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight };
+      });
+      expect(box.width, name).toBeGreaterThanOrEqual(24);
+      expect(box.width, name).toBeCloseTo(box.height, 1);
+      expect(box.radius, name).toBeGreaterThanOrEqual(box.width / 2);
+      expect(box.cut, `${name} is afgekapt`).toBe(false);
+    }
   });
-  for (const [name, label] of [
-    ["Marieke", "Mar"],
-    ["Maud", "Mau"],
-    ["Milan", "Mi"],
-  ] as const) {
-    const chip = page.getByRole("img", { name, exact: true });
-    await expect(chip).toHaveText(label);
-    const box = await chip.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      return { width: rect.width, height: rect.height, cut: element.scrollWidth > element.clientWidth };
-    });
-    expect(box.width, name).toBeCloseTo(box.height, 1);
-    expect(box.cut, `${name} is afgekapt`).toBe(false);
-  }
-});
+}
 
 for (const name of ["feest-6x6", "landhuis-6x6"]) {
   test(`UI-MOBILE: het dossier van ${name} past in de breedte van het scherm: de pagina scrolt niet horizontaal`, async ({ page }) => {

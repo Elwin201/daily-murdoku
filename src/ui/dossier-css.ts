@@ -1,7 +1,7 @@
 /*
  * De stijl van het dossier (spec §9.3, UI-STYLE). `renderDossier` zet alleen klassen op de HTML;
  * deze regels maken daar de kaarten en het blok "Algemeen" van. De pagina zet `DOSSIER_CSS` in
- * een `<style>`-element, naast `CHIP_CSS` voor de fiches (chip-css.ts).
+ * een `<style>`-element.
  *
  * De koppen en de namen staan in de schreefletter van de titels, de rest in het lettertype van
  * de pagina. Deze code draait ook in de browser: ze importeert alleen uit src/ui/.
@@ -10,20 +10,27 @@
 import { SERIF_FONT } from "./fonts.js";
 import { CARD, CARD_BORDER, INK, LINK, MUTED } from "./style.js";
 
+/** UI-PORTRAIT: de dunne lijst om het portret van een verdachte. */
+const PORTRAIT_BORDER = "#B9A98A";
+
 export const DOSSIER_CSS: string = [
   `.dossier{display:flex;flex-direction:column;gap:16px;min-width:0;color:${INK}}`,
   `.dossier-title{margin:0;font-family:${SERIF_FONT};font-size:30px;font-weight:600;line-height:1.15}`,
   // Zoveel kaarten naast elkaar als er passen; op een smal scherm één kolom.
   ".person-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:16px;margin:0;padding:0;list-style:none}",
-  // Een kaart: links het fiche, rechts de naam, de gegevens en de clues.
+  // Een kaart: links het portret, rechts de naam, de gegevens en de clues.
   `.person-card,.global-clues{box-sizing:border-box;min-width:0;border:1px solid ${CARD_BORDER};border-radius:6px;background-color:${CARD}}`,
   ".person-card{display:flex;align-items:flex-start;gap:14px;padding:14px;box-shadow:0 10px 18px -14px rgba(43,38,34,.6)}",
-  // UI-SELECT: de kaart van de gekozen persoon heeft een dikkere rand, en zijn fiche een ring. De
-  // opvulling is een pixel kleiner en de rand van de knop is er altijd: er verspringt niets.
+  // UI-SELECT: de kaart van de gekozen persoon heeft een dikkere, donkere rand. De opvulling is een
+  // pixel kleiner: er verspringt niets.
   `.person-card:has(.person-select[aria-pressed="true"]){padding:13px;border:2px solid ${INK}}`,
-  // De knop om het fiche heen is met zijn rand 48 bij 48.
-  ".person-select{display:inline-flex;flex:none;margin:0;padding:2px;border:2px solid transparent;border-radius:999px;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
-  `.person-select[aria-pressed="true"]{border-color:${INK}}`,
+  // UI-PORTRAIT: het portret is de knop, 78 bij 94 pixels met zijn lijst. De tekening vult de lijst;
+  // links en rechts valt er een strook achtergrond af.
+  ".person-select{display:block;flex:none;margin:0;padding:0;border:0;border-radius:4px;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
+  `.portrait-frame{display:block;box-sizing:border-box;width:78px;height:94px;border:1px solid ${PORTRAIT_BORDER};border-radius:4px;overflow:hidden}`,
+  // De lijst van het slachtoffer heeft de kleur van het woord "Slachtoffer" en is dikker.
+  `.portrait-frame-victim{border:2px solid ${LINK}}`,
+  ".portrait-frame .portrait{display:block;width:100%;height:100%}",
   ".person-info{flex:1;min-width:0}",
   `.person-name{margin:0;font-family:${SERIF_FONT};font-size:21px;font-weight:600;line-height:1.15;overflow-wrap:anywhere}`,
   `.person-meta,.person-status{margin:0;font-size:13px;line-height:20px;color:${MUTED}}`,

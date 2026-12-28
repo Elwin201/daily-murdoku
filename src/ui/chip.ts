@@ -3,8 +3,8 @@ import { escapeHtml } from "./html.js";
 
 /*
  * Het fiche van een persoon (spec §9.3, UI-CHIP): een rond fiche met het begin van zijn naam.
- * Het dossier toont het op de kaart van de persoon; vanaf story F3a staat hetzelfde fiche op
- * het bord. De stijl staat in chip-css.ts.
+ * Het staat op het bord; in het dossier staat het portret zonder letters (UI-PORTRAIT). De
+ * stijl staat in chip-css.ts.
  *
  * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, en
  * bouwt de HTML als tekst, zonder DOM.

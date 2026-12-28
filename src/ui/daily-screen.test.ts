@@ -105,7 +105,8 @@ test("G-4: het speelscherm van de dag bevat geen oplossing en geen puzzelgegeven
   const puzzle = golden("landhuis-6x6");
   const html = renderDailyScreen(TITLE, puzzle);
   assert.doesNotMatch(html, /placements|solution|<script\b/i);
-  assert.equal(html.match(/class="chip\b[^"]*"/g)?.length, puzzle.persons.length, "alleen de fiches in het dossier");
+  assert.doesNotMatch(html, /class="chip\b/, "er staat niemand op het bord");
+  assert.equal(html.match(/<svg class="portrait"/g)?.length, puzzle.persons.length, "alleen de portretten in het dossier");
 });
 
 test("UI-DAILY: de titel van de puzzel staat veilig in de kop, ook met tekens die in HTML iets betekenen", () => {

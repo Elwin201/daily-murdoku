@@ -1,5 +1,6 @@
 import type { Cell } from "../src/model/puzzle.js";
 import { renderPuzzlePage } from "../src/site.js";
+import { CHIP_COLOR, VICTIM_CHIP_COLOR } from "../src/ui/chip-css.js";
 import { MESSAGE_DURATION_MS } from "../src/ui/play-state.js";
 import { expect, target, test, type Page } from "./fixtures.js";
 import { golden, openTestPuzzle, testPuzzleUrl } from "./testpuzzels.js";
@@ -28,6 +29,12 @@ const BLOCKED = "Op dit object kan niemand staan.";
 /** UI-COORD: hoe cel `[r, c]` voor de speler heet. */
 function coordinate([row, col]: Cell): string {
   return `Rij ${row + 1}, kolom ${col + 1}`;
+}
+
+/** `#RRGGBB` zoals de browser een kleur teruggeeft: `rgb(r, g, b)`. */
+function rgb(hex: string): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${value >> 16}, ${(value >> 8) & 255}, ${value & 255})`;
 }
 
 /** De knop van een cel op het bord, gevonden op het begin van haar toegankelijke naam (UI-BOARD, UI-COORD). */
@@ -144,12 +151,12 @@ test('UI-PLACE: een gekozen persoon op een bezetbare cel zetten: het fiche "F" s
   await expectPlaced(page, { Femke: [1, 1] });
 });
 
-test("UI-CHIP: het fiche op het bord past binnen zijn cel en is hetzelfde fiche als in het dossier", async ({ page }) => {
+test("UI-CHIP: het fiche op het bord past binnen zijn cel, toont het beginstuk van de naam, en alleen dat van het slachtoffer heeft een eigen kleur; het dossier toont geen fiche", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
   await place(page, "Femke", [1, 1]);
   await place(page, "Eva", [0, 0]);
 
-  for (const [name, at] of [["Femke", [1, 1]], ["Eva", [0, 0]]] as Array<[string, Cell]>) {
+  for (const [name, at, label, background] of [["Femke", [1, 1], "F", CHIP_COLOR], ["Eva", [0, 0], "E", VICTIM_CHIP_COLOR]] as Array<[string, Cell, string, string]>) {
     const cellBox = await cell(page, at).boundingBox();
     const chipBox = await chipsOn(page, at).boundingBox();
     expect(cellBox !== null && chipBox !== null, name).toBe(true);
@@ -159,12 +166,9 @@ test("UI-CHIP: het fiche op het bord past binnen zijn cel en is hetzelfde fiche 
     expect(chipBox.x + chipBox.width, name).toBeLessThanOrEqual(cellBox.x + cellBox.width);
     expect(chipBox.y + chipBox.height, name).toBeLessThanOrEqual(cellBox.y + cellBox.height);
 
-    const style = (locator: ReturnType<typeof chipsOn>) =>
-      locator.evaluate((element) => {
-        const computed = getComputedStyle(element);
-        return { text: element.textContent, background: computed.backgroundColor, color: computed.color };
-      });
-    expect(await style(chipsOn(page, at)), name).toEqual(await style(card(page, name).locator(".chip")));
+    await expect(chipsOn(page, at)).toHaveText(label);
+    await expect(chipsOn(page, at)).toHaveCSS("background-color", rgb(background));
+    await expect(card(page, name).locator(".chip")).toHaveCount(0);
   }
 });
 

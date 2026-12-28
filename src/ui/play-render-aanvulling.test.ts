@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution } from "../model/solution.js";
 import { renderBoard } from "./board.js";
+import { chipLabels } from "./chip.js";
 import { renderDossier } from "./dossier.js";
 import { clickCell, initialPlayState, showSolution, togglePerson, type PlayState } from "./play-state.js";
 
@@ -42,17 +43,8 @@ function cellNames(html: string): Array<{ row: number; col: number; name: string
 }
 
 /** Wat er in de fiches van een stuk HTML staat, in volgorde. */
-function chipLabels(html: string): string[] {
+function shownChips(html: string): string[] {
   return [...html.matchAll(/<span class="chip[^"]*"[^>]*role="img" aria-label="[^"]*">([^<]*)<\/span>/g)].map((match) => unescapeHtml(match[1] ?? ""));
-}
-
-/** Het fiche van een persoon op zijn kaart in het dossier. */
-function dossierChip(html: string, name: string): string {
-  const card = html.split('<li class="person-card"').find((part) => part.startsWith(` data-person="${name}"`));
-  assert.ok(card, `geen kaart voor ${name}`);
-  const found = chipLabels(card);
-  assert.equal(found.length, 1, `de kaart van ${name} heeft niet precies één fiche`);
-  return found[0] ?? "";
 }
 
 function statuses(html: string): string[] {
@@ -64,7 +56,7 @@ test('UI-DOSSIER: voor het plaatsen staat bij elke persoon van elke golden fixtu
     const puzzle = golden(name);
     const state = initialPlayState();
     assert.deepEqual(statuses(renderDossier(puzzle, state)), puzzle.persons.map(() => "Nog niet geplaatst"), name);
-    assert.deepEqual(chipLabels(renderBoard(puzzle, state)), [], name);
+    assert.deepEqual(shownChips(renderBoard(puzzle, state)), [], name);
   }
 });
 
@@ -81,21 +73,22 @@ test('UI-DOSSIER: na "Toon oplossing" toont elke kaart de cel van zijn persoon v
   }
 });
 
-test("UI-CHIP: bord en dossier tonen voor elke persoon van elke golden fixture hetzelfde fiche, en het fiche staat op de cel van die persoon met zijn naam in de toegankelijke naam van de cel", () => {
+test("UI-CHIP: het bord toont voor elke persoon van elke golden fixture zijn fiche en het dossier geen enkel, en het fiche staat op de cel van die persoon met zijn naam in de toegankelijke naam van de cel", () => {
   for (const name of GOLDEN_NAMES) {
     const puzzle = golden(name);
     const state = shownState(name);
     const board = renderBoard(puzzle, state);
-    const dossier = renderDossier(puzzle, state);
+    const labels = chipLabels(puzzle.persons.map((person) => person.name));
+    assert.deepEqual(shownChips(renderDossier(puzzle, state)), [], name);
     const cells = cellNames(board);
     assert.equal(cells.length, puzzle.size * puzzle.size, name);
-    assert.equal(chipLabels(board).length, puzzle.persons.length, name);
-    for (const person of puzzle.persons) {
+    assert.equal(shownChips(board).length, puzzle.persons.length, name);
+    for (const [index, person] of puzzle.persons.entries()) {
       const at = state.placements.get(person.name);
       assert.ok(at);
       const onCell = cells.find((cell) => cell.row === at[0] && cell.col === at[1]);
       assert.ok(onCell, `${name}: cel ${JSON.stringify(at)}`);
-      assert.deepEqual(chipLabels(onCell.content), [dossierChip(dossier, person.name)], `${name}: ${person.name}`);
+      assert.deepEqual(shownChips(onCell.content), [labels[index]], `${name}: ${person.name}`);
       assert.ok(onCell.name.endsWith(`, ${person.name}`), `${name}: ${onCell.name}`);
       // Op geen andere cel noemt de naam deze persoon.
       for (const other of cells.filter((cell) => cell !== onCell)) {
@@ -112,7 +105,7 @@ test('UI-SELECT: een geplaatste persoon die opnieuw gekozen is, heeft aria-press
   const card = dossier.split('<li class="person-card"').find((part) => part.startsWith(' data-person="Femke"')) ?? "";
   assert.match(card, /aria-pressed="true"/);
   assert.match(card, /<p class="person-status">Rij 2, kolom 2<\/p>/);
-  assert.deepEqual(chipLabels(renderBoard(puzzle, state)), ["F"]);
+  assert.deepEqual(shownChips(renderBoard(puzzle, state)), ["F"]);
   assert.equal(dossier.match(/aria-pressed="true"/g)?.length, 1);
 });
 
