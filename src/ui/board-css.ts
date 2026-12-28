@@ -1,3 +1,4 @@
+import { ROOM_PALETTE } from "./board-drawing.js";
 import { WIDE_BOARD_MIN_WIDTH } from "./board-projection.js";
 import { CARD, INK } from "./style.js";
 
@@ -10,26 +11,11 @@ import { CARD, INK } from "./style.js";
  * `<style>`-element.
  *
  * Het bord neemt het lettertype van de pagina over. `cqw` is hier een procent van de breedte van het
- * bord. Deze code draait ook in de browser: ze importeert alleen uit src/ui/.
+ * bord. Alleen de build gebruikt deze code: de browser tekent met board.ts en heeft de stijl al.
  */
 
 /** De grootste breedte van het bord: ernaast blijft op een breed scherm met één kolom ruimte over. */
 const MAX_BOARD_WIDTH_PX = 640;
-
-/**
- * UI-ROOM: het vaste palet van 8 achtergrondkleuren (besluit V62). Kamer `i`, 0-gebaseerd in
- * de volgorde van `rooms`, krijgt kleur `i mod 8`. De eerste vier komen uit de mock-up v0.1.
- */
-export const ROOM_PALETTE: readonly string[] = [
-  "#EAD7B4",
-  "#D3E2D4",
-  "#DAD5E8",
-  "#F0D6CA",
-  "#CFE0E6",
-  "#DDE3B4",
-  "#E3C9DC",
-  "#D8D4CB",
-];
 
 /** Het bovenvlak van het plateau. */
 const WOOD = "#CFA878";

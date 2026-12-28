@@ -27,6 +27,21 @@ export const BOARD_VIEWS: readonly [narrow: BoardView, wide: BoardView] = [
   { name: "wide", width: 600 },
 ];
 
+/**
+ * UI-ROOM: het vaste palet van 8 achtergrondkleuren (besluit V62). Kamer `i`, 0-gebaseerd in
+ * de volgorde van `rooms`, krijgt kleur `i mod 8`. De eerste vier komen uit de mock-up v0.1.
+ */
+export const ROOM_PALETTE: readonly string[] = [
+  "#EAD7B4",
+  "#D3E2D4",
+  "#DAD5E8",
+  "#F0D6CA",
+  "#CFE0E6",
+  "#DDE3B4",
+  "#E3C9DC",
+  "#D8D4CB",
+];
+
 /** De zijde van de speelvloer in ontwerpeenheden; de maten hieronder zijn in die eenheden, voor elke N. */
 const FLOOR = 600;
 /** UI-WALL: de dikte van een muur en van de lijn rond de speelvloer. */
@@ -57,13 +72,12 @@ function floorQuad(projection: BoardProjection, x0: number, y0: number, x1: numb
  * (UI-A11Y).
  *
  * - UI-ROOM: in `g.floor` staat per kamer één `path`, in de volgorde van `rooms`, met de class
- *   `room-color-{i mod 8}` (`colors` is het aantal kleuren van het palet). Elk deel van het pad is
- *   een cel, in leesvolgorde.
+ *   `room-color-{i mod 8}` (`ROOM_PALETTE`). Elk deel van het pad is een cel, in leesvolgorde.
  * - UI-BLOCK: `path.hatch` heeft de arcering van de cellen in `blocked`.
  * - UI-WALL: `path.lines` heeft de dunne lijnen over het hele bord en `path.walls` de muren: een
  *   vlak langs elke zijde tussen twee kamers en langs de rand van de speelvloer.
  */
-export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, colors: number, blocked: readonly Cell[]): string {
+export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: readonly Cell[]): string {
   const { size } = puzzle;
   const projection = projectBoard(size, view.width);
   const { cells, plateau, rim } = projection;
@@ -75,7 +89,7 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, colors: numb
 
   const floors = puzzle.rooms.map((room, index) => {
     const quads = cells.flatMap((row, r) => row.filter((_, c) => puzzle.roomGrid[r]?.[c] === room.id));
-    return `<path class="room-color-${index % colors}" d="${quads.map(shape).join("")}"/>`;
+    return `<path class="room-color-${index % ROOM_PALETTE.length}" d="${quads.map(shape).join("")}"/>`;
   });
 
   const trim = rim - TRIM * unit;

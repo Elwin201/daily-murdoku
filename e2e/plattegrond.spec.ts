@@ -1,6 +1,7 @@
 import type { ObjectType } from "../src/model/catalog.js";
 import type { Puzzle } from "../src/model/puzzle.js";
-import { BOARD_CSS, ROOM_PALETTE } from "../src/ui/board-css.js";
+import { BOARD_CSS } from "../src/ui/board-css.js";
+import { ROOM_PALETTE } from "../src/ui/board-drawing.js";
 import { renderBoard } from "../src/ui/board.js";
 import { colorDistance, drawnCells, hatchedCells, hexToRgb, pointIn, screenPixels, type DrawnCell } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";

@@ -1,6 +1,5 @@
 import { isObjectType, isOccupiable, type ObjectType } from "../model/catalog.js";
 import type { Cell, Person, Puzzle } from "../model/puzzle.js";
-import { ROOM_PALETTE } from "./board-css.js";
 import { BOARD_VIEWS, renderBoardDrawing } from "./board-drawing.js";
 import { type BoardProjection, projectBoard } from "./board-projection.js";
 import { chipLabels, renderChip } from "./chip.js";
@@ -266,7 +265,7 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell): 
     '<section class="board-section" aria-label="Plattegrond">',
     '<div class="board-frame">',
     '<div class="board">',
-    ...BOARD_VIEWS.map((view) => renderBoardDrawing(puzzle, view, ROOM_PALETTE.length, blockedCells)),
+    ...BOARD_VIEWS.map((view) => renderBoardDrawing(puzzle, view, blockedCells)),
     axis("axis-cols", projections, (index, rim) => [index + 0.5, -rim * AXIS_AT]),
     axis("axis-rows", projections, (index, rim) => [-rim * AXIS_AT, index + 0.5]),
     ...cells,
