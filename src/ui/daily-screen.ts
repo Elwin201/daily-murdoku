@@ -1,6 +1,6 @@
 import type { Puzzle } from "../model/puzzle.js";
 import { escapeHtml } from "./html.js";
-import { DIFFICULTY_TEXT, RULES_DIR, difficultyText, renderPlay, renderPlayHeader, renderRulesLink } from "./play-page.js";
+import { DIFFICULTY_TEXT, RULES_DIR, difficultyText, renderPlay, renderPlayHeader, renderRulesLink, renderSiteBar } from "./play-page.js";
 
 /*
  * Wat de startpagina en de pagina van de gemiddelde puzzel, gemiddeld/, tonen (spec UI-DAILY,
@@ -74,7 +74,7 @@ export function dailyDocumentTitle(title: string, puzzle: Puzzle): string {
 
 /**
  * UI-DAILY: het speelscherm van de puzzel van de dag met de titel `title` (UI-HEAD, "Puzzel van
- * 21 december 2026"): de sitenaam als gewone tekstregel, daaronder de graadkiezer (UI-LEVEL), de
+ * 21 december 2026"): de sitenaam als gewone tekst met de graadkiezer ernaast (UI-LEVEL), de
  * kop met de titel als `h1`, de graad, de rastergrootte en de link naar de spelregels (UI-RULES),
  * en daaronder bord, meldingen, knoppen en dossier. Zonder de knoppen van de preview (UI-PREVIEW)
  * en zonder oplossing (G-4).
@@ -89,7 +89,7 @@ export function renderDailyScreen(title: string, puzzle: Puzzle, links: DailyLin
  * besluit van de mens bij F6b).
  */
 function siteHeader({ rulesHref, levelPicker }: DailyLinks): string {
-  return ['<header class="page-head">', levelPicker, `<h1 class="puzzle-title">${escapeHtml(SITE_NAME)}</h1>`, renderRulesLink(rulesHref), "</header>"].join("\n");
+  return ['<header class="page-head">', renderSiteBar(levelPicker), `<h1 class="puzzle-title">${escapeHtml(SITE_NAME)}</h1>`, renderRulesLink(rulesHref), "</header>"].join("\n");
 }
 
 /**

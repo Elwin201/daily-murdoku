@@ -181,12 +181,12 @@ for (const [level, screens] of [
   ["makkelijk", [renderDailyScreen(TITLE, golden("landhuis-6x6")), renderNoDailyPuzzle(), renderNoScriptScreen()]],
   ["gemiddeld", [renderDailyScreen(TITLE, golden("villa-6x6"), dailyLinks("gemiddeld")), renderNoDailyPuzzle(dailyLinks("gemiddeld")), renderNoScriptScreen(dailyLinks("gemiddeld"))]],
 ] as const) {
-  test(`UI-LEVEL: op elk scherm van ${level} staat de graadkiezer direct boven de kop (h1), en op het speelscherm direct onder de sitenaam (UI-DAILY)`, () => {
+  test(`UI-LEVEL: op elk scherm van ${level} staat de graadkiezer boven de kop (h1), en op het speelscherm direct na de sitenaam, in dezelfde regel (UI-DAILY, besluit V88)`, () => {
     const nav = dailyLinks(level).levelPicker;
     assert.match(nav, /^<nav class="level-picker" aria-label="Graad">\n(<a [^>]*>(Makkelijk|Gemiddeld)<\/a>\n){2}<\/nav>$/);
     const [play = "", ...withoutPuzzle] = screens;
-    assert.ok(play.includes(`<p class="site-name">${SITE_NAME}</p>\n${nav}\n<h1 class="puzzle-title">${TITLE}</h1>`));
-    for (const html of withoutPuzzle) assert.ok(html.includes(`<header class="page-head">\n${nav}\n<h1 class="puzzle-title">${SITE_NAME}</h1>`));
+    assert.ok(play.includes(`<header class="page-head">\n<div class="site-bar">\n<p class="site-name">${SITE_NAME}</p>\n${nav}\n</div>\n<h1 class="puzzle-title">${TITLE}</h1>`));
+    for (const html of withoutPuzzle) assert.ok(html.includes(`<header class="page-head">\n<div class="site-bar">\n${nav}\n</div>\n<h1 class="puzzle-title">${SITE_NAME}</h1>`));
     for (const html of screens) assert.equal(html.split("<nav").length - 1, 1);
   });
 }
