@@ -215,14 +215,16 @@ for (const [group, urls] of [
   ["preview:1 tot en met preview:10", PREVIEW_SEEDS.map(testSeedUrl)],
   ["preview:gemiddeld:1 tot en met preview:gemiddeld:10", MEDIUM_PREVIEW_SEEDS.map(testSeedUrl)],
 ] as const) {
-  test(`UI-HINT: met een 4 keer vertraagde processor staat de eerste hint op een leeg bord binnen 2 seconden in de statusregio, bij ${group} (rekentijd)`, async ({ page }, testInfo) => {
+  test(`UI-HINT: met een 4 keer vertraagde processor staat de eerste hint op een leeg bord binnen 2 seconden in de statusregio, bij ${group} (rekentijd)`, async ({ page }) => {
+    // Tot drie metingen per pagina, ook op een drukke machine.
+    test.setTimeout(120_000);
     const times: Array<[string, number]> = [];
     for (const url of urls) {
       let ms = await firstHintMs(page, url);
       for (let again = 0; again < 2 && ms > 2000; again++) ms = Math.min(ms, await firstHintMs(page, url));
       times.push([url, ms]);
     }
-    testInfo.annotations.push({ type: "rekentijd", description: JSON.stringify(times) });
+    console.log(`Rekentijd van de eerste hint, 4 keer vertraagd, in ms: ${times.map(([url, ms]) => `${url.replace(/^.*\/|\.html$/g, "")} ${ms}`).join(", ")}`);
     expect(times.filter(([, ms]) => ms > 2000), JSON.stringify(times)).toEqual([]);
   });
 }
