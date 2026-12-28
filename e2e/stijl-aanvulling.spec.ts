@@ -683,7 +683,7 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
 async function layoutOfPage(page: Page) {
   return page.evaluate(() => {
     const box = (element: Element) => {
-      // Een vorm in een portret staat vast in haar svg en telt als die svg: haar eigen plaats wijkt na scrollen door afronding soms 0,01 pixel af.
+      // Een vorm in een portret staat vast in haar svg en telt als die svg: haar eigen plaats wijkt na scrollen door afronding soms 0,01 pixel af. Elke andere vorm, zoals op het bord, telt zelf.
       const { left, top, width, height } = (element.closest("svg.portrait") ?? element).getBoundingClientRect();
       return [left + window.scrollX, top + window.scrollY, width, height].map((value) => Math.round(value * 100) / 100);
     };
