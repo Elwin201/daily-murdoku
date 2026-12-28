@@ -59,7 +59,7 @@ interface Combination {
 }
 
 /** Alle combinaties van `size` verschillende getallen uit 0 tot en met `count − 1`, lexicografisch. */
-function combinationsOf(count: number, size: number): number[][] {
+export function combinationsOf(count: number, size: number): number[][] {
   const result: number[][] = [];
   const current: number[] = [];
   const extend = (from: number): void => {
