@@ -64,7 +64,7 @@ export const BOARD_CSS: string = [
   `.board-section{display:flex;flex-direction:column;gap:16px;color:${INK}}`,
   // UI-VIEW: het bord ligt los op de pagina. Het steekt aan elke kant 8 pixels uit de kolom, zodat ook
   // op een telefoon elke cel groot genoeg is (UI-MOBILE). Het beeld volgt uit de breedte van het bord.
-  `.board-frame{container-type:inline-size;align-self:center;width:min(100% + 16px,${MAX_BOARD_WIDTH_PX}px)}`,
+  `.board-frame{container-type:inline-size;margin-left:-8px;width:min(100% + 16px,${MAX_BOARD_WIDTH_PX}px)}`,
   ".board{position:relative}",
   ".board-drawing{display:block;width:100%;height:auto;overflow:visible;stroke-linejoin:round}",
   ".view-wide{display:none}",
@@ -92,7 +92,8 @@ export const BOARD_CSS: string = [
   // object heen, zodat de kamernaam bovenin leesbaar blijft (UI-ROOM). Een klik erop is een klik
   // op de cel.
   ".cell .chip{position:absolute;bottom:9%;left:50%;transform:translateX(-50%);min-width:0;height:56%;width:auto;aspect-ratio:1;padding:0;font-size:clamp(11px,calc(4.6cqw - .75cqw*var(--chip-chars,1)),20px);pointer-events:none}",
-  // Staat de naam op twee regels, dan is het fiche kleiner: niets bedekt zijn letters.
+  // Staat de naam op twee regels, dan zijn icoon en fiche kleiner: niets bedekt de letters van het fiche.
+  ".long-name .icon{height:42%}",
   ".cell.long-name .chip{bottom:7%;height:44%}",
   // UI-CROSS: het kruis ligt over het icoon heen, ook op een gedimde cel.
   `.cross{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:${CROSS_COLOR};stroke-width:max(3px,.95cqw);stroke-linecap:round;pointer-events:none}`,
@@ -106,7 +107,7 @@ export const BOARD_CSS: string = [
   // boven alle cellen en laat klikken door naar de cel eronder. Een naam breekt alleen op zijn
   // zachte koppelteken (room-name.ts); alleen een naam buiten de kamerlijst breekt desnoods overal.
   `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:0 2px;border-radius:0 0 3px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:1.15;letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:#FCF8EF;pointer-events:none}`,
-  ".legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;font-size:13px;color:#4A423B}",
+  ".legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:8px}",
   ".legend-swatch{flex:none;width:18px}",
   `.legend-blocked{height:18px;box-sizing:border-box;border:1px solid #8A7F72;background-image:${HATCH}}`,
