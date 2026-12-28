@@ -103,12 +103,13 @@ export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, sit
 }
 
 /**
- * Het spel onder de kop (`main.play`): het bord (§9.2) met eronder de statusregio voor de
- * meldingen (UI-MESSAGE), de visueel verborgen live-regio voor de aankondigingen (UI-ANNOUNCE)
- * en de knoppen "Controleer oplossing" (UI-CHECK), "Geef een hint" bij een puzzel met
- * `difficulty` `makkelijk` of `gemiddeld` (UI-HINT, besluit V87) en "Wis het bord" (UI-CLEAR), en
- * daarnaast het dossier (§9.3). `previewTools` komt onder die
- * knoppen: op de pagina van een testpuzzel de knoppen "Toon oplossing (alleen preview)"
+ * Het spel onder de kop (`main.play`): het bord (§9.2) met eronder de knoppen "Controleer
+ * oplossing" (UI-CHECK), "Geef een hint" bij een puzzel met `difficulty` `makkelijk` of
+ * `gemiddeld` (UI-HINT, besluit V87) en "Wis het bord" (UI-CLEAR), de statusregio voor de
+ * meldingen (UI-MESSAGE) en de visueel verborgen live-regio voor de aankondigingen
+ * (UI-ANNOUNCE), en daarnaast het dossier (§9.3). De statusregio staat onder de knoppen: zo
+ * blijven die op hun plek als de melding van lengte verandert. `previewTools` komt onder de
+ * statusregio: op de pagina van een testpuzzel de knoppen "Toon oplossing (alleen preview)"
  * (UI-PREVIEW) en "Begin opnieuw (alleen preview)" (UI-RESTART). Die maakt src/site.ts, zodat
  * hun tekst niet in de browsercode van de startpagina staat.
  *
@@ -120,14 +121,14 @@ export function renderPlay(puzzle: Puzzle, previewTools: readonly string[] = [])
     '<main class="play">',
     '<div class="play-board">',
     renderBoard(puzzle).trimEnd(),
-    '<p class="message" role="status" aria-live="polite"></p>',
-    '<p class="announcement visually-hidden" aria-live="polite"></p>',
     '<div class="board-tools">',
     `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
     // UI-HINT: alleen een graad met een k voor de hint heeft de knop; `moeilijk` wacht op D-4.
     ...(hintK(puzzle.difficulty) !== undefined ? [`<button type="button" class="give-hint">${HINT_TEXT}</button>`] : []),
     `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
     "</div>",
+    '<p class="message" role="status" aria-live="polite"></p>',
+    '<p class="announcement visually-hidden" aria-live="polite"></p>',
     ...previewTools,
     "</div>",
     renderDossier(puzzle).trimEnd(),

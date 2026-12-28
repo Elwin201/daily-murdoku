@@ -242,8 +242,8 @@ function jsonScript(id: string, json: string): string {
 
 /**
  * De stijl van de pagina van een puzzel: de kop (UI-HEAD), de plaats van bord en dossier
- * (UI-MOBILE), de melding onder het bord (UI-MESSAGE), de knoppen "Controleer oplossing"
- * (UI-CHECK) en "Wis het bord" (UI-CLEAR) en de visueel verborgen live-regio voor plaatsingen
+ * (UI-MOBILE), de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR), de
+ * melding eronder (UI-MESSAGE) en de visueel verborgen live-regio voor plaatsingen
  * (UI-ANNOUNCE). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
  * CHIP_CSS, DOSSIER_CSS), en wat elke pagina deelt staat in `BASE_CSS` (UI-STYLE). De
  * `@font-face`-regels staan apart (`fontFaceCss`), want het pad naar de fonts hangt af van de
@@ -263,9 +263,10 @@ export const PAGE_CSS: string = [
   // Smal scherm: één kolom, het bord boven het dossier. `minmax(0,1fr)` houdt beide binnen de
   // breedte van het scherm, zodat de pagina niet horizontaal scrolt.
   ".play{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}",
-  // Het bord met eronder de melding en, op een testpuzzel, de knoppen van de preview.
+  // Het bord met eronder de knoppen, de melding en, op een testpuzzel, de knoppen van de preview.
   ".play-board{display:flex;flex-direction:column;gap:12px;min-width:0}",
-  // De melding houdt haar regel vast, ook als ze leeg is: het dossier verspringt niet.
+  // De melding houdt minstens één regel vast, ook als ze leeg is; de browsercode maakt daar de hoogte
+  // van de langste melding tot nu toe van (play-session.ts). Zo verspringt het dossier eronder niet.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
   // UI-CHECK, UI-CLEAR: de knoppen onder het bord. "Controleer oplossing" is de hoofdknop.
   ".board-tools{display:flex;flex-wrap:wrap;gap:12px}",
@@ -298,7 +299,7 @@ export const PREVIEW_CSS: string = [
  *   spelregels (rules-page.ts). Het adres is relatief, net als dat van de browsercode.
  * - UI-MOBILE: `.play` zet het bord boven het dossier op een smal scherm en ernaast op een
  *   breed scherm.
- * - UI-MESSAGE: onder het bord staat de statusregio (`p.message` met `role="status"` en
+ * - UI-MESSAGE: onder de knoppen van het bord staat de statusregio (`p.message` met `role="status"` en
  *   `aria-live="polite"`), leeg bij het openen. De browsercode zet er de meldingen in die de
  *   speler ziet (UI-BLOCKED-CLICK, UI-CHECK); ze verdwijnen na een vaste duur vanzelf, behalve
  *   "Opgelost. …" (UI-LOCK).
