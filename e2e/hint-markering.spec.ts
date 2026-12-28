@@ -5,7 +5,7 @@ import { BOARD_CSS, MARK_COLOR } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { FLOOR_PATTERNS, floorPatternIndex } from "../src/ui/floor-pattern.js";
 import { CARD, INK } from "../src/ui/style.js";
-import { cellsWithoutSquare, checkClickAreas, colorDistance, drawnCells, hasFocusRing, hexToRgb, pointIn, screenPixels, showBoard, without, type DrawnCell, type Pixels, type Point, type Rgb } from "./bord.js";
+import { boardPoints, cellsWithoutSquare, changed, checkClickAreas, colorDistance, depth, drawnCells, hasFocusRing, hexToRgb, pointIn, screenPixels, showBoard, without, type DrawnCell, type Pixels, type Point, type Rgb } from "./bord.js";
 import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden, openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
@@ -132,6 +132,45 @@ test.describe("met twee beeldpunten per pixel", () => {
     expect(hasCord(pixels, cells[7] as DrawnCell)).toBe(true);
     expect(await hasFocusRing(page, [0, 1])).toBe(true);
   });
+
+  test("UI-ROOM: heeft een gemarkeerde cel met een kamernaam de focus, dan zijn langs alle vier de zijden de strepen en de focusrand te zien, en blijft de naam leesbaar (UI-MARK, UI-A11Y, UI-KEYS)", async ({ page }) => {
+    await page.goto(testSeedUrl("preview:4"));
+    await page.evaluate(() => document.fonts.ready);
+    await askHint(page, 10);
+    await expect(cell(page, [0, 0])).toHaveAccessibleName(/, Logeerkamer, .*nog staan$/);
+    await page.mouse.move(0, 0);
+    const [first] = await drawnCells(page);
+    const before = await screenPixels(page, 2);
+    await cell(page, [0, 0]).focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(cell(page, [0, 0])).toBeFocused();
+    const pixels = await screenPixels(page, 2);
+    expect(hasCord(pixels, first as DrawnCell, 4.75)).toBe(true);
+    expect(await hasFocusRing(page, [0, 0])).toBe(true);
+    // Elke pixel met inkt van een letter is na de focus gelijk gebleven. De bovenste pixel is de rand van het bordje.
+    const name = await page.locator(".room-name").first().evaluate((label) => {
+      const { left, top, right, bottom } = label.getBoundingClientRect();
+      return { left, top, right, bottom };
+    });
+    const letters: Point[] = [];
+    for (let y = name.top + 1; y < name.bottom; y += 0.5) for (let x = name.left + 0.25; x < name.right; x += 0.5) if (colorDistance(before({ x, y }), WALL) < 100) letters.push({ x, y });
+    expect(letters.length).toBeGreaterThan(200);
+    expect(letters.filter((point) => colorDistance(pixels(point), before(point)) > 40)).toEqual([]);
+  });
+});
+
+test("UI-ROOM: binnen de strepen verandert een markering de kleur van de vloer niet: een kamer blijft één geheel (UI-MARK)", async ({ page }) => {
+  await page.goto(testSeedUrl("preview:4"));
+  await page.evaluate(() => document.fonts.ready);
+  await askHint(page, 10);
+  await page.mouse.move(0, 0);
+  const marked = (await drawnCells(page)).filter(isMarked);
+  expect(marked.length).toBeGreaterThan(10);
+  const points = await boardPoints(page);
+  const moved = changed(points, await screenPixels(page), await without(page, ".mark", () => screenPixels(page)));
+  // De strepen zelf liggen binnen 5 pixels van de grens van de cel.
+  expect(moved.length).toBeGreaterThan(0);
+  expect(moved.filter((point) => marked.some((at) => depth(at, point) > 5))).toEqual([]);
 });
 
 test("UI-MARK: een gemarkeerde cel verschilt ook in vorm: haar strepen staan in de berekende stijl, en licht en donker verschillen minstens 3 : 1 (UI-A11Y)", async ({ page }) => {

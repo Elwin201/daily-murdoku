@@ -41,12 +41,15 @@ const CELL_FOCUS_WIDTH_PX = FOCUS_WIDTH_PX + 1;
 
 // UI-BLOCK: het vakje van de arcering in de legenda. Op het bord staat de arcering in de tekening.
 const HATCH = "repeating-linear-gradient(135deg,rgba(43,38,34,.55) 0 2px,transparent 2px 6px)";
-/** UI-MARK: de strepen van het koord op een gemarkeerde cel, en de gloed erbinnen. */
+/** UI-MARK: de donkere strepen van het koord op een gemarkeerde cel. */
 export const MARK_COLOR = "#17603A";
-const MARK_GLOW = "rgba(255,236,110,.14)";
 /** UI-MARK: hoe ver het koord van de grens van de cel ligt, en hoe dik het is: samen de strook van de focusrand. */
 const MARK_INSET_PX = 1.5;
 const MARK_WIDTH_PX = CELL_FOCUS_WIDTH_PX - MARK_INSET_PX;
+/** UI-MARK: hoe dik het koord is op een cel met een kamernaam én de focus. */
+const NAMED_MARK_WIDTH_PX = 2;
+/** UI-ROOM: de lege rand van het bordje boven en links van de letters, die dan voor het koord wegvalt. */
+const NAME_MARGIN_PX = 1.7;
 /** UI-MARK: de breedte van "Hier kan Marieke nog staan" in de legenda, met het vakje ervoor. */
 const LEGEND_MARK_WIDTH_PX = 195;
 // UI-DIM: de donkere laag over een cel in een bezette rij of kolom.
@@ -95,12 +98,16 @@ export const BOARD_CSS: string = [
   `.cell.dimmed::before{content:"";position:absolute;inset:-1px;background-color:${DIM};pointer-events:none}`,
   // UI-MARK: langs de rand, in de vorm van de cel, een koord van om en om groene en lichte strepen: zo is het op elke
   // vloer, op een muur en op elk meubel te zien. Het ligt in de strook die de kamernaam vrij laat (UI-ROOM), en laat
-  // aan de buitenkant de muur zien (UI-WALL). Daarbinnen ligt een lichte gloed.
+  // aan de buitenkant de muur zien (UI-WALL). Daarbinnen blijft de vloer zoals hij is: een kamer blijft één geheel.
   `.mark{--in:${MARK_INSET_PX + MARK_WIDTH_PX / 2}px;position:absolute;left:var(--in);top:var(--in);width:calc(100% - 2*var(--in));height:calc(100% - 2*var(--in));overflow:visible;fill:none;stroke:${MARK_COLOR};stroke-width:${MARK_WIDTH_PX}px;stroke-dasharray:8 6;pointer-events:none}`,
-  `.mark .mark-cell{fill:${MARK_GLOW};stroke:${CARD};stroke-dasharray:none}`,
+  `.mark .mark-cell{stroke:${CARD};stroke-dasharray:none}`,
   ".mark path{vector-effect:non-scaling-stroke}",
   // De focusrand ligt op dezelfde strook: het koord ligt dan erbinnen, zodat allebei te zien zijn (UI-A11Y).
   `.cell:focus-visible .mark{--in:${CELL_FOCUS_WIDTH_PX + 1 + MARK_WIDTH_PX / 2}px}`,
+  // Onder een kamernaam is daar geen plaats voor. Het koord ligt dan smaller en strak tegen de focusrand,
+  // en de bordjes laten daar hun lege rand weg: het koord is langs alle zijden te zien, en er valt geen letter weg (UI-ROOM).
+  `.cell.named:focus-visible .mark{--in:${CELL_FOCUS_WIDTH_PX + NAMED_MARK_WIDTH_PX / 2}px;stroke-width:${NAMED_MARK_WIDTH_PX}px}`,
+  `.board:has(.cell.named.marked:focus-visible) .room-name{clip-path:inset(${NAME_MARGIN_PX}px 0 0 ${NAME_MARGIN_PX}px)}`,
   // UI-CHIP: een pion staat onderaan in zijn cel en is bijna zo hoog als de cel. Op een meubel staat hij iets
   // hoger, zodat er onder hem nog iets van dat meubel te zien is (UI-ICON). Een klik erop is een klik op de cel.
   ".cell .chip{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);height:84%;font-size:10px;font-size:clamp(10px,2.2cqw,14px);pointer-events:none}",
