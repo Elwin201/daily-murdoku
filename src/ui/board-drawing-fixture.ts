@@ -5,8 +5,8 @@ import { SOFT_HYPHEN } from "./room-name.js";
 
 /*
  * Leest in tests wat er op het schuine bord getekend is (board-drawing.ts), uit de HTML van
- * `renderBoard`: de kleur en de arcering van een cel, de lijnen en de muren, en in welke cel een
- * kamernaam staat. Het kijkt naar punten op het scherm, niet naar hoe de tekening is opgebouwd: een
+ * `renderBoard`: de kleur, het vloerpatroon en de arcering van een cel, de lijnen en de muren, en in
+ * welke cel een kamernaam staat. Het kijkt naar punten op het scherm, niet naar hoe de tekening is opgebouwd: een
  * cel is gekleurd als haar midden in een vlak met die kleur ligt. Dat de punten van het rekenmodel
  * kloppen, bewijst board-projection.test.ts.
  */
@@ -15,6 +15,13 @@ import { SOFT_HYPHEN } from "./room-name.js";
 export interface DrawnBoard {
   /** De classes van de vloeren waar het midden van de cel in ligt; op een goed bord is dat er precies één. */
   floors(cell: Cell): string[];
+  /** De nummers van de vloerpatronen die in de cel getekend zijn (UI-ROOM); op een goed bord is dat er precies één. */
+  patterns(cell: Cell): number[];
+  /**
+   * Heeft de vloer op dit punt van de cel de toon van het patroon? `along` loopt van links naar rechts en `down` van
+   * achter naar voor, van 0 tot 1, plat op de vloer: het perspectief is eruit gehaald.
+   */
+  patternAt(cell: Cell, along: number, down: number): boolean;
   /** Ligt er een muur langs de hele grens tussen twee buurcellen? Faalt als de muur er maar deels ligt. */
   thickBetween(a: Cell, b: Cell): boolean;
   /** Loopt er een dunne lijn over de grens tussen twee buurcellen? */
@@ -30,9 +37,13 @@ function check(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-/** De inhoud van attribuut `d` van elk pad in `markup`, met zijn class. */
-function paths(markup: string): Array<{ className: string; d: string }> {
-  return [...markup.matchAll(/<path class="([^"]*)"[^>]*? d="([^"]*)"\/>/g)].map((match) => ({ className: match[1] ?? "", d: match[2] ?? "" }));
+/** De inhoud van attribuut `d` van elk pad in `markup`, met zijn class en de dikte van zijn lijn (0 zonder). */
+function paths(markup: string): Array<{ className: string; d: string; strokeWidth: number }> {
+  return [...markup.matchAll(/<path class="([^"]*)"([^>]*?) d="([^"]*)"\/>/g)].map((match) => ({
+    className: match[1] ?? "",
+    d: match[3] ?? "",
+    strokeWidth: Number(/stroke-width="([\d.]+)"/.exec(match[2] ?? "")?.[1] ?? 0),
+  }));
 }
 
 /** De delen van een pad: per "M" de punten tot de volgende. */
@@ -59,6 +70,25 @@ function inside(points: readonly Point[], { x, y }: Point): boolean {
   return within;
 }
 
+/** De afstand van het punt tot het lijnstuk van `from` naar `to`; het lijnstuk mag een punt zijn. */
+function distance(from: Point, to: Point, point: Point): number {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const along = Math.min(1, Math.max(0, ((point.x - from.x) * dx + (point.y - from.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(from.x + along * dx - point.x, from.y + along * dy - point.y);
+}
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+function boxAround(points: readonly Point[]): Box {
+  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
 /** Leest het beeld `view` van het bord. */
 export function drawnBoard(html: string, puzzle: Puzzle, view: BoardView): DrawnBoard {
   const { size } = puzzle;
@@ -69,6 +99,12 @@ export function drawnBoard(html: string, puzzle: Puzzle, view: BoardView): Drawn
   const partsOf = (className: string): Point[][] => all.filter((path) => path.className === className).flatMap((path) => parts(path.d));
   const [walls, lines, hatch] = [partsOf("walls"), partsOf("lines"), partsOf("hatch")];
   const floors = all.filter((path) => path.className.startsWith("room-color-")).map(({ className, d }) => ({ className, quads: parts(d) }));
+
+  const patterns = all.flatMap(({ className, d, strokeWidth }) => {
+    const index = /\bfloor-pattern-(\d+)\b/.exec(className)?.[1];
+    return index === undefined ? [] : [{ index: Number(index), strokeWidth, shapes: parts(d).map((points) => ({ points, box: boxAround(points) })) }];
+  });
+  const quadOf = ([row, col]: Cell): Point[] => [project(col, row), project(col + 1, row), project(col + 1, row + 1), project(col, row + 1)];
 
   /** Drie punten op de grens tussen twee buurcellen: het midden en bij beide einden. */
   const border = ([r0, c0]: Cell, [r1, c1]: Cell): Point[] => {
@@ -93,14 +129,29 @@ export function drawnBoard(html: string, puzzle: Puzzle, view: BoardView): Drawn
 
   return {
     floors: ([row, col]) => floors.filter(({ quads }) => quads.some((quad) => inside(quad, project(col + 0.5, row + 0.5)))).map(({ className }) => className),
+    // Een vorm van een patroon hoort bij de cel waar het midden van het vak eromheen in ligt.
+    patterns: (cell) =>
+      patterns
+        .filter(({ shapes }) => shapes.some(({ box }) => inside(quadOf(cell), { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 })))
+        .map(({ index }) => index),
+    patternAt: ([row, col], along, down) => {
+      const point = project(col + along, row + down);
+      return patterns.some(({ strokeWidth, shapes }) => {
+        const reach = strokeWidth / 2;
+        const close = shapes.filter(({ box }) => point.x >= box.left - reach && point.x <= box.right + reach && point.y >= box.top - reach && point.y <= box.bottom + reach);
+        // Een gevuld patroon: waar twee vormen over elkaar liggen, is de vloer weer te zien (fill-rule evenodd).
+        if (strokeWidth === 0) return close.filter(({ points }) => inside(points, point)).length % 2 === 1;
+        return close.some(({ points }) => points.slice(1).some((to, index) => distance(points[index] ?? to, to, point) <= reach));
+      });
+    },
     thickBetween: (a, b) => covered(border(a, b)),
     thinBetween: (a, b) => border(a, b).every(onLine),
     outerWall: () =>
       Array.from({ length: size }, (_, index) => index + 0.5).every((middle) =>
         [project(middle, 0), project(middle, size), project(0, middle), project(size, middle)].every((point) => walls.some((wall) => inside(wall, point))),
       ),
-    hatchLines: ([row, col]) => {
-      const quad = [project(col, row), project(col + 1, row), project(col + 1, row + 1), project(col, row + 1)];
+    hatchLines: (cell) => {
+      const quad = quadOf(cell);
       return hatch.filter(([from, to]) => from !== undefined && to !== undefined && inside(quad, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })).length;
     },
   };

@@ -1,9 +1,9 @@
 import type { ObjectType } from "../src/model/catalog.js";
 import type { Puzzle } from "../src/model/puzzle.js";
 import { BOARD_CSS } from "../src/ui/board-css.js";
-import { ROOM_PALETTE } from "../src/ui/board-drawing.js";
+import { PATTERN_PALETTE, ROOM_PALETTE } from "../src/ui/board-drawing.js";
 import { renderBoard } from "../src/ui/board.js";
-import { colorDistance, drawnCells, hatchedCells, hexToRgb, pointIn, screenPixels, type DrawnCell } from "./bord.js";
+import { colorDistance, drawnCells, hatchedCells, hexToRgb, pointIn, screenPixels, type DrawnCell, type Rgb } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
@@ -243,11 +243,13 @@ for (const [name, open] of ROOM_BOARDS) {
 
     cells.forEach((cell, index) => {
       const roomIndex = puzzle.rooms.findIndex((room) => room.id === flat[index]);
-      const color = hexToRgb(ROOM_PALETTE[roomIndex % 8] ?? "");
+      const [color, tone] = [ROOM_PALETTE, PATTERN_PALETTE].map((palette) => hexToRgb(palette[roomIndex % 8] ?? "")) as [Rgb, Rgb];
       // Langs de onderkant van de cel, waar geen kamernaam staat, is de vloer op de meeste punten te
-      // zien, naast de arcering en het icoon.
-      const seen = [0.12, 0.16, 0.2, 0.24, 0.76, 0.8, 0.84, 0.88].filter((along) => colorDistance(pixels(pointIn(cell, along, 0.85)), color) <= 2);
-      expect(seen.length, cell.name).toBeGreaterThanOrEqual(3);
+      // zien, naast de arcering en het icoon: de kleur van de kamer, of de toon van haar patroon erop.
+      const floor = [0.79, 0.86, 0.93].flatMap((down) => [0.12, 0.16, 0.2, 0.24, 0.46, 0.5, 0.54, 0.76, 0.8, 0.84, 0.88].map((along) => pixels(pointIn(cell, along, down))));
+      const seen = (wanted: Rgb): number => floor.filter((pixel) => colorDistance(pixel, wanted) <= 2).length;
+      expect(seen(color), cell.name).toBeGreaterThanOrEqual(3);
+      expect(seen(color) + seen(tone), cell.name).toBeGreaterThanOrEqual(9);
     });
 
     for (const room of puzzle.rooms) {

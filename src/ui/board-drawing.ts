@@ -1,11 +1,13 @@
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import { type BoardProjection, type Point, type Quad, projectBoard } from "./board-projection.js";
+import { FLOOR_PATTERNS, type FloorPattern, floorPatternIndex } from "./floor-pattern.js";
 
 /*
  * De tekening onder de cellen van het bord (spec UI-VIEW, UI-WALL, UI-ROOM, UI-BLOCK; besluit
- * V88): het houten plateau met de vloer van elke kamer, de arcering, de lijnen en de muren, als
- * één `<svg>`. Alles ligt plat op het plateau en komt uit het rekenmodel van board-projection.ts,
- * net als de klikvlakken van de cellen (board.ts). Het ontwerp staat in docs/ontwerp/ronde-3/.
+ * V88): het houten plateau met de vloer van elke kamer en haar patroon (floor-pattern.ts), de
+ * arcering, de lijnen en de muren, als één `<svg>`. Alles ligt plat op het plateau en komt uit het
+ * rekenmodel van board-projection.ts, net als de klikvlakken van de cellen (board.ts). Het ontwerp
+ * staat in docs/ontwerp/ronde-3/.
  *
  * De camera hangt af van de breedte van het bord (`WIDE_BOARD_MIN_WIDTH`), en die kent `renderBoard`
  * niet. Daarom staat elk bord er in twee beelden op (`BOARD_VIEWS`); board-css.ts toont het beeld
@@ -42,6 +44,21 @@ export const ROOM_PALETTE: readonly string[] = [
   "#D8D4CB",
 ];
 
+/**
+ * UI-ROOM: bij elke kleur uit `ROOM_PALETTE` de toon waarin het vloerpatroon erop ligt: dezelfde kleur, iets
+ * donkerder, bij elke kleur met hetzelfde contrast (1,27 : 1). Hij blijft lichter dan een gedimde vloer (UI-DIM).
+ */
+export const PATTERN_PALETTE: readonly string[] = [
+  "#DBBD8C",
+  "#B4CCB6",
+  "#C4BCD9",
+  "#E5BAA8",
+  "#AFC9D3",
+  "#C3CD85",
+  "#D4AFC9",
+  "#C2BCB0",
+];
+
 /** De zijde van de speelvloer in ontwerpeenheden; de maten hieronder zijn in die eenheden, voor elke N. */
 const FLOOR = 600;
 /** UI-WALL: de dikte van een muur en van de lijn rond de speelvloer. */
@@ -57,6 +74,8 @@ const HATCH_LINES = 6;
 const HATCH_WIDTH = 3;
 
 const round = (value: number): number => Number(value.toFixed(2));
+/** Een punt op een tiende pixel: genoeg voor een vloerpatroon, en het scheelt een vijfde van de tekst. */
+const coarse = ({ x, y }: Point): string => `${Number(x.toFixed(1))} ${Number(y.toFixed(1))}`;
 const at = ({ x, y }: Point): string => `${round(x)} ${round(y)}`;
 const line = (from: Point, to: Point): string => `M${at(from)}L${at(to)}`;
 const shape = (points: readonly Point[]): string => `M${points.map(at).join("L")}Z`;
@@ -81,6 +100,9 @@ export function woodMiddle(size: number, rim: number): number {
  *
  * - UI-ROOM: in `g.floor` staat per kamer één `path`, in de volgorde van `rooms`, met de class
  *   `room-color-{i mod 8}` (`ROOM_PALETTE`). Elk deel van het pad is een cel, in leesvolgorde.
+ * - UI-ROOM: in `g.floor-patterns` staat per kamer één `path` met het patroon van haar vloer, met de classes
+ *   `floor-pattern-{nummer}` (`FLOOR_PATTERNS`) en `pattern-tone-{i mod 8}` (`PATTERN_PALETTE`), en
+ *   `filled` bij een patroon van gevulde vormen. Elke cel van de kamer heeft hetzelfde patroon.
  * - UI-BLOCK: `path.hatch` heeft de arcering van de cellen in `blocked`.
  * - UI-WALL: `path.lines` heeft de dunne lijnen over het hele bord en `path.walls` de muren: een
  *   vlak langs elke zijde tussen twee kamers en langs de rand van de speelvloer.
@@ -98,6 +120,17 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: rea
   const floors = puzzle.rooms.map((room, index) => {
     const quads = cells.flatMap((row, r) => row.filter((_, c) => puzzle.roomGrid[r]?.[c] === room.id));
     return `<path class="room-color-${index % ROOM_PALETTE.length}" d="${quads.map(shape).join("")}"/>`;
+  });
+
+  // Het patroon ligt plat op de vloer: elk punt gaat door de camera, dus een `<pattern>` kan hier niet.
+  const patterns = puzzle.rooms.map((room, index) => {
+    const number = floorPatternIndex(room.name, index);
+    const { shapes, lineWidth } = FLOOR_PATTERNS[number] as FloorPattern;
+    const inCell = (r: number, c: number): string[] =>
+      shapes.map((points) => `M${points.map(([x, y]) => coarse(projection.project(c + x, r + y))).join("L")}`);
+    const drawn = indexes.flatMap((r) => indexes.flatMap((c) => (puzzle.roomGrid[r]?.[c] === room.id ? inCell(r, c) : [])));
+    const classes = `floor-pattern-${number} pattern-tone-${index % PATTERN_PALETTE.length}`;
+    return lineWidth === 0 ? `<path class="${classes} filled" d="${drawn.join("")}"/>` : `<path class="${classes}" ${stroke(lineWidth / unit)} d="${drawn.join("")}"/>`;
   });
 
   const [trim, trimBack] = [rim - TRIM * unit, rimBack - TRIM * unit];
@@ -136,6 +169,7 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, blocked: rea
     `<path class="plateau-top" ${stroke(OUTLINE)} d="${shape(plateau.top)}"/>`,
     `<path class="plateau-trim" ${stroke(LINE)} d="${shape(floorQuad(projection, -trim, -trimBack, size + trim, size + trim))}"/>`,
     `<g class="floor">${floors.join("")}</g>`,
+    `<g class="floor-patterns">${patterns.join("")}</g>`,
     `<path class="hatch" ${stroke(HATCH_WIDTH)} d="${hatch.join("")}"/>`,
     `<path class="lines" ${stroke(LINE)} d="${lines.join("")}"/>`,
     `<path class="walls" d="${walls.join("")}"/>`,
