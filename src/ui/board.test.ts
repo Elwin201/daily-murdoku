@@ -4,7 +4,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { OBJECT_CATALOG, type ObjectType } from "../model/catalog.js";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
-import { BOARD_CSS, LINE_WIDTH_PX, ROOM_PALETTE, WALL_WIDTH_PX } from "./board-css.js";
+import { BOARD_CSS, ROOM_PALETTE } from "./board-css.js";
+import { drawnBoard, drawnRoomNames, type DrawnBoard } from "./board-drawing-fixture.js";
+import { BOARD_VIEWS } from "./board-drawing.js";
+import { WIDE_BOARD_MIN_WIDTH, projectBoard } from "./board-projection.js";
 import { generateBoard } from "../generator/generate-board.js";
 import { cellCoordinate, renderBoard } from "./board.js";
 
@@ -12,8 +15,9 @@ import { cellCoordinate, renderBoard } from "./board.js";
  * De plattegrond (spec §9.2: UI-BOARD, UI-COORD, UI-AXIS, UI-ROOM, UI-WALL, UI-ICON en
  * UI-BLOCK). De verwachtingen in dit bestand zijn uitgeschreven uit de spec, de story (#64)
  * en de golden fixtures, niet uit de code. Deze tests lezen de HTML die `renderBoard`
- * teruggeeft; dat de stijlen in een echte browser ook dikke lijnen, arcering en kleuren
- * geven, bewijst e2e/plattegrond.spec.ts.
+ * teruggeeft, ook wat er op het schuine bord getekend is (UI-VIEW, board-drawing-fixture.ts).
+ * Dat een speler dat in een echte browser ziet en aanklikt, bewijzen e2e/plattegrond.spec.ts en
+ * e2e/schuin-bord.spec.ts.
  */
 
 // ---------------------------------------------------------------------------
@@ -144,6 +148,11 @@ function cellAt(html: string, size: number, [r, c]: Cell): Element {
   return cell;
 }
 
+/** De twee beelden van het bord van `puzzle`: dat van een smal en dat van een breed bord (UI-VIEW). */
+function views(html: string, puzzle: Puzzle): DrawnBoard[] {
+  return BOARD_VIEWS.map((view) => drawnBoard(html, puzzle, view));
+}
+
 function nameOf(cell: Element): string {
   return cell.attrs["aria-label"] ?? "";
 }
@@ -258,12 +267,29 @@ for (const [name, puzzle, numbers] of AXES) {
   });
 }
 
-test("UI-AXIS: de kolomnummers staan in een rij boven het bord en de rijnummers in een kolom links ervan", () => {
-  // De stijl legt de richting vast; e2e/plattegrond.spec.ts meet de plaats in de browser.
-  assert.match(cssRule(".axis-cols"), /grid-template-columns:repeat\(var\(--board-size\)/);
-  assert.match(cssRule(".axis-rows"), /grid-template-rows:repeat\(var\(--board-size\)/);
-  assert.match(renderBoard(golden("tuinhuis-4x4")), /style="--board-size:4"/);
-  assert.match(renderBoard(golden("feest-6x6")), /style="--board-size:6"/);
+test("UI-AXIS: elk kolomnummer staat op de houten rand boven het midden van zijn kolom, en elk rijnummer op de rand links van het midden van zijn rij, in beide beelden", () => {
+  for (const puzzle of [golden("tuinhuis-4x4"), golden("feest-6x6")]) {
+    const html = renderBoard(puzzle);
+    BOARD_VIEWS.forEach(({ width }, view) => {
+      const { project, height, rim } = projectBoard(puzzle.size, width);
+      const prefix = view === 0 ? "n" : "w";
+      const places = (className: string) =>
+        elements(withClass(html, className)[0]?.inner ?? "", "span").map(({ attrs }) => {
+          const value = (name: string): number => Number.parseFloat(new RegExp(`--${prefix}-${name}:([-\\d.]+)%`).exec(attrs.style ?? "")?.[1] ?? "") / 100;
+          return { x: value("x") * width, y: value("y") * height };
+        });
+      places("axis-cols").forEach(({ x, y }, col) => {
+        const middle = project(col + 0.5, -rim / 2);
+        assert.ok(Math.abs(x - middle.x) < 1, `kolom ${col + 1}: ${x} en ${middle.x}`);
+        assert.ok(y > project(0, -rim).y && y < project(0, 0).y, `kolom ${col + 1} staat op de rand`);
+      });
+      places("axis-rows").forEach(({ x, y }, row) => {
+        const middle = project(-rim / 2, row + 0.5);
+        assert.ok(Math.abs(y - middle.y) < 1, `rij ${row + 1}: ${y} en ${middle.y}`);
+        assert.ok(x > project(-rim, row + 0.5).x && x < project(0, row + 0.5).x, `rij ${row + 1} staat op de rand`);
+      });
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -281,11 +307,11 @@ const ROOM_NAME_CELLS: Array<[fixture: string, room: string, cell: Cell]> = [
   ["atelier-6x6", "Kelder", [3, 5]],
 ];
 
-/** De cellen (als "r,c") waarin de zichtbare naam `room` staat. */
+/** De cellen (als "r,c") waarin de zichtbare naam `room` linksboven begint. */
 function cellsShowing(html: string, size: number, room: string): string[] {
-  return cells(html).flatMap((cell, index) =>
-    visibleText(cell.inner).split("\n").includes(room) ? [`${Math.floor(index / size)},${index % size}`] : [],
-  );
+  return drawnRoomNames(html, size)
+    .filter((label) => unescapeHtml(label.html) === room)
+    .map(({ cell }) => cell.join(","));
 }
 
 for (const [fixture, room, cell] of ROOM_NAME_CELLS) {
@@ -293,7 +319,7 @@ for (const [fixture, room, cell] of ROOM_NAME_CELLS) {
     const puzzle = golden(fixture);
     const html = renderBoard(puzzle);
     assert.deepEqual(cellsShowing(html, puzzle.size, room), [cell.join(",")]);
-    assert.equal(visibleText(html).split("\n").filter((line) => line === room).length, 1);
+    assert.equal(visibleText(html).replaceAll("\u00AD", "").split("\n").filter((line) => line === room).length, 1);
   });
 }
 
@@ -318,30 +344,47 @@ for (const fixture of GOLDEN_NAMES) {
 test("UI-ROOM: de naam mag zo breed worden als de cellen van zijn kamer rechts van de eerste cel, en niet breder", () => {
   // landhuis-6x6: Woonkamer [0, 0] loopt 3 cellen door, Hal [2, 2] 2, Bibliotheek [3, 0] 2, Serre [3, 4] 2,
   // Eetkamer [4, 3] 2 en Keuken [0, 3] 3. tuinhuis-4x4: Serre [1, 2] 2; de Hal [1, 0] 2; de Keuken 4.
-  const runs = (html: string): Record<string, string> =>
-    Object.fromEntries(withClass(html, "room-name").map((label) => [unescapeHtml(label.inner), label.attrs.style ?? ""]));
-  assert.deepEqual(runs(renderBoard(golden("landhuis-6x6"))), {
-    Woonkamer: "--room-run:3",
-    Keuken: "--room-run:3",
-    Hal: "--room-run:2",
-    Bibliotheek: "--room-run:2",
-    Serre: "--room-run:2",
-    Eetkamer: "--room-run:2",
+  const runs = (puzzle: Puzzle): Record<string, number> =>
+    Object.fromEntries(drawnRoomNames(renderBoard(puzzle), puzzle.size).map((label) => [unescapeHtml(label.html), label.run]));
+  assert.deepEqual(runs(golden("landhuis-6x6")), {
+    Woonkamer: 3,
+    Keuken: 3,
+    Hal: 2,
+    Bibliotheek: 2,
+    Serre: 2,
+    Eetkamer: 2,
   });
-  assert.deepEqual(runs(renderBoard(golden("tuinhuis-4x4"))), {
-    Keuken: "--room-run:4",
-    Hal: "--room-run:2",
-    Serre: "--room-run:2",
+  assert.deepEqual(runs(golden("tuinhuis-4x4")), {
+    Keuken: 4,
+    Hal: 2,
+    Serre: 2,
   });
   // Een kamer van één cel breed, en een kamer die rechts aan een andere kamer grenst: alleen de eigen cel.
-  assert.deepEqual(runs(renderBoard(puzzle2x2())), { Hal: "--room-run:2", Kelder: "--room-run:1" });
-  assert.match(cssRule(".room-name"), /max-width:calc\(var\(--room-run,1\)\*100% - \d+px\)/);
-  assert.match(cssRule(".room-name"), /overflow-wrap:anywhere/);
+  assert.deepEqual(runs(puzzle2x2()), { Hal: 2, Kelder: 1 });
 });
 
-/** De kleurklassen (`room-color-i`) van een cel. */
-function colorClasses(cell: Element): string[] {
-  return cell.classes.filter((name) => name.startsWith("room-color-"));
+test("UI-ROOM: een kamernaam breekt op zijn vaste plek met een zacht koppelteken; de toegankelijke naam van de cellen heeft dat teken niet", () => {
+  const puzzle: Puzzle = { ...puzzle2x2(), rooms: [{ id: "hal", name: "Biljartkamer" }, { id: "kelder", name: "Bibliotheek" }] };
+  const html = renderBoard(puzzle);
+  assert.deepEqual(withClass(html, "room-name").map((label) => label.inner), ["Biljart\u00ADkamer", "Biblio\u00ADtheek"]);
+  assert.deepEqual(cells(html).map(nameOf), [
+    "Rij 1, kolom 1, Biljartkamer",
+    "Rij 1, kolom 2, Biljartkamer",
+    "Rij 2, kolom 1, Bibliotheek",
+    "Rij 2, kolom 2, Biljartkamer",
+  ]);
+  // De zichtbare namen zijn versiering: een schermlezer hoort ze van de cellen (UI-A11Y).
+  assert.equal(withClass(html, "room-names")[0]?.attrs["aria-hidden"], "true");
+});
+
+/** Per cel, in leesvolgorde, de kleurklassen (`room-color-i`) van de vloer op haar midden. Beide beelden zijn gelijk. */
+function floorColors(puzzle: Puzzle): string[][] {
+  const [narrow, wide] = views(renderBoard(puzzle), puzzle).map((view) =>
+    puzzle.roomGrid.flatMap((line, row) => line.map((_, col) => view.floors([row, col]))),
+  );
+  assert.ok(narrow);
+  assert.deepEqual(narrow, wide);
+  return narrow;
 }
 
 test("UI-ROOM: het palet heeft 8 verschillende kleuren, en elke kleurklasse krijgt in de stijl haar kleur uit het palet", () => {
@@ -349,7 +392,7 @@ test("UI-ROOM: het palet heeft 8 verschillende kleuren, en elke kleurklasse krij
   assert.equal(new Set(ROOM_PALETTE.map((color) => color.toLowerCase())).size, 8);
   ROOM_PALETTE.forEach((color, index) => {
     assert.match(color, /^#[0-9a-f]{6}$/i);
-    assert.equal(cssRule(`.room-color-${index}`), `background-color:${color}`);
+    assert.equal(cssRule(`.room-color-${index}`), `fill:${color}`);
   });
   assert.doesNotMatch(BOARD_CSS, /\.room-color-8\b/);
 });
@@ -357,47 +400,47 @@ test("UI-ROOM: het palet heeft 8 verschillende kleuren, en elke kleurklasse krij
 test("UI-ROOM: in landhuis-6x6 met zes kamers hebben alle cellen van één kamer dezelfde kleur: kamer i krijgt kleur i (besluit V62)", () => {
   const puzzle = golden("landhuis-6x6");
   assert.equal(puzzle.rooms.length, 6);
-  const html = renderBoard(puzzle);
+  const colors = floorColors(puzzle);
   const flat = puzzle.roomGrid.flat();
-  cells(html).forEach((cell, index) => {
+  assert.equal(colors.length, 36);
+  colors.forEach((color, index) => {
     const roomIndex = puzzle.rooms.findIndex((room) => room.id === flat[index]);
-    assert.deepEqual(colorClasses(cell), [`room-color-${roomIndex}`], nameOf(cell));
+    assert.deepEqual(color, [`room-color-${roomIndex}`], `cel ${index}`);
   });
   // Zes kamers, zes verschillende kleuren.
-  assert.equal(new Set(cells(html).map((cell) => colorClasses(cell).join())).size, 6);
+  assert.equal(new Set(colors.map(String)).size, 6);
 });
 
 test("UI-ROOM: met meer dan 8 kamers begint het palet opnieuw: kamer i krijgt kleur i mod 8 (besluit V62)", () => {
-  const html = renderBoard(puzzleWithSixteenRooms());
   const expected = Array.from({ length: 16 }, (_, index) => [`room-color-${index % 8}`]);
-  assert.deepEqual(cells(html).map(colorClasses), expected);
+  assert.deepEqual(floorColors(puzzleWithSixteenRooms()), expected);
 });
 
 test("UI-ROOM: de kleur volgt de volgorde van rooms, niet de plaats op het bord", () => {
   const puzzle = golden("tuinhuis-4x4");
   // Zelfde bord, kamers in omgekeerde volgorde: Serre is nu kamer 0, Keuken kamer 2.
   const reversed: Puzzle = { ...puzzle, rooms: [...puzzle.rooms].reverse() };
-  assert.deepEqual(colorClasses(cellAt(renderBoard(puzzle), 4, [0, 0])), ["room-color-0"]);
-  assert.deepEqual(colorClasses(cellAt(renderBoard(reversed), 4, [0, 0])), ["room-color-2"]);
-  assert.deepEqual(colorClasses(cellAt(renderBoard(reversed), 4, [3, 3])), ["room-color-0"]);
+  assert.deepEqual(floorColors(puzzle)[0], ["room-color-0"]);
+  assert.deepEqual(floorColors(reversed)[0], ["room-color-2"]);
+  assert.deepEqual(floorColors(reversed)[15], ["room-color-0"]);
 });
 
 // ---------------------------------------------------------------------------
 // UI-WALL
 // ---------------------------------------------------------------------------
 
-/** Is de lijn tussen twee orthogonaal aangrenzende cellen dik? De lijn hoort bij de onderste of de rechtercel. */
-function thickBetween(html: string, size: number, a: Cell, b: Cell): boolean {
-  const [first, second] = a[0] < b[0] || a[1] < b[1] ? [a, b] : [b, a];
-  const side = first[0] === second[0] ? "wall-left" : "wall-top";
-  assert.equal(Math.abs(first[0] - second[0]) + Math.abs(first[1] - second[1]), 1, "de cellen zijn geen buren");
-  return cellAt(html, size, second).classes.includes(side);
+/** Is de lijn tussen twee orthogonaal aangrenzende cellen dik? In beide beelden hetzelfde. */
+function thickBetween(puzzle: Puzzle, a: Cell, b: Cell): boolean {
+  const [narrow, wide] = views(renderBoard(puzzle), puzzle).map((view) => view.thickBetween(a, b));
+  assert.equal(narrow, wide, "een muur staat maar in één beeld");
+  return narrow === true;
 }
 
 for (const fixture of GOLDEN_NAMES) {
   test(`UI-WALL: in ${fixture} is de lijn tussen twee buurcellen dik als en alleen als ze in verschillende kamers liggen`, () => {
     const puzzle = golden(fixture);
-    const html = renderBoard(puzzle);
+    const drawn = views(renderBoard(puzzle), puzzle);
+    const thick = (a: Cell, b: Cell): boolean[] => drawn.map((view) => view.thickBetween(a, b));
     const n = puzzle.size;
     let walls = 0;
     for (let r = 0; r < n; r++) {
@@ -405,46 +448,42 @@ for (const fixture of GOLDEN_NAMES) {
         const room = puzzle.roomGrid[r]?.[c];
         if (c + 1 < n) {
           const differs = puzzle.roomGrid[r]?.[c + 1] !== room;
-          assert.equal(thickBetween(html, n, [r, c], [r, c + 1]), differs, `[${r}, ${c}] en [${r}, ${c + 1}]`);
+          assert.deepEqual(thick([r, c], [r, c + 1]), [differs, differs], `[${r}, ${c}] en [${r}, ${c + 1}]`);
           walls += differs ? 1 : 0;
         }
         if (r + 1 < n) {
           const differs = puzzle.roomGrid[r + 1]?.[c] !== room;
-          assert.equal(thickBetween(html, n, [r, c], [r + 1, c]), differs, `[${r}, ${c}] en [${r + 1}, ${c}]`);
+          assert.deepEqual(thick([r, c], [r + 1, c]), [differs, differs], `[${r}, ${c}] en [${r + 1}, ${c}]`);
           walls += differs ? 1 : 0;
         }
       }
     }
     assert.ok(walls > 0, "de fixture heeft geen enkele muur");
-    // De rand van het bord is van het bord zelf: de bovenste rij en de linkerkolom tekenen daar geen lijn.
-    for (const cell of cells(html)) {
-      assert.ok(cell.attrs["data-row"] !== "0" || !cell.classes.includes("wall-top"), nameOf(cell));
-      assert.ok(cell.attrs["data-col"] !== "0" || !cell.classes.includes("wall-left"), nameOf(cell));
-    }
+    assert.deepEqual(drawn.map((view) => view.outerWall()), [true, true], "de dikke lijn rond het bord");
   });
 }
 
 test("UI-WALL: in feest-6x6 dik tussen [0, 2] en [0, 3], [1, 0] en [2, 0], [2, 3] en [2, 4]; dun tussen [0, 0] en [0, 1]", () => {
-  const html = renderBoard(golden("feest-6x6"));
-  assert.equal(thickBetween(html, 6, [0, 2], [0, 3]), true);
-  assert.equal(thickBetween(html, 6, [1, 0], [2, 0]), true);
-  assert.equal(thickBetween(html, 6, [2, 3], [2, 4]), true);
-  assert.equal(thickBetween(html, 6, [0, 0], [0, 1]), false);
+  const puzzle = golden("feest-6x6");
+  assert.equal(thickBetween(puzzle, [0, 2], [0, 3]), true);
+  assert.equal(thickBetween(puzzle, [1, 0], [2, 0]), true);
+  assert.equal(thickBetween(puzzle, [2, 3], [2, 4]), true);
+  assert.equal(thickBetween(puzzle, [0, 0], [0, 1]), false);
 });
 
-test("UI-WALL: de stijl tekent een muur en de rand rond het bord dik, en de lijn binnen een kamer dun", () => {
-  assert.ok(WALL_WIDTH_PX >= 3 * LINE_WIDTH_PX, "een muur is duidelijk dikker dan een gewone lijn");
-  assert.ok(LINE_WIDTH_PX >= 1);
-  const wall = new RegExp(`:${WALL_WIDTH_PX}px solid `);
-  const line = new RegExp(`:${LINE_WIDTH_PX}px solid `);
-  assert.match(cssRule(".board"), new RegExp(`(^|;)border${wall.source}`));
-  assert.match(cssRule(".cell.wall-top"), new RegExp(`^border-top${wall.source}`));
-  assert.match(cssRule(".cell.wall-left"), new RegExp(`^border-left${wall.source}`));
-  assert.match(cssRule(".cell"), new RegExp(`(^|;)border-top${line.source}`));
-  assert.match(cssRule(".cell"), new RegExp(`(^|;)border-left${line.source}`));
-  // Aan de rand van het bord tekent de cel zelf geen lijn: daar staat de rand van het bord.
-  assert.equal(cssRule('.cell[data-row="0"]'), "border-top:0");
-  assert.equal(cssRule('.cell[data-col="0"]'), "border-left:0");
+test("UI-WALL: een muur is minstens drie keer zo dik als de lijn binnen een kamer, bij elke N", () => {
+  for (const puzzle of [puzzle2x2(), golden("feest-6x6"), twoRoomBoard(12)]) {
+    const html = renderBoard(puzzle);
+    for (const { name, width } of BOARD_VIEWS) {
+      const svg = withClass(html, `view-${name}`)[0]?.inner ?? "";
+      // Het eerste vlak is de muur langs de bovenrand; hij loopt horizontaal.
+      const ys = [.../class="walls" d="M([^Z]*)Z/.exec(svg)?.[1]?.matchAll(/ ([\d.]+)/g) ?? []].map((match) => Number(match[1]));
+      const line = Number(/class="lines" stroke-width="([\d.]+)"/.exec(svg)?.[1]);
+      const wall = Math.max(...ys) - Math.min(...ys);
+      assert.ok(line > 0.5, `${name}: lijn ${line}`);
+      assert.ok(wall >= 3 * line && wall < width / 60, `${name}: muur ${wall}, lijn ${line}`);
+    }
+  }
 });
 
 test("UI-WALL: een object van meer cellen is geen muur: de lijn tussen de tafelcellen [1, 3] en [1, 4] in feest-6x6 is dun", () => {
@@ -453,13 +492,14 @@ test("UI-WALL: een object van meer cellen is geen muur: de lijn tussen de tafelc
     puzzle.objects.find((object) => object.type === "table"),
     { type: "table", cells: [[1, 3], [1, 4]] },
   );
-  assert.equal(thickBetween(renderBoard(puzzle), 6, [1, 3], [1, 4]), false);
+  assert.equal(thickBetween(puzzle, [1, 3], [1, 4]), false);
+  for (const view of views(renderBoard(puzzle), puzzle)) assert.equal(view.thinBetween([1, 3], [1, 4]), true);
 });
 
 test("UI-WALL: objecten veranderen niets aan de muren: zonder objecten staan dezelfde lijnen dik", () => {
   const puzzle = golden("feest-6x6");
-  const walls = (html: string): string[][] => cells(html).map((cell) => cell.classes.filter((name) => name.startsWith("wall-")));
-  assert.equal(walls(renderBoard(puzzle)).length, 36);
+  const walls = (html: string): string[] => [...html.matchAll(/<path class="walls" d="([^"]*)"/g)].map((match) => match[1] ?? "");
+  assert.equal(walls(renderBoard(puzzle)).length, 2);
   assert.deepEqual(walls(renderBoard(puzzle)), walls(renderBoard({ ...puzzle, objects: [] })));
 });
 
@@ -538,7 +578,7 @@ for (const [type, name, blocking] of SPEC_OBJECTS) {
       blocking ? `Rij 2, kolom 2, Hal, ${name}, hier kan niemand staan` : `Rij 2, kolom 2, Hal, ${name}`,
     );
     // Alleen die ene cel heeft een icoon.
-    assert.equal(count(html, "<svg"), 1);
+    assert.equal(count(html, "data-icon="), 1);
   });
 }
 
@@ -554,8 +594,9 @@ test("UI-ICON: elk van de 18 objecttypen heeft een ander icoon", () => {
 
 test("UI-ICON: een icoon is versiering: de naam van het object staat in de toegankelijke naam van de cel", () => {
   const html = renderBoard(golden("feest-6x6"));
+  // Zeven iconen, en de tekening van het bord in twee beelden.
   const icons = elements(html, "svg");
-  assert.equal(icons.length, 7);
+  assert.equal(icons.length, 9);
   for (const icon of icons) {
     assert.equal(icon.attrs["aria-hidden"], "true");
   }
@@ -576,6 +617,7 @@ for (const [cell, object] of BLOCKED_CELLS) {
   test(`UI-BLOCK: cel [${cell.join(", ")}] in feest-6x6 (${object}) is gearceerd en haar naam eindigt op "hier kan niemand staan"`, () => {
     const button = cellAt(renderBoard(golden("feest-6x6")), 6, cell);
     assert.ok(button.classes.includes("blocked"), nameOf(button));
+    for (const view of views(renderBoard(golden("feest-6x6")), golden("feest-6x6"))) assert.ok(view.hatchLines(cell) >= 5, nameOf(button));
     assert.ok(nameOf(button).endsWith(`, ${object}, hier kan niemand staan`), nameOf(button));
   });
 }
@@ -608,9 +650,13 @@ for (const [type, , blocking] of SPEC_OBJECTS) {
   });
 }
 
-test("UI-BLOCK: de stijl arceert een geblokkeerde cel, en alleen die", () => {
-  assert.match(cssRule(".cell.blocked"), /^background-image:repeating-linear-gradient\(/);
-  assert.equal(count(BOARD_CSS, "repeating-linear-gradient("), 2, "alleen de cel en het vakje in de legenda zijn gearceerd");
+test("UI-BLOCK: de tekening arceert precies de cellen met een blokkerend object, en het vakje in de legenda is ook gearceerd", () => {
+  const puzzle = golden("feest-6x6");
+  for (const view of views(renderBoard(puzzle), puzzle)) {
+    const hatched = puzzle.roomGrid.flatMap((line, row) => line.flatMap((_, col) => (view.hatchLines([row, col]) > 0 ? [`${row},${col}`] : [])));
+    assert.deepEqual(hatched, ["1,3", "1,4", "2,4", "3,2", "5,1"]);
+  }
+  assert.match(cssRule(".hatch"), /(^|;)stroke:/);
   assert.match(cssRule(".legend-blocked"), /background-image:repeating-linear-gradient\(/);
 });
 
@@ -626,9 +672,52 @@ test('UI-BLOCK: bij het bord staat een legenda met "Hier kan niemand staan" en "
   }
 });
 
-test("UI-BLOCK: het vakje van de muur in de legenda is even dik als een muur", () => {
-  assert.match(cssRule(".legend-wall"), new RegExp(`(^|;)height:${WALL_WIDTH_PX}px(;|$)`));
+test("UI-BLOCK: het vakje van de muur in de legenda is een dikke lijn in de kleur van de muren", () => {
+  assert.match(cssRule(".legend-wall"), /(^|;)height:6px(;|$)/);
+  const wall = /fill:([^;]+)/.exec(cssRule(".walls"))?.[1];
+  assert.ok(wall);
+  assert.ok(cssRule(".legend-wall").includes(`background-color:${wall}`));
 });
+
+// ---------------------------------------------------------------------------
+// UI-VIEW
+// ---------------------------------------------------------------------------
+
+test("UI-VIEW: de twee beelden gebruiken elk hun eigen camera, en de stijl wisselt op de breedte van het bord", () => {
+  const [narrow, wide] = BOARD_VIEWS;
+  assert.ok(narrow.width < WIDE_BOARD_MIN_WIDTH && wide.width >= WIDE_BOARD_MIN_WIDTH);
+  assert.match(cssRule(".board-frame"), /container-type:inline-size/);
+  assert.ok(BOARD_CSS.includes(`@container (min-width:${WIDE_BOARD_MIN_WIDTH}px){`));
+});
+
+for (const size of [2, 4, 6, 12]) {
+  test(`UI-VIEW: op een bord van ${size} × ${size} heeft elke knop de vorm van haar getekende cel, op een tiende pixel na, zonder gat met haar buren`, () => {
+    const buttons = cells(renderBoard(twoRoomBoard(size)));
+    BOARD_VIEWS.forEach(({ width }, view) => {
+      const projection = projectBoard(size, width);
+      buttons.forEach((button, index) => {
+        const [row, col] = [Math.floor(index / size), index % size];
+        const value = (name: string): number => Number.parseFloat(new RegExp(`--${view === 0 ? "n" : "w"}-${name}:([-\\d.]+)%`).exec(button.attrs.style ?? "")?.[1] ?? "") / 100;
+        const [x, y, w, h] = [value("x") * width, value("y") * projection.height, value("w") * width, value("h") * projection.height];
+        const quad = projection.cells[row]?.[col];
+        assert.ok(quad);
+        const shape = [[x + value("tl") * w, y], [x + value("tr") * w, y], [x + value("br") * w, y + h], [x + value("bl") * w, y + h]] as const;
+        shape.forEach(([px, py], corner) => {
+          const drawn = quad[corner];
+          assert.ok(drawn);
+          // Rechts en onder loopt een cel een fractie door onder haar buur, links en boven niet:
+          // daar is haar rand de grens. Aan de rand van de speelvloer loopt ze naar buiten door.
+          const [dx, dy] = [px - drawn.x, py - drawn.y];
+          const outward = (value: number): boolean => value > 0.03 && value < 0.15;
+          const exact = (value: number): boolean => Math.abs(value) < 0.02;
+          const right = corner === 1 || corner === 2;
+          assert.ok(right ? outward(dx) : col === 0 ? outward(-dx) : exact(dx), `[${row}, ${col}] hoek ${corner}: x ${dx}`);
+          assert.ok(corner >= 2 ? outward(dy) : row === 0 ? outward(-dy) : exact(dy), `[${row}, ${col}] hoek ${corner}: y ${dy}`);
+        });
+      });
+    });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // ALG
@@ -657,7 +746,7 @@ test("ALG: een kamernaam met aanhalingstekens breekt niet uit het attribuut", ()
   const first = cellAt(html, 2, [0, 0]);
   assert.equal(nameOf(first), `Rij 1, kolom 1, ${evil}`);
   // De knop heeft alleen zijn eigen attributen: de naam heeft er geen toegevoegd.
-  assert.deepEqual(Object.keys(first.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "tabindex", "type"]);
+  assert.deepEqual(Object.keys(first.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "style", "tabindex", "type"]);
   assert.ok(!html.includes('onclick="'), html);
   assert.ok(!html.includes("x='"), html);
   assert.deepEqual(cellsShowing(html, 2, evil), ["0,0"]);
@@ -798,6 +887,8 @@ function assertBoardMatchesSpec(puzzle: Puzzle): void {
   const n = puzzle.size;
   const html = renderBoard(puzzle);
   const buttons = cells(html);
+  const drawn = views(html, puzzle);
+  const labels = drawnRoomNames(html, n);
 
   // UI-BOARD: N² knoppen, en niets anders is een knop; leesvolgorde.
   assert.equal(buttons.length, n * n, "UI-BOARD: aantal cellen");
@@ -831,33 +922,36 @@ function assertBoardMatchesSpec(puzzle: Puzzle): void {
 
     // UI-BLOCK: gearceerd precies bij een blokkerend object (R-OBJ-1, R-OBJ-2).
     assert.equal(button.classes.includes("blocked"), spec?.blocking === true, `UI-BLOCK: arcering van ${at}`);
+    for (const view of drawn) assert.equal(view.hatchLines([r, c]) > 0, spec?.blocking === true, `UI-BLOCK: getekende arcering van ${at}`);
 
     // UI-ICON: een icoon van het eigen type op elke cel met een object, anders geen.
     assert.deepEqual(iconsIn(button), type === undefined ? [] : [type], `UI-ICON: iconen van ${at}`);
 
     // UI-ROOM: kleur i mod 8 op de plaats van de kamer in rooms.
-    assert.deepEqual(colorClasses(button), [`room-color-${roomIndex(r, c) % 8}`], `UI-ROOM: kleur van ${at}`);
+    for (const view of drawn) assert.deepEqual(view.floors([r, c]), [`room-color-${roomIndex(r, c) % 8}`], `UI-ROOM: kleur van ${at}`);
 
     // UI-ROOM: de zichtbare naam staat op de eerste cel van de kamer in leesvolgorde, en alleen daar.
-    const shown = withClass(button.inner, "room-name");
+    const shown = labels.filter(({ cell }) => cell[0] === r && cell[1] === c);
     const isFirst = !seenRooms.has(roomIndex(r, c));
     seenRooms.add(roomIndex(r, c));
     if (isFirst) firstCellOf.set(roomIndex(r, c), at);
-    assert.deepEqual(shown.map((label) => unescapeHtml(label.inner)), isFirst ? [room.name] : [], `UI-ROOM: naam op ${at}`);
+    assert.deepEqual(shown.map((label) => unescapeHtml(label.html)), isFirst ? [room.name] : [], `UI-ROOM: naam op ${at}`);
 
-    // UI-WALL: dik boven/links precies als de buur in een andere kamer ligt; aan de rand niets.
-    const above = r > 0 && puzzle.roomGrid[r - 1]?.[c] !== puzzle.roomGrid[r]?.[c];
-    const left = c > 0 && puzzle.roomGrid[r]?.[c - 1] !== puzzle.roomGrid[r]?.[c];
-    assert.equal(button.classes.includes("wall-top"), above, `UI-WALL: boven ${at}`);
-    assert.equal(button.classes.includes("wall-left"), left, `UI-WALL: links van ${at}`);
-    assert.deepEqual(
-      button.classes.filter((name) => !["cell", "blocked", "wall-top", "wall-left"].includes(name) && !name.startsWith("room-color-")),
-      [],
-      `ALG: onverwachte klasse op ${at}`,
-    );
+    // UI-WALL: dik precies als de buur in een andere kamer ligt, anders dun.
+    for (const view of drawn) {
+      for (const [other, room] of [[[r - 1, c], puzzle.roomGrid[r - 1]?.[c]], [[r, c - 1], puzzle.roomGrid[r]?.[c - 1]]] as Array<[Cell, string | undefined]>) {
+        if (room === undefined) continue;
+        const differs = room !== puzzle.roomGrid[r]?.[c];
+        assert.equal(view.thickBetween(other, [r, c]), differs, `UI-WALL: tussen [${other}] en ${at}`);
+        assert.ok(differs || view.thinBetween(other, [r, c]), `UI-WALL: geen dunne lijn tussen [${other}] en ${at}`);
+      }
+    }
+    assert.deepEqual(button.classes.filter((name) => !["cell", "blocked", "long-name"].includes(name)), [], `ALG: onverwachte klasse op ${at}`);
   });
   assert.equal(seenRooms.size, puzzle.rooms.length, "UI-ROOM: elke kamer heeft een cel");
   assert.equal(withClass(html, "room-name").length, puzzle.rooms.length, "UI-ROOM: elke naam precies één keer");
+
+  for (const view of drawn) assert.ok(view.outerWall(), "UI-WALL: de dikke lijn rond het bord");
 
   // UI-AXIS: 1 tot en met N, in volgorde, geen tekstsortering.
   const numbers = Array.from({ length: n }, (_, index) => String(index + 1));
@@ -924,40 +1018,41 @@ test("UI-ROOM: de eerste cel van een L-vormige kamer is de eerste in leesvolgord
 });
 
 test("UI-WALL: een muur loopt alleen langs een zijde: in een L-vormige kamer is de binnenhoek diagonaal geen muur", () => {
-  const html = renderBoard(lShapedBoard());
+  const puzzle = lShapedBoard();
   // Atelier [0, 2] en [1, 1] raken elkaar alleen diagonaal; [0, 1] (Bar) ligt in de binnenhoek van de L.
-  assert.equal(thickBetween(html, 4, [0, 1], [0, 2]), true);
-  assert.equal(thickBetween(html, 4, [0, 1], [1, 1]), true);
-  assert.equal(thickBetween(html, 4, [0, 2], [1, 2]), false);
-  assert.equal(thickBetween(html, 4, [1, 1], [1, 2]), false);
+  assert.equal(thickBetween(puzzle, [0, 1], [0, 2]), true);
+  assert.equal(thickBetween(puzzle, [0, 1], [1, 1]), true);
+  assert.equal(thickBetween(puzzle, [0, 2], [1, 2]), false);
+  assert.equal(thickBetween(puzzle, [1, 1], [1, 2]), false);
   // Elke cel van de rij eronder, [2, 0] tot en met [2, 2], heeft een muur boven zich, de Garage niet onderling.
-  for (const c of [0, 1, 2]) assert.equal(thickBetween(html, 4, [1, c], [2, c]), true);
-  assert.equal(thickBetween(html, 4, [2, 0], [3, 0]), false);
+  for (const c of [0, 1, 2]) assert.equal(thickBetween(puzzle, [1, c], [2, c]), true);
+  assert.equal(thickBetween(puzzle, [2, 0], [3, 0]), false);
 });
 
 test("UI-WALL: een kamer van één cel heeft aan elke zijde die niet de rand is een muur", () => {
-  const html = renderBoard(nineRoomsBoard());
+  const puzzle = nineRoomsBoard();
   // Het midden [1, 1]: vier buren, vier muren.
-  assert.equal(thickBetween(html, 3, [0, 1], [1, 1]), true);
-  assert.equal(thickBetween(html, 3, [1, 0], [1, 1]), true);
-  assert.equal(thickBetween(html, 3, [1, 1], [1, 2]), true);
-  assert.equal(thickBetween(html, 3, [1, 1], [2, 1]), true);
+  assert.equal(thickBetween(puzzle, [0, 1], [1, 1]), true);
+  assert.equal(thickBetween(puzzle, [1, 0], [1, 1]), true);
+  assert.equal(thickBetween(puzzle, [1, 1], [1, 2]), true);
+  assert.equal(thickBetween(puzzle, [1, 1], [2, 1]), true);
 });
 
 test("UI-ROOM: negen kamers in een andere volgorde dan hun eerste cel: kleur volgt rooms, de negende krijgt weer kleur 0", () => {
   const puzzle = nineRoomsBoard();
-  const html = renderBoard(puzzle);
   // Kamer i (index in rooms) ligt op cel 8 - i in leesvolgorde.
   const expected = Array.from({ length: 9 }, (_, cell) => [`room-color-${(8 - cell) % 8}`]);
-  assert.deepEqual(cells(html).map(colorClasses), expected);
-  assert.deepEqual(colorClasses(cellAt(html, 3, [2, 2])), ["room-color-0"], "kamer 0");
-  assert.deepEqual(colorClasses(cellAt(html, 3, [0, 0])), ["room-color-0"], "kamer 8 deelt kleur 0 met kamer 0");
-  assert.deepEqual(colorClasses(cellAt(html, 3, [0, 1])), ["room-color-7"], "kamer 7");
+  const colors = floorColors(puzzle);
+  assert.deepEqual(colors, expected);
+  assert.deepEqual(colors[8], ["room-color-0"], "kamer 0");
+  assert.deepEqual(colors[0], ["room-color-0"], "kamer 8 deelt kleur 0 met kamer 0");
+  assert.deepEqual(colors[1], ["room-color-7"], "kamer 7");
 });
 
 test("UI-ICON: een tweecellig object toont op beide cellen hetzelfde icoon en zijn naam, en de lijn ertussen is dun (R-OBJ-3)", () => {
   for (const [type, name, blocking] of SPEC_OBJECTS) {
-    const html = renderBoard(everyTypeAsTwoCellObject(type));
+    const puzzle = everyTypeAsTwoCellObject(type);
+    const html = renderBoard(puzzle);
     const first = cellAt(html, 4, [2, 0]);
     const second = cellAt(html, 4, [2, 1]);
     for (const button of [first, second]) {
@@ -966,7 +1061,7 @@ test("UI-ICON: een tweecellig object toont op beide cellen hetzelfde icoon en zi
       assert.equal(nameOf(button).endsWith(", hier kan niemand staan"), blocking, nameOf(button));
     }
     assert.equal(elements(first.inner, "svg")[0]?.inner, elements(second.inner, "svg")[0]?.inner, type);
-    assert.equal(thickBetween(html, 4, [2, 0], [2, 1]), false, type);
+    assert.equal(thickBetween(puzzle, [2, 0], [2, 1]), false, type);
   }
 });
 
@@ -982,7 +1077,7 @@ test("UI-BLOCK: de legenda staat er ook bij een bord zonder enig object, en beva
   const legend = withClass(html, "legend");
   assert.equal(legend.length, 1);
   assert.equal(count(legend[0]?.inner ?? "", "<button"), 0);
-  assert.equal(count(html, "<svg"), 0);
+  assert.equal(count(html, "data-icon="), 0);
 });
 
 test("UI-BOARD: er staat geen persoon op het bord: geen naam of fiche van een persoon in de HTML", () => {
@@ -1006,7 +1101,7 @@ test("ALG: kamernamen met & ' \" < > komen ongeschonden terug na het lezen van d
     assert.equal(cellsShowing(html, 4, room.name).length, 1, room.name);
   }
   for (const cell of cells(html)) {
-    assert.deepEqual(Object.keys(cell.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "tabindex", "type"], nameOf(cell));
+    assert.deepEqual(Object.keys(cell.attrs).sort(), ["aria-label", "class", "data-col", "data-row", "style", "tabindex", "type"], nameOf(cell));
   }
   assert.equal(nameOf(cellAt(html, 4, [0, 0])), "Rij 1, kolom 1, A&B");
   assert.equal(nameOf(cellAt(html, 4, [0, 2])), "Rij 1, kolom 3, Tom's");

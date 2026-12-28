@@ -1,0 +1,122 @@
+import type { Cell, Puzzle } from "../model/puzzle.js";
+import { type BoardProjection, type Point, type Quad, projectBoard } from "./board-projection.js";
+
+/*
+ * De tekening onder de cellen van het bord (spec UI-VIEW, UI-WALL, UI-ROOM, UI-BLOCK; besluit
+ * V88): het houten plateau met de vloer van elke kamer, de arcering, de lijnen en de muren, als
+ * één `<svg>`. Alles ligt plat op het plateau en komt uit het rekenmodel van board-projection.ts,
+ * net als de klikvlakken van de cellen (board.ts). Het ontwerp staat in docs/ontwerp/ronde-3/.
+ *
+ * De camera hangt af van de breedte van het bord (`WIDE_BOARD_MIN_WIDTH`), en die kent `renderBoard`
+ * niet. Daarom staat elk bord er in twee beelden op (`BOARD_VIEWS`); board-css.ts toont het beeld
+ * dat bij de breedte hoort. Binnen een beeld schaalt alles mee met het bord.
+ *
+ * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, en bouwt de
+ * SVG als tekst, zonder DOM.
+ */
+
+/** Een beeld van het bord: een camera, met de breedte in pixels waarop de tekening is gemaakt. */
+export interface BoardView {
+  readonly name: "narrow" | "wide";
+  readonly width: number;
+}
+
+/** De twee beelden van het bord: dat van een smal bord en dat van een breed bord. */
+export const BOARD_VIEWS: readonly [narrow: BoardView, wide: BoardView] = [
+  { name: "narrow", width: 400 },
+  { name: "wide", width: 600 },
+];
+
+/** De zijde van de speelvloer in ontwerpeenheden; de maten hieronder zijn in die eenheden, voor elke N. */
+const FLOOR = 600;
+/** UI-WALL: de dikte van een muur en van de lijn rond de speelvloer. */
+const WALL = 10;
+/** UI-WALL: de dikte van de lijn tussen twee cellen van dezelfde kamer. */
+const LINE = 1.4;
+/** De dikte van de lijn rond het plateau. */
+const OUTLINE = 2.4;
+/** De afstand van de sierlijn op de houten rand tot de rand van het plateau. */
+const TRIM = 7;
+/** UI-BLOCK: het aantal strepen op de bovenzijde van een gearceerde cel, en hun dikte. */
+const HATCH_LINES = 6;
+const HATCH_WIDTH = 3;
+
+const round = (value: number): number => Number(value.toFixed(2));
+const at = ({ x, y }: Point): string => `${round(x)} ${round(y)}`;
+const line = (from: Point, to: Point): string => `M${at(from)}L${at(to)}`;
+const shape = (points: readonly Point[]): string => `M${points.map(at).join("L")}Z`;
+
+/** De rechthoek op de vloer van (x0, y0) tot (x1, y1), in cellen, zoals hij op het scherm komt. */
+function floorQuad(projection: BoardProjection, x0: number, y0: number, x1: number, y1: number): Quad {
+  return [projection.project(x0, y0), projection.project(x1, y0), projection.project(x1, y1), projection.project(x0, y1)];
+}
+
+/**
+ * De tekening van het bord in één beeld, als `<svg class="board-drawing view-…">`. Ze is
+ * versiering voor een schermlezer (`aria-hidden`): wat ze toont, staat in de naam van de cellen
+ * (UI-A11Y).
+ *
+ * - UI-ROOM: in `g.floor` staat per kamer één `path`, in de volgorde van `rooms`, met de class
+ *   `room-color-{i mod 8}` (`colors` is het aantal kleuren van het palet). Elk deel van het pad is
+ *   een cel, in leesvolgorde.
+ * - UI-BLOCK: `path.hatch` heeft de arcering van de cellen in `blocked`.
+ * - UI-WALL: `path.lines` heeft de dunne lijnen over het hele bord en `path.walls` de muren: een
+ *   vlak langs elke zijde tussen twee kamers en langs de rand van de speelvloer.
+ */
+export function renderBoardDrawing(puzzle: Puzzle, view: BoardView, colors: number, blocked: readonly Cell[]): string {
+  const { size } = puzzle;
+  const projection = projectBoard(size, view.width);
+  const { cells, plateau, rim } = projection;
+  // Eén ontwerpeenheid in cellen, en in pixels van de tekening in het midden van de vloer.
+  const unit = size / FLOOR;
+  const pixels = projection.project(size / 2, size / 2).scale * unit;
+  const stroke = (units: number): string => `stroke-width="${round(units * pixels)}"`;
+  const indexes = Array.from({ length: size }, (_, index) => index);
+
+  const floors = puzzle.rooms.map((room, index) => {
+    const quads = cells.flatMap((row, r) => row.filter((_, c) => puzzle.roomGrid[r]?.[c] === room.id));
+    return `<path class="room-color-${index % colors}" d="${quads.map(shape).join("")}"/>`;
+  });
+
+  const trim = rim - TRIM * unit;
+
+  const hatch = blocked.flatMap(([row, col]) => {
+    // Strepen op gelijke afstand onder 45 graden, van de boven- of rechterzijde naar de linker- of onderzijde.
+    return Array.from({ length: 2 * HATCH_LINES }, (_, index) => {
+      const along = (index + 0.5) / HATCH_LINES;
+      const [near, far] = [Math.min(along, 1), Math.max(along - 1, 0)];
+      return line(projection.project(col + near, row + far), projection.project(col + far, row + near));
+    });
+  });
+
+  const lines = indexes.slice(1).flatMap((index) => [
+    line(projection.project(index, 0), projection.project(index, size)),
+    line(projection.project(0, index), projection.project(size, index)),
+  ]);
+
+  // Een muur steekt aan beide einden een halve dikte uit, zodat hoeken dicht zijn.
+  const half = (WALL / 2) * unit;
+  const wall = (x0: number, y0: number, x1: number, y1: number): string =>
+    shape(floorQuad(projection, x0 - half, y0 - half, x1 + half, y1 + half));
+  const walls = [wall(0, 0, size, 0), wall(0, size, size, size), wall(0, 0, 0, size), wall(size, 0, size, size)];
+  for (const r of indexes) {
+    for (const c of indexes) {
+      const room = puzzle.roomGrid[r]?.[c];
+      if (r > 0 && puzzle.roomGrid[r - 1]?.[c] !== room) walls.push(wall(c, r, c + 1, r));
+      if (c > 0 && puzzle.roomGrid[r]?.[c - 1] !== room) walls.push(wall(c, r, c, r + 1));
+    }
+  }
+
+  return [
+    `<svg class="board-drawing view-${view.name}" aria-hidden="true" viewBox="0 0 ${view.width} ${round(projection.height)}">`,
+    `<path class="plateau-shadow" d="${shape([plateau.top[0], plateau.top[1], plateau.front[2], plateau.front[3]])}"/>`,
+    `<path class="plateau-front" ${stroke(OUTLINE)} d="${shape(plateau.front)}"/>`,
+    `<path class="plateau-top" ${stroke(OUTLINE)} d="${shape(plateau.top)}"/>`,
+    `<path class="plateau-trim" ${stroke(LINE)} d="${shape(floorQuad(projection, -trim, -trim, size + trim, size + trim))}"/>`,
+    `<g class="floor">${floors.join("")}</g>`,
+    `<path class="hatch" ${stroke(HATCH_WIDTH)} d="${hatch.join("")}"/>`,
+    `<path class="lines" ${stroke(LINE)} d="${lines.join("")}"/>`,
+    `<path class="walls" d="${walls.join("")}"/>`,
+    "</svg>",
+  ].join("");
+}
