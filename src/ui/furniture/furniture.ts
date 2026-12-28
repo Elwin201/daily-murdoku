@@ -34,7 +34,8 @@ const FURNITURE: Partial<Record<ObjectType, Furniture>> = { ...OCCUPIABLE_FURNIT
 
 /**
  * UI-ICON: de meubels van één object van dit type op deze cellen: één meubel per cel, of één
- * doorlopend meubel als het type dat over deze twee cellen kent.
+ * doorlopend meubel als het type dat over deze twee cellen kent. Ze staan in leesvolgorde, wat ook
+ * de volgorde van `cells` is.
  *
  * Gooit een `RangeError` bij een type dat niet in de catalogus staat (R-OBJ-CAT) en bij een type
  * waarvoor nog geen tekening is.
@@ -58,7 +59,8 @@ export function drawFurniture(board: BoardProjection, type: string, cells: reado
       svg: `<g data-furniture="${type}" fill="none" stroke-linejoin="round" stroke-linecap="round">${drawOnFloor(board, floor, furniture.draw)}</g>`,
     };
   };
-  return spans(furniture, cells) ? [piece(cells)] : cells.map((cell) => piece([cell]));
+  const sorted = [...cells].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return spans(furniture, sorted) ? [piece(sorted)] : sorted.map((cell) => piece([cell]));
 }
 
 /** De cellen van een object hangen samen (R-OBJ-3): twee cellen in dezelfde rij of kolom zijn dus buren. */

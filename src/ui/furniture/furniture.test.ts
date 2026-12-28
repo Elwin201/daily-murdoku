@@ -170,11 +170,31 @@ for (const [name, cells] of TABLES) {
   });
 }
 
-test("UI-ICON: de volgorde van de cellen van een object maakt niet uit voor een doorlopend meubel", () => {
-  for (const [, [first, second]] of TABLES) {
-    const [forward, backward] = [[first, second], [second, first]].map((cells) => drawFurniture(BOARDS[0]!, "table", cells));
-    assert.equal(backward?.length, 1);
-    assert.equal(backward[0]?.svg, forward?.[0]?.svg);
+test("UI-ICON: de volgorde van de cellen van een object maakt niet uit, ook niet bij een meubel per cel", () => {
+  const shapes: Array<[string, Cell[]]> = [...TABLES.map(([, cells]): [string, Cell[]] => ["table", [...cells]]), ["piano", [[0, 0], [0, 1]]], ["table", [[0, 0], [0, 1], [1, 1]]]];
+  for (const [type, cells] of shapes) {
+    assert.deepEqual(drawFurniture(BOARDS[0]!, type, [...cells].reverse()), drawFurniture(BOARDS[0]!, type, cells), type);
+  }
+});
+
+test("UI-ICON, R-OBJ-3: twee aparte tafels naast elkaar blijven twee meubels, elk binnen de eigen cel", () => {
+  for (const board of BOARDS) {
+    const apart = ([[1, 3], [1, 4]] as Cell[]).map((cell) => drawFurniture(board, "table", [cell]));
+    assert.deepEqual(apart.map((pieces) => pieces.length), [1, 1]);
+    assert.ok(overshoot(shapesOf(apart[0]![0]!), board.cells[1]![3]!) <= 0);
+    assert.ok(overshoot(shapesOf(apart[1]![0]!), board.cells[1]![4]!) <= 0);
+  }
+});
+
+test("UI-ICON: elk meubel heeft een schaduw op de vloer, en ook die blijft binnen de cel", () => {
+  for (const board of BOARDS) {
+    for (const type of TYPES) {
+      for (const [row, col] of [[0, 0], [0, 5], [5, 0], [5, 5]] as const) {
+        const [first] = shapesOf(drawFurniture(board, type, [[row, col]])[0]!);
+        assert.ok(first && Number(first.attrs.opacity) < 1, `${type}: de schaduw ligt onderop en is doorschijnend`);
+        assert.ok(overshoot([first], board.cells[row]![col]!) <= 0, `${type} op [${row}, ${col}]`);
+      }
+    }
   }
 });
 
