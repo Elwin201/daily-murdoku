@@ -93,7 +93,7 @@ export const BOARD_CSS: string = [
   `.cell.named .chip{bottom:5%;height:50%;height:min(84%,95% + .2em - ${CELL_FOCUS_WIDTH_PX}px - var(--above) - var(--name-lines,1)*var(--leading)*${NAME_SIZE})}`,
   // Op twee regels blijft er weinig over: het schijfje is klein en toont vooral het gezicht, en de badge staat
   // ernaast in plaats van erop.
-  ".cell.long-name .chip{--name-lines:2;left:calc(50% - .33em - .27em*var(--chip-chars,1));font-size:10px;font-size:clamp(10px,1.9cqw,12px)}",
+  ".cell.long-name .chip{--name-lines:2;padding:.12em;left:calc(50% - .33em - .27em*var(--chip-chars,1));font-size:10px;font-size:clamp(10px,1.9cqw,12px)}",
   ".cell.long-name .chip-badge{right:auto;left:78%;bottom:0}",
   ".cell.long-name .portrait{transform:scale(1.25);transform-origin:50% 60%}",
   // UI-CROSS: het kruis ligt over het meubel heen, ook op een gedimde cel.

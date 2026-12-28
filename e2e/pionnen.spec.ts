@@ -336,7 +336,10 @@ test("UI-DIM: op een gedimde cel is een pion niet doorschijnend: elke pixel is g
   const dimmed = await read();
   expect(plain.length).toBeGreaterThan(500);
   expect(dimmed.length).toBe(plain.length);
-  expect(dimmed.filter((color, index) => colorDistance(color, plain[index] ?? [0, 0, 0]) > 8)).toEqual([]);
+  expect(dimmed.filter((color, index) => colorDistance(color, plain[index] ?? [0, 0, 0]) > 4)).toEqual([]);
+  // Een pion die maar een beetje doorschijnt, valt in de pixels nauwelijks op.
+  const pawn = cell(page, [4, 4]).locator(".chip");
+  for (const part of [pawn, pawn.locator(".chip-face"), pawn.locator("svg"), pawn.locator(".chip-badge")]) await expect(part).toHaveCSS("opacity", "1");
   expect(await badgeProblems(page)).toEqual([]);
 });
 
