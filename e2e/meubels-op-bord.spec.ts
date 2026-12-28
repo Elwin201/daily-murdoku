@@ -58,8 +58,11 @@ async function boardPoints(page: Page): Promise<Point[]> {
 type Pixels = (point: Point) => Rgb;
 const gray = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
+/** Een verschil dat Chromium zelf maakt als hij hetzelfde bord opnieuw tekent: gemeten hoogstens 4 van de 255. */
+const NOISE = 8;
+
 /** De punten waar twee schermafbeeldingen verschillen. */
-const changed = (points: readonly Point[], a: Pixels, b: Pixels): Point[] => points.filter((point) => colorDistance(a(point), b(point)) > 3);
+const changed = (points: readonly Point[], a: Pixels, b: Pixels): Point[] => points.filter((point) => colorDistance(a(point), b(point)) > NOISE);
 
 /** De pixels van een cel, los van de lijn of muur eromheen. */
 const pixelsOf = (points: readonly Point[], drawn: DrawnCell): Point[] => points.filter((point) => depth(drawn, point) > 4);
@@ -155,7 +158,7 @@ for (const name of ["feest-6x6", "landhuis-6x6", "villa-6x6"]) {
           // Ook over haar hele breedte ziet de muur er met de meubels net zo uit als zonder.
           for (const off of [-3, -2, -1, 0, 1, 2, 3]) {
             const point = { x: x + off * dx, y: y + off * dy };
-            if (colorDistance(bare(point), ink) < 40 && colorDistance(pixels(point), bare(point)) > 0) wrong.push(`${at.name}, op ${step / 40}: bedekt`);
+            if (colorDistance(bare(point), ink) < 40 && colorDistance(pixels(point), bare(point)) > NOISE) wrong.push(`${at.name}, op ${step / 40}: bedekt`);
           }
         }
       }
@@ -188,7 +191,7 @@ const CROWDED: ReadonlyArray<readonly [name: string, puzzle: Puzzle]> = [
 ];
 
 for (const [name, puzzle] of CROWDED) {
-  test(`UI-BLOCK, UI-DIM: ${name}: in grijstinten is bij elk blokkerend type te zien of de cel gearceerd is, en bij elk type of ze gedimd is (UI-A11Y, UI-ICON)`, async ({ page }) => {
+  test(`UI-DIM: ${name}: in grijstinten is bij elk blokkerend type te zien of de cel gearceerd is, en bij elk type of ze gedimd is (UI-BLOCK, UI-A11Y, UI-ICON)`, async ({ page }) => {
     await showOwnBoard(page, puzzle);
     const cells = await drawnCells(page);
     const points = await boardPoints(page);
@@ -209,7 +212,7 @@ for (const [name, puzzle] of CROWDED) {
         // Het deel van de cel dat door het dimmen duidelijk donkerder wordt, en door de strepen van de arcering.
         expect(darker(dimmed, plain, 8), `${type} op ${at.name}: gedimd`).toBeGreaterThan(0.5);
         if (isOccupiable(type as ObjectType)) {
-          expect(darker(plain, unhatched, 1), `${type} op ${at.name}: niet gearceerd`).toBe(0);
+          expect(darker(plain, unhatched, NOISE), `${type} op ${at.name}: niet gearceerd`).toBe(0);
           continue;
         }
         expect(darker(plain, unhatched, 15), `${type} op ${at.name}: gearceerd`).toBeGreaterThan(0.05);

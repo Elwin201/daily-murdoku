@@ -67,7 +67,7 @@ test("ALG: de modulegraaf vanaf het browser-entrypunt, met de imports van alleen
   for (const file of sources) {
     // De clue-predicaten horen erbij: de browser controleert er een plaatsing mee (G-4, besluit V38).
     // De solver ook: de browser maakt er een hint mee (UI-HINT, G-4, besluit V84).
-    assert.match(file, /^src\/(ui|model|clues|solver)\/[\w-]+\.ts$/, `${file} hoort niet bij de browsercode`);
+    assert.match(file, /^src\/(ui|ui\/furniture|model|clues|solver)\/[\w-]+\.ts$/, `${file} hoort niet bij de browsercode`);
     assert.doesNotMatch(file, /^src\/(verifier|generator|publish)\//);
     assert.doesNotMatch(file, /\.test\.ts$/);
   }
