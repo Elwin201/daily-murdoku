@@ -10,7 +10,7 @@ De site host haar fonts zelf (spec UI-FONTS, besluit V43). De build zet deze bes
 
 De assen staan in de `fvar`-tabel van de bestanden: Google Fonts levert de hele `wght`-as,
 ook al vraagt de URL om een kleiner bereik. De site gebruikt alleen Fraunces 500 tot en met 700
-en Inter 400 tot en met 600; dat bereik staat als `font-weight` in de `@font-face`-regels
+en Inter 400 tot en met 700; dat bereik staat als `font-weight` in de `@font-face`-regels
 (`src/ui/fonts.ts`).
 
 De volledige bestandsnaam op `fonts.gstatic.com` is bij het toevoegen niet vastgelegd; de map en
