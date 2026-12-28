@@ -4,6 +4,7 @@ import { BOARD_CSS } from "../src/ui/board-css.js";
 import { PATTERN_PALETTE, ROOM_PALETTE } from "../src/ui/board-drawing.js";
 import { renderBoard } from "../src/ui/board.js";
 import { colorDistance, drawnCells, hatchedCells, hexToRgb, pointIn, screenPixels, type DrawnCell, type Rgb } from "./bord.js";
+import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
@@ -24,9 +25,7 @@ import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
 /** Zet een bord dat geen testpuzzel is in een lege pagina, met de stijl van de plattegrond. */
 async function show(page: Page, puzzle: Puzzle): Promise<void> {
-  await page.setContent(
-    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}</style></head><body>${renderBoard(puzzle)}</body></html>`,
-  );
+  await showOwnPage(page, BOARD_CSS, renderBoard(puzzle));
 }
 
 interface Box {

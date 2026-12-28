@@ -5,6 +5,7 @@ import { renderBoard } from "../src/ui/board.js";
 import { INK } from "../src/ui/style.js";
 import { renderMediumPage, renderPage, renderPreviewStartPage, renderPuzzlePage } from "../src/site.js";
 import { type Rgb, colorDistance, drawnCells, hexToRgb, pointIn, screenPixels, type DrawnCell } from "./bord.js";
+import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden } from "./testpuzzels.js";
 
@@ -13,7 +14,7 @@ import { golden } from "./testpuzzels.js";
  * - De muur ligt op elk patroon over zijn hele lengte in de kleur van de inkt: het patroon schildert er niet overheen.
  *   De metingen van de lijnen (schuin-bord-lijnen.ts) zetten het patroon even weg, dus zij zien dat niet.
  * - De vloer van een gewone cel heeft precies de kleur van de kamer en de toon van haar patroon: geen andere tint.
- * - De focusrand van elke pagina van de site (de kleur is voor het hele huis veranderd) heeft minstens 3 : 1 met het vlak
+ * - De focusrand van elke pagina van de site waar iets de focus krijgt (de kleur is voor het hele huis veranderd) heeft minstens 3 : 1 met het vlak
  *   waarop hij ligt, en langs een muur is hij van de muur te onderscheiden.
  *
  * Geen verzoek naar de site: de borden en de pagina's staan in een lege pagina.
@@ -39,9 +40,7 @@ async function showColumns(page: Page, name: string): Promise<void> {
     roomGrid: Array.from({ length: 6 }, () => Array.from({ length: 6 }, (__, col) => `k${col}`)),
     objects: [],
   };
-  await page.setContent(
-    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}.icon{visibility:hidden}</style></head><body>${renderBoard(puzzle)}</body></html>`,
-  );
+  await showOwnPage(page, `${BOARD_CSS}.icon{visibility:hidden}`, renderBoard(puzzle));
 }
 
 const ink = hexToRgb(INK);
@@ -116,7 +115,7 @@ test("UI-A11Y: de focusrand langs een muur is van de muur te onderscheiden: op d
   }
 });
 
-// --- De focusrand van elke pagina -----------------------------------------------------------------------
+// --- De focusrand van de pagina's -----------------------------------------------------------------------
 
 function contrast(a: Rgb, b: Rgb): number {
   const linear = (value: number): number => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
@@ -125,6 +124,10 @@ function contrast(a: Rgb, b: Rgb): number {
   return Math.max(first, second) / Math.min(first, second);
 }
 
+/**
+ * De pagina's met iets dat de focus krijgt. De pagina met de spelregels staat er niet bij: ze heeft geen link, knop of
+ * veld, dus er is daar geen focusrand te meten.
+ */
 const SITE_PAGES: ReadonlyArray<readonly [name: string, html: () => string]> = [
   ["de startpagina", () => renderPage()],
   ["de pagina van de gemiddelde puzzel", () => renderMediumPage()],

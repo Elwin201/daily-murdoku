@@ -1,4 +1,5 @@
 import type { Cell, Puzzle } from "../model/puzzle.js";
+import { BOARD_CSS } from "./board-css.js";
 import { BOARD_VIEWS, type BoardView } from "./board-drawing.js";
 import { type Point, projectBoard } from "./board-projection.js";
 import { SOFT_HYPHEN } from "./room-name.js";
@@ -31,6 +32,9 @@ export interface DrawnBoard {
   /** Het aantal strepen van de arcering met hun midden in de cel. */
   hatchLines(cell: Cell): number;
 }
+
+/** Vult de stijl de vloerpatronen met de even-oneven-regel? Zonder die regel vult de browser ook waar twee vormen over elkaar liggen. */
+const EVEN_ODD = /\.floor-patterns\{[^}]*\bfill-rule:evenodd\b/.test(BOARD_CSS);
 
 /** Gooit een fout als `condition` niet geldt; zonder `node:assert`, want src/ui/ gebruikt geen Node-module. */
 function check(condition: boolean, message: string): asserts condition {
@@ -139,8 +143,11 @@ export function drawnBoard(html: string, puzzle: Puzzle, view: BoardView): Drawn
       return patterns.some(({ strokeWidth, shapes }) => {
         const reach = strokeWidth / 2;
         const close = shapes.filter(({ box }) => point.x >= box.left - reach && point.x <= box.right + reach && point.y >= box.top - reach && point.y <= box.bottom + reach);
-        // Een gevuld patroon: waar twee vormen over elkaar liggen, is de vloer weer te zien (fill-rule evenodd).
-        if (strokeWidth === 0) return close.filter(({ points }) => inside(points, point)).length % 2 === 1;
+        // Een gevuld patroon: waar twee vormen over elkaar liggen, is de vloer weer te zien, maar alleen met `evenodd` in de stijl.
+        if (strokeWidth === 0) {
+          const over = close.filter(({ points }) => inside(points, point)).length;
+          return EVEN_ODD ? over % 2 === 1 : over > 0;
+        }
         return close.some(({ points }) => points.slice(1).some((to, index) => distance(points[index] ?? to, to, point) <= reach));
       });
     },
