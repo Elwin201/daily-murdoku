@@ -1,8 +1,8 @@
 import type { ClueRef } from "../clues/failing-clues.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
-import { at, Candidates, type Strikes } from "./candidates.js";
+import { at, Candidates } from "./candidates.js";
 import { ClueSteps } from "./clue-step.js";
-import { lineStrikes } from "./solve.js";
+import { applyLines } from "./solve.js";
 
 /*
  * Het gevolg van een stand en een keuze van clues (spec §6.2, L-12): de denkstappen van de
@@ -24,6 +24,29 @@ import { lineStrikes } from "./solve.js";
  * clues niet heeft.
  */
 export type Consequence = (state: readonly (readonly Cell[])[], clues: readonly ClueRef[]) => Cell[][];
+
+/**
+ * L-12 op de stand van `clueSteps.candidates` zelf: zet de denkstappen met een rij of kolom en die met
+ * de clues `chosen` (nummers in `clueSteps.clues`, elk hoogstens één keer) tot geen ervan nog iets
+ * wegstreept.
+ *
+ * Versnelling: van de denkstappen met clues uit de keuze zet deze functie alleen die met de hele
+ * keuze. Zelfde uitkomst: een plaatsing die een cel steunt in de denkstap met de hele keuze, steunt
+ * haar ook in de denkstap met een deel ervan, want daar zijn minder clues waar te maken en geldt
+ * R-PLACE tussen minder genoemde personen (L-3, L-4). Streept de hele keuze niets meer weg, dan een
+ * deel ervan dus ook niet, en de volgorde maakt niet uit (L-6).
+ */
+export function applyConsequence(clueSteps: ClueSteps, chosen: readonly number[]): void {
+  const board = clueSteps.candidates;
+  for (;;) {
+    applyLines(board);
+    const strikes = chosen.length > 0 ? clueSteps.strikes(chosen) : undefined;
+    if (strikes === undefined) {
+      return;
+    }
+    board.apply(strikes);
+  }
+}
 
 /**
  * Maakt voor één puzzel de functie die het gevolg van L-12 berekent. Wat alleen van de puzzel
@@ -64,29 +87,7 @@ export function prepareConsequence(puzzle: Puzzle): Consequence {
     const cells = state.map((own) => own.map(cellNumber));
     const chosen = [...new Set(clues.map(clueNumber))];
     board.reset(cells);
-
-    /*
-     * Versnelling: van de denkstappen met clues uit de keuze zet deze functie alleen die met de
-     * hele keuze. Zelfde uitkomst: een plaatsing die een cel steunt in de denkstap met de hele
-     * keuze, steunt haar ook in de denkstap met een deel ervan, want daar zijn minder clues waar te
-     * maken en geldt R-PLACE tussen minder genoemde personen (L-3, L-4). Streept de hele keuze niets
-     * meer weg, dan een deel ervan dus ook niet, en de volgorde maakt niet uit (L-6).
-     */
-    const nextStrikes = (): Strikes | undefined => {
-      for (const kind of ["row", "column"] as const) {
-        for (let index = 0; index < board.size; index++) {
-          const strikes = lineStrikes(board, kind, index);
-          if (strikes !== undefined) {
-            return strikes;
-          }
-        }
-      }
-      return chosen.length > 0 ? clueSteps.strikes(chosen) : undefined;
-    };
-    for (let strikes = nextStrikes(); strikes !== undefined; strikes = nextStrikes()) {
-      board.apply(strikes);
-    }
-
+    applyConsequence(clueSteps, chosen);
     return state.map((_, person) => board.cellsOf(person).map((cell): Cell => [...at(board.cells, cell)]));
   };
 }
