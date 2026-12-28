@@ -15,19 +15,29 @@ const TYPES = Object.keys(OBJECT_CATALOG);
 /** Deze typen hebben geen rechte staande randen: twee planten in een taps toelopende pot en twee vlakken op de vloer. */
 const NO_STANDING_EDGES = ["plant", "cactus", "rug", "puddle"];
 /** De bordbreedten van de twee beelden van het ontwerp, elk met een eigen camera. */
-const BOARDS = [projectBoard(6, 374), projectBoard(6, 588)];
-/** Elke cel, en in de hoeken vooraan ook twee cellen naast en onder elkaar. */
-const PLACES: Cell[][] = [
-  ...Array.from({ length: 36 }, (_, index): Cell[] => [[Math.floor(index / 6), index % 6]]),
-  [[5, 0], [5, 1]], [[5, 4], [5, 5]], [[4, 0], [5, 0]], [[4, 5], [5, 5]],
-];
+const SIZES = [2, 6, 9];
+const BOARDS = SIZES.flatMap((size) => [projectBoard(size, 374), projectBoard(size, 588)]);
+/**
+ * Elke cel, en in alle vier de hoeken van het bord ook twee cellen naast en onder elkaar. Bij een
+ * groot bord alleen de twee buitenste kolommen aan elke kant, waar de camera een hoog punt het
+ * verst opzij trekt: zo blijft de test snel.
+ */
+function placesFor(board: BoardProjection): Cell[][] {
+  const size = board.cells.length;
+  const last = size - 1;
+  return [
+    ...Array.from({ length: size * size }, (_, index): Cell[] => [[Math.floor(index / size), index % size]]).filter(([cell]) => size <= 6 || cell![1] < 2 || cell![1] >= size - 2),
+    ...[0, last].flatMap((row): Cell[][] => [[[row, 0], [row, 1]], [[row, last - 1], [row, last]]]),
+    ...[0, last].flatMap((col): Cell[][] => [[[0, col], [1, col]], [[last - 1, col], [last, col]]]),
+  ];
+}
 
 for (const type of TYPES) {
   test(`UI-VIEW: ${type} staat rechtop: elk punt van de tekening ligt op het scherm recht boven of onder zijn plek op de vloer`, () => {
     for (const board of BOARDS) {
       // Hetzelfde bord, maar met een camera die een hoog punt niet opzij trekt: dat mag niets uitmaken.
       const straight: BoardProjection = { ...board, project: (x, y, z) => ({ ...board.project(x, y, z), x: board.project(x, y).x }) };
-      for (const cells of PLACES) {
+      for (const cells of placesFor(board)) {
         assert.deepEqual(drawFurniture(board, type, cells), drawFurniture(straight, type, cells), `[${cells.join("] [")}] bij ${board.width}`);
       }
     }
@@ -70,7 +80,7 @@ for (const type of TYPES.filter((one) => !NO_STANDING_EDGES.includes(one))) {
   test(`UI-VIEW: ${type}: de staande randen lopen op het scherm hoogstens 1 graad scheef, ook in de buitenste kolommen`, () => {
     for (const board of BOARDS) {
       const large = magnify(board);
-      for (const cells of PLACES) {
+      for (const cells of placesFor(board)) {
         for (const piece of drawFurniture(large, type, cells)) {
           const [row, col] = piece.cells[0]!;
           const found = leans(piece, 0.02 * large.project(col, row).scale);
