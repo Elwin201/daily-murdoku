@@ -103,6 +103,8 @@ test.describe("met twee beeldpunten per pixel", () => {
       const cells = await drawnCells(page);
       const pixels = await screenPixels(page, 2);
       expect(cells.filter((at) => !hasCord(pixels, at)).map(({ name }) => name)).toEqual([]);
+      // De strepen blijven in de strook van 4 pixels die de kamernaam vrij laat.
+      expect(cells.filter((at) => hasCord(pixels, at, 5)).map(({ name }) => name)).toEqual([]);
 
       const bare = await without(page, ".room-names", () => screenPixels(page, 2));
       // Een lange naam loopt door over de cel ernaast en kruist dan de zijde ertussen (UI-ROOM); die telt hier niet mee.
