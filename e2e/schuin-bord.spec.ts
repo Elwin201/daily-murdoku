@@ -1,7 +1,10 @@
+import { ROOM_NAMES } from "../src/model/names.js";
 import { FOCUS_COLOR } from "../src/ui/board-css.js";
+import { renderBoard } from "../src/ui/board.js";
+import { breakableRoomName } from "../src/ui/room-name.js";
 import { type Rgb, cellsWithoutSquare, checkClickAreas, colorDistance, drawnCell, hexToRgb, pointIn, screenPixels, showBoard } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
-import { GOLDEN_NAMES, openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
+import { GOLDEN_NAMES, golden, openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
 
 /*
  * Het schuine bord (story #172; spec UI-VIEW, besluit V88): de speler klikt wat hij ziet, elke cel is
@@ -213,6 +216,37 @@ test.describe("Logeerkamer in preview:9 op 390 breed", () => {
     expect(letters.fontSize).toBeGreaterThanOrEqual(10);
   });
 });
+
+for (const width of [390, 1280]) {
+  test(`UI-ROOM: elke naam uit de kamerlijst past op een scherm van ${width} breed in één cel, ook in de achterste rij: op één regel, of op twee met een koppelteken op zijn vaste plek`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openTestPuzzle(page, "feest-6x6");
+    await page.evaluate(() => document.fonts.ready);
+    const names = ROOM_NAMES.map((room) => room.name);
+    for (const first of [0, 6, 12, 14]) {
+      // Zes namen naast elkaar in de achterste, kleinste rij; daaronder één grote kamer.
+      const row = names.slice(first, first + 6);
+      const html = renderBoard({
+        ...golden("feest-6x6"),
+        rooms: [...row.map((name, index) => ({ id: `k${index}`, name })), { id: "rest", name: "Zaal" }],
+        roomGrid: [row.map((_, index) => `k${index}`), ...Array.from({ length: 5 }, () => new Array<string>(6).fill("rest"))],
+        objects: [],
+      });
+      await page.locator(".board-section").evaluate((section, next) => { section.outerHTML = next; }, html);
+      for (const [index, name] of row.entries()) {
+        const { quad } = await drawnCell(page, [0, index]);
+        const label = await roomLabel(page, name);
+        expect(label.clipped, name).toBe(false);
+        expect(label.fontSize, name).toBeGreaterThanOrEqual(10);
+        expect(label.lines.length, name).toBeLessThanOrEqual(breakableRoomName(name) === name ? 1 : 2);
+        for (const { left, right } of label.lines) {
+          expect(left, name).toBeGreaterThanOrEqual(Math.max(quad[0].x, quad[3].x) + 3);
+          expect(right, name).toBeLessThanOrEqual(Math.min(quad[1].x, quad[2].x) - 3);
+        }
+      }
+    }
+  });
+}
 
 // --- UI-ROOM, UI-A11Y: niets bedekt een kamernaam ---------------------------------------------------
 

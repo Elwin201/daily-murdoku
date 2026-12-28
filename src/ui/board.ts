@@ -90,6 +90,12 @@ function placeStyle(projections: Projections, place: (projection: BoardProjectio
  */
 const OVERLAP = 0.02;
 
+/** Een punt in procenten van het bord. */
+interface Percent {
+  readonly x: number;
+  readonly y: number;
+}
+
 /**
  * UI-VIEW: de vorm van cel `[row, col]`: de rechthoek eromheen (x, y, w en h, in procenten van het
  * bord) en daarbinnen de vier hoeken. De boven- en onderkant lopen horizontaal, dus van een hoek is
@@ -106,12 +112,6 @@ function cellShape({ cells, width, height }: BoardProjection, row: number, col: 
   const w = Math.max(tr.x, br.x) + OVERLAP - x;
   const along = (value: number): number => ((value - x) / w) * 100;
   return { x, y, w, h: bl.y + OVERLAP - y, tl: along(tl.x - left), tr: along(tr.x + OVERLAP), br: along(br.x + OVERLAP), bl: along(bl.x - left) };
-}
-
-/** Een punt in procenten van het bord. */
-interface Percent {
-  readonly x: number;
-  readonly y: number;
 }
 
 /**
@@ -138,9 +138,9 @@ function roomLabel(name: string, projections: Projections, row: number, col: num
     const [first, last] = [cells[row]?.[col], cells[row]?.[col + run - 1]];
     if (first === undefined || last === undefined) throw new Error(`cel [${row}, ${col}] ligt niet op het bord`);
     // Het smalste deel van de cellen over hun bovenste helft: daar staat de naam.
-    const half = (top: number, bottom: number): number => (top + bottom) / 2;
-    const left = Math.max(first[0].x, half(first[0].x, first[3].x));
-    const right = Math.min(last[1].x, half(last[1].x, last[2].x));
+    const halfway = (top: number, bottom: number): number => (top + bottom) / 2;
+    const left = Math.max(first[0].x, halfway(first[0].x, first[3].x));
+    const right = Math.min(last[1].x, halfway(last[1].x, last[2].x));
     return { x: (left / width) * 100, y: (first[0].y / height) * 100, w: ((right - left) / width) * 100 };
   });
   return `<span class="room-name" style="${style}">${escapeHtml(breakableRoomName(name))}</span>`;
