@@ -4,8 +4,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
 import { parsePuzzle, type Puzzle } from "./model/puzzle.js";
 import { parseSolution, type Solution } from "./model/solution.js";
-import { RULES_LINK_TEXT, RULES_PAGE_PATH } from "./rules-page.js";
-import { PAGE_CSS, PREVIEW_CSS, renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
+import { RULES_LINK_TEXT, RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
+import { PAGE_CSS, PREVIEW_CSS, renderMediumPage, renderPage, renderPreviewStartPage, renderPuzzlePage, testPuzzlePath } from "./site.js";
 import { BOARD_CSS } from "./ui/board-css.js";
 import { renderBoard } from "./ui/board.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
@@ -14,6 +14,7 @@ import { renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
 import { renderDossier } from "./ui/dossier.js";
 import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
+import { BASE_CSS, INK, LINK, PAPER } from "./ui/style.js";
 
 /** De namen van alle golden fixtures in de map, zodat een nieuwe fixture vanzelf meedoet. `tsc` kopieert geen JSON naar dist/. */
 const GOLDEN_NAMES: readonly string[] = readdirSync(new URL("../src/fixtures/golden/", import.meta.url))
@@ -571,7 +572,7 @@ function declarationsFor(page: string, selector: string): string[] {
     .map(([, , declarations]) => declarations ?? "");
 }
 
-test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter Fraunces, de tekst in Inter (mock-up v0.1)", () => {
+test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter Fraunces, de tekst in Inter (UI-STYLE)", () => {
   for (const [page, , title] of allPages()) {
     assert.ok(declarationsFor(page, "body").some((rule) => rule.includes(`font-family:${SANS_FONT}`)), "body staat niet in Inter");
     assert.equal(page.match(/<h1\b/g)?.length, 1);
@@ -581,6 +582,15 @@ test("UI-FONTS: de titel van elke pagina staat in de zelf gehoste schreefletter 
   const puzzlePage = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
   for (const selector of [".dossier-title", ".person-name", ".chip"]) {
     assert.ok(declarationsFor(puzzlePage, selector).some((rule) => rule.includes(`font-family:${SERIF_FONT}`)), `${selector} staat niet in Fraunces`);
+  }
+});
+
+test("UI-STYLE: elke pagina, ook gemiddeld/ en de spelregels, heeft dezelfde basisstijl, en alleen die zet de papieren achtergrond en de kleur van tekst en links (besluit V88)", () => {
+  for (const page of [...allPages().map(([html]) => html), renderMediumPage(), renderRulesPage()]) {
+    assert.equal(page.split(BASE_CSS).length, 2, "de basisstijl staat er niet precies één keer");
+    const colors = declarationsFor(page, "body").flatMap((rule) => rule.split(";").filter((part) => /^(color|background)/.test(part)));
+    assert.deepEqual(colors, [`color:${INK}`, `background-color:${PAPER}`]);
+    assert.deepEqual(declarationsFor(page, "a"), [`color:${LINK}`]);
   }
 });
 

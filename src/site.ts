@@ -7,9 +7,10 @@ import { BOARD_CSS, FOCUS_COLOR, FOCUS_WIDTH_PX } from "./ui/board-css.js";
 import { CHIP_CSS } from "./ui/chip-css.js";
 import { DAILY_DIR, DAILY_TO_ROOT, type DailyLevel, SITE_NAME, dailyLinks, renderNoScriptScreen } from "./ui/daily-screen.js";
 import { DOSSIER_CSS } from "./ui/dossier-css.js";
-import { SANS_FONT, SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
+import { SERIF_FONT, fontFaceCss } from "./ui/fonts.js";
 import { escapeHtml } from "./ui/html.js";
 import { renderPlay, renderPlayHeader } from "./ui/play-page.js";
+import { BASE_CSS, CARD, INK, MUTED, WIDE_LAYOUT_MIN_WIDTH_PX } from "./ui/style.js";
 
 /*
  * De pagina's van de site, als HTML-tekst (spec §9.1). Welke pagina's een build schrijft,
@@ -18,20 +19,11 @@ import { renderPlay, renderPlayHeader } from "./ui/play-page.js";
  * preview-build ook het overzicht van de testpuzzels en een pagina per testpuzzel (UI-PREVIEW,
  * UI-INDEX). De pagina met de spelregels staat in rules-page.ts (UI-RULES).
  *
- * Een pagina is HTML met de stijl in een `<style>`-element, in de huisstijl van mock-up v0.1
- * ("detectivedossier": papierkleurig, titels in de schreefletter Fraunces, tekst in Inter). De
+ * Een pagina is HTML met de stijl in een `<style>`-element, in de huisstijl van elke
+ * pagina (UI-STYLE, src/ui/style.ts): papier, titels in de schreefletter Fraunces, tekst in Inter. De
  * enige andere bestanden zijn van de eigen site (UI-FONTS): de fonts (`fontFaceCss`, fonts.ts)
  * en, op de pagina van een puzzel, het entrypunt van de browsercode (`BROWSER_ENTRY`).
  */
-
-/** De kleur van de inkt: tekst, lijnen en de knop "Controleer oplossing". */
-const INK = "#2B2622";
-
-/** De achtergrond van de pagina: papier. */
-const PAPER = "#F3ECDD";
-
-/** De kleur van een link (mock-up v0.1). */
-const LINK = "#7A2622";
 
 /**
  * De stijl die alleen de startpagina heeft, naast die van het speelscherm (`PAGE_CSS`): de
@@ -40,20 +32,25 @@ const LINK = "#7A2622";
  * (UI-INDEX).
  */
 const START_CSS: string = [
-  // UI-DAILY: de sitenaam is een gewone tekstregel boven de titel, over de hele breedte van de kop.
-  ".site-name{flex:1 0 100%;margin:0;font-size:15px;font-weight:600;letter-spacing:.04em;line-height:1.3}",
-  // UI-LEVEL: twee tabbladen op een eigen regel boven de titel, elk minstens 44 pixels hoog. De
-  // graad van de pagina is gevuld en ook zonder kleur te herkennen: vet en niet onderstreept (UI-A11Y).
-  ".level-picker{flex:1 0 100%;margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:10px}",
-  `.level-picker a{box-sizing:border-box;min-height:44px;padding:11px 18px;border:1.5px solid ${INK};border-radius:6px;color:${INK};font-size:15px;font-weight:500;line-height:19px}`,
-  `.level-picker a[aria-current="page"]{color:${PAPER};background-color:${INK};font-weight:700;text-decoration:none}`,
+  // UI-LEVEL, UI-DAILY: boven de titel links de sitenaam en rechts de graadkiezer; past dat niet
+  // naast elkaar, dan staat de graadkiezer onder de sitenaam. Zonder sitenaam staat hij ook rechts.
+  ".site-bar{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}",
+  ".site-name{margin:0;font-size:16px;font-weight:700;line-height:22px}",
+  // De twee graden in één omlijnd blok, elke link 44 pixels hoog. De graad van de pagina is gevuld
+  // en ook zonder kleur te herkennen: vet en niet onderstreept (UI-A11Y).
+  `.level-picker{display:flex;border:2px solid ${INK};border-radius:6px}`,
+  ".level-picker:only-child{margin-left:auto}",
+  `.level-picker a{padding:11px 18px;color:${INK};font-size:15px;font-weight:600;line-height:22px}`,
+  `.level-picker a[aria-current="page"]{color:${CARD};background-color:${INK};font-weight:700;text-decoration:none}`,
+  // De focusrand ligt boven de link ernaast.
+  ".level-picker a:focus-visible{position:relative;z-index:1}",
   ".daily-note{max-width:1180px;margin:0 auto;font-size:16px;line-height:1.5}",
-  `.test-puzzles{max-width:1180px;margin:48px auto 0;padding-top:18px;border-top:2px solid ${INK}}`,
-  `.test-puzzles h2{margin:0 0 8px;font-family:${SERIF_FONT};font-size:26px;font-weight:500;line-height:1.2}`,
+  `.test-puzzles{max-width:1180px;margin:48px auto 0;padding-top:18px;border-top:3px double ${INK}}`,
+  `.test-puzzles h2{margin:0 0 8px;font-family:${SERIF_FONT};font-size:26px;font-weight:600;line-height:1.2}`,
   ".test-puzzles ul{margin:0;padding-left:1.2em;font-size:16px;line-height:1.5}",
   ".test-puzzles ol{margin:0 0 6px;font-size:14px}",
   // Een link is minstens 44 pixels hoog, zodat hij op een telefoon goed te raken is.
-  `.test-puzzles a{display:inline-block;padding:10px 0;color:${LINK}}`,
+  ".test-puzzles a{display:inline-block;padding:10px 0}",
 ].join("\n");
 
 /** UI-DAILY: het id van het element met de puzzels van de dag op de startpagina. */
@@ -90,6 +87,7 @@ function startPage(extra: string, daily: readonly DailyPuzzle[], level: DailyLev
     <title>${escapeHtml(SITE_NAME)}</title>
     <style>
 ${fontFaceCss(toRoot)}
+${BASE_CSS}
 ${PAGE_CSS}
 ${BOARD_CSS}
 ${CHIP_CSS}
@@ -242,30 +240,26 @@ function jsonScript(id: string, json: string): string {
   return `<script type="application/json" id="${id}">${json.replaceAll("<", "\\u003c")}</script>`;
 }
 
-/** UI-MOBILE: vanaf deze breedte, in CSS-pixels, staan bord en dossier naast elkaar; daaronder staat het bord boven het dossier. */
-export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
-
 /**
  * De stijl van de pagina van een puzzel: de kop (UI-HEAD), de plaats van bord en dossier
  * (UI-MOBILE), de melding onder het bord (UI-MESSAGE), de knoppen "Controleer oplossing"
  * (UI-CHECK) en "Wis het bord" (UI-CLEAR) en de visueel verborgen live-regio voor plaatsingen
  * (UI-ANNOUNCE). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
- * CHIP_CSS, DOSSIER_CSS). De tekst staat in Inter, de titel in Fraunces (mock-up v0.1); hun
+ * CHIP_CSS, DOSSIER_CSS), en wat elke pagina deelt staat in `BASE_CSS` (UI-STYLE). De
  * `@font-face`-regels staan apart (`fontFaceCss`), want het pad naar de fonts hangt af van de
  * map van de pagina (UI-FONTS).
  */
 export const PAGE_CSS: string = [
-  `body{margin:0;padding:24px 16px 48px;font-family:${SANS_FONT};font-feature-settings:"calt" 0;color:${INK};background-color:${PAPER}}`,
   // De kop en het spel staan in het midden, hoogstens 1180 pixels breed.
   ".page-head,.play{max-width:1180px;margin-left:auto;margin-right:auto}",
-  // UI-HEAD: de titel links, de graad en de rastergrootte als labels ernaast, en een lijn eronder.
-  `.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px;margin-bottom:28px;padding-bottom:14px;border-bottom:2px solid ${INK}}`,
-  `.puzzle-title{flex:1 1 12em;margin:0;font-family:${SERIF_FONT};font-size:clamp(32px,8vw,44px);font-weight:700;line-height:1.05;overflow-wrap:anywhere}`,
-  ".puzzle-meta{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 4px;font-size:13px;line-height:1.2}",
-  `.puzzle-meta span{padding:6px 12px;border:1.5px solid ${INK};border-radius:999px}`,
+  // UI-HEAD: de titel links, de graad, de rastergrootte en de spelregels ernaast, en een dubbele
+  // lijn eronder. Op een smal scherm staan die drie onder de titel.
+  `.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 16px;margin-bottom:28px;padding-bottom:10px;border-bottom:3px double ${INK}}`,
+  ".puzzle-title{flex:1 1 12em}",
+  ".puzzle-meta{display:flex;flex-wrap:wrap;gap:0 16px;margin:0;padding:11px 0;font-size:15px;font-weight:600;line-height:22px}",
   // UI-RULES: de link naar de spelregels, met de opvulling 44 pixels hoog.
-  ".page-links{margin:0;font-size:15px;line-height:20px}",
-  `.page-links a{display:inline-block;padding:12px 0;color:${LINK}}`,
+  ".page-links{margin:0;font-size:15px;font-weight:600;line-height:22px}",
+  ".page-links a{display:inline-block;padding:11px 0}",
   // Smal scherm: één kolom, het bord boven het dossier. `minmax(0,1fr)` houdt beide binnen de
   // breedte van het scherm, zodat de pagina niet horizontaal scrolt.
   ".play{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}",
@@ -274,22 +268,22 @@ export const PAGE_CSS: string = [
   // De melding houdt haar regel vast, ook als ze leeg is: het dossier verspringt niet.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
   // UI-CHECK, UI-CLEAR: de knoppen onder het bord. "Controleer oplossing" is de hoofdknop.
-  ".board-tools{display:flex;flex-wrap:wrap;gap:10px}",
+  ".board-tools{display:flex;flex-wrap:wrap;gap:12px}",
   // UI-A11Y: de focus is altijd zichtbaar. Een cel van het bord heeft haar eigen rand (BOARD_CSS).
   `:focus-visible{outline:${FOCUS_WIDTH_PX}px solid ${FOCUS_COLOR};outline-offset:2px}`,
-  `.board-tools button{min-height:44px;padding:8px 18px;border:1.5px solid ${INK};border-radius:6px;color:${INK};background-color:transparent;font:inherit;font-size:14px;font-weight:500;cursor:pointer}`,
-  `.board-tools .check-placement{color:${PAPER};background-color:${INK};font-weight:600}`,
+  `.board-tools button{min-height:48px;padding:8px 18px;border:2px solid ${INK};border-radius:6px;color:${INK};background-color:${CARD};font:inherit;font-size:15px;font-weight:700;line-height:1.2;cursor:pointer}`,
+  `.board-tools .check-placement{color:${CARD};background-color:${INK}}`,
   // Voor het oog verborgen, niet voor een schermlezer: 1 × 1 pixel, afgeknipt en buiten de
   // opmaak. Geen display:none of visibility:hidden: dan leest een schermlezer niets voor.
   ".visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
-  // Breed scherm: bord en dossier naast elkaar, met wat meer ruimte.
-  `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){body{padding:40px 24px 64px}.play{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px}}`,
+  // Breed scherm: bord en dossier naast elkaar, even breed.
+  `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){.play{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px}}`,
 ].join("\n");
 
 /** UI-PREVIEW: de stijl van de knoppen die alleen op een testpuzzel staan. Een pagina zonder oplossing heeft haar niet. */
 export const PREVIEW_CSS: string = [
   ".preview-tools{display:flex;flex-wrap:wrap;gap:8px}",
-  ".preview-tools button{min-height:44px;padding:8px 18px;border:1.5px dashed #8A7F72;border-radius:6px;color:#5C534B;background-color:transparent;font:inherit;font-size:14px;cursor:pointer}",
+  `.preview-tools button{min-height:44px;padding:8px 18px;border:1.5px dashed #8A7F72;border-radius:6px;color:${MUTED};background-color:transparent;font:inherit;font-size:15px;cursor:pointer}`,
 ].join("\n");
 
 /**
@@ -347,6 +341,7 @@ export function renderPuzzlePage(title: string, puzzle: Puzzle, solution?: Solut
     `<title>${escapeHtml(title)} · ${SITE_NAME}</title>`,
     "<style>",
     fontFaceCss("../"),
+    BASE_CSS,
     PAGE_CSS,
     BOARD_CSS,
     CHIP_CSS,

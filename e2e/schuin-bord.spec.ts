@@ -2,6 +2,7 @@ import { ROOM_NAMES } from "../src/model/names.js";
 import { FOCUS_COLOR } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { breakableRoomName } from "../src/ui/room-name.js";
+import { WIDE_LAYOUT_MIN_WIDTH_PX } from "../src/ui/style.js";
 import { type Rgb, cellsWithoutSquare, checkClickAreas, colorDistance, drawnCell, hexToRgb, pointIn, screenPixels, showBoard } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
@@ -17,7 +18,7 @@ import { GOLDEN_NAMES, golden, openTestPuzzle, testSeedUrl } from "./testpuzzels
 const cell = (page: Page, row: number, col: number) => page.locator(`.cell[data-row="${row}"][data-col="${col}"]`);
 
 /** Van deze breedte af staan bord en dossier naast elkaar; een pixel smaller staan ze onder elkaar. */
-const SIDE_BY_SIDE = 900;
+const SIDE_BY_SIDE = WIDE_LAYOUT_MIN_WIDTH_PX;
 
 // --- UI-VIEW: je klikt wat je ziet ------------------------------------------------------------------
 

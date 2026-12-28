@@ -1,4 +1,5 @@
 import { WIDE_BOARD_MIN_WIDTH } from "./board-projection.js";
+import { CARD, INK } from "./style.js";
 
 /*
  * De stijl van de plattegrond (spec §9.2, UI-VIEW). `renderBoard` zet klassen en de plaats van elk
@@ -30,7 +31,6 @@ export const ROOM_PALETTE: readonly string[] = [
   "#D8D4CB",
 ];
 
-const INK = "#2B2622";
 /** Het bovenvlak van het plateau. */
 const WOOD = "#CFA878";
 /** UI-CROSS: het rood van een doorstreping. */
@@ -106,7 +106,7 @@ export const BOARD_CSS: string = [
   // UI-ROOM: een bordje linksboven in de eerste cel, binnen de strook van de focusrand. Het ligt
   // boven alle cellen en laat klikken door naar de cel eronder. Een naam breekt alleen op zijn
   // zachte koppelteken (room-name.ts); alleen een naam buiten de kamerlijst breekt desnoods overal.
-  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:0 2px;border-radius:0 0 3px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:var(--leading,1.15);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:#FCF8EF;pointer-events:none}`,
+  `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:0 2px;border-radius:0 0 3px;font-size:clamp(10px,2.2cqw,13px);font-weight:600;line-height:var(--leading,1.15);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:${CARD};pointer-events:none}`,
   ".legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:8px}",
   ".legend-swatch{flex:none;width:18px}",
