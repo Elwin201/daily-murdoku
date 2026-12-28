@@ -59,18 +59,14 @@ function personCard(person: Person, label: string, puzzle: Puzzle, state: PlaySt
   const pressed = state?.selected === person.name;
   return [
     `<li class="person-card" data-person="${name}">`,
-    '<div class="person-head">',
     `<button type="button" class="person-select" aria-pressed="${pressed}">${renderChip(person, label)}</button>`,
-    '<div class="person-id">',
+    '<div class="person-info">',
     `<h3 class="person-name">${name}</h3>`,
-    '<p class="person-meta">',
-    `<span class="person-role">${ROLE_TEXT[person.role]}</span>`,
-    `<span class="person-gender">${GENDER_TEXT[person.gender]}</span>`,
-    "</p>",
-    "</div>",
+    // UI-STYLE: "Verdachte, vrouw", en "Slachtoffer" in een eigen kleur; de rol staat er in tekst (UI-A11Y).
+    `<p class="person-meta${person.role === "victim" ? " person-meta-victim" : ""}"><span class="person-role">${ROLE_TEXT[person.role]}</span>, <span class="person-gender">${GENDER_TEXT[person.gender]}</span></p>`,
     `<p class="person-status">${status}</p>`,
-    "</div>",
     clueList(sentences, person.name, state),
+    "</div>",
     "</li>",
   ].join("\n");
 }

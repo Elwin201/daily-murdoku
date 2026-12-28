@@ -57,14 +57,20 @@ async function expectPicker(page: Page, at: LevelPage): Promise<void> {
 }
 
 for (const at of PAGES) {
-  test(`UI-LEVEL: op ${at.what} staat met een puzzel van vandaag de graadkiezer onder de sitenaam en boven de kop, met "${at.own}" als gekozen graad (UI-DAILY, UI-BUILD)`, async ({ page }) => {
+  test(`UI-LEVEL: op ${at.what} staat met een puzzel van vandaag de graadkiezer naast of onder de sitenaam en boven de kop, met "${at.own}" als gekozen graad (UI-DAILY, UI-BUILD)`, async ({ page }) => {
     await setClockInWindow(page);
     await page.goto(at.path);
     await expect(level(page)).toHaveText(at.own);
     await expectPicker(page, at);
     const [siteName, nav] = await Promise.all([page.getByText(SITE_NAME, { exact: true }).boundingBox(), picker(page).boundingBox()]);
     if (siteName === null || nav === null) throw new Error("geen sitenaam of graadkiezer");
-    expect(siteName.y + siteName.height).toBeLessThanOrEqual(nav.y);
+    // Besluit V88: rechts naast de sitenaam of eronder, nooit erboven of eroverheen.
+    const beside = nav.x >= siteName.x + siteName.width && nav.y < siteName.y + siteName.height && siteName.y < nav.y + nav.height;
+    const below = nav.y >= siteName.y + siteName.height;
+    expect(beside || below, "de graadkiezer staat niet naast of onder de sitenaam").toBe(true);
+    // In het document: eerst de sitenaam, dan de graadkiezer, dan de kop.
+    const order = await page.locator(".site-name, nav, h1").evaluateAll((elements) => elements.map((element) => element.tagName));
+    expect(order).toEqual(["P", "NAV", "H1"]);
   });
 
   test(`UI-LEVEL: op ${at.what} staat de graadkiezer ook buiten het venster boven de kop "Daily Murdoku" (UI-DAILY)`, async ({ page }) => {
