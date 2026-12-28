@@ -292,8 +292,8 @@ test("UI-ROOM: een naam die niet in één cel past, loopt door over de cellen va
   const puzzle = await openTestPuzzle(page, "landhuis-6x6");
   for (const room of puzzle.rooms) {
     const lines = await page.locator(".board").getByText(room.name, { exact: true }).evaluate((element) => {
-      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
-      return element.getBoundingClientRect().height / lineHeight;
+      const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(element);
+      return (element.getBoundingClientRect().height - Number.parseFloat(paddingTop) - Number.parseFloat(paddingBottom)) / Number.parseFloat(lineHeight);
     });
     expect(lines, room.name).toBeCloseTo(1, 1);
   }
