@@ -264,11 +264,15 @@ test("ALG: een gestart proces dat blijft hangen wordt na de tijdgrens afgebroken
 /**
  * Specs die maar in één project draaien. productiecontrole-valt-om.spec.ts start de
  * productiecontrole zelf als kindproces, in haar eigen viewport; de viewport van het project
- * doet er voor deze test niet toe, dus draait hij alleen in chromium-1280x800.
+ * doet er voor deze test niet toe, dus draait hij alleen in chromium-1280x800. Hetzelfde geldt
+ * voor meubels-pixels.spec.ts: die meet tekeningen op een canvas met een eigen, vaste breedte.
  */
-const SINGLE_PROJECT: Record<string, string> = { "productiecontrole-valt-om.spec.ts": "chromium-1280x800" };
+const SINGLE_PROJECT: Record<string, string> = {
+  "productiecontrole-valt-om.spec.ts": "chromium-1280x800",
+  "meubels-pixels.spec.ts": "chromium-1280x800",
+};
 
-test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports, behalve productiecontrole-valt-om.spec.ts (alleen chromium-1280x800)", () => {
+test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports, behalve de uitzonderingen in SINGLE_PROJECT (alleen chromium-1280x800)", () => {
   const report = list();
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.config.projects.map((project) => project.name).sort(), [

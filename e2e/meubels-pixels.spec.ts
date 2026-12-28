@@ -12,13 +12,25 @@ import { expect, test, type Page } from "./fixtures.js";
  * lijst van typen gebonden: hij loopt over elk type uit de catalogus (R-OBJ-CAT) waarvoor
  * `drawFurniture` een tekening heeft, en pakt dus elk type mee dat er later bij komt. De pagina
  * waar de meubels in staan, doet er niet toe: de test zet ze in een lege pagina en doet geen
- * verzoek naar de site.
+ * verzoek naar de site. De viewport doet er dus ook niet toe: dit bestand draait in één project
+ * (playwright.config.ts).
  */
 
 const WIDTHS = [374, 588];
 /** Tekeningen die plat liggen (UI-ICON, UI-VIEW): hun hoogte en plek in de cel zijn niet die van een rechtopstaand meubel. */
 const FLAT: readonly string[] = ["rug", "puddle"];
-const FIVE = ["stool", "table", "plant", "statue", "piano"];
+/** De vijf typen van #175. */
+const FIVE: readonly string[] = ["stool", "table", "plant", "statue", "piano"];
+/**
+ * Hoe hoog en breed een meubel minstens is, als deel van zijn cel, en hoeveel van de cel het vult. De
+ * spec noemt geen maat. Voor de vijf typen van #175 ligt de grens ruim onder wat ze halen (hoogte
+ * vanaf 0,70, breedte vanaf 0,42, vulling vanaf 0,20); voor elk ander type vangt ze alleen een lege
+ * of piepkleine tekening, zodat een slanke cactus of een lage tv ook slaagt.
+ */
+const smallest = (type: string): { height: number; width: number; filled: number } =>
+  FIVE.includes(type) ? { height: 0.4, width: 0.3, filled: 0.08 } : { height: 0.2, width: 0.2, filled: 0.04 };
+/** Vanaf dit verschil in helderheid (van 255) ziet een blokje van `Ink.sketch` er anders uit. */
+const VISIBLE = 24;
 
 /** Een pixel telt als tekening vanaf deze dekking (van 255); met `solid` volledig. De rand van een lijn is half dekkend. */
 const SETTINGS = { faint: 8, solid: 128, tolerance: 0.75 };
@@ -40,8 +52,11 @@ interface Ink {
   /** Het aantal verschillende kleuren met volle dekking, op 4 bits per kanaal. */
   readonly colors: number;
   readonly onLine: number;
-  /** Een grof beeld voor de vergelijking tussen typen: de dekking per blokje van 4 × 4 pixels. */
-  readonly sketch: string;
+  /**
+   * Een grof beeld voor de vergelijking tussen typen, ook binnen de omtrek: de gemiddelde helderheid
+   * per blokje van 4 × 4 pixels, van 0 tot 255, of -255 waar minder dan de helft getekend is.
+   */
+  readonly sketch: readonly number[];
 }
 
 /** Tekent elke SVG in de pagina en meet de pixels. Draait in de browser, dus zonder verwijzingen naar buiten. */
@@ -93,10 +108,19 @@ async function measure(items: readonly Item[], width: number, height: number, se
         }
       }
     }
-    let sketch = "";
+    const sketch: number[] = [];
     for (let y = 0; y < height; y += 4) {
       for (let x = 0; x < width; x += 4) {
-        sketch += alphaAt(x, y) > settings.solid ? "1" : "0";
+        let [drawn, light] = [0, 0];
+        for (let index = 0; index < 16; index++) {
+          const [px, py] = [x + (index % 4), y + Math.floor(index / 4)];
+          if (px < width && py < height && alphaAt(px, py) > settings.solid) {
+            const at = (py * width + px) * 4;
+            drawn++;
+            light += 0.299 * (data[at] ?? 0) + 0.587 * (data[at + 1] ?? 0) + 0.114 * (data[at + 2] ?? 0);
+          }
+        }
+        sketch.push(drawn < 8 ? -255 : Math.round(light / drawn));
       }
     }
     results.push({ outside, solid, box, colors: colors.size, onLine, sketch });
@@ -162,12 +186,10 @@ for (const width of WIDTHS) {
         if (FLAT.includes(type) || one.box === null) {
           return;
         }
-        // Een ondergrens zodat een lege of piepkleine tekening niet slaagt. De drempels liggen ruim onder
-        // wat de vijf typen van #175 halen (hoogte vanaf 0,70, breedte vanaf 0,42, vulling vanaf 0,20).
         const [cellHeight, cellWidth] = [quad[3].y - quad[0].y, quad[2].x - quad[3].x];
-        expect((one.box.maxY - one.box.minY + 1) / cellHeight, `${label}: te laag`).toBeGreaterThanOrEqual(0.4);
-        expect((one.box.maxX - one.box.minX + 1) / cellWidth, `${label}: te smal`).toBeGreaterThanOrEqual(0.3);
-        expect(one.solid / area(quad), `${label}: te weinig vulling`).toBeGreaterThanOrEqual(0.08);
+        expect((one.box.maxY - one.box.minY + 1) / cellHeight, `${label}: te laag`).toBeGreaterThanOrEqual(smallest(type).height);
+        expect((one.box.maxX - one.box.minX + 1) / cellWidth, `${label}: te smal`).toBeGreaterThanOrEqual(smallest(type).width);
+        expect(one.solid / area(quad), `${label}: te weinig vulling`).toBeGreaterThanOrEqual(smallest(type).filled);
         expect(one.colors, `${label}: te weinig kleuren, een plaatshouder`).toBeGreaterThanOrEqual(8);
         // Onderaan in de cel, met de schaduw erbij: de onderste pixel ligt in de onderste 15% van de cel.
         expect((one.box.maxY + 1 - quad[0].y) / cellHeight, `${label}: zweeft`).toBeGreaterThanOrEqual(0.85);
@@ -179,16 +201,17 @@ for (const width of WIDTHS) {
     const board = projectBoard(6, width);
     const types = drawableTypes(board);
     await page.goto("about:blank");
-    const sketches: string[] = [];
+    const sketches: (readonly number[])[] = [];
     for (const type of types) {
       const [one] = await ink(page, board, [{ svg: at(drawFurniture(board, type, [[1, 1]]), 0).svg, quad: quadOf(board, [1, 1]) }]);
-      sketches.push(one?.sketch ?? "");
+      sketches.push(one?.sketch ?? []);
     }
     types.forEach((a, i) => {
       types.slice(i + 1).forEach((b, j) => {
         const [x, y] = [at(sketches, i), at(sketches, i + 1 + j)];
-        const [either, differ] = [...x].reduce(([or, xor], char, index) => [or + (char === "1" || y[index] === "1" ? 1 : 0), xor + (char !== y[index] ? 1 : 0)], [0, 0]);
-        expect(either, `${a} is leeg`).toBeGreaterThan(0);
+        expect(Math.max(...x), `${a} is leeg`).toBeGreaterThanOrEqual(0);
+        const either = x.filter((light, index) => light >= 0 || at(y, index) >= 0).length;
+        const differ = x.filter((light, index) => Math.abs(light - at(y, index)) > VISIBLE).length;
         expect(differ / either, `${a} en ${b} lijken te veel op elkaar`).toBeGreaterThan(0.05);
       });
     });

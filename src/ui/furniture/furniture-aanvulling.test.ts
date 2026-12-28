@@ -14,10 +14,22 @@ import { drawFurniture, type FurniturePiece } from "./furniture.js";
  * uit de code. De pixels zelf meet e2e/meubels-pixels.spec.ts in Chromium.
  */
 
-const FIVE = ["stool", "table", "plant", "statue", "piano"];
+/** De vijf typen van #175. */
+const FIVE: readonly string[] = ["stool", "table", "plant", "statue", "piano"];
+/**
+ * Hoe hoog en breed een meubel minstens is, als deel van zijn cel. De spec noemt geen maat. Voor de
+ * vijf typen van #175 ligt de grens ruim onder wat ze halen (hoogte 0,70, breedte 0,42); voor elk
+ * ander type vangt ze alleen een lege of piepkleine tekening, zodat een slanke cactus of een lage tv
+ * ook slaagt.
+ */
+const smallest = (type: string): { height: number; width: number } => (FIVE.includes(type) ? { height: 0.4, width: 0.3 } : { height: 0.2, width: 0.2 });
 const BOARDS = [projectBoard(6, 374), projectBoard(6, 588)];
 
-/** UI-ICON, uitzondering (1): één doorlopend vlak over alle cellen. */
+/**
+ * UI-ICON, uitzondering (1): één doorlopend vlak over alle cellen. De controles "blijft in de cellen"
+ * hieronder slaan deze typen over: ze kennen alleen rechthoeken van cellen, geen L-vorm. Dat een
+ * tapijt of plas in elke vorm binnen zijn cellen blijft, hoort in de tests van #176.
+ */
 const FLAT: readonly string[] = ["rug", "puddle"];
 /** UI-ICON, uitzondering (2): precies twee cellen naast elkaar in één rij. */
 const ONE_BESIDE: readonly string[] = ["table", "desk", "sofa", "bed", "cabinet", "bookshelf", "fireplace"];
@@ -160,9 +172,9 @@ for (const type of TYPES) {
             const label = `${type} op [${row}, ${col}] bij ${board.width}`;
             const ink = inkOf(drawFurniture(board, type, [[row, col]])[0]!);
             const body = box(ink.filter(({ shadow }) => !shadow));
-            // De drempels liggen ruim onder wat de vijf typen halen (hoogte 0,70, breedte 0,42 en onderkant 0,88).
-            assert.ok((body.bottom - body.top) / height >= 0.4, `${label}: te laag`);
-            assert.ok((body.right - body.left) / width >= 0.3, `${label}: te smal`);
+            // De vijf typen van #175 halen een onderkant vanaf 0,88.
+            assert.ok((body.bottom - body.top) / height >= smallest(type).height, `${label}: te laag`);
+            assert.ok((body.right - body.left) / width >= smallest(type).width, `${label}: te smal`);
             assert.ok((box(ink).bottom - quad[0].y) / height >= 0.85, `${label}: zweeft`);
             assert.ok(body.top >= quad[0].y - 1e-9, `${label}: steekt boven de cel uit`);
             if (col === 2) {
@@ -254,8 +266,10 @@ test("UI-ICON: een type uit de catalogus zonder tekening geeft nooit een leeg of
     assert.throws(() => drawFurniture(BOARDS[0]!, type, [[0, 0]]), (error: unknown) => error instanceof RangeError && error.message.includes(type) && !/R-OBJ-CAT/.test(error.message), type);
   }
   for (const type of TYPES) {
+    // Een meubel bestaat uit meer dan een enkel vlak; een tapijt of plas mag dat wel zijn.
+    const shapes = FLAT.includes(type) ? 1 : 3;
     for (const piece of drawFurniture(BOARDS[0]!, type, [[2, 2]])) {
-      assert.ok(piece.svg.includes(`data-furniture="${type}"`) && inkOf(piece).length >= 3, type);
+      assert.ok(piece.svg.includes(`data-furniture="${type}"`) && inkOf(piece).length >= shapes, type);
     }
   }
 });
