@@ -194,8 +194,8 @@ for (const [name, step] of [
  * is de hele wachttijd van de speler. Alleen de klik is vertraagd, niet het laden van de pagina.
  *
  * `ThreadTime` is de processortijd van de pagina, met de vertraging erin. Op een vrije processor is
- * dat gelijk aan de wachttijd. Anders dan die tijd loopt ze niet op als andere tests op dezelfde
- * machine de processor bezet houden; de vertraging zou juist dat verviervoudigen.
+ * dat gelijk aan de wachttijd. Anders dan de wachttijd telt ze niet mee dat andere tests op dezelfde
+ * machine de processor bezet houden.
  */
 async function firstHintMs(page: Page, url: string): Promise<number> {
   await page.goto(url);
