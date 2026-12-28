@@ -4,8 +4,8 @@ import { FOCUS_COLOR } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { initialPlayState } from "../src/ui/play-state.js";
 import { breakableRoomName } from "../src/ui/room-name.js";
-import { WIDE_LAYOUT_MIN_WIDTH_PX } from "../src/ui/style.js";
-import { type Rgb, cellsWithoutSquare, checkClickAreas, colorDistance, drawnCell, hasFocusRing, hexToRgb, pointIn, screenPixels, showBoard } from "./bord.js";
+import { CARD, WIDE_LAYOUT_MIN_WIDTH_PX } from "../src/ui/style.js";
+import { type Point, type Rgb, cellsWithoutSquare, changed, checkClickAreas, colorDistance, drawnCell, hasFocusRing, hexToRgb, pointIn, screenPixels, showBoard, without } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
 
@@ -295,20 +295,25 @@ for (const width of [390, 900, 496, 1024, 1040, 1280, 700]) {
             const fontSize = Number.parseFloat(getComputedStyle(badge).fontSize);
             // Een hoofdletter is 0,7 keer de lettergrootte hoog en staat ongeveer in het midden van de badge.
             const half = 0.35 * fontSize;
-            const middle = (top + bottom) / 2;
             // De korte zijden van de badge zijn halve cirkels: op de hoogte van de boven- en onderkant van de letters is ze smaller.
             const radius = box.height / 2;
             const chord = box.width - 2 * (radius - Math.sqrt(Math.max(0, radius ** 2 - half ** 2)));
-            return { letters: badge.textContent, fontSize, round: Math.abs(width - height) < 0.5, spare: chord - text.width, clip: { x: left, y: middle - half - 1, width: right - left, height: 2 * half + 2 } };
+            return { letters: badge.textContent, fontSize, round: Math.abs(width - height) < 0.5, spare: chord - text.width, text: { left: text.left, right: text.right }, area: { left, right, top: text.top, bottom: text.bottom } };
           }),
         );
-        const names = page.locator(".room-names");
-        const withNames = await Promise.all(chips.map(({ clip }) => page.screenshot({ clip })));
-        await names.evaluate((element) => { element.style.visibility = "hidden"; });
-        const withoutNames = await Promise.all(chips.map(({ clip }) => page.screenshot({ clip })));
-        chips.forEach(({ letters, fontSize, round, spare }, index) => {
+        const labels = await page.locator(".room-name").evaluateAll((elements) => elements.map((label) => label.getBoundingClientRect().toJSON() as DOMRect));
+        const pixels = await screenPixels(page);
+        const bare = await without(page, ".room-names", () => screenPixels(page));
+        chips.forEach(({ letters, fontSize, round, spare, text, area }, index) => {
           const at = `rij ${row + 1}, ${rooms[index]}, "${letters}" (${fontSize.toFixed(1)} pixels)`;
-          if (withNames[index]?.equals(withoutNames[index] ?? Buffer.alloc(0)) !== true) problems.push(`${at}: de kamernaam bedekt de letters`);
+          // Alle pixels van de badge ter hoogte van het vak van de letters, niet alleen die met inkt: een bordje heeft
+          // dezelfde kleur als de letters, dus daar is het tussen de letters te zien en niet erop.
+          const points: Point[] = [];
+          for (let y = Math.floor(area.top); y < area.bottom; y++) for (let x = Math.floor(area.left); x < area.right; x++) points.push({ x: x + 0.5, y: y + 0.5 });
+          if (!points.some((point) => point.x > text.left && point.x < text.right && colorDistance(bare(point), hexToRgb(CARD)) < 40)) problems.push(`${at}: de letters zijn niet te zien`);
+          if (changed(points, pixels, bare).length > 0) problems.push(`${at}: de kamernaam bedekt de letters`);
+          // Ook meetkundig: een bordje dat minder dan een pixel over de letters valt, of bijna doorschijnend is, geeft geen duidelijk andere pixel.
+          if (labels.some((label) => label.left < area.right && label.right > area.left && label.top < area.bottom && label.bottom > area.top)) problems.push(`${at}: het bordje van een kamernaam valt over het vak van de letters`);
           if (spare < 0) problems.push(`${at}: de letters steken ${(-spare).toFixed(1)} pixels buiten de badge`);
           if (!round) problems.push(`${at}: de pion is niet rond`);
           if (fontSize < 10) problems.push(`${at}: kleiner dan 10 pixels`);
