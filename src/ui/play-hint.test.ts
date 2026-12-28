@@ -218,6 +218,12 @@ for (const [name, step] of [
   });
 }
 
+test("UI-HINT: zijn de vorige hints vervallen, dan begint er een nieuwe reeks met nieuwe vorige hints (reeks, UI-PLACE)", () => {
+  const player = feestWithRuben();
+  player.click([4, 4]);
+  assert.deepEqual([player.hint(), player.hint(), player.hint()], [FEMKE_1, FEMKE_2, JOOST_1]);
+});
+
 test('UI-HINT: "Wis het bord" op een leeg bord laat de reeks opnieuw beginnen: de vorige hints zijn weg en de hint begint op niveau 1 (reeks, UI-CLEAR)', () => {
   const player = play("feest-6x6");
   assert.equal(player.hint(3), JOOST_1);
