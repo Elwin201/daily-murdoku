@@ -1,7 +1,7 @@
 /*
  * De stijl van een fiche (spec §9.3, UI-CHIP). `renderChip` zet alleen klassen op de HTML;
  * deze regels maken er een rond fiche van. De pagina zet `CHIP_CSS` in een `<style>`-element.
- * Het fiche staat in het dossier en, vanaf story F3a, ook op het bord.
+ * Het fiche staat op het bord.
  *
  * De letters van het fiche staan in de schreefletter van de titels (mock-up v0.1). Deze code
  * draait ook in de browser: ze importeert alleen uit src/ui/.
