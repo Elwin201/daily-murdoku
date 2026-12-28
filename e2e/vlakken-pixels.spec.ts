@@ -13,7 +13,7 @@ import { expect, test } from "./fixtures.js";
  * tekent in een lege pagina en doet geen verzoek naar de site.
  *
  * Dit bestand tekent op een canvas van vaste breedte; de viewport van het project doet er niet toe,
- * dus het draait alleen in chromium-1280x800.
+ * dus het draait alleen in chromium-1280x800 (playwright.config.ts).
  */
 
 const FLAT = ["rug", "puddle"] as const;
@@ -161,9 +161,6 @@ async function measure(items: readonly Item[], width: number, height: number, se
   }
   return results;
 }
-
-// Eén project is genoeg; de andere slaat over.
-test.skip(({ viewport }) => viewport?.width !== 1280, "meet tekeningen op een canvas van vaste breedte; de viewport doet er niet toe");
 
 function plan(board: BoardProjection, type: string, cells: readonly Cell[]): Item {
   const pieces = drawFurniture(board, type, cells);

@@ -166,15 +166,18 @@ const area = ([a, b, c, d]: Quad): number => Math.abs((a.x * b.y - b.x * a.y + b
  */
 const SPOTS: readonly Cell[] = Array.from({ length: 36 }, (_, index): Cell => [Math.floor(index / 6), index % 6]).filter(([row, col]) => (row + col) % 2 === 0 || (row + col) % 5 === 0);
 
+const TYPES = drawableTypes(projectBoard(6, 374));
+
+test("UI-ICON: de vijf typen van #175 hebben een tekening", () => {
+  expect(TYPES).toEqual(expect.arrayContaining([...FIVE]));
+});
+
 for (const width of WIDTHS) {
-  test(`UI-ICON: elk meubel van één cel staat met schaduw en lijnen in zijn cel en is groot genoeg te zien, bij een bord van ${width} pixels`, async ({ page }) => {
-    const board = projectBoard(6, width);
-    const types = drawableTypes(board);
-    for (const type of FIVE) {
-      expect(types, "de vijf typen van deze story hebben een tekening").toContain(type);
-    }
-    await page.goto("about:blank");
-    for (const type of types) {
+  // Eén test per type: samen duren ze te lang voor de tijdslimiet van één test.
+  for (const type of TYPES) {
+    test(`UI-ICON: ${type} op één cel staat met schaduw en lijnen in zijn cel en is groot genoeg te zien, bij een bord van ${width} pixels`, async ({ page }) => {
+      const board = projectBoard(6, width);
+      await page.goto("about:blank");
       const items = SPOTS.map((spot): Item => ({ svg: at(drawFurniture(board, type, [spot]), 0).svg, quad: quadOf(board, spot) }));
       const found = await ink(page, board, items);
       found.forEach((one, index) => {
@@ -194,20 +197,19 @@ for (const width of WIDTHS) {
         // Onderaan in de cel, met de schaduw erbij: de onderste pixel ligt in de onderste 15% van de cel.
         expect((one.box.maxY + 1 - quad[0].y) / cellHeight, `${label}: zweeft`).toBeGreaterThanOrEqual(0.85);
       });
-    }
-  });
+    });
+  }
 
   test(`UI-ICON: elk type heeft een eigen beeld, bij een bord van ${width} pixels`, async ({ page }) => {
     const board = projectBoard(6, width);
-    const types = drawableTypes(board);
     await page.goto("about:blank");
     const sketches: (readonly number[])[] = [];
-    for (const type of types) {
+    for (const type of TYPES) {
       const [one] = await ink(page, board, [{ svg: at(drawFurniture(board, type, [[1, 1]]), 0).svg, quad: quadOf(board, [1, 1]) }]);
       sketches.push(one?.sketch ?? []);
     }
-    types.forEach((a, i) => {
-      types.slice(i + 1).forEach((b, j) => {
+    TYPES.forEach((a, i) => {
+      TYPES.slice(i + 1).forEach((b, j) => {
         const [x, y] = [at(sketches, i), at(sketches, i + 1 + j)];
         expect(Math.max(...x), `${a} is leeg`).toBeGreaterThanOrEqual(0);
         const either = x.filter((light, index) => light >= 0 || at(y, index) >= 0).length;
