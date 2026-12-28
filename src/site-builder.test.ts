@@ -6,8 +6,9 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MEDIUM_PREVIEW_SEEDS, PREVIEW_SEEDS, TEST_SEEDS, testSeedName } from "./generated-test-puzzles.js";
-import { parsePuzzle, serializePuzzle } from "./model/puzzle.js";
-import { parseSolution, serializeSolution } from "./model/solution.js";
+import { checkTrue, compareChoices, compareSeries, subjectOf, type Subject } from "./hint-oracle-fixture.js";
+import { parsePuzzle, serializePuzzle, type Puzzle } from "./model/puzzle.js";
+import { parseSolution, serializeSolution, type Solution } from "./model/solution.js";
 import { generate } from "./publish/generate.js";
 import { RULES_PAGE_PATH, renderRulesPage } from "./rules-page.js";
 import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS, snapshotName } from "./publish/snapshot-seeds.js";
@@ -681,20 +682,57 @@ test('UI-HEAD: node dist/build-site.js maakt met VERCEL_ENV=preview voor "previe
   assert.equal(puzzles.size, MEDIUM_PREVIEW_SEEDS.length, "twee gemiddelde testseeds geven dezelfde puzzel");
 });
 
+/** De puzzel en de oplossing op de pagina van een testseed in de preview-build van het script. */
+function testPuzzleOf(seed: string): { puzzle: Puzzle; solution: Solution } {
+  const html = read(previewBuildByScript().outDir, page(testSeedName(seed)));
+  const data = (id: string): string => new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`).exec(html)?.[1] ?? assert.fail(`${seed}: geen ${id}`);
+  const puzzle = parsePuzzle(data("puzzle-data"));
+  const solution = parseSolution(data("solution-data"));
+  assert.ok(puzzle.ok && solution.ok, seed);
+  return { puzzle: puzzle.value, solution: solution.value };
+}
+
 test('UI-PREVIEW: in de preview-build van het script is de oplossing op de pagina van elke gegenereerde testpuzzel, ook van "preview:gemiddeld:1" tot en met "preview:gemiddeld:10", een oplossing van de puzzel op diezelfde pagina: de controle van het speelscherm meldt "Opgelost." (G-4, UI-CHECK, besluit V86)', () => {
-  const { outDir } = previewBuildByScript();
   for (const seed of TEST_SEEDS) {
-    const html = read(outDir, page(testSeedName(seed)));
-    const data = (id: string): string => new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`).exec(html)?.[1] ?? assert.fail(`${seed}: geen ${id}`);
-    const puzzle = parsePuzzle(data("puzzle-data"));
-    const solution = parseSolution(data("solution-data"));
-    assert.ok(puzzle.ok && solution.ok, seed);
-    const placements = new Map(Object.entries(solution.value.placements));
-    assert.equal(placements.size, puzzle.value.size, seed);
-    const result = checkPlacement(puzzle.value, placements);
+    const { puzzle, solution } = testPuzzleOf(seed);
+    const placements = new Map(Object.entries(solution.placements));
+    assert.equal(placements.size, puzzle.size, seed);
+    const result = checkPlacement(puzzle, placements);
     assert.equal(result.solved, true, `${seed}: ${result.message}`);
     assert.match(result.message, /^Opgelost\. /, seed);
   }
+});
+
+/*
+ * UI-HINT: de keuze van de hint op elke gegenereerde testpuzzel die niet in de repo staat. De
+ * puzzels uit de repo hebben dezelfde vergelijkingen in src/ui/hint-choice.test.ts. Ze staan hier
+ * omdat deze build de puzzels al maakt: ze in dat bestand nog eens maken kostte in CI bijna twee
+ * minuten.
+ */
+let hintSubjects: Subject[] | undefined;
+function generatedSubjects(): readonly Subject[] {
+  const stored: readonly string[] = [...SNAPSHOT_SEEDS, ...MEDIUM_SNAPSHOT_SEEDS];
+  hintSubjects ??= TEST_SEEDS.filter((seed) => !stored.includes(seed)).map((seed) => {
+    const { puzzle, solution } = testPuzzleOf(seed);
+    return subjectOf(seed, puzzle, solution.placements);
+  });
+  // V-LOGIC: een gepubliceerde puzzel is op te lossen, dus telt elke testpuzzel mee.
+  assert.ok(hintSubjects.length >= 19 && hintSubjects.every(({ solved }) => solved), `${hintSubjects.length} puzzels`);
+  return hintSubjects;
+}
+
+test("UI-HINT: op elke gegenereerde testpuzzel is de keuze van de hint die van de definitie: soort, clues, persoon, cellen en vorige hints gelijk aan het orakel, met een leeg bord en met willekeurige foutloze borden (keuze 4 en 5, gelijke stand)", () => {
+  const seen = compareChoices(generatedSubjects());
+  assert.ok(seen.place >= 70 && seen.narrow >= 35, JSON.stringify(seen));
+});
+
+test("UI-HINT: op elke gegenereerde testpuzzel is ook in een reeks met vorige hints elke hint die van het orakel (keuze, reeks)", () => {
+  const seen = compareSeries(generatedSubjects());
+  assert.ok(seen.needed >= 15 && seen.notNeeded >= 15, JSON.stringify(seen));
+});
+
+test("UI-HINT: op elke gegenereerde testpuzzel is een hint altijd waar en noemt hij hoogstens 2 clues bij makkelijk en 3 bij gemiddeld; een goed bord geeft nooit een fouthint; de reeks eindigt met iedereen op zijn cel (L-9, D-3, D-6)", () => {
+  assert.deepEqual(checkTrue(generatedSubjects()), { makkelijk: 2, gemiddeld: 3, moeilijk: 0 });
 });
 
 test("UI-RULES: in de preview-build van het script wijst de link Spelregels van elke testpuzzelpagina, golden fixture of gegenereerd, naar de pagina met de spelregels in de build", () => {

@@ -46,7 +46,7 @@ test.describe("zonder JavaScript", () => {
   test("UI-RULES: de spelregels zijn zonder script leesbaar: elke kop en de uitleg staan in de pagina zelf", async ({ page }) => {
     const response = await page.goto("/spelregels/");
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(8);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(9);
     await expect(page.getByRole("main")).toContainText("Diagonaal telt niet.");
   });
 });
