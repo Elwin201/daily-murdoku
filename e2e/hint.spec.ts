@@ -190,23 +190,33 @@ for (const [name, step] of [
 
 /*
  * UI-HINT, "Rekentijd": de eerste klik op een leeg bord is de traagste, want dan bereidt de pagina
- * de hint ook voor. De klik en de melding zijn één taak van de browser: de tijd om `click()` heen is
- * de hele wachttijd van de speler. Alleen de klik is vertraagd, niet het laden van de pagina.
+ * de hint ook voor. De klik en de melding zijn één taak van de browser: wat de pagina daaraan rekent,
+ * is de hele wachttijd van de speler. Alleen de klik is vertraagd, niet het laden van de pagina.
  *
- * Andere tests op dezelfde machine maken een meting alleen langer, nooit korter. Is een meting te
- * lang, dan telt daarom de kortste van hoogstens drie, elk op een nieuw geladen pagina.
+ * `ThreadTime` is de processortijd van de pagina, met de vertraging erin. Op een vrije processor is
+ * dat gelijk aan de wachttijd. Anders dan die tijd loopt ze niet op als andere tests op dezelfde
+ * machine de processor bezet houden; de vertraging zou juist dat verviervoudigen.
  */
 async function firstHintMs(page: Page, url: string): Promise<number> {
   await page.goto(url);
   const session = await page.context().newCDPSession(page);
+  const threadMs = async (): Promise<number> => {
+    const { metrics } = await session.send("Performance.getMetrics");
+    const time = metrics.find(({ name }) => name === "ThreadTime");
+    if (time === undefined) throw new Error("Chromium geeft geen ThreadTime");
+    return time.value * 1000;
+  };
+  await session.send("Performance.enable");
   await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  const { ms, text } = await button(page, HINT).evaluate((hint: HTMLElement) => {
-    const started = performance.now();
+  const before = await threadMs();
+  const text = await button(page, HINT).evaluate((hint: HTMLElement) => {
     hint.click();
-    return { ms: performance.now() - started, text: document.querySelector(".message")?.textContent ?? "" };
+    return document.querySelector(".message")?.textContent ?? "";
   });
+  const ms = (await threadMs()) - before;
   await session.detach(); // Daarmee stopt ook de vertraging.
   expect(text, url).toMatch(/^(Hint: |Er is geen nieuwe hint\.$)/);
+  expect(ms, url).toBeGreaterThan(0);
   return Math.round(ms);
 }
 
@@ -216,14 +226,9 @@ for (const [group, urls] of [
   ["preview:gemiddeld:1 tot en met preview:gemiddeld:10", MEDIUM_PREVIEW_SEEDS.map(testSeedUrl)],
 ] as const) {
   test(`UI-HINT: met een 4 keer vertraagde processor staat de eerste hint op een leeg bord binnen 2 seconden in de statusregio, bij ${group} (rekentijd)`, async ({ page }) => {
-    // Tot drie metingen per pagina, ook op een drukke machine.
-    test.setTimeout(120_000);
+    test.setTimeout(60_000);
     const times: Array<[string, number]> = [];
-    for (const url of urls) {
-      let ms = await firstHintMs(page, url);
-      for (let again = 0; again < 2 && ms > 2000; again++) ms = Math.min(ms, await firstHintMs(page, url));
-      times.push([url, ms]);
-    }
+    for (const url of urls) times.push([url, await firstHintMs(page, url)]);
     console.log(`Rekentijd van de eerste hint, 4 keer vertraagd, in ms: ${times.map(([url, ms]) => `${url.replace(/^.*\/|\.html$/g, "")} ${ms}`).join(", ")}`);
     expect(times.filter(([, ms]) => ms > 2000), JSON.stringify(times)).toEqual([]);
   });
