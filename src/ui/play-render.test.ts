@@ -166,12 +166,14 @@ test("UI-BOARD: zonder toestand en met de begintoestand is het bord hetzelfde le
   }
 });
 
-test('UI-CHIP: staat Femke op [1, 1], dan staat het fiche "F" op die cel, naast het icoon van de kruk, en op geen andere cel', () => {
+test('UI-CHIP: staat Femke op [1, 1], dan staat het fiche "F" op die cel, boven het meubel van de kruk, en op geen andere cel (UI-ICON)', () => {
   const puzzle = golden("feest-6x6");
   const html = renderBoard(puzzle, place(puzzle, initialPlayState(), "Femke", [1, 1]));
   const cell = cellAt(html, [1, 1]);
   assert.deepEqual(chips(cell.content), [{ name: "Femke", label: "F", victim: false }]);
-  assert.match(cell.content, /data-icon="stool"/);
+  // De kruk staat er nog, in beide beelden, en ligt onder de cellen.
+  assert.equal(html.match(/data-furniture="stool"/g)?.length, renderBoard(puzzle).match(/data-furniture="stool"/g)?.length);
+  assert.ok(html.lastIndexOf('data-furniture="stool"') < html.indexOf('class="cells"'));
   assert.deepEqual(chips(html), [{ name: "Femke", label: "F", victim: false }]);
 });
 
@@ -389,7 +391,6 @@ test('UI-CROSS: een gedimde cel met een bezetbaar object is door te strepen: [1,
   assert.ok(cell.classes.includes("crossed"));
   assert.ok(cell.classes.includes("dimmed"));
   assert.equal(cell.name, "Rij 2, kolom 2, Woonkamer, bank, rij of kolom bezet, doorgestreept");
-  assert.match(cell.content, /data-icon="sofa"/);
 });
 
 test("UI-CROSS: een klik op een blokkerende cel streept niets door: het bord is gelijk aan het lege bord (UI-BLOCKED-CLICK)", () => {
@@ -408,10 +409,11 @@ test("UI-PLACE: na plaatsen op een doorgestreepte cel staat het fiche erop en is
   assert.deepEqual(chips(cell.content), [{ name: "Henk", label: "H", victim: false }]);
 });
 
-test("UI-CROSS: een doorgestreepte cel, en alleen die, bevat een kruis, na het icoon van een bezetbaar object, dus eroverheen", () => {
+test("UI-CROSS: een doorgestreepte cel, en alleen die, bevat een kruis, boven het meubel van een bezetbaar object (UI-ICON)", () => {
   const puzzle = golden("landhuis-6x6");
   const html = renderBoard(puzzle, clickCell(puzzle, initialPlayState(), [1, 1]));
-  assert.match(cellAt(html, [1, 1]).content, /data-icon="sofa".*<\/svg><svg class="cross" aria-hidden="true"/);
+  assert.match(cellAt(html, [1, 1]).content, /^<svg class="cross" aria-hidden="true"/);
+  assert.ok(html.lastIndexOf('data-furniture="sofa"') < html.indexOf('class="cells"'));
   assert.equal(html.match(/class="cross"/g)?.length, 1);
   assert.match(cssRule(BOARD_CSS, ".cross"), /position:absolute.*stroke:#/);
 });

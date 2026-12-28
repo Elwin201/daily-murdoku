@@ -5,11 +5,14 @@ import { OBJECT_CATALOG, type ObjectType } from "../model/catalog.js";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { validatePuzzle } from "../model/validate-puzzle.js";
 import { BOARD_CSS } from "./board-css.js";
-import { drawnBoard, drawnRoomNames, type DrawnBoard } from "./board-drawing-fixture.js";
+import { drawnBoard, drawnRoomNames, furnitureLayer, furniturePieces, type DrawnBoard, type DrawnPiece } from "./board-drawing-fixture.js";
 import { BOARD_VIEWS, ROOM_PALETTE } from "./board-drawing.js";
 import { WIDE_BOARD_MIN_WIDTH, projectBoard } from "./board-projection.js";
 import { generateBoard } from "../generator/generate-board.js";
-import { cellCoordinate, renderBoard } from "./board.js";
+import { cellCoordinate, renderBoard, renderCells } from "./board.js";
+import { drawFurniture } from "./furniture/furniture.js";
+import { initialPlayState } from "./play-state.js";
+import { longNameCells } from "./room-name.js";
 
 /*
  * De plattegrond (spec §9.2: UI-BOARD, UI-COORD, UI-AXIS, UI-ROOM, UI-WALL, UI-ICON en
@@ -526,38 +529,85 @@ test("UI-WALL: objecten veranderen niets aan de muren: zonder objecten staan dez
 // UI-ICON
 // ---------------------------------------------------------------------------
 
-/** De typen van de iconen in een cel (`data-icon`). */
-function iconsIn(cell: Element): string[] {
-  return elements(cell.inner, "svg").map((svg) => svg.attrs["data-icon"] ?? "");
+/** De cel van een puzzel met het type dat er volgens de puzzel op staat, of `[]`: wat `DrawnBoard.furniture` hoort te geven. */
+function expectedFurniture(puzzle: Puzzle, [row, col]: Cell): string[] {
+  return puzzle.objects.filter((object) => object.cells.some(([r, c]) => r === row && c === col)).map((object) => object.type);
 }
 
-test("UI-ICON: beide cellen van de tafel op [1, 3] en [1, 4] in feest-6x6 tonen het icoon van table en heten tafel", () => {
-  const html = renderBoard(golden("feest-6x6"));
-  for (const cell of [[1, 3], [1, 4]] as Cell[]) {
-    const button = cellAt(html, 6, cell);
-    assert.deepEqual(iconsIn(button), ["table"]);
-    assert.ok(nameOf(button).includes("tafel"), nameOf(button));
+/** Staat in beide beelden in elke cel precies het meubel van het object op die cel? */
+function assertFurniture(puzzle: Puzzle, html = renderBoard(puzzle)): void {
+  views(html, puzzle).forEach((view, index) => {
+    puzzle.roomGrid.forEach((line, row) => {
+      line.forEach((_, col) => {
+        assert.deepEqual(view.furniture([row, col]), expectedFurniture(puzzle, [row, col]), `UI-ICON: meubel op [${row}, ${col}], beeld ${index}`);
+      });
+    });
+  });
+}
+
+/** De tekeningen van de meubels op het bord in één beeld. */
+function pieces(html: string, view: (typeof BOARD_VIEWS)[number]): DrawnPiece[] {
+  return furniturePieces(furnitureLayer(html, view));
+}
+
+test("UI-ICON: de tafel op [1, 3] en [1, 4] in feest-6x6 is één meubel over beide cellen, en beide cellen heten tafel", () => {
+  const puzzle = golden("feest-6x6");
+  const html = renderBoard(puzzle);
+  for (const view of BOARD_VIEWS) {
+    assert.equal(pieces(html, view).filter((piece) => piece.type === "table").length, 1, view.name);
   }
-  // De twee cellen tonen hetzelfde icoon.
-  assert.equal(
-    elements(cellAt(html, 6, [1, 3]).inner, "svg")[0]?.inner,
-    elements(cellAt(html, 6, [1, 4]).inner, "svg")[0]?.inner,
-  );
+  for (const view of views(html, puzzle)) {
+    for (const cell of [[1, 3], [1, 4]] as Cell[]) assert.deepEqual(view.furniture(cell), ["table"]);
+  }
+  for (const cell of [[1, 3], [1, 4]] as Cell[]) assert.ok(nameOf(cellAt(html, 6, cell)).includes("tafel"));
 });
 
-test("UI-ICON: in feest-6x6 heeft precies elke cel met een object een icoon van zijn type", () => {
-  const puzzle = golden("feest-6x6");
-  const expected = new Map<string, string>();
-  for (const object of puzzle.objects) {
-    for (const [r, c] of object.cells) expected.set(`${r},${c}`, object.type);
-  }
-  assert.equal(expected.size, 7);
-  const buttons = cells(renderBoard(puzzle));
-  assert.equal(buttons.length, 36);
-  buttons.forEach((cell, index) => {
-    const type = expected.get(`${Math.floor(index / 6)},${index % 6}`);
-    assert.deepEqual(iconsIn(cell), type === undefined ? [] : [type], nameOf(cell));
+for (const name of GOLDEN_NAMES) {
+  test(`UI-ICON: in ${name} staat in precies elke cel met een object een meubel van zijn type`, () => {
+    // atelier-6x6 heeft geen objecten, en dus geen enkel meubel.
+    assertFurniture(golden(name));
   });
+}
+
+test("UI-ICON: het bord heeft van elk object precies de meubels van drawFurniture, met de camera van elk beeld (UI-VIEW)", () => {
+  const boards = [...GOLDEN_NAMES.map(golden), puzzleWithEveryType(), ...SPEC_OBJECTS.map(([type]) => everyTypeAsTwoCellObject(type))];
+  for (const puzzle of boards) {
+    for (const view of BOARD_VIEWS) {
+      const board = projectBoard(puzzle.size, view.width);
+      assert.deepEqual(
+        pieces(renderBoard(puzzle), view),
+        puzzle.objects.flatMap((object) => drawFurniture(board, object.type, object.cells, longNameCells(puzzle)).flatMap((piece) => furniturePieces(piece.svg))),
+        `${puzzle.objects[0]?.type}, ${view.name}`,
+      );
+    }
+  }
+});
+
+test("UI-ICON: in elk beeld liggen de meubels boven de vloer, de arcering, de lijnen en de muren, en onder de cellen, waar het dimmen, het fiche, het kruis en de focusrand in liggen (UI-DIM, UI-CROSS, UI-CHIP)", () => {
+  const html = renderBoard(golden("feest-6x6"));
+  for (const { name } of BOARD_VIEWS) {
+    const svg = html.slice(html.indexOf(`view-${name}`), html.indexOf("</svg>", html.indexOf(`view-${name}`)));
+    const order = ['<g class="floor">', '<g class="floor-patterns">', '<path class="hatch"', '<path class="lines"', '<path class="walls"', '<g class="furniture">'].map((marker) => svg.indexOf(marker));
+    assert.ok(order.every((at) => at >= 0), `een laag ontbreekt: ${order.join(", ")}`);
+    assert.deepEqual([...order].sort((a, b) => a - b), order);
+  }
+  const layers = ['class="furniture"', 'class="cells"', 'class="room-names"'].map((marker) => html.lastIndexOf(marker));
+  assert.ok(layers.every((at) => at >= 0));
+  assert.deepEqual([...layers].sort((a, b) => a - b), layers);
+});
+
+test("UI-DIM: het dimmen is een laag in de cel zelf, dus boven een meubel dat over twee cellen staat", () => {
+  assert.match(cssRule(".cell.dimmed::before"), /inset:-1px;background-color:rgba\(/);
+  assert.doesNotMatch(cssRule(".cell"), /z-index/);
+});
+
+test("UI-BOARD: renderCells geeft precies de cellen van het bord: de tekening eromheen verandert niet met de speltoestand", () => {
+  const puzzle = golden("feest-6x6");
+  const placed = { ...initialPlayState(), placements: new Map<string, Cell>([["Femke", [1, 1]], ["Ruben", [4, 4]]]), crossed: new Set(["0,2"]) };
+  const [empty, played] = [renderBoard(puzzle), renderBoard(puzzle, placed, [2, 3])];
+  assert.notEqual(played, empty);
+  assert.equal(count(played, renderCells(puzzle, placed, [2, 3])), 1);
+  assert.equal(played.replace(renderCells(puzzle, placed, [2, 3]), ""), empty.replace(renderCells(puzzle), ""));
 });
 
 // R-OBJ-CAT uit spec §2.3: identifier, Nederlandse naam en soort, uitgeschreven uit de spec.
@@ -588,37 +638,61 @@ test("UI-ICON: de tabel in deze test heeft de 18 typen van R-OBJ-CAT", () => {
 });
 
 for (const [type, name, blocking] of SPEC_OBJECTS) {
-  test(`UI-ICON: een cel met een object van type ${type} toont zijn icoon en heet "${name}"`, () => {
-    const html = renderBoard(puzzleWithObject(type));
-    const cell = cellAt(html, 4, [1, 1]);
-    assert.deepEqual(iconsIn(cell), [type]);
+  test(`UI-ICON: een cel met een object van type ${type} toont zijn meubel en heet "${name}"`, () => {
+    const puzzle = puzzleWithObject(type);
+    const html = renderBoard(puzzle);
     assert.equal(
-      nameOf(cell),
+      nameOf(cellAt(html, 4, [1, 1])),
       blocking ? `Rij 2, kolom 2, Hal, ${name}, hier kan niemand staan` : `Rij 2, kolom 2, Hal, ${name}`,
     );
-    // Alleen die ene cel heeft een icoon.
-    assert.equal(count(html, "data-icon="), 1);
+    // Alleen in die ene cel staat een meubel, in elk van de twee beelden één.
+    assertFurniture(puzzle, html);
+    assert.equal(count(html, "data-furniture="), 2);
   });
 }
 
-test("UI-ICON: elk van de 18 objecttypen heeft een ander icoon", () => {
-  const drawings = SPEC_OBJECTS.map(([type]) => {
-    const svg = elements(cellAt(renderBoard(puzzleWithObject(type)), 4, [1, 1]).inner, "svg")[0];
-    assert.ok(svg, type);
-    assert.ok(/<(path|rect|circle|ellipse)\b/.test(svg.inner), `het icoon van ${type} tekent niets`);
-    return svg.inner;
+/** Elk van de 18 typen op een eigen cel van een bord van 6 × 6. */
+function puzzleWithEveryType(): Puzzle {
+  return { ...golden("feest-6x6"), objects: SPEC_OBJECTS.map(([type], index) => ({ type, cells: [[Math.floor(index / 6) * 2, index % 6]] })) };
+}
+
+test("UI-ICON: op een bord met alle 18 typen staat in elk van die cellen het juiste meubel en in een andere cel geen, en noemt elke cel de Nederlandse naam (R-OBJ-CAT)", () => {
+  const puzzle = puzzleWithEveryType();
+  const html = renderBoard(puzzle);
+  assertFurniture(puzzle, html);
+  SPEC_OBJECTS.forEach(([, name], index) => {
+    assert.equal(nameOf(cellAt(html, 6, [Math.floor(index / 6) * 2, index % 6])).split(", ")[3], name);
   });
-  assert.equal(new Set(drawings).size, 18);
+  for (const view of BOARD_VIEWS) {
+    // Geen twee dezelfde tekeningen; dat elke tekening ook iets anders laat zien, meet e2e/meubels-pixels.spec.ts.
+    assert.equal(new Set(pieces(html, view).map((piece) => JSON.stringify(piece.shapes))).size, 18);
+  }
 });
 
-test("UI-ICON: een icoon is versiering: de naam van het object staat in de toegankelijke naam van de cel", () => {
-  const html = renderBoard(golden("feest-6x6"));
-  // Zeven iconen, en de tekening van het bord in twee beelden.
-  const icons = elements(html, "svg");
-  assert.equal(icons.length, 9);
-  for (const icon of icons) {
-    assert.equal(icon.attrs["aria-hidden"], "true");
+test("UI-ICON: een meubel is versiering: de naam van het object staat in de toegankelijke naam van de cel (UI-A11Y)", () => {
+  // Alleen de tekening van het bord, in twee beelden: een cel zonder kruis heeft geen eigen tekening.
+  const drawings = elements(renderBoard(golden("feest-6x6")), "svg");
+  assert.equal(drawings.length, 2);
+  for (const drawing of drawings) {
+    assert.equal(drawing.attrs["aria-hidden"], "true");
+    assert.doesNotMatch(drawing.inner, /<title|<desc|<text|aria-label|role=|tabindex/);
   }
+});
+
+test("UI-FONTS: een meubel haalt niets van buiten op en voert niets uit (ALG)", () => {
+  for (const view of BOARD_VIEWS) {
+    assert.doesNotMatch(furnitureLayer(renderBoard(puzzleWithEveryType()), view), /href|url\(|<script|<image|<use|<style|\son\w+=/i);
+  }
+});
+
+test("ALG: de HTML van een bord met alle 18 typen en zes fiches is hoogstens 200 kB, de tekening in beide beelden meegeteld", () => {
+  const puzzle = puzzleWithEveryType();
+  const free: Cell[] = [[1, 0], [1, 1], [3, 2], [3, 3], [5, 4], [5, 5]];
+  const state = { ...initialPlayState(), placements: new Map(puzzle.persons.map((person, index) => [person.name, free[index] as Cell])) };
+  const html = renderBoard(puzzle, state);
+  assert.equal(withClass(html, "chip").length, 6);
+  const bytes = Buffer.byteLength(html);
+  assert.ok(bytes <= 200_000, `${bytes} bytes`);
 });
 
 // ---------------------------------------------------------------------------
@@ -943,8 +1017,8 @@ function assertBoardMatchesSpec(puzzle: Puzzle): void {
     assert.equal(button.classes.includes("blocked"), spec?.blocking === true, `UI-BLOCK: arcering van ${at}`);
     for (const view of drawn) assert.equal(view.hatchLines([r, c]) > 0, spec?.blocking === true, `UI-BLOCK: getekende arcering van ${at}`);
 
-    // UI-ICON: een icoon van het eigen type op elke cel met een object, anders geen.
-    assert.deepEqual(iconsIn(button), type === undefined ? [] : [type], `UI-ICON: iconen van ${at}`);
+    // UI-ICON: een meubel van het eigen type op elke cel met een object, anders geen.
+    for (const view of drawn) assert.deepEqual(view.furniture([r, c]), type === undefined ? [] : [type], `UI-ICON: meubel op ${at}`);
 
     // UI-ROOM: kleur i mod 8 op de plaats van de kamer in rooms.
     for (const view of drawn) assert.deepEqual(view.floors([r, c]), [`room-color-${roomIndex(r, c) % 8}`], `UI-ROOM: kleur van ${at}`);
@@ -996,7 +1070,7 @@ function assertBoardMatchesSpec(puzzle: Puzzle): void {
 }
 
 for (const [name, puzzle] of BOARDS) {
-  test(`UI-BOARD: ${name}: elke cel, naam, kleur, muur, icoon, arcering en nummer klopt met de puzzel (orakel uit de spec)`, () => {
+  test(`UI-BOARD: ${name}: elke cel, naam, kleur, muur, meubel, arcering en nummer klopt met de puzzel (orakel uit de spec)`, () => {
     assertBoardMatchesSpec(puzzle);
   });
 }
@@ -1068,27 +1142,17 @@ test("UI-ROOM: negen kamers in een andere volgorde dan hun eerste cel: kleur vol
   assert.deepEqual(colors[1], ["room-color-7"], "kamer 7");
 });
 
-test("UI-ICON: een tweecellig object toont op beide cellen hetzelfde icoon en zijn naam, en de lijn ertussen is dun (R-OBJ-3)", () => {
+test("UI-ICON: een object van twee cellen toont in beide cellen een meubel van zijn type en noemt zijn naam, en is geen muur (R-OBJ-3, UI-WALL)", () => {
   for (const [type, name, blocking] of SPEC_OBJECTS) {
     const puzzle = everyTypeAsTwoCellObject(type);
     const html = renderBoard(puzzle);
-    const first = cellAt(html, 4, [2, 0]);
-    const second = cellAt(html, 4, [2, 1]);
-    for (const button of [first, second]) {
-      assert.deepEqual(iconsIn(button), [type], type);
+    assertFurniture(puzzle, html);
+    for (const button of [cellAt(html, 4, [2, 0]), cellAt(html, 4, [2, 1])]) {
       assert.ok(nameOf(button).includes(`, ${name}`), nameOf(button));
       assert.equal(nameOf(button).endsWith(", hier kan niemand staan"), blocking, nameOf(button));
     }
-    assert.equal(elements(first.inner, "svg")[0]?.inner, elements(second.inner, "svg")[0]?.inner, type);
     assert.equal(thickBetween(puzzle, [2, 0], [2, 1]), false, type);
   }
-});
-
-test("UI-ICON: het icoon van een type is op elke plek op het bord hetzelfde", () => {
-  const drawing = (cell: Cell): string | undefined =>
-    elements(cellAt(renderBoard(puzzleWithObject("fireplace", [cell])), 4, cell).inner, "svg")[0]?.inner;
-  assert.ok(drawing([0, 0]));
-  for (const cell of [[0, 3], [1, 1], [3, 0], [3, 3]] as Cell[]) assert.equal(drawing(cell), drawing([0, 0]), cell.join());
 });
 
 test("UI-BLOCK: de legenda staat er ook bij een bord zonder enig object, en bevat geen knop", () => {
@@ -1096,7 +1160,7 @@ test("UI-BLOCK: de legenda staat er ook bij een bord zonder enig object, en beva
   const legend = withClass(html, "legend");
   assert.equal(legend.length, 1);
   assert.equal(count(legend[0]?.inner ?? "", "<button"), 0);
-  assert.equal(count(html, "data-icon="), 0);
+  assert.equal(count(html, "data-furniture="), 0);
 });
 
 test("UI-BOARD: er staat geen persoon op het bord: geen naam of fiche van een persoon in de HTML", () => {

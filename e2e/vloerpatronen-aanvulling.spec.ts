@@ -40,7 +40,7 @@ async function showColumns(page: Page, name: string): Promise<void> {
     objects: [],
   };
   await page.setContent(
-    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}.icon{visibility:hidden}</style></head><body>${renderBoard(puzzle)}</body></html>`,
+    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}.furniture{visibility:hidden}</style></head><body>${renderBoard(puzzle)}</body></html>`,
   );
 }
 

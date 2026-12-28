@@ -12,7 +12,7 @@ import { GOLDEN_NAMES, golden, openTestPuzzle, testSeedUrl } from "./testpuzzels
 /*
  * Het schuine bord (story #172; spec UI-VIEW, besluit V88): de speler klikt wat hij ziet, elke cel is
  * groot genoeg, en focusrand, kamernaam en kruis volgen de schuine cel. Deze tests meten het
- * klikvlak, de tekening en de pixels in de browser (bord.ts). Kleuren, muren, nummers en iconen staan
+ * klikvlak, de tekening en de pixels in de browser (bord.ts). Kleuren, muren, nummers en meubels staan
  * in plattegrond.spec.ts; het rekenmodel zelf heeft src/ui/board-projection*.test.ts.
  */
 
@@ -388,7 +388,7 @@ for (const name of GOLDEN_NAMES) {
 /** De helderheid van een kleur, van 0 tot 255: zo ziet de cel eruit in grijstinten. */
 const luminance = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-test("UI-CROSS: het kruis op [1, 1] van landhuis-6x6 ligt binnen de schuine cel en over het icoon van de bank, ook in grijstinten (UI-A11Y)", async ({ page }) => {
+test("UI-CROSS: het kruis op [1, 1] van landhuis-6x6 ligt binnen de schuine cel en over de bank, ook in grijstinten (UI-A11Y)", async ({ page }) => {
   await openTestPuzzle(page, "landhuis-6x6");
   const sofa = await drawnCell(page, [1, 1]);
   const before = await screenPixels(page);
@@ -423,7 +423,7 @@ test("UI-CROSS: het kruis op [1, 1] van landhuis-6x6 ligt binnen de schuine cel 
 test("UI-DIM: met Henk op [0, 5] is de tafel op [0, 4] van landhuis-6x6 gedimd en gearceerd, allebei ook in grijstinten te zien (UI-BLOCK, UI-A11Y)", async ({ page }) => {
   await openTestPuzzle(page, "landhuis-6x6");
   const table = await drawnCell(page, [0, 4]);
-  /** De helderheid op een raster in de bovenste helft van de cel: daar staat het icoon niet. */
+  /** De helderheid op een raster in de bovenste helft van de cel: daar staat de tafel niet. */
   const grid = async (): Promise<number[]> => {
     await showBoard(page);
     const pixels = await screenPixels(page);
@@ -471,17 +471,18 @@ for (const at of [[0, 0], [0, 5], [5, 0], [5, 5], [2, 2]] as Array<[number, numb
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`UI-A11Y: met een contrastthema (${colorScheme}) houdt het bord zijn eigen kleuren: de focusrand is blauw, en iconen en letters zijn donker op licht`, async ({ page }) => {
+  test(`UI-A11Y: met een contrastthema (${colorScheme}) houdt het bord zijn eigen kleuren: de focusrand is blauw, de letters zijn donker op licht en de meubels houden hun kleur`, async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active", colorScheme });
     await openTestPuzzle(page, "feest-6x6");
     await cell(page, 0, 1).focus();
     await page.keyboard.press("ArrowRight");
     expect(await hasFocusRing(page, [0, 2])).toBe(true);
     const colors = await page.locator(".board").evaluate((board) => ({
-      ...Object.fromEntries([".icon", ".axis span", ".room-name"].map((selector) => [selector, getComputedStyle(board.querySelector(selector) as Element).color])),
+      ...Object.fromEntries([".axis span", ".room-name"].map((selector) => [selector, getComputedStyle(board.querySelector(selector) as Element).color])),
+      cushion: getComputedStyle(board.querySelector('[data-furniture="stool"] path[fill="#b04a3c"]') as Element).fill,
       label: getComputedStyle(board.querySelector(".room-name") as Element).backgroundColor,
     }));
-    expect(colors).toEqual({ ".icon": "rgb(43, 38, 34)", ".axis span": "rgb(43, 38, 34)", ".room-name": "rgb(43, 38, 34)", label: "rgb(252, 248, 239)" });
+    expect(colors).toEqual({ cushion: "rgb(176, 74, 60)", ".axis span": "rgb(43, 38, 34)", ".room-name": "rgb(43, 38, 34)", label: "rgb(252, 248, 239)" });
   });
 }
 

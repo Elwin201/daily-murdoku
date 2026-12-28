@@ -50,9 +50,9 @@ async function showStates(page: Page, name: string, colors: readonly number[]): 
     placements: new Map<string, Cell>([[base.persons[0]?.name ?? "", [ROW.dimmed, 5]], [base.persons[1]?.name ?? "", [ROW.dimmedAndHatched, 5]]]),
     crossed: new Set(columns.map((col) => `${ROW.crossed},${col}`)),
   };
-  // Zonder iconen: het gaat om de vloer, de arcering, het dimmen en het kruis.
+  // Zonder meubels: het gaat om de vloer, de arcering, het dimmen en het kruis.
   await page.setContent(
-    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}.icon{visibility:hidden}</style></head><body>${renderBoard(puzzle, state)}</body></html>`,
+    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}.furniture{visibility:hidden}</style></head><body>${renderBoard(puzzle, state)}</body></html>`,
   );
 }
 

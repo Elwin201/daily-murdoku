@@ -1,4 +1,3 @@
-import type { ObjectType } from "../src/model/catalog.js";
 import type { Puzzle } from "../src/model/puzzle.js";
 import { BOARD_CSS } from "../src/ui/board-css.js";
 import { PATTERN_PALETTE, ROOM_PALETTE } from "../src/ui/board-drawing.js";
@@ -17,9 +16,9 @@ import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
  *
  * De tests over een golden fixture openen de pagina van die testpuzzel op de geteste site
  * (`openTestPuzzle`): in CI en lokaal de preview-build uit public/, lokaal geserveerd
- * (besluit V82). Twee tests meten een bord dat geen testpuzzel is (achttien kamers van één
- * cel, en alle 18 objecttypen op één bord). Die zetten de HTML van `renderBoard` zelf in een
- * lege pagina (`show`) en doen geen verzoek naar de site.
+ * (besluit V82). Eén test meet een bord dat geen testpuzzel is (achttien kamers van één cel). Die
+ * zet de HTML van `renderBoard` zelf in een lege pagina (`show`) en doet geen verzoek naar de
+ * site. De meubels (UI-ICON) staan in meubels-op-bord.spec.ts.
  */
 
 /** Zet een bord dat geen testpuzzel is in een lege pagina, met de stijl van de plattegrond. */
@@ -245,7 +244,7 @@ for (const [name, open] of ROOM_BOARDS) {
       const roomIndex = puzzle.rooms.findIndex((room) => room.id === flat[index]);
       const [color, tone] = [ROOM_PALETTE, PATTERN_PALETTE].map((palette) => hexToRgb(palette[roomIndex % 8] ?? "")) as [Rgb, Rgb];
       // Langs de onderkant van de cel, waar geen kamernaam staat, is de vloer op de meeste punten te
-      // zien, naast de arcering en het icoon: de kleur van de kamer, of de toon van haar patroon erop.
+      // zien, naast de arcering en het meubel: de kleur van de kamer, of de toon van haar patroon erop.
       const floor = [0.79, 0.86, 0.93].flatMap((down) => [0.12, 0.16, 0.2, 0.24, 0.46, 0.5, 0.54, 0.76, 0.8, 0.84, 0.88].map((along) => pixels(pointIn(cell, along, down))));
       const seen = (wanted: Rgb): number => floor.filter((pixel) => colorDistance(pixel, wanted) <= 2).length;
       expect(seen(color), cell.name).toBeGreaterThanOrEqual(3);
@@ -311,8 +310,9 @@ for (const name of GOLDEN_NAMES) {
     const puzzle = await openTestPuzzle(page, name);
     const n = puzzle.size;
     const cells = await drawnCells(page);
-    // Zonder iconen: die mogen de lijn onder een cel raken, en ze zijn net zo donker als een muur.
-    await page.addStyleTag({ content: ".icon{visibility:hidden}" });
+    // Zonder meubels: die mogen de dunne lijn tussen hun cellen bedekken, en hun lijnen zijn net zo donker als een
+    // muur. Dat een meubel geen muur bedekt, meet meubels-op-bord.spec.ts.
+    await page.addStyleTag({ content: ".furniture{visibility:hidden}" });
     const pixels = await screenPixels(page);
     const room = (row: number, col: number): string | undefined => puzzle.roomGrid[row]?.[col];
     const at = (row: number, col: number): DrawnCell => cells[row * n + col] as DrawnCell;
@@ -340,6 +340,8 @@ for (const name of GOLDEN_NAMES) {
 
 test("UI-WALL: tussen [1, 3] en [1, 4] in feest-6x6, de twee cellen van de tafel, staat een dunne lijn: te zien, maar geen muur", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
+  // Het blad van de tafel mag de lijn deels bedekken (UI-ICON): zonder de meubels is te zien dat hij er ligt.
+  await page.addStyleTag({ content: ".furniture{visibility:hidden}" });
   const cells = await drawnCells(page);
   const pixels = await screenPixels(page);
   const [table, free] = [cells[1 * 6 + 4], cells[0 * 6 + 4]];
@@ -381,66 +383,4 @@ test("UI-BLOCK: in feest-6x6 zijn precies de cellen met een blokkerend object ge
   expect(swatch.color).toBe(`rgb(${INK.join(", ")})`);
   expect(swatch.height).toBeGreaterThanOrEqual(5);
   expect(swatch.width).toBeGreaterThan(swatch.height);
-});
-
-// De 18 typen van R-OBJ-CAT (spec §2.3), elk op een eigen cel van een bord van 6 × 6.
-const ALL_TYPES: ObjectType[] = [
-  "chair", "armchair", "sofa", "stool", "bed", "rug", "puddle",
-  "table", "plant", "cactus", "cabinet", "bookshelf", "tv", "piano", "fireplace", "statue", "barrel", "desk",
-];
-
-test("UI-ICON: elk van de 18 objecttypen toont in zijn cel een zichtbaar icoon dat binnen de cel past, en een cel zonder object geen", async ({ page }) => {
-  const puzzle: Puzzle = {
-    ...golden("feest-6x6"),
-    objects: ALL_TYPES.map((type, index) => ({ type, cells: [[Math.floor(index / 6), index % 6]] })),
-  };
-  await show(page, puzzle);
-  const cells = await drawnCells(page);
-  const icons = await page.locator(".board button").evaluateAll((buttons) =>
-    buttons.map((button) => {
-      const rect = button.querySelector("svg")?.getBoundingClientRect();
-      return rect === undefined ? null : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
-    }),
-  );
-  cells.forEach((cell, index) => {
-    if (index >= ALL_TYPES.length) {
-      expect(icons[index], cell.name).toBeNull();
-      return;
-    }
-    const icon = icons[index];
-    if (icon === null || icon === undefined) throw new Error(`geen icoon in ${cell.name}`);
-    expect(icon.right - icon.left, cell.name).toBeGreaterThan(16);
-    expect(icon.bottom - icon.top, cell.name).toBeGreaterThan(16);
-    const [tl, tr, br, bl] = cell.quad;
-    expect(icon.left, cell.name).toBeGreaterThanOrEqual(Math.max(tl.x, bl.x));
-    expect(icon.top, cell.name).toBeGreaterThanOrEqual(tl.y);
-    expect(icon.right, cell.name).toBeLessThanOrEqual(Math.min(tr.x, br.x));
-    expect(icon.bottom, cell.name).toBeLessThanOrEqual(bl.y);
-  });
-
-  // Elk icoon tekent ook echt iets: de tekening heeft een oppervlak en een zichtbare lijn.
-  const drawings = await page.locator(".board button svg").evaluateAll((icons) =>
-    icons.map((icon) => {
-      const box = (icon as SVGSVGElement).getBBox();
-      const style = getComputedStyle(icon);
-      return { type: icon.getAttribute("data-icon"), width: box.width, height: box.height, stroke: style.stroke, fill: style.fill };
-    }),
-  );
-  expect(drawings.map((drawing) => drawing.type)).toEqual(ALL_TYPES);
-  for (const drawing of drawings) {
-    expect(drawing.width, String(drawing.type)).toBeGreaterThan(8);
-    expect(drawing.height, String(drawing.type)).toBeGreaterThan(8);
-    expect(drawing.stroke, String(drawing.type)).toMatch(/^rgb\(/);
-    expect(drawing.fill, String(drawing.type)).toBe("none");
-  }
-});
-
-test("UI-ICON: in feest-6x6 tonen beide cellen van de tafel het icoon van de tafel", async ({ page }) => {
-  await openTestPuzzle(page, "feest-6x6");
-  for (const name of ["Rij 2, kolom 4, Keuken, tafel, hier kan niemand staan", "Rij 2, kolom 5, Keuken, tafel, hier kan niemand staan"]) {
-    const icon = page.getByRole("button", { name, exact: true }).locator("svg");
-    await expect(icon).toHaveCount(1);
-    await expect(icon).toBeVisible();
-    await expect(icon).toHaveAttribute("data-icon", "table");
-  }
 });

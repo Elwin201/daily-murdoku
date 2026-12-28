@@ -51,8 +51,8 @@ export async function clickBoundaries(page: Page, size: number, roomOf: RoomOf):
       };
       const frame = document.querySelector(".board")?.getBoundingClientRect();
       if (frame === undefined) throw new Error("geen bord");
-      // Wat boven de vloer of op de rand kan liggen en de pixels bij een lijn kan storen: kamernamen, meubels, pionnen, kruisen en nummers.
-      const covers = [...document.querySelectorAll(".room-name, .icon, .chip, .cross, .axis span")].map((element) => element.getBoundingClientRect());
+      // Wat boven de vloer of op de rand kan liggen en de pixels bij een lijn kan storen: kamernamen, pionnen, kruisen en nummers.
+      const covers = [...document.querySelectorAll(".room-name, .chip, .cross, .axis span")].map((element) => element.getBoundingClientRect());
       const blocked = (id: string): boolean => {
         const [row, col] = id.split(",");
         return document.querySelector(`.cell.blocked[data-row="${row}"][data-col="${col}"]`) !== null;
@@ -83,7 +83,7 @@ export async function clickBoundaries(page: Page, size: number, roomOf: RoomOf):
       };
       const underCover = (x: number, y: number): boolean => covers.some((box) => x > box.left - 8 && x < box.right + 8 && y > box.top - 8 && y < box.bottom + 8);
       const note = (axis: "x" | "y", a: string, b: string, flip: number, at: number, thick: boolean): void => {
-        const skip = blocked(a) || blocked(b) ? "arcering" : underCover(axis === "x" ? flip : at, axis === "x" ? at : flip) ? "kamernaam, meubel, pion, kruis of nummer" : null;
+        const skip = blocked(a) || blocked(b) ? "arcering" : underCover(axis === "x" ? flip : at, axis === "x" ? at : flip) ? "kamernaam, pion, kruis of nummer" : null;
         samples.push({ axis, between: [a, b], flip, at, thick, skip });
       };
 
@@ -146,11 +146,12 @@ const INK_LUMINANCE = luminance([0x2b, 0x26, 0x22]);
 
 /**
  * Leest van elk meetpunt het midden en de breedte van de strook in de pixels van het scherm. Het vloerpatroon is
- * dan even weg: de meting vergelijkt met een vloer van één kleur, en een tegel of stip naast de lijn
- * verschuift het midden. Dat de lijn ook op elk patroon te zien is, meet vloerpatronen.spec.ts.
+ * dan even weg, en de meubels ook: de meting vergelijkt met een vloer van één kleur, en een tegel, stip of
+ * tafelblad naast de lijn verschuift het midden. Dat de lijn ook op elk patroon te zien is, meet
+ * vloerpatronen.spec.ts, en dat een meubel geen muur bedekt meubels-op-bord.spec.ts.
  */
 export async function readLines(page: Page, samples: readonly LineSample[], reach = 6): Promise<LineReading[]> {
-  const plain = await page.addStyleTag({ content: ".floor-patterns{visibility:hidden}" });
+  const plain = await page.addStyleTag({ content: ".floor-patterns,.furniture{visibility:hidden}" });
   const pixels = await screenPixels(page);
   await plain.evaluate((style) => (style as Element).remove());
   return samples

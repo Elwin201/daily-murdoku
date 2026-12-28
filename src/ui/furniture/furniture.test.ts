@@ -254,3 +254,40 @@ test("ALG: drawFurniture is zuiver: dezelfde invoer geeft dezelfde tekening, en 
   }
   assert.deepEqual(cells, copy);
 });
+
+/** Hoeveel van een cel achterin vrij blijft onder een kamernaam op twee regels: ongeveer de helft. */
+const HALF = 0.5;
+/** De halve dikte van een muur, in cellen. */
+const INSET = 0.05;
+
+test("UI-ICON, UI-ROOM: op alleen een cel met een kamernaam op twee regels is elk van de 18 typen zo klein dat het in de voorste helft past, van de muren af en met dezelfde vormen", () => {
+  for (const type of Object.keys(OBJECT_CATALOG)) {
+    for (const board of BOARDS) {
+      for (const cell of [[0, 0], [0, 5], [3, 2], [5, 5]] as Cell[]) {
+        const [piece] = drawFurniture(board, type, [cell], [cell]);
+        const [usual] = drawFurniture(board, type, [cell]);
+        assert.ok(piece !== undefined && usual !== undefined);
+        const [row, col] = cell;
+        const front = [board.project(col + INSET, row + HALF), board.project(col + 1 - INSET, row + HALF), board.project(col + 1 - INSET, row + 1 - INSET), board.project(col + INSET, row + 1 - INSET)] as const;
+        assert.ok(overshoot(shapesOf(piece), front) <= 0.1, `${type} op [${cell}]: ${overshoot(shapesOf(piece), front)} pixels`);
+        assert.equal(shapesOf(piece).length, shapesOf(usual).length, type);
+        // Nog goed te zien: minstens een kwart cel hoog.
+        const { y } = extent(shapesOf(piece));
+        assert.ok(y.max - y.min > (board.cells[row]![col]![3].y - board.cells[row]![col]![0].y) * 0.25, `${type}: ${y.max - y.min}`);
+      }
+    }
+  }
+});
+
+test("UI-ICON: een andere cel met zo'n naam, of een meubel dat ook op een andere cel staat, verandert het meubel niet (UI-ROOM)", () => {
+  const board = BOARDS[0]!;
+  assert.deepEqual(drawFurniture(board, "plant", [[2, 2]], [[2, 3], [1, 2]]), drawFurniture(board, "plant", [[2, 2]]));
+  for (const type of ["table", "desk", "bed", "rug"]) {
+    assert.deepEqual(drawFurniture(board, type, [[2, 2], [3, 2]], [[2, 2]]), drawFurniture(board, type, [[2, 2], [3, 2]]), type);
+  }
+  // Een meubel per cel: alleen dat in de cel met de naam is kleiner.
+  const [first, second] = drawFurniture(board, "plant", [[2, 2], [3, 2]], [[2, 2]]);
+  const [usualFirst, usualSecond] = drawFurniture(board, "plant", [[2, 2], [3, 2]]);
+  assert.notDeepEqual(first, usualFirst);
+  assert.deepEqual(second, usualSecond);
+});

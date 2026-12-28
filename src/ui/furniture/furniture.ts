@@ -32,6 +32,9 @@ export interface FurniturePiece {
   readonly svg: string;
 }
 
+/** Hoeveel er van een cel achterin vrij blijft onder een kamernaam op twee regels, in cellen. */
+const UNDER_NAME = 0.54;
+
 const FURNITURE: Partial<Record<ObjectType, Furniture>> = { ...OCCUPIABLE_FURNITURE, ...BLOCKING_FURNITURE };
 
 /**
@@ -39,10 +42,14 @@ const FURNITURE: Partial<Record<ObjectType, Furniture>> = { ...OCCUPIABLE_FURNIT
  * doorlopend meubel als het type dat over deze cellen kent. Ze staan in leesvolgorde, wat ook
  * de volgorde van `cells` is.
  *
+ * In de cellen `lowered` moet de achterste helft vrij blijven, want daar staat een kamernaam op twee
+ * regels (UI-ROOM). Een meubel op alleen zo'n cel is daarom kleiner: het past helemaal onder de naam. Een
+ * meubel dat ook op een andere cel staat, blijft zoals het is: daar is het te zien.
+ *
  * Gooit een `RangeError` bij een type dat niet in de catalogus staat (R-OBJ-CAT) en bij een type
  * waarvoor nog geen tekening is.
  */
-export function drawFurniture(board: BoardProjection, type: string, cells: readonly Cell[]): FurniturePiece[] {
+export function drawFurniture(board: BoardProjection, type: string, cells: readonly Cell[], lowered: readonly Cell[] = []): FurniturePiece[] {
   if (!isObjectType(type)) {
     throw new RangeError(`er is geen meubel voor het onbekende type ${JSON.stringify(type)} (R-OBJ-CAT)`);
   }
@@ -55,7 +62,8 @@ export function drawFurniture(board: BoardProjection, type: string, cells: reado
     const rows = on.map(([row]) => row);
     const cols = on.map(([, col]) => col);
     const [row, col] = [Math.min(...rows), Math.min(...cols)];
-    const floor = { row, col, width: Math.max(...cols) - col + 1, depth: Math.max(...rows) - row + 1, cells: on.map(([r, c]) => [c - col, r - row] as const) };
+    const free = on.length === 1 && lowered.some(([r, c]) => r === row && c === col) ? UNDER_NAME : undefined;
+    const floor = { free, row, col, width: Math.max(...cols) - col + 1, depth: Math.max(...rows) - row + 1, cells: on.map(([r, c]) => [c - col, r - row] as const) };
     return {
       cells: on,
       svg: `<g data-furniture="${type}" fill="none" stroke-linejoin="round" stroke-linecap="round">${drawOnFloor(board, floor, furniture.draw)}</g>`,
