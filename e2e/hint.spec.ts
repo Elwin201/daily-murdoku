@@ -189,9 +189,10 @@ for (const [name, step] of [
 }
 
 /*
- * UI-HINT, "Rekentijd": de eerste klik op een leeg bord is de traagste, want dan bereidt de pagina
- * de hint ook voor. De klik en de melding zijn één taak van de browser: wat de pagina daaraan rekent,
- * is de hele wachttijd van de speler. Alleen de klik is vertraagd, niet het laden van de pagina.
+ * UI-HINT, "Rekentijd": de klik en de melding zijn één taak van de browser: wat de pagina daaraan
+ * rekent, is de hele wachttijd van de speler. Alleen de klik is vertraagd, niet het openen van de
+ * pagina. Daar hoort ook de voorbereiding bij, die ze doet zodra ze niets te doen heeft
+ * (play-session.ts); die is klaar als een latere `requestIdleCallback` aan de beurt is.
  *
  * `ThreadTime` is de processortijd van de pagina, met de vertraging erin. Op een vrije processor is
  * dat gelijk aan de wachttijd. Anders dan de wachttijd telt ze niet mee dat andere tests op dezelfde
@@ -199,6 +200,7 @@ for (const [name, step] of [
  */
 async function firstHintMs(page: Page, url: string): Promise<number> {
   await page.goto(url);
+  await page.evaluate(() => new Promise((resolve) => window.requestIdleCallback(resolve)));
   const session = await page.context().newCDPSession(page);
   const threadMs = async (): Promise<number> => {
     const { metrics } = await session.send("Performance.getMetrics");
