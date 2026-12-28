@@ -1,44 +1,14 @@
 import { inflateSync } from "node:zlib";
-import { colorDistance, type DrawnCell, type Point, type Rgb } from "./bord.js";
+import { changed, colorDistance, depth, type DrawnCell, type Pixels, type Point, type Rgb } from "./bord.js";
 import type { Page } from "./fixtures.js";
 
 /*
  * Hulpfuncties voor de pixelmetingen van de meubels op het bord (story #178): wat de tests in
- * meubels-op-bord.spec.ts en meubels-op-bord-aanvulling.spec.ts delen.
+ * meubels-op-bord-vormen.spec.ts en meubels-op-bord-spelen.spec.ts delen, naast bord.ts.
  */
-
-export type Pixels = (point: Point) => Rgb;
-
-/** Een verschil dat Chromium zelf maakt als hij hetzelfde bord opnieuw tekent: gemeten hoogstens 4 van de 255. */
-export const NOISE = 8;
 
 /** Hoe donker een pixel is, van 0 tot 255. */
 export const gray = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-
-/** Hoe ver het punt binnen de cel ligt, in CSS-pixels; negatief is erbuiten. */
-export function depth({ quad }: DrawnCell, { x, y }: Point): number {
-  return Math.min(
-    ...quad.map((a, index) => {
-      const b = quad[(index + 1) % 4] ?? a;
-      return ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
-    }),
-  );
-}
-
-/** Elke pixel van het venster rond het bord. */
-export async function boardPoints(page: Page): Promise<Point[]> {
-  const box = await page.locator(".board").boundingBox();
-  if (box === null) throw new Error("geen bord");
-  const width = page.viewportSize()?.width ?? 0;
-  const points: Point[] = [];
-  for (let y = Math.max(0, Math.floor(box.y)); y < box.y + box.height; y++) {
-    for (let x = Math.max(0, Math.floor(box.x)); x < Math.min(box.x + box.width, width); x++) points.push({ x: x + 0.5, y: y + 0.5 });
-  }
-  return points;
-}
-
-/** De punten waar twee schermafbeeldingen verschillen. */
-export const changed = (points: readonly Point[], a: Pixels, b: Pixels): Point[] => points.filter((point) => colorDistance(a(point), b(point)) > NOISE);
 
 /**
  * De punten waar twee schermafbeeldingen echt verschillen. Chromium rastert een dunne lijn van het vloerpatroon soms
@@ -56,14 +26,6 @@ export function pixelsOf(points: readonly Point[], drawn: DrawnCell): Point[] {
   const [left, right] = [Math.min(...drawn.quad.map(({ x }) => x)), Math.max(...drawn.quad.map(({ x }) => x))];
   const [top, bottom] = [Math.min(...drawn.quad.map(({ y }) => y)), Math.max(...drawn.quad.map(({ y }) => y))];
   return points.filter((point) => point.x > left && point.x < right && point.y > top && point.y < bottom && depth(drawn, point) > 4);
-}
-
-/** Verbergt wat `selector` kiest, voert `measure` uit en laat het weer zien. */
-export async function without<T>(page: Page, selector: string, measure: () => Promise<T>): Promise<T> {
-  const style = await page.addStyleTag({ content: `${selector}{visibility:hidden}` });
-  const result = await measure();
-  await style.evaluate((element) => (element as Element).remove());
-  return result;
 }
 
 /** Haalt de focus en de muis weg: de focusrand of een aanwijzer hoort niet bij wat het bord toont. */

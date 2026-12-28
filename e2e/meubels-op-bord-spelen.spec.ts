@@ -3,9 +3,9 @@ import { isOccupiable, type ObjectType } from "../src/model/catalog.js";
 import { projectBoard } from "../src/ui/board-projection.js";
 import { drawFurniture } from "../src/ui/furniture/furniture.js";
 import { longNameCells } from "../src/ui/room-name.js";
-import { colorDistance, drawnCells, hasFocusRing, showBoard, type DrawnCell, type Point } from "./bord.js";
+import { boardPoints, changed, colorDistance, depth, drawnCells, hasFocusRing, showBoard, without, type DrawnCell, type Pixels, type Point } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
-import { boardPoints, boardShot, changed, depth, differing, gray, pixelsOf, settle, without, type Pixels } from "./meubels-meten.js";
+import { boardShot, differing, gray, pixelsOf, settle } from "./meubels-meten.js";
 import { openTestPuzzle } from "./testpuzzels.js";
 
 /*

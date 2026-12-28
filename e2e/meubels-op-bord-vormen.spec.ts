@@ -5,10 +5,10 @@ import { CHIP_CSS } from "../src/ui/chip-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { OBJECT_NAMES } from "../src/ui/object-names.js";
 import { initialPlayState, type PlayState } from "../src/ui/play-state.js";
-import { colorDistance, drawnCells, hasFocusRing, hexToRgb, showBoard, type DrawnCell } from "./bord.js";
+import { boardPoints, changed, colorDistance, drawnCells, hasFocusRing, hexToRgb, showBoard, without, type DrawnCell, type Pixels } from "./bord.js";
 import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
-import { boardPoints, boardShot, changed, differing, gray, pixelsOf, settle, without, type Pixels } from "./meubels-meten.js";
+import { boardShot, differing, gray, pixelsOf, settle } from "./meubels-meten.js";
 import { golden } from "./testpuzzels.js";
 
 /*
