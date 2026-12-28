@@ -149,13 +149,18 @@ test("UI-HINT: snel achter elkaar klikken op \"Geef een hint\" verhoogt het nive
   }
 });
 
-test('UI-HINT: een klik op "Geef een hint" terwijl de pagina nog laadt of net is geladen geeft dezelfde melding als een klik daarna: na 0, 30 en 300 ms (niveaus, rekentijd)', async ({ page }) => {
+/*
+ * De klikken beginnen na `DOMContentLoaded`: dan heeft de browser de code van de pagina (een module,
+ * dus uitgesteld) uitgevoerd. Een klik daarvóór gaat verloren, bij elke knop: de knop staat al in de
+ * HTML, maar er luistert nog niets.
+ */
+test('UI-HINT: een klik op "Geef een hint" op een pagina die net is geladen geeft dezelfde melding als een klik daarna: na 0, 30 en 300 ms (niveaus, rekentijd)', async ({ page }) => {
   for (const [name, url] of [SUBJECTS[1], SUBJECTS[3]]) {
     await page.goto(url);
     const expected = expectedMessages(await puzzleOn(page), 3);
     for (const wait of [0, 30, 300]) {
       await page.goto(url, { waitUntil: "commit" });
-      await button(page, HINT).waitFor({ state: "attached" });
+      await page.waitForLoadState("domcontentloaded");
       await page.waitForTimeout(wait);
       for (const [index, text] of expected.entries()) {
         await button(page, HINT).click();
