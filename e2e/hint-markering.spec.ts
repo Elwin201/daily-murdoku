@@ -201,8 +201,9 @@ test.describe("met twee beeldpunten per pixel", () => {
           const ink: Point[] = [];
           for (let y = Math.floor(top * 2) / 2 + 0.25; y < bottom; y += 0.5) for (let x = Math.floor(left * 2) / 2 + 0.25; x < right; x += 0.5) if (colorDistance(before({ x, y }), bare({ x, y })) > 40) ink.push({ x, y });
           expect(ink.length, `letters van ${name}, ${where}`).toBeGreaterThan(50);
-          // Op de rand van een letter rondt Chromium de kleur af: gemeten hoogstens 14 van de 255.
-          expect(ink.filter((point) => colorDistance(pixels(point), before(point)) > 20), `letters van ${name}, ${where}`).toEqual([]);
+          // Op de rand van een letter rondt Chromium de kleur af, per systeem anders: gemeten hoogstens 27 van de 255.
+          const touched = ink.filter((point) => colorDistance(pixels(point), before(point)) > 40);
+          expect(touched.map((point) => `(${point.x - left}, ${point.y - top}): ${before(point)} werd ${pixels(point)}`), `letters van ${name}, ${where}`).toEqual([]);
         }
       }
     }
