@@ -3,7 +3,7 @@ import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { cellCoordinate, cellKey } from "./board.js";
 import { checkPlacement } from "./check-placement.js";
-import { hintText, isHint } from "./hint.js";
+import { hintLevels, hintText, isHint } from "./hint.js";
 import type { BoardItem, HintSource } from "./hint-choice.js";
 import { afterBoardChange, nextHint, NO_HINTS, type HintSeries } from "./hint-series.js";
 
@@ -265,6 +265,24 @@ export function askHint(puzzle: Puzzle, state: PlayState, source: HintSource): P
   if (state.solved) return state;
   const hints = nextHint(state.hints, state, source);
   return { ...state, message: hintText(puzzle, hints.shown.hint, hints.shown.level), announcement: null, hints };
+}
+
+/** UI-MARK: de persoon van de getoonde hint en de cellen waar hij volgens die hint nog kan staan. */
+export interface HintMark {
+  readonly person: string;
+  readonly remaining: readonly Cell[];
+}
+
+/**
+ * UI-MARK: wat er op het bord gemarkeerd is, of `null`: alleen bij het laatste niveau van een staphint
+ * (2) of een plaatshint (3), en alleen zolang die hint de melding is. `hints.shown` onthoudt de hint
+ * langer: na kiezen, een klik op een blokkerend object of de controle gaat de volgende klik ermee
+ * verder. De markering volgt dus uit de toestand en staat er zelf niet in.
+ */
+export function hintMark({ message, hints: { shown } }: PlayState): HintMark | null {
+  if (shown === null || !isHint(message)) return null;
+  const { hint, level } = shown;
+  return (hint.kind === "narrow" || hint.kind === "place") && level === hintLevels(hint) ? hint : null;
 }
 
 /**
