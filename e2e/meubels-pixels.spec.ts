@@ -238,7 +238,11 @@ for (const width of WIDTHS) {
 
 test("ALG: de pixelmeting vangt wat buiten de cel valt: een schaduw, een lijn langs de rand, een lege tekening", async ({ page }) => {
   const board = projectBoard(6, 588);
-  const quad = quadOf(board, [2, 2]);
+  // De meting heeft 0,75 pixel speling, dus of ze een uitstekende pixel ziet, hangt af van waar de rand tussen twee
+  // pixelrijen ligt. Hier ligt de bovenrand vast op een halve pixel, los van de maten van het bord.
+  const drawn = quadOf(board, [2, 2]);
+  const shift = Math.floor(drawn[0].y) + 0.5 - drawn[0].y;
+  const quad = drawn.map(({ x, y }) => ({ x, y: y + shift })) as unknown as Quad;
   const [x, y] = [(quad[0].x + quad[1].x) / 2, quad[3].y - 8];
   await page.goto("about:blank");
   const [inside, shadow, edge, line, empty] = await ink(page, board, [

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { BOARD_CSS } from "./board-css.js";
+import { drawnRoomNames } from "./board-drawing-fixture.js";
 import { renderBoard } from "./board.js";
 import { DOSSIER_CSS } from "./dossier-css.js";
 import { renderDossier } from "./dossier.js";
@@ -214,7 +215,7 @@ test("UI-DIM: een gedimde cel houdt haar inhoud: alleen de class en de toegankel
 test("UI-BOARD: de kamernaam blijft in de eerste cel van de kamer staan als daar iemand staat (UI-ROOM)", () => {
   const puzzle = golden("feest-6x6");
   const html = renderBoard(puzzle, place(puzzle, initialPlayState(), "Femke", [0, 0]));
-  assert.match(cellAt(html, [0, 0]).content, /<span class="room-name"[^>]*>Bar<\/span>/);
+  assert.deepEqual(drawnRoomNames(html, 6).find((label) => label.html === "Bar")?.cell, [0, 0]);
 });
 
 test("UI-CHIP: op het bord heeft het fiche van het slachtoffer de slachtofferkleur, en dat van een verdachte niet", () => {
@@ -357,7 +358,8 @@ test("UI-DIM: zonder personen is niets gedimd: na oppakken van Sophie is het bor
 
 test("UI-DIM: de stijl dimt een gedimde cel met een laag over de cel heen, zodat de arcering van een blokkerende cel eronder blijft staan (UI-BLOCK)", () => {
   assert.match(cssRule(BOARD_CSS, ".cell.dimmed::before"), /background-color:/);
-  // De arcering is een achtergrond van de cel zelf; de laag van het dimmen raakt haar niet.
+  // De arcering staat in de tekening onder de cel; de laag van het dimmen is doorzichtig.
+  assert.match(cssRule(BOARD_CSS, ".cell.dimmed::before"), /rgba\(\d+,\d+,\d+,\.\d+\)/);
   assert.doesNotMatch(cssRule(BOARD_CSS, ".cell.dimmed::before"), /background-image/);
   assert.match(cssRule(BOARD_CSS, ".legend-dimmed"), /background-color:/);
 });
@@ -373,10 +375,10 @@ test('UI-CROSS: een doorgestreepte cel heeft de class crossed, en haar toegankel
   assert.equal(html.match(/doorgestreept/g)?.length, 1);
 });
 
-test("UI-CROSS: een doorgestreepte cel houdt haar inhoud, en na nog een klik is het bord weer het lege bord", () => {
+test("UI-CROSS: een doorgestreepte cel houdt haar inhoud, met het kruis erna, en na nog een klik is het bord weer het lege bord", () => {
   const puzzle = golden("landhuis-6x6");
   const on = clickCell(puzzle, initialPlayState(), [0, 0]);
-  assert.equal(cellAt(renderBoard(puzzle, on), [0, 0]).content, cellAt(renderBoard(puzzle), [0, 0]).content);
+  assert.equal(cellAt(renderBoard(puzzle, on), [0, 0]).content.replace(/<svg class="cross".*?<\/svg>$/, ""), cellAt(renderBoard(puzzle), [0, 0]).content);
   assert.equal(renderBoard(puzzle, clickCell(puzzle, on, [0, 0])), renderBoard(puzzle));
 });
 
@@ -406,9 +408,12 @@ test("UI-PLACE: na plaatsen op een doorgestreepte cel staat het fiche erop en is
   assert.deepEqual(chips(cell.content), [{ name: "Henk", label: "H", victim: false }]);
 });
 
-test("UI-CROSS: de stijl tekent een kruis over een doorgestreepte cel, zonder de arcering van UI-BLOCK te gebruiken", () => {
-  assert.match(cssRule(BOARD_CSS, ".cell.crossed::after"), /background-image:linear-gradient\(/);
-  assert.doesNotMatch(cssRule(BOARD_CSS, ".cell.crossed::after"), /repeating-linear-gradient/);
+test("UI-CROSS: een doorgestreepte cel, en alleen die, bevat een kruis, na het icoon van een bezetbaar object, dus eroverheen", () => {
+  const puzzle = golden("landhuis-6x6");
+  const html = renderBoard(puzzle, clickCell(puzzle, initialPlayState(), [1, 1]));
+  assert.match(cellAt(html, [1, 1]).content, /data-icon="sofa".*<\/svg><svg class="cross" aria-hidden="true"/);
+  assert.equal(html.match(/class="cross"/g)?.length, 1);
+  assert.match(cssRule(BOARD_CSS, ".cross"), /position:absolute.*stroke:#/);
 });
 
 test("UI-CLEAR: na wissen is het bord weer het lege bord: geen fiche, niets gedimd en niets doorgestreept", () => {

@@ -1,4 +1,5 @@
 import { testSeedDifficulty } from "../src/generated-test-puzzles.js";
+import { cellsWithoutSquare } from "./bord.js";
 import { expect, target, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
@@ -249,17 +250,8 @@ for (const [name, url] of LAYOUT_PUZZLES) {
     expect(outside).toEqual([]);
 
     if (width === NARROW_WIDTH) {
-      const cells = await page.locator(".board .cell").evaluateAll((buttons) =>
-        buttons.map((button) => {
-          const rect = button.getBoundingClientRect();
-          return { name: button.getAttribute("aria-label") ?? "", width: rect.width, height: rect.height };
-        }),
-      );
-      expect(cells.length).toBeGreaterThanOrEqual(16);
-      for (const cell of cells) {
-        expect(cell.width, cell.name).toBeGreaterThanOrEqual(44);
-        expect(cell.height, cell.name).toBeGreaterThanOrEqual(44);
-      }
+      expect(await page.locator(".board .cell").count()).toBeGreaterThanOrEqual(16);
+      expect(await cellsWithoutSquare(page), "cellen kleiner dan 44 × 44").toEqual([]);
     }
   });
 }
@@ -416,7 +408,7 @@ test("UI-A11Y: een blokkerende cel is ook zonder kleur te herkennen: in grijstin
   await expect(table).toHaveAttribute("aria-label", /hier kan niemand staan$/);
   await expect(table).toHaveClass(/\bblocked\b/);
   const hatched = await table.screenshot();
-  await page.addStyleTag({ content: ".cell.blocked{background-image:none !important}" });
+  await page.addStyleTag({ content: ".hatch{display:none !important}" });
   const flat = await table.screenshot();
   expect(await meanLuminanceDifference(page, hatched, flat)).toBeGreaterThan(3);
 });
