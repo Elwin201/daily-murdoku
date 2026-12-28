@@ -78,7 +78,7 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 }
 
-test("UI-HINT: op een leeg bord van landhuis-6x6 toont elke klik op \"Geef een hint\" het volgende niveau, en na het laatste dat niveau opnieuw als nieuwe melding; er verandert niets op het bord, in de vinkjes of de keuze (niveaus, G-4, UI-MESSAGE)", async ({ page }) => {
+test("UI-HINT: op een leeg bord van landhuis-6x6 toont elke klik op \"Geef een hint\" het volgende niveau, en na het laatste dat niveau opnieuw als nieuwe melding; er verandert niets op het bord, behalve de markering, en niets in de vinkjes of de keuze (niveaus, G-4, UI-MESSAGE, UI-MARK)", async ({ page }) => {
   await openTestPuzzle(page, LANDHUIS);
   const before = await boardNames(page);
   for (const text of [FIRST_HINT, SECOND_LEVEL, THIRD_LEVEL]) {
@@ -94,7 +94,10 @@ test("UI-HINT: op een leeg bord van landhuis-6x6 toont elke klik op \"Geef een h
   await button(page, HINT).click();
   await expect(status(page)).toHaveText(THIRD_LEVEL);
   await expect(status(page)).toHaveAttribute("data-changed", "ja");
-  expect(await boardNames(page)).toEqual(before);
+  // UI-MARK: alleen het vak van niveau 3 zegt erbij dat Lucas er nog kan staan.
+  const marked = "Rij 5, kolom 2, Bibliotheek, fauteuil";
+  expect(before).toContain(marked);
+  expect(await boardNames(page)).toEqual(before.map((name) => (name === marked ? `${name}, hier kan Lucas nog staan` : name)));
   await expect(page.locator('.person-select[aria-pressed="true"]')).toHaveCount(0);
   await expect(page.locator(".clue-tick:checked")).toHaveCount(0);
 });
