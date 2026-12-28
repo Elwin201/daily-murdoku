@@ -6,6 +6,7 @@ const [BACK, FRONT] = [0.66, 0.86];
 
 /** Een ouderwetse televisie in een houten kast op pootjes, met een spriet. */
 export const tv: Furniture = {
+  plumb: true,
   draw(pen) {
     pen.shadow(rectangle(0.14, BACK, 0.7, FRONT - BACK));
     for (const [x, y] of [[0.2, BACK + 0.02], [0.74, BACK + 0.02], [0.2, FRONT - 0.07], [0.74, FRONT - 0.07]] as const) {

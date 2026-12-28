@@ -6,6 +6,7 @@ const PEDESTAL = 0.24;
 
 /** Een schrijfbureau: twee ladeblokken tot op de grond, een groen vloeiblad met papier en een bankierslamp. */
 export const desk: Furniture = {
+  plumb: true,
   spansBeside: true,
   spansBehind: true,
   draw(pen, width, depth) {

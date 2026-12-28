@@ -20,6 +20,8 @@ export interface Furniture {
   readonly spansBeside?: boolean;
   /** Over precies twee cellen onder elkaar is het één meubel. */
   readonly spansBehind?: boolean;
+  /** De staande randen lopen op het scherm recht omhoog, ook in de buitenste kolommen (UI-VIEW). */
+  readonly plumb?: boolean;
 }
 
 /** Eén getekend meubel. */
@@ -56,7 +58,7 @@ export function drawFurniture(board: BoardProjection, type: string, cells: reado
     const floor = { row, col, width: Math.max(...cols) - col + 1, depth: Math.max(...rows) - row + 1 };
     return {
       cells: on,
-      svg: `<g data-furniture="${type}" fill="none" stroke-linejoin="round" stroke-linecap="round">${drawOnFloor(board, floor, furniture.draw)}</g>`,
+      svg: `<g data-furniture="${type}" fill="none" stroke-linejoin="round" stroke-linecap="round">${drawOnFloor(board, floor, furniture.draw, furniture.plumb)}</g>`,
     };
   };
   const sorted = [...cells].sort((a, b) => a[0] - b[0] || a[1] - b[1]);

@@ -147,6 +147,62 @@ test("UI-ICON: een kast in de bovenste rij steekt niet over de rand van het bord
   }
 });
 
+/** Hetzelfde bord onder een vergrootglas: zo valt de afronding van de tekening op 0,1 pixel weg bij het meten van een hoek. */
+function magnify(board: BoardProjection): BoardProjection {
+  return {
+    ...board,
+    project: (x, y, z) => {
+      const point = board.project(x, y, z);
+      return { x: point.x * 20, y: point.y * 20, scale: point.scale * 20 };
+    },
+  };
+}
+
+/**
+ * Hoe scheef de staande randen van een meubel op het scherm lopen, in graden: links en rechts van
+ * elke rechthoek die naar de speler toe staat, en de naden van de ton, die onder en boven even ver
+ * naar buiten zitten. Een liggend vlak, zoals een tafelblad, telt niet: dat wordt naar achteren
+ * smaller. Ook een vlak van minder dan `least` pixels hoog telt niet.
+ */
+function leans(shapes: readonly Shape[], least: number): number[] {
+  const degrees = (a: Point, b: Point): number => (Math.atan2(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 180) / Math.PI;
+  return shapes.flatMap(({ points, filled }) => {
+    if (!filled && points.length === 5) {
+      return [degrees(points[0]!, points[4]!)];
+    }
+    if (!filled || points.length !== 4) {
+      return [];
+    }
+    const [a, b, c, d] = [...points].sort((p, q) => p.y - q.y) as [Point, Point, Point, Point];
+    const [top, bottom] = [[a, b], [c, d]].map((side) => side.sort((p, q) => p.x - q.x)) as [[Point, Point], [Point, Point]];
+    const flat = Math.abs(a.y - b.y) <= 0.1 && Math.abs(c.y - d.y) <= 0.1;
+    const [above, below] = [top[1].x - top[0].x, bottom[1].x - bottom[0].x];
+    const lying = above < below - 0.5;
+    // De glans op het scherm van de tv is een schuine vlek, geen rechthoek.
+    const slanted = above > below * 1.2;
+    return !flat || lying || slanted || c.y - a.y < least ? [] : [degrees(top[0], bottom[0]), degrees(top[1], bottom[1])];
+  });
+}
+
+// De cactus staat er niet bij: hij heeft geen rechte staande randen.
+for (const type of ["cabinet", "bookshelf", "tv", "fireplace", "barrel", "desk"]) {
+  test(`UI-VIEW: ${type} staat rechtop: zijn staande randen lopen op het scherm recht omhoog, ook in de buitenste kolommen`, () => {
+    for (const board of BOARDS) {
+      const large = magnify(board);
+      const spots: Cell[][] = board.cells.flatMap((quads, row) => quads.map((_, col): Cell[] => [[row, col]]));
+      for (const cells of [...spots, [[5, 0], [5, 1]], [[5, 4], [5, 5]], [[4, 0], [5, 0]], [[4, 5], [5, 5]]] as Cell[][]) {
+        for (const piece of drawFurniture(large, type, cells)) {
+          const [row, col] = piece.cells[0]!;
+          const found = leans(shapesOf(piece), 0.12 * large.project(col, row).scale);
+          const label = `[${piece.cells.join("] [")}] bij ${board.width}`;
+          assert.ok(found.length >= 2, `${label}: geen staande randen gevonden`);
+          assert.ok(Math.max(...found) <= 1, `${label}: ${Math.max(...found).toFixed(1)} graden scheef`);
+        }
+      }
+    }
+  });
+}
+
 const BESIDE: readonly Cell[] = [[1, 3], [1, 4]];
 const BEHIND: readonly Cell[] = [[1, 3], [2, 3]];
 /** De uitzonderingen van UI-ICON over twee cellen: de voorbeelden van de story, met de overige typen erbij. */
