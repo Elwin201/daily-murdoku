@@ -96,6 +96,11 @@ export function lift(spots: readonly Spot[], z: number): Spot3[] {
   return spots.map(([x, y]) => [x, y, z]);
 }
 
+/** Een rechthoek in een vlak dat naar de speler toe staat, op diepte `y`: een deur, een plank of een la. */
+export function front(x: number, width: number, from: number, to: number, y: number): Spot3[] {
+  return [[x, y, to], [x + width, y, to], [x + width, y, from], [x, y, from]];
+}
+
 function mix(from: string, to: string, part: number): string {
   const channel = (color: string, at: number): number => Number.parseInt(color.slice(at, at + 2), 16);
   return `#${[1, 3, 5].map((at) => Math.round(channel(from, at) + (channel(to, at) - channel(from, at)) * part).toString(16).padStart(2, "0")).join("")}`;
@@ -227,9 +232,14 @@ export interface Floor {
 /**
  * UI-ICON: de vormen van een meubel op deze vloer. Een meubel dat, met zijn schaduw, niet binnen de
  * vloer past, krimpt net zo ver tot het past. Een tekening die al past, blijft zoals ze is.
+ *
+ * UI-VIEW: alles wat rechtop staat, loopt op het scherm recht omhoog. De camera kijkt omlaag en trekt
+ * een hoog punt naar de zijkant van het bord, waardoor een kast in een buitenste kolom lijkt om te
+ * vallen. Daarom staat elk punt hier recht boven zijn plek op de vloer; de vloer zelf, de hoogte en de
+ * schaal blijven zoals ze zijn.
  */
 export function drawOnFloor(board: BoardProjection, { row, col, width, depth, cells }: Floor, drawing: Drawing): string {
-  const project: Project = (x, y, z) => board.project(col + x, row + y, z);
+  const project: Project = (x, y, z) => ({ ...board.project(col + x, row + y, z), x: board.project(col + x, row + y, 0).x });
   const anchor = project(width / 2, depth - ANCHOR, 0);
   const trial = createPen(project, anchor.scale);
   drawing(trial.pen, width, depth, cells);
