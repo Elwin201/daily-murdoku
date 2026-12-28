@@ -160,25 +160,29 @@ test("UI-ROOM: de 8 patronen verschillen duidelijk van elkaar, en elk laat van d
 });
 
 /**
- * De schuine strepen in een cel: rechte stroken van minstens 3% van een cel breed, zo dik als de arcering, onder een hoek
- * van 20 tot 70 graden, die van de ene zijde van de cel tot een andere zijde doorlopen en overal de toon van het
- * patroon hebben. Een strook die alleen een hoek afsnijdt (korter dan een halve cel), telt niet mee.
+ * De schuine strepen in een cel: rechte stroken van minstens 1,2% van een cel breed (dunner is geen lijn van een patroon),
+ * onder een hoek van 20 tot 70 graden, die van de ene zijde van de cel tot een andere zijde doorlopen en overal de
+ * toon van het patroon hebben. Een strook die alleen een hoek afsnijdt (korter dan een halve cel), telt niet mee.
  */
 function slantedStreaks(ink: (along: number, down: number) => boolean): string[] {
+  const step = 0.004;
+  /** Heeft de lijn door de cel onder deze hoek, op deze afstand van het midden, overal de toon van het patroon? */
+  const solid = (dx: number, dy: number, offset: number): boolean => {
+    let count = 0;
+    for (let along = -0.75; along <= 0.75; along += step) {
+      const [x, y] = [0.5 + along * dx - offset * dy, 0.5 + along * dy + offset * dx];
+      if (x <= 0 || x >= 1 || y <= 0 || y >= 1) continue;
+      if (!ink(x, y)) return false;
+      count++;
+    }
+    return count * step >= 0.5;
+  };
   const found: string[] = [];
   for (let degrees = 20; degrees <= 160; degrees += 5) {
     if (degrees > 70 && degrees < 110) continue;
     const [dx, dy] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-    for (let offset = -0.7; offset <= 0.7; offset += 0.01) {
-      const strips = [-0.015, 0, 0.015].map((side) => {
-        const points: Array<[number, number]> = [];
-        for (let step = -0.75; step <= 0.75; step += 0.01) {
-          const [x, y] = [0.5 + step * dx - (offset + side) * dy, 0.5 + step * dy + (offset + side) * dx];
-          if (x > 0 && x < 1 && y > 0 && y < 1) points.push([x, y]);
-        }
-        return points;
-      });
-      if (strips.every((points) => points.length >= 50 && points.every(([x, y]) => ink(x, y)))) found.push(`${degrees} graden, ${offset.toFixed(2)}`);
+    for (let offset = -0.7; offset <= 0.7; offset += 0.003) {
+      if ([-0.006, 0, 0.006].every((side) => solid(dx, dy, offset + side))) found.push(`${degrees} graden, ${offset.toFixed(2)}`);
     }
   }
   return found;
@@ -188,6 +192,8 @@ test("UI-ROOM: geen patroon heeft een schuine streep die aan twee kanten van de 
   // De meting bijt: strepen zoals die van de arcering, zes op de zijde van een cel, vindt ze wel, in beide richtingen.
   assert.ok(slantedStreaks((x, y) => ((x + y) * 6 + 0.25) % 1 < 0.5).length > 0);
   assert.ok(slantedStreaks((x, y) => ((x - y + 1) * 6 + 0.25) % 1 < 0.5).length > 0);
+  // Ook één dunne lijn van hoek tot hoek.
+  assert.ok(slantedStreaks((x, y) => Math.abs(x - y) < 0.0075 * Math.SQRT2).length > 0);
   EXPECTED.forEach(([name], pattern) => {
     const [board] = views(onePattern(pattern));
     assert.ok(board);
