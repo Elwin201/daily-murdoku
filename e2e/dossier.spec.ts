@@ -2,6 +2,7 @@ import type { Puzzle } from "../src/model/puzzle.js";
 import { CHIP_CSS } from "../src/ui/chip-css.js";
 import { DOSSIER_CSS } from "../src/ui/dossier-css.js";
 import { renderDossier } from "../src/ui/dossier.js";
+import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden, openTestPuzzle } from "./testpuzzels.js";
 
@@ -21,9 +22,7 @@ import { golden, openTestPuzzle } from "./testpuzzels.js";
 
 /** Zet een dossier dat geen testpuzzel is in een lege pagina, met de stijl van het dossier. */
 async function show(page: Page, puzzle: Puzzle): Promise<void> {
-  await page.setContent(
-    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${CHIP_CSS}\n${DOSSIER_CSS}</style></head><body>${renderDossier(puzzle)}</body></html>`,
-  );
+  await showOwnPage(page, `${CHIP_CSS}\n${DOSSIER_CSS}`, renderDossier(puzzle));
 }
 
 /** `#RRGGBB` zoals de browser een kleur teruggeeft: `rgb(r, g, b)`. */

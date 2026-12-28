@@ -4,6 +4,7 @@ import { renderBoard } from "../src/ui/board.js";
 import { initialPlayState } from "../src/ui/play-state.js";
 import { CARD } from "../src/ui/style.js";
 import { type Rgb, colorDistance, drawnCells, hexToRgb, pointIn, screenPixels, showBoard, type DrawnCell } from "./bord.js";
+import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden } from "./testpuzzels.js";
 
@@ -51,9 +52,7 @@ async function showStates(page: Page, name: string, colors: readonly number[]): 
     crossed: new Set(columns.map((col) => `${ROW.crossed},${col}`)),
   };
   // Zonder meubels: het gaat om de vloer, de arcering, het dimmen en het kruis.
-  await page.setContent(
-    `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${BOARD_CSS}.furniture{visibility:hidden}</style></head><body>${renderBoard(puzzle, state)}</body></html>`,
-  );
+  await showOwnPage(page, `${BOARD_CSS}.furniture{visibility:hidden}`, renderBoard(puzzle, state));
 }
 
 /** De pixels in het midden van een cel, los van de lijnen en van de focusrand: 28 × 28 punten. */
@@ -127,17 +126,17 @@ for (const [pattern, room] of ROOM_BY_PATTERN) {
         }),
       );
       expect(boxes).toHaveLength(colors.length);
-      const pixels = await screenPixels(page);
+      const named = await screenPixels(page);
+      // Hetzelfde bord zonder de letters: zo is het hele bordje te meten, en hangt de meting niet van het font af.
+      await page.addStyleTag({ content: ".room-name{color:transparent}" });
+      const empty = await screenPixels(page);
       for (const { left, top, right, bottom } of boxes) {
-        const all: Rgb[] = [];
-        for (let y = top; y < bottom - 3; y++) for (let x = left; x < right; x++) all.push(pixels({ x, y }));
-        const text = all.reduce((a, b) => (gray(b) < gray(a) ? b : a));
-        // De eerste kolom pixels ligt links van de letters: daar is alleen het bordje, en nergens schijnt het patroon erdoor.
-        for (let y = top; y < bottom - 3; y++) {
-          const plate = pixels({ x: left, y });
-          expect(colorDistance(plate, hexToRgb(CARD)), "het bordje").toBeLessThanOrEqual(2);
-          expect(contrast(text, plate)).toBeGreaterThanOrEqual(4.5);
-        }
+        const points = Array.from({ length: (bottom - 3 - top) * (right - left) }, (_, index) => ({ x: left + (index % (right - left)), y: top + Math.floor(index / (right - left)) }));
+        const text = points.map(named).reduce((a, b) => (gray(b) < gray(a) ? b : a));
+        // Nergens op het bordje schijnt het patroon erdoor.
+        const plate = points.map(empty);
+        expect(Math.max(...plate.map((color) => colorDistance(color, hexToRgb(CARD)))), "het bordje").toBeLessThanOrEqual(2);
+        expect(Math.min(...plate.map((color) => contrast(text, color)))).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

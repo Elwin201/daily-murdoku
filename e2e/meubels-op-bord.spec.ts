@@ -1,9 +1,11 @@
 import { OBJECT_CATALOG, isOccupiable, type ObjectType } from "../src/model/catalog.js";
 import { parsePuzzle, type Cell, type Puzzle, type PuzzleObject } from "../src/model/puzzle.js";
 import { ROOM_NAMES } from "../src/model/names.js";
+import { BOARD_CSS } from "../src/ui/board-css.js";
 import { renderBoard } from "../src/ui/board.js";
 import { OBJECT_NAMES } from "../src/ui/object-names.js";
 import { colorDistance, drawnCell, drawnCells, hexToRgb, pointIn, screenPixels, showBoard, type DrawnCell, type Point, type Rgb } from "./bord.js";
+import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
@@ -14,8 +16,8 @@ import { golden, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzel
  * elke vorm binnen haar cellen blijft en van elk ander type verschilt, bewijzen de unit-tests in
  * src/ui/furniture/ en meubels-pixels.spec.ts.
  *
- * Geen testpuzzel heeft alle 18 typen. Die borden zet de test zelf in de pagina van een testpuzzel
- * (`showBoardOf`), met haar stijl en haar letters.
+ * Geen testpuzzel heeft alle 18 typen. Die borden zet de test zelf in een lege pagina, met de stijl en
+ * de letters van de site (`showOwnBoard`).
  */
 
 const TYPES = Object.keys(OBJECT_CATALOG) as ObjectType[];
@@ -23,13 +25,8 @@ const BLOCKING = TYPES.filter((type) => !isOccupiable(type));
 
 const cell = (page: Page, [row, col]: Cell) => page.locator(`.cell[data-row="${row}"][data-col="${col}"]`);
 
-/** Zet het bord van `puzzle` op de pagina, in plaats van het bord dat er staat. */
-async function showBoardOf(page: Page, puzzle: Puzzle): Promise<void> {
-  await page.locator(".board-section").evaluate((section, html) => {
-    section.outerHTML = html;
-  }, renderBoard(puzzle));
-  await page.evaluate(() => document.fonts.ready);
-}
+/** Zet een bord dat geen testpuzzel is in een lege pagina, met de stijl en de letters van de site. */
+const showOwnBoard = (page: Page, puzzle: Puzzle): Promise<void> => showOwnPage(page, BOARD_CSS, renderBoard(puzzle));
 
 /** Verbergt een deel van de tekening, voer `measure` uit en laat het weer zien. */
 async function without<T>(page: Page, selector: string, measure: () => Promise<T>): Promise<T> {
@@ -72,8 +69,7 @@ const cellOf = (index: number): Cell => [2 * Math.floor(index / 6) + 1, index % 
 const EVERY_TYPE: Puzzle = { ...golden("feest-6x6"), objects: TYPES.map((type, index) => ({ type, cells: [cellOf(index)] })) };
 
 test("UI-ICON: op een bord met alle 18 typen is in elk van die cellen een meubel te zien, en in een andere cel geen; elke cel noemt de Nederlandse naam (UI-BOARD, R-OBJ-CAT)", async ({ page }) => {
-  await openTestPuzzle(page, "feest-6x6");
-  await showBoardOf(page, EVERY_TYPE);
+  await showOwnBoard(page, EVERY_TYPE);
   const cells = await drawnCells(page);
   const points = await boardPoints(page);
   const drawn = await screenPixels(page);
@@ -105,7 +101,9 @@ for (const name of ["feest-6x6", "villa-6x6", "preview:9"]) {
     const points = await boardPoints(page);
     const all = await screenPixels(page);
     for (const object of puzzle.objects) {
-      await showBoardOf(page, { ...puzzle, objects: puzzle.objects.filter((other) => other !== object) });
+      await page.locator(".board-section").evaluate((section, html) => {
+        section.outerHTML = html;
+      }, renderBoard({ ...puzzle, objects: puzzle.objects.filter((other) => other !== object) }));
       await showBoard(page);
       const without = await screenPixels(page);
       const own = object.cells.map(([row, col]) => cells[row * puzzle.size + col] as DrawnCell);
@@ -191,8 +189,7 @@ const CROWDED: ReadonlyArray<readonly [name: string, puzzle: Puzzle]> = [
 
 for (const [name, puzzle] of CROWDED) {
   test(`UI-BLOCK, UI-DIM: ${name}: in grijstinten is bij elk blokkerend type te zien of de cel gearceerd is, en bij elk type of ze gedimd is (UI-A11Y, UI-ICON)`, async ({ page }) => {
-    await openTestPuzzle(page, "feest-6x6");
-    await showBoardOf(page, puzzle);
+    await showOwnBoard(page, puzzle);
     const cells = await drawnCells(page);
     const points = await boardPoints(page);
     const plain = await screenPixels(page);
@@ -300,10 +297,9 @@ test('UI-BLOCKED-CLICK: een klik op het blad van de piano op [5, 1] verandert ni
 });
 
 test("UI-ICON: een meubel in een cel met een kamernaam op twee regels past helemaal onder die naam, bij elk type (UI-ROOM)", async ({ page }) => {
-  await openTestPuzzle(page, "feest-6x6");
   const names = ["Biljartkamer", "Logeerkamer", "Bibliotheek", "Speelkamer", "Werkkamer", "Wijnkelder"];
   for (const name of names) expect(ROOM_NAMES.map((room) => room.name)).toContain(name);
-  await showBoardOf(page, {
+  await showOwnBoard(page, {
     ...EVERY_TYPE,
     rooms: TYPES.map((_, index) => ({ id: `k${index}`, name: names[index % 6] as string })),
     roomGrid: Array.from({ length: 6 }, (_, row) => Array.from({ length: 6 }, (_, col) => `k${Math.floor(row / 2) * 6 + col}`)),

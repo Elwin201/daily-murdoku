@@ -7,7 +7,7 @@ import { BOARD_CSS, FOCUS_COLOR } from "./board-css.js";
 import { drawnBoard, type DrawnBoard } from "./board-drawing-fixture.js";
 import { BOARD_VIEWS, PATTERN_PALETTE, ROOM_PALETTE } from "./board-drawing.js";
 import { renderBoard } from "./board.js";
-import { FLOOR_PATTERNS, floorPatternIndex } from "./floor-pattern.js";
+import { FLOOR_PATTERNS, type FloorPattern, floorPatternIndex } from "./floor-pattern.js";
 import { randomBoard } from "./random-board-fixture.js";
 
 /*
@@ -201,22 +201,35 @@ test("UI-ROOM: geen patroon heeft een schuine streep die aan twee kanten van de 
   });
 });
 
-test("UI-ROOM: geen patroon heeft een reeks evenwijdige schuine lijnen in één richting: tegenover elk stuk schuine lijn naar links staat er een naar rechts, zoals in een ruit (UI-BLOCK)", () => {
+/**
+ * Het grootste aantal evenwijdige schuine lijnen naast elkaar in één cel, min dat in de gespiegelde richting: in een ruit
+ * staat tegenover elke lijn naar links er een naar rechts. Schuin is hier 20 tot 70 graden, en evenwijdig op 10 graden na.
+ */
+function parallelSlants(shapes: FloorPattern["shapes"]): number {
+  const pieces = shapes.flatMap((points) =>
+    points.slice(1).map(([x1, y1], index) => {
+      const [x0, y0] = points[index] ?? [x1, y1];
+      const degrees = ((Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI + 180) % 180;
+      return { degrees, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    }),
+  );
+  /** Hoeveel verschillende lijnen er in deze richting zijn: stukken in elkaars verlengde zijn samen één lijn. */
+  const count = (degrees: number): number => {
+    const [dx, dy] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    const offsets = pieces.filter((piece) => Math.abs(piece.degrees - degrees) <= 10).map(({ x, y }) => x * dy - y * dx).sort((a, b) => a - b);
+    return offsets.filter((offset, index) => index === 0 || offset - (offsets[index - 1] ?? 0) > 0.02).length;
+  };
+  return Math.max(0, ...pieces.map(({ degrees }) => degrees).filter((degrees) => Math.abs(Math.abs(degrees - 90) - 45) <= 25).map((degrees) => count(degrees) - count(180 - degrees)));
+}
+
+test("UI-ROOM: geen patroon heeft een reeks evenwijdige schuine lijnen in één richting; ruiten en een losse schuine voeg mogen (UI-BLOCK)", () => {
+  // De meting bijt: drie korte streepjes naast elkaar zijn een reeks, in beide richtingen. Eén losse voeg is dat niet.
+  const dashes = [0.2, 0.5, 0.8].map((x): FloorPattern["shapes"][number] => [[x - 0.1, 0.4], [x + 0.1, 0.6]]);
+  assert.equal(parallelSlants(dashes), 3);
+  assert.equal(parallelSlants(dashes.map((points) => points.map(([x, y]) => [1 - x, y] as const))), 3);
+  assert.equal(parallelSlants([[[0.1, 0.31], [0.28, 0.73]]]), 1);
   FLOOR_PATTERNS.forEach(({ shapes }, pattern) => {
-    let [falling, rising] = [0, 0];
-    for (const points of shapes) {
-      points.slice(1).forEach(([x1, y1], index) => {
-        const [x0, y0] = points[index] ?? [x1, y1];
-        const slope = Math.abs(y1 - y0) / Math.abs(x1 - x0);
-        // Schuin is hier 20 tot 70 graden; de voegen van natuursteen lopen bijna recht.
-        if (!(slope > Math.tan(Math.PI / 9) && slope < 1 / Math.tan(Math.PI / 9))) return;
-        if ((x1 - x0) * (y1 - y0) > 0) falling += Math.hypot(x1 - x0, y1 - y0);
-        else rising += Math.hypot(x1 - x0, y1 - y0);
-      });
-    }
-    assert.ok(Math.abs(falling - rising) < 1e-9, `${EXPECTED[pattern]?.[0]}: ${falling} en ${rising}`);
-    // Alleen de twee patronen met ruiten hebben schuine lijnen.
-    assert.equal(falling > 0, pattern === 2 || pattern === 3, EXPECTED[pattern]?.[0]);
+    assert.ok(parallelSlants(shapes) < 3, `${EXPECTED[pattern]?.[0]}: ${parallelSlants(shapes)} evenwijdige schuine lijnen`);
   });
 });
 
