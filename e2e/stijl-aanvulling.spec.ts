@@ -260,7 +260,7 @@ test("UI-A11Y: (UI-TICK) op feest-6x6 blijft alle tekst leesbaar als elke clue v
   await expectReadable(page, 40);
 });
 
-test("UI-A11Y: (UI-MESSAGE) op feest-6x6 is elke melding in de statusregio leesbaar: de blokkerende cel, een onvolledig bord, een fout bord, de hint en het geen-hint-bericht", async ({ page }) => {
+test("UI-A11Y: (UI-MESSAGE) op feest-6x6 is elke melding in de statusregio leesbaar: de blokkerende cel, een onvolledig bord, een fout bord, een hint en de hint om te controleren", async ({ page }) => {
   await page.goto(testPuzzleUrl("feest-6x6"));
   const blocked = page.locator(".cell.blocked").first();
   await blocked.click();
@@ -282,7 +282,7 @@ test("UI-A11Y: (UI-MESSAGE) op feest-6x6 is elke melding in de statusregio leesb
 
   await page.getByRole("button", { name: SHOW_SOLUTION, exact: true }).click();
   await page.getByRole("button", { name: HINT, exact: true }).click();
-  await expect(status(page)).toHaveText("Er is geen nieuwe hint.");
+  await expect(status(page)).toHaveText('Hint: iedereen staat goed. Klik op "Controleer oplossing".');
   await expectReadable(page, 40);
 });
 

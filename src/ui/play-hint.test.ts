@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parsePuzzle, type Puzzle } from "../model/puzzle.js";
-import { parseSolution, type Solution } from "../model/solution.js";
+import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
+import type { Solution } from "../model/solution.js";
+import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
 import { renderDailyScreen } from "./daily-screen.js";
-import { firstUnprocessedStep, hintSteps, hintText } from "./hint.js";
+import { prepareHint, type HintSource } from "./hint-choice.js";
 import { CHECK_SOLUTION_TEXT, CLEAR_BOARD_TEXT, HINT_TEXT, renderPlay } from "./play-page.js";
 import {
+  MESSAGE_BLOCKED,
   askHint,
   checkSolution,
   clearBoard,
@@ -19,124 +21,305 @@ import {
   togglePerson,
   type PlayState,
 } from "./play-state.js";
-import { serializeProgress } from "./saved-progress.js";
+import { restoreProgress, serializeProgress } from "./saved-progress.js";
 
 /*
- * UI-HINT (besluiten V84 en V86) in de speltoestand en op het speelscherm: de knop, de hint als melding
- * (UI-MESSAGE) en wat een hint niet verandert. De keuze van de stap en de teksten staan in
- * hint.test.ts.
+ * UI-HINT (besluit V87) in de speltoestand en op het speelscherm: de niveaus, de reeks met de vorige
+ * hints, wat een hint niet verandert, en de knop. De scenario's komen uit issue #164. Welke hint het
+ * is, test hint-choice.test.ts; de teksten, hint.test.ts.
  */
 
-const GOLDEN_URL = new URL("../../src/fixtures/golden/", import.meta.url);
+/** Een speler met een puzzel: elke stap is een klik op de pagina, en vervangt `state`. */
+class Player {
+  readonly puzzle: Puzzle;
+  readonly solution: Solution;
+  readonly source: HintSource;
+  state: PlayState = initialPlayState();
 
-function golden(name: string): Puzzle {
-  const parsed = parsePuzzle(readFileSync(new URL(`${name}.puzzle.json`, GOLDEN_URL), "utf8"));
-  assert.ok(parsed.ok, `golden fixture ${name} is niet in te lezen`);
-  return parsed.value;
+  constructor(puzzle: Puzzle, solution: Solution = { formatVersion: 1, placements: {} }) {
+    this.puzzle = puzzle;
+    this.solution = solution;
+    this.source = prepareHint(puzzle);
+  }
+
+  /** Klikt `times` keer op "Geef een hint" en geeft de laatste melding terug. */
+  hint(times = 1): string {
+    for (let click = 0; click < times; click++) this.state = askHint(this.puzzle, this.state, this.source);
+    return this.state.message ?? "";
+  }
+
+  choose(person: string): void {
+    this.state = togglePerson(this.puzzle, this.state, person);
+  }
+
+  click(cell: Cell): void {
+    this.state = clickCell(this.puzzle, this.state, cell);
+  }
+
+  place(person: string, cell: Cell): void {
+    if (this.state.selected !== person) this.choose(person);
+    this.click(cell);
+  }
 }
 
-function goldenSolution(name: string): Solution {
-  const parsed = parseSolution(readFileSync(new URL(`${name}.solution.json`, GOLDEN_URL), "utf8"));
-  assert.ok(parsed.ok, `oplossing van ${name} is niet in te lezen`);
-  return parsed.value;
+const GOLDEN = loadGoldenFixtures();
+function play(name: string): Player {
+  const found = GOLDEN.find((fixture) => fixture.name === name) ?? assert.fail(name);
+  return new Player(found.puzzle, found.solution);
 }
 
-const LANDHUIS = golden("landhuis-6x6");
-const VILLA = golden("villa-6x6");
-const STEPS = hintSteps(LANDHUIS);
-const FIRST_HINT = 'Hint: kijk naar de clue "Stond naast een tafel." bij Henk.';
+/** Een speler met de gemiddelde puzzelsnapshot "preview:gemiddeld:1". */
+function playSnapshot(): Player {
+  const parsed = parsePuzzle(readFileSync(new URL("../../src/fixtures/snapshots/preview-gemiddeld-1.puzzle.json", import.meta.url), "utf8"));
+  assert.ok(parsed.ok);
+  return new Player(parsed.value);
+}
 
-test("UI-HINT: om een hint vragen zet de hint als melding, zonder aankondiging, en verandert niets aan plaatsingen, doorstrepingen, vinkjes en keuze", () => {
-  let state = clickCell(LANDHUIS, initialPlayState(), [3, 3]);
-  state = tickClue(LANDHUIS, state, "Henk", 0, true);
-  state = togglePerson(LANDHUIS, state, "Henk");
-  const next = askHint(LANDHUIS, state, STEPS);
-  assert.equal(next.message, FIRST_HINT);
-  assert.equal(next.announcement, null);
-  assert.equal(next.selected, "Henk");
-  assert.equal(next.placements, state.placements);
-  assert.equal(next.crossed, state.crossed);
-  assert.equal(next.ticked, state.ticked);
-  assert.equal(next.solved, false);
-  // De vorige toestand blijft zoals hij was.
-  assert.equal(state.message, null);
+const LANDHUIS = play("landhuis-6x6").puzzle;
+const VILLA = play("villa-6x6").puzzle;
+
+const LUCAS_1 = 'Hint: kijk naar de clue "Zat in een fauteuil." bij Lucas. Daarmee weet je waar Lucas stond.';
+const LUCAS_2 = `${LUCAS_1} Lucas stond in rij 5.`;
+const LUCAS_3 = `${LUCAS_1} Lucas stond op Rij 5, kolom 2.`;
+const FEMKE_1 = 'Hint: kijk naar de clue "Zat op een kruk." bij Femke. Daarmee kan Femke nog op 2 vakken staan.';
+const FEMKE_2 = `${FEMKE_1} Dat zijn: rij 1, kolom 2; rij 2, kolom 2.`;
+const JOOST_1 = 'Hint: kijk naar de clue "Stond naast een piano." bij Joost. Daarmee en met de vorige hints kan Joost nog op 2 vakken staan.';
+const WITH_PREVIOUS = /Daarmee en met de vorige hints/;
+const TESS = /Daarmee en met de vorige hints weet je waar Tess stond\.$/;
+
+/** feest-6x6 na negen keer "Geef een hint" en Ruben op zijn cel: de volgende hint heeft de vorige hints nodig. */
+function feestWithRuben(): Player {
+  const player = play("feest-6x6");
+  assert.match(player.hint(9), /weet je waar Ruben stond\./);
+  player.place("Ruben", [4, 4]);
+  return player;
+}
+
+test("UI-HINT: de drie niveaus van een plaatshint, daarna blijft het laatste niveau staan als nieuwe melding, en er komt niemand op het bord (landhuis-6x6)", () => {
+  const player = play("landhuis-6x6");
+  assert.deepEqual([player.hint(), player.hint(), player.hint(), player.hint()], [LUCAS_1, LUCAS_2, LUCAS_3, LUCAS_3]);
+  const third = player.state;
+  player.hint();
+  assert.notEqual(player.state, third, "een nieuwe melding is een nieuwe toestand");
+  assert.equal(player.state.placements.size, 0);
 });
 
-test("UI-HINT: de hint hangt alleen af van plaatsingen en doorstrepingen: een andere keuze, andere vinkjes of een andere melding geven dezelfde hint", () => {
-  const base = clickCell(LANDHUIS, togglePerson(LANDHUIS, initialPlayState(), "Henk"), [0, 5]);
-  const variants: PlayState[] = [
-    base,
-    togglePerson(LANDHUIS, base, "Julia"),
-    tickClue(LANDHUIS, base, null, 0, true),
-    clickCell(LANDHUIS, base, [0, 4]),
-    checkSolution(LANDHUIS, base),
-  ];
-  const expected = 'Hint: kijk naar de clue "Was in de Hal." bij Julia.';
-  for (const variant of variants) {
-    assert.equal(askHint(LANDHUIS, variant, STEPS).message, expected);
+test("UI-HINT: na niveau 2 van een staphint komt niveau 1 van de volgende hint, die de vorige hints noemt (feest-6x6)", () => {
+  const player = play("feest-6x6");
+  assert.deepEqual([player.hint(), player.hint(), player.hint()], [FEMKE_1, FEMKE_2, JOOST_1]);
+});
+
+test("UI-HINT: de moordregel met een globale clue: feest-6x6, elke hint opgevolgd tot Ruben en Tess op het bord staan (UI-GLOBAL, R-KILL-1)", () => {
+  const player = play("feest-6x6");
+  for (let click = 0; click < 60 && !(player.state.placements.has("Ruben") && player.state.placements.has("Tess")); click++) {
+    const placed = /weet je waar (\S+) stond\.$/.exec(player.hint())?.[1];
+    if (placed !== undefined) player.place(placed, player.solution.placements[placed]!);
   }
-  // Nog een keer vragen zonder stap ertussen geeft dezelfde hint.
-  const once = askHint(LANDHUIS, base, STEPS);
-  assert.equal(askHint(LANDHUIS, once, STEPS).message, expected);
-  assert.equal(expected, hintText(LANDHUIS, firstUnprocessedStep(STEPS, base)));
+  assert.deepEqual([...player.state.placements.keys()].sort(), ["Ruben", "Tess"]);
+  assert.equal(player.hint(), 'Hint: combineer de clue "Was alleen met de moordenaar." bij Eva met de clue "Er was geen lege kamer." onder Algemeen. Daarmee en met de vorige hints weet je waar Eva stond.');
 });
 
-test("UI-HINT: een hint vervangt een andere melding (UI-MESSAGE, UI-CHECK)", () => {
-  const wrong = checkSolution(LANDHUIS, showSolution(LANDHUIS, initialPlayState(), { formatVersion: 1, placements: { ...goldenSolution("landhuis-6x6").placements, Lucas: [5, 0], Lotte: [4, 1] } }));
-  assert.equal(wrong.message, "Dat klopt nog niet. Loop de clues nog eens na.");
-  assert.equal(askHint(LANDHUIS, wrong, STEPS).message, 'Hint: kijk naar de clue "Zat in een fauteuil." bij Lucas.');
+test("UI-HINT: alleen rijen en kolommen: landhuis-6x6 met iedereen behalve Sophie op zijn cel (L-5)", () => {
+  const player = play("landhuis-6x6");
+  for (const [person, cell] of Object.entries(player.solution.placements)) if (person !== "Sophie") player.place(person, cell);
+  assert.equal(player.hint(), "Hint: in elke rij en elke kolom staat precies één persoon. Daarmee weet je waar Sophie stond.");
 });
 
-test("UI-HINT: de hint verdwijnt niet vanzelf na de vaste duur (dismissMessage), wel bij een stap op het bord of de keuze, en niet bij een vinkje (UI-MESSAGE)", () => {
-  const hinted = askHint(LANDHUIS, initialPlayState(), STEPS);
-  assert.equal(dismissMessage(hinted), hinted);
-  const noHint = askHint(LANDHUIS, showSolution(LANDHUIS, initialPlayState(), goldenSolution("landhuis-6x6")), STEPS);
-  assert.equal(noHint.message, "Er is geen nieuwe hint.");
-  assert.equal(dismissMessage(noHint), noHint);
+test("UI-HINT: een fouthint zegt eerst dat er iets verkeerd is en dan wat, en blijft daarna op niveau 2 staan (fouthint)", () => {
+  const person = play("landhuis-6x6");
+  person.place("Henk", [0, 1]);
+  assert.deepEqual([person.hint(), person.hint(), person.hint()], ["Hint: er staat iemand op een verkeerd vak.", "Hint: Henk staat op een verkeerd vak.", "Hint: Henk staat op een verkeerd vak."]);
 
-  assert.equal(tickClue(LANDHUIS, hinted, "Henk", 0, true).message, FIRST_HINT);
-  const steps: Array<[string, (state: PlayState) => PlayState]> = [
-    ["doorstrepen", (state) => clickCell(LANDHUIS, state, [3, 3])],
-    ["kiezen", (state) => togglePerson(LANDHUIS, state, "Henk")],
-    ["Wis het bord", (state) => clearBoard(state)],
-    ["Toon oplossing", (state) => showSolution(LANDHUIS, state, goldenSolution("landhuis-6x6"))],
-    ["Begin opnieuw", () => restartPuzzle()],
-    ["een nieuwe melding", (state) => clickCell(LANDHUIS, state, [0, 4])],
+  const cross = play("landhuis-6x6");
+  cross.click([4, 1]);
+  assert.deepEqual([cross.hint(), cross.hint(), cross.hint()], ["Hint: op een doorgestreept vak staat toch iemand.", ...Array<string>(2).fill("Hint: haal de doorstreping op Rij 5, kolom 2 weg. Daar staat iemand.")]);
+});
+
+test("UI-HINT: staat iedereen goed, dan wijst de hint naar de controle, ook bij nog een klik, en het bord is niet vergrendeld (keuze 3)", () => {
+  const player = play("landhuis-6x6");
+  player.state = showSolution(player.puzzle, player.state, player.solution);
+  const text = 'Hint: iedereen staat goed. Klik op "Controleer oplossing".';
+  assert.deepEqual([player.hint(), player.hint()], [text, text]);
+  assert.equal(player.state.solved, false);
+});
+
+test("UI-HINT: een stap die het bord niet verandert, laat het niveau staan: kiezen, de keuze opheffen, een clue afvinken, een blokkerend object, controleren, en het verdwijnen van die melding (UI-SELECT, UI-TICK, UI-BLOCKED-CLICK, UI-CHECK, UI-MESSAGE)", () => {
+  const steps: Array<[string, (player: Player) => void, string | null]> = [
+    ["kiezen", (player) => player.choose("Lucas"), null],
+    ["kiezen en de keuze opheffen", (player) => { player.choose("Lucas"); player.choose("Lucas"); }, null],
+    ["een clue afvinken", (player) => { player.state = tickClue(player.puzzle, player.state, "Lucas", 0, true); }, LUCAS_1],
+    ["een klik op een tafel", (player) => player.click([0, 4]), MESSAGE_BLOCKED],
+    ["controleren", (player) => { player.state = checkSolution(player.puzzle, player.state); }, "Plaats eerst alle zes personen."],
+    ["controleren, en de melding verdwijnt", (player) => { player.state = dismissMessage(checkSolution(player.puzzle, player.state)); }, null],
   ];
-  for (const [name, step] of steps) {
-    assert.notEqual(step(hinted).message, FIRST_HINT, name);
+  for (const [name, step, message] of steps) {
+    const player = play("landhuis-6x6");
+    player.hint();
+    step(player);
+    assert.equal(player.state.message, message, name);
+    assert.equal(player.hint(), LUCAS_2, name);
   }
-  // Plaatsen en oppakken, en de keuze opheffen.
-  const chosen = askHint(LANDHUIS, togglePerson(LANDHUIS, initialPlayState(), "Henk"), STEPS);
-  assert.equal(togglePerson(LANDHUIS, chosen, "Henk").message, null);
-  const placed = clickCell(LANDHUIS, chosen, [0, 5]);
-  assert.equal(placed.message, null);
-  assert.equal(clickCell(LANDHUIS, askHint(LANDHUIS, placed, STEPS), [0, 5]).message, null);
+});
+
+test("UI-HINT: wie gekozen op zijn eigen cel wordt teruggezet, verandert het bord niet: niveau en vorige hints blijven (UI-PLACE)", () => {
+  const player = feestWithRuben();
+  const first = player.hint();
+  assert.match(first, TESS);
+  player.place("Ruben", [4, 4]);
+  assert.match(player.hint(), /weet je waar Tess stond\. Tess stond in rij 3\.$/);
+});
+
+test("UI-HINT: een doorstreping erbij laat de vorige hints gelden en begint op niveau 1: preview:gemiddeld:1 na de hints van Anna en Joost (reeks, UI-CROSS)", () => {
+  const player = playSnapshot();
+  assert.match(player.hint(4), /Joost nog op \d+ vakken staan\. (Dat zijn|Deze vakken vallen af): /);
+  player.click([2, 0]);
+  assert.match(player.hint(), /Daarmee kan Emma nog op 4 vakken staan\.$/);
+});
+
+test("UI-HINT: een plaatsing erbij laat de vorige hints gelden: feest-6x6 met Ruben op zijn cel (reeks, UI-PLACE)", () => {
+  assert.match(feestWithRuben().hint(), TESS);
+});
+
+/** Een bord met Ruben op zijn cel, een doorstreping op [3, 3], die niet bij de oplossing hoort, en vorige hints die nog gelden. */
+function feestWithCross(): Player {
+  const player = feestWithRuben();
+  player.click([3, 3]);
+  return player;
+}
+
+for (const [name, step] of [
+  ["Ruben oppakken", (player) => player.click([4, 4])],
+  ["Ruben oppakken en weer neerzetten", (player) => { player.click([4, 4]); player.click([4, 4]); }],
+  ["Ruben verplaatsen", (player) => player.place("Ruben", [0, 0])],
+  ["Ruben verdringen", (player) => player.place("Koen", [4, 4])],
+  ["de doorstreping weghalen", (player) => player.click([3, 3])],
+  ["iemand op de doorstreping zetten", (player) => player.place("Koen", [3, 3])],
+  ['"Wis het bord"', (player) => { player.state = clearBoard(player.state); }],
+  ['"Toon oplossing" en Tess oppakken', (player) => { player.state = showSolution(player.puzzle, player.state, player.solution); player.click(player.solution.placements.Tess!); }],
+  ['"Begin opnieuw"', (player) => { player.state = restartPuzzle(); }],
+  ["herladen", (player) => { player.state = restoreProgress(player.puzzle, serializeProgress(player.puzzle, player.state)); }],
+] satisfies Array<[string, (player: Player) => void]>) {
+  test(`UI-HINT: verdwijnt er iets goeds van het bord, dan vervallen de vorige hints: ${name} (reeks, UI-PLACE, UI-CROSS, UI-CLEAR, UI-PREVIEW, UI-RESTART, UI-SAVE)`, () => {
+    assert.match(feestWithCross().hint(), WITH_PREVIOUS, "zonder deze stap gelden de vorige hints");
+    const player = feestWithCross();
+    step(player);
+    // Een fout die de stap zelf maakte, haalt de speler eerst weg: dat geeft de vorige hints niet terug.
+    for (const [person, cell] of [...player.state.placements]) {
+      if (String(cell) !== String(player.solution.placements[person])) {
+        player.click(cell);
+        player.choose(person);
+      }
+    }
+    // De hint is die van een nieuwe reeks op dit bord.
+    const fresh = play("feest-6x6");
+    fresh.state = restoreProgress(player.puzzle, serializeProgress(player.puzzle, player.state));
+    assert.equal(player.hint(), fresh.hint());
+    assert.doesNotMatch(player.hint(0), WITH_PREVIOUS);
+  });
+}
+
+test("UI-HINT: zijn de vorige hints vervallen, dan begint er een nieuwe reeks met nieuwe vorige hints (reeks, UI-PLACE)", () => {
+  const player = feestWithRuben();
+  player.click([4, 4]);
+  assert.deepEqual([player.hint(), player.hint(), player.hint()], [FEMKE_1, FEMKE_2, JOOST_1]);
+});
+
+test('UI-HINT: "Wis het bord" op een leeg bord laat de reeks opnieuw beginnen: de vorige hints zijn weg en de hint begint op niveau 1 (reeks, UI-CLEAR)', () => {
+  const player = play("feest-6x6");
+  assert.equal(player.hint(3), JOOST_1);
+  player.state = clearBoard(player.state);
+  assert.equal(player.hint(), FEMKE_1);
+});
+
+test('UI-HINT: "Toon oplossing (alleen preview)" laat de reeks opnieuw beginnen, ook als het bord er niet door verandert (reeks, UI-PREVIEW)', () => {
+  const player = play("landhuis-6x6");
+  player.state = showSolution(player.puzzle, player.state, player.solution);
+  player.hint();
+  player.state = showSolution(player.puzzle, player.state, player.solution);
+  assert.deepEqual(player.state.hints, initialPlayState().hints);
+});
+
+for (const [name, mistake, repair] of [
+  ["een doorstreping op een cel uit de oplossing, en die weghalen", (player) => player.click([1, 1]), (player) => player.click([1, 1])],
+  ["Koen op een verkeerde cel, en hem oppakken", (player) => player.place("Koen", [0, 0]), (player) => { player.click([0, 0]); player.choose("Koen"); }],
+  ["Koen op een verkeerde cel, en hem op zijn eigen cel zetten", (player) => player.place("Koen", [0, 0]), (player) => player.place("Koen", player.solution.placements.Koen!)],
+  ["Koen op een verkeerde cel, en hem laten verdringen door wie daar hoort", (player) => player.place("Koen", player.solution.placements.Eva!), (player) => player.place("Eva", player.solution.placements.Eva!)],
+  ["een doorstreping op de cel van Koen, en hem daar neerzetten", (player) => player.click(player.solution.placements.Koen!), (player) => player.place("Koen", player.solution.placements.Koen!)],
+] satisfies Array<[string, (player: Player) => void, (player: Player) => void]>) {
+  for (const asked of [0, 2]) {
+    test(`UI-HINT: een fout herstellen kost de vorige hints niet: ${name}${asked === 0 ? "" : ", met de fouthint ertussen"} (reeks, UI-PLACE, UI-CROSS)`, () => {
+      const player = feestWithRuben();
+      mistake(player);
+      if (asked > 0) assert.match(player.hint(asked), /verkeerd vak|haal de doorstreping/);
+      repair(player);
+      assert.match(player.hint(), WITH_PREVIOUS);
+    });
+  }
+}
+
+test("UI-HINT: verdwijnt er in één stap iets verkeerds en iets goeds, dan vervallen de vorige hints: Koen van een verkeerde cel op die van Ruben (reeks)", () => {
+  const player = feestWithRuben();
+  player.place("Koen", [0, 0]);
+  player.place("Koen", [4, 4]);
+  player.place("Ruben", [4, 4]);
+  assert.doesNotMatch(player.hint(), WITH_PREVIOUS);
+});
+
+test("UI-HINT: na een verandering van het bord begint de hint weer op niveau 1, ook als het dezelfde hint is (landhuis-6x6, UI-CROSS)", () => {
+  const player = play("landhuis-6x6");
+  assert.equal(player.hint(2), LUCAS_2);
+  player.click([3, 3]);
+  assert.equal(player.hint(), LUCAS_1);
+  player.click([3, 3]);
+  assert.equal(player.hint(), LUCAS_1);
+});
+
+test("UI-HINT: een staphint die alleen op niveau 1 is getoond, is nog geen vorige hint: preview:gemiddeld:1 (reeks)", () => {
+  const player = playSnapshot();
+  const first = player.hint();
+  assert.match(first, /kan Anna nog op 2 vakken staan\.$/);
+  player.click([2, 0]);
+  assert.equal(player.hint(), first);
+});
+
+test("UI-HINT: een hint verandert op geen enkel niveau iets aan plaatsingen, doorstrepingen, vinkjes, keuze en opslag, en geeft geen aankondiging (UI-SAVE, UI-ANNOUNCE)", () => {
+  const player = play("landhuis-6x6");
+  player.place("Henk", player.solution.placements.Henk!);
+  player.click([3, 3]);
+  player.state = tickClue(player.puzzle, player.state, "Henk", 0, true);
+  player.choose("Julia");
+  const before = player.state;
+  const saved = serializeProgress(player.puzzle, before);
+  for (let click = 0; click < 4; click++) {
+    assert.match(player.hint(), /^Hint: /);
+    const { placements, crossed, ticked, selected, solved, announcement } = player.state;
+    assert.deepEqual({ placements, crossed, ticked, selected, solved }, { placements: before.placements, crossed: before.crossed, ticked: before.ticked, selected: "Julia", solved: false });
+    assert.equal(announcement, null);
+    assert.equal(serializeProgress(player.puzzle, player.state), saved);
+  }
 });
 
 test("UI-HINT: op een vergrendeld bord doet om een hint vragen niets (UI-LOCK)", () => {
-  const solved = checkSolution(LANDHUIS, showSolution(LANDHUIS, initialPlayState(), goldenSolution("landhuis-6x6")));
-  assert.equal(solved.solved, true);
-  assert.equal(askHint(LANDHUIS, solved, STEPS), solved);
+  for (const name of ["landhuis-6x6", "villa-6x6"]) {
+    const player = play(name);
+    player.hint();
+    player.state = checkSolution(player.puzzle, showSolution(player.puzzle, player.state, player.solution));
+    assert.equal(player.state.solved, true);
+    const solved = player.state;
+    assert.match(player.hint(), /^Opgelost\. /);
+    assert.equal(player.state, solved);
+  }
 });
 
-test("UI-HINT: een hint wordt niet bewaard: de bewaarde gegevens zijn gelijk aan die van vóór de hint (UI-SAVE)", () => {
-  const state = tickClue(LANDHUIS, clickCell(LANDHUIS, initialPlayState(), [3, 3]), "Henk", 0, true);
-  assert.equal(serializeProgress(LANDHUIS, askHint(LANDHUIS, state, STEPS)), serializeProgress(LANDHUIS, state));
-});
-
-test('UI-HINT: bij een makkelijke en bij een gemiddelde puzzel staat de knop "Geef een hint" direct na "Wis het bord", vóór de knoppen van de preview, op de pagina van een testpuzzel en op die van de dag (UI-DAILY)', () => {
+test('UI-HINT: bij een makkelijke en bij een gemiddelde puzzel staan de knoppen in de volgorde "Controleer oplossing", "Geef een hint", "Wis het bord", en daarna die van de preview, op de pagina van een testpuzzel en op die van de dag (UI-DAILY)', () => {
   assert.equal(HINT_TEXT, "Geef een hint");
-  const button = '<button type="button" class="give-hint">Geef een hint</button>';
-  const preview = ['<div class="preview-tools">x</div>'];
-  const pages = [LANDHUIS, VILLA].flatMap((puzzle) => [renderPlay(puzzle), renderPlay(puzzle, preview), renderDailyScreen("Puzzel van 1 januari 2027", puzzle)]);
   assert.equal(VILLA.difficulty, "gemiddeld");
-  for (const html of pages) {
-    assert.equal(html.split(button).length - 1, 1);
-    const order = [...html.matchAll(/<button type="button" class="(check-placement|clear-board|give-hint)">([^<]*)<\/button>/g)].map((match) => match[2]);
-    assert.deepEqual(order, [CHECK_SOLUTION_TEXT, CLEAR_BOARD_TEXT, HINT_TEXT]);
-    assert.ok(html.indexOf(button) > html.indexOf(`>${CLEAR_BOARD_TEXT}</button>`));
-    if (html.includes("preview-tools")) assert.ok(html.indexOf(button) < html.indexOf("preview-tools"));
+  const preview = ['<div class="preview-tools"><button type="button" class="show-solution">x</button></div>'];
+  for (const puzzle of [LANDHUIS, VILLA]) {
+    for (const html of [renderPlay(puzzle), renderPlay(puzzle, preview), renderDailyScreen("Puzzel van 1 januari 2027", puzzle)]) {
+      const order = [...html.matchAll(/<button type="button" class="(?:check-placement|clear-board|give-hint|show-solution)">([^<]*)<\/button>/g)].map((match) => match[1]);
+      assert.deepEqual(order, [CHECK_SOLUTION_TEXT, HINT_TEXT, CLEAR_BOARD_TEXT, ...(html.includes("preview-tools") ? ["x"] : [])]);
+    }
   }
 });
 
@@ -146,19 +329,4 @@ test('UI-HINT: bij "moeilijk" is er geen knop "Geef een hint" (D-1, D-4)', () =>
     assert.doesNotMatch(html, /Geef een hint|give-hint/);
     assert.match(html, /class="clear-board"/);
   }
-});
-
-test("UI-HINT: bij een gemiddelde puzzel is de hint een melding zoals bij een makkelijke: hij verdwijnt niet vanzelf, verandert het bord niet, en doet op een vergrendeld bord niets (UI-MESSAGE, UI-LOCK)", () => {
-  const steps = hintSteps(VILLA);
-  const start = initialPlayState();
-  const hinted = askHint(VILLA, start, steps);
-  assert.equal(hinted.message, 'Hint: kijk naar de clue "Was in de Eetkamer." bij Esther.');
-  assert.deepEqual({ ...hinted, message: null }, start);
-  assert.equal(dismissMessage(hinted), hinted);
-  assert.equal(clickCell(VILLA, hinted, [3, 3]).message, null);
-
-  const solved = checkSolution(VILLA, showSolution(VILLA, start, goldenSolution("villa-6x6")));
-  assert.equal(solved.solved, true);
-  assert.match(solved.message ?? "", /^Opgelost\. Noor /);
-  assert.equal(askHint(VILLA, solved, steps), solved);
 });

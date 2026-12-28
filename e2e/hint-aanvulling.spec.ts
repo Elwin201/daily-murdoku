@@ -1,17 +1,14 @@
 import { readFileSync } from "node:fs";
 import { parseSolution } from "../src/model/solution.js";
-import type { Cell, Puzzle } from "../src/model/puzzle.js";
-import { firstUnprocessedStep, hintSteps } from "../src/ui/hint.js";
-import { isBlocked } from "../src/ui/play-state.js";
+import type { Cell } from "../src/model/puzzle.js";
 import { expect, target, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle } from "./testpuzzels.js";
 
 /*
- * UI-HINT (besluiten V84 en V86), aanvulling op hint.spec.ts: stappen met een rij, een kolom en
- * twee clues op een bord dat de speler met klikken opbouwt, het bevestigingsgevolg, een
- * momentopname van alles wat een hint niet mag veranderen, herladen, het toetsenbord en de
- * hint bij elke testpuzzel van de startpagina. De verwachte teksten komen uit de story
- * (issue #134) en de spec; de borden volgen de definitie van "verwerkt" uit UI-HINT.
+ * UI-HINT (besluit V87), aanvulling op hint.spec.ts: de reeks op een bord dat de speler met klikken
+ * opbouwt, een momentopname van alles wat een hint niet mag veranderen, herladen, het toetsenbord
+ * en de hint bij elke testpuzzel van de startpagina. De verwachte teksten komen uit de story (issue
+ * #164) en de spec.
  */
 
 const LANDHUIS = "landhuis-6x6";
@@ -39,10 +36,6 @@ function status(page: Page) {
   return page.getByRole("status");
 }
 
-function cellKey([row, col]: Cell): string {
-  return `${row},${col}`;
-}
-
 function solutionOf(name: string): Record<string, Cell> {
   const parsed = parseSolution(readFileSync(new URL(`../src/fixtures/golden/${name}.solution.json`, import.meta.url), "utf8"));
   if (!parsed.ok) throw new Error(`oplossing van ${name} is niet in te lezen`);
@@ -56,53 +49,6 @@ async function placeAll(page: Page, placements: Record<string, Cell>): Promise<v
     await cell(page, at).click();
     await expect(cell(page, at)).toHaveAccessibleName(new RegExp(`, ${name}(,|$)`));
   }
-}
-
-/** Streept de cellen door met klikken (niemand gekozen). */
-async function crossAll(page: Page, cells: readonly Cell[]): Promise<void> {
-  for (const at of cells) await cell(page, at).click();
-}
-
-function freeCells(puzzle: Puzzle): Cell[] {
-  const cells: Cell[] = [];
-  for (let row = 0; row < puzzle.size; row++) {
-    for (let col = 0; col < puzzle.size; col++) {
-      // R-OBJ-1: op een cel met een blokkerend object is niemand te zetten of door te strepen.
-      if (!isBlocked(puzzle, [row, col])) cells.push([row, col]);
-    }
-  }
-  return cells;
-}
-
-/**
- * Een bord waarop de hint stap `index` van de log is: personen op hun cel uit de oplossing en
- * de cellen van alle eerdere stappen doorgestreept, behalve één cel van deze stap. Het bord
- * wordt gecontroleerd met de keuze van de stap zelf; is er geen, dan faalt de test.
- */
-function boardForStep(puzzle: Puzzle, solution: Record<string, Cell>, index: number): { placements: Record<string, Cell>; crossed: Cell[] } {
-  const steps = hintSteps(puzzle);
-  const step = steps[index];
-  if (step === undefined) throw new Error(`stap ${index + 1} bestaat niet`);
-  const names = puzzle.persons.map((person) => person.name);
-  const earlier = new Map<string, Cell>();
-  for (const before of steps.slice(0, index)) for (const { cells } of before.struck) for (const c of cells) earlier.set(cellKey(c), c);
-  for (let mask = 0; mask < 1 << names.length; mask++) {
-    const placements: Record<string, Cell> = {};
-    names.forEach((name, bit) => {
-      const own = solution[name];
-      if (own !== undefined && (mask & (1 << bit)) !== 0) placements[name] = own;
-    });
-    const standing = new Set(Object.values(placements).map(cellKey));
-    for (const { person, cells } of step.struck) {
-      if (placements[person] !== undefined) continue;
-      for (const w of cells) {
-        const crossed = [...earlier.values()].filter((c) => !standing.has(cellKey(c)) && cellKey(c) !== cellKey(w));
-        const on = { placements: new Map(Object.entries(placements)), crossed: new Set(crossed.map(cellKey)) };
-        if (firstUnprocessedStep(steps, on) === step) return { placements, crossed };
-      }
-    }
-  }
-  throw new Error(`stap ${index + 1} is op geen bord de eerste onverwerkte stap`);
 }
 
 /** Alles wat een hint niet mag veranderen, zoals de speler het ziet: cellen, fiches, vinkjes, opslag en aankondiging. */
@@ -130,62 +76,56 @@ async function pageProblems(page: Page, run: () => Promise<void>): Promise<strin
   return problems;
 }
 
-// --- Stappen met een rij, een kolom en twee clues, op een bord dat de speler zelf bouwt ---------
+/** Klikt `times` keer op "Geef een hint" en geeft de laatste melding terug. */
+async function hint(page: Page, times = 1): Promise<string> {
+  for (let click = 0; click < times; click++) await button(page, HINT).click();
+  return (await status(page).textContent()) ?? "";
+}
 
-test("UI-HINT: een rijstap op landhuis-6x6: met Henk op [0, 5] en Julia op [2, 3] en de cellen van de eerdere stappen doorgestreept noemt de hint rij 5 (L-5, UI-COORD)", async ({ page }) => {
-  const puzzle = await openTestPuzzle(page, LANDHUIS);
-  const { placements, crossed } = boardForStep(puzzle, solutionOf(LANDHUIS), 3);
-  expect(placements).toEqual({ Henk: [0, 5], Julia: [2, 3] });
-  await placeAll(page, placements);
-  await crossAll(page, crossed);
-  await button(page, HINT).click();
-  await expect(status(page)).toHaveText("Hint: in rij 5 staat precies één persoon.");
+// --- De reeks, op een bord dat de speler zelf bouwt --------------------------------------------
+
+const TESS = /Daarmee en met de vorige hints weet je waar Tess stond\.$/;
+
+test("UI-HINT: op feest-6x6 gelden de vorige hints na negen klikken en Ruben op zijn cel, ook nadat een foute doorstreping en een foute plaatsing hersteld zijn, en niet meer nadat Ruben is opgepakt (reeks, UI-PLACE, UI-CROSS)", async ({ page }) => {
+  await openTestPuzzle(page, FEEST);
+  expect(await hint(page, 9)).toMatch(/Ruben stond op Rij 5, kolom 5\.$/);
+  await placeAll(page, { Ruben: [4, 4] });
+  expect(await hint(page)).toMatch(TESS);
+
+  await cell(page, [1, 1]).click(); // Een doorstreping op de cel van Femke uit de oplossing.
+  expect(await hint(page)).toBe("Hint: op een doorgestreept vak staat toch iemand.");
+  await cell(page, [1, 1]).click();
+  expect(await hint(page)).toMatch(TESS);
+
+  await placeAll(page, { Koen: [0, 0] });
+  await cell(page, [0, 0]).click();
+  await button(page, "Koen").click(); // De keuze opheffen.
+  expect(await hint(page)).toMatch(TESS);
+
+  await cell(page, [4, 4]).click();
+  expect(await hint(page)).not.toContain("vorige hints");
 });
 
-test("UI-HINT: een kolomstap op feest-6x6: zijn de cellen van stap 1 doorgestreept, dan noemt de hint kolom 2 (L-5, UI-COORD)", async ({ page }) => {
-  const puzzle = await openTestPuzzle(page, FEEST);
-  const { placements, crossed } = boardForStep(puzzle, solutionOf(FEEST), 1);
-  await placeAll(page, placements);
-  await crossAll(page, crossed);
-  await button(page, HINT).click();
-  await expect(status(page)).toHaveText("Hint: in kolom 2 staat precies één persoon.");
-});
-
-test("UI-HINT: een stap met twee clues op feest-6x6 noemt beide clues met hun plaats, en de pagina scrolt ook met deze lange hint niet horizontaal (L-4, UI-MOBILE)", async ({ page }) => {
-  const puzzle = await openTestPuzzle(page, FEEST);
-  const { placements, crossed } = boardForStep(puzzle, solutionOf(FEEST), 13);
-  expect(placements).toEqual({ Femke: [1, 1], Joost: [5, 2], Ruben: [4, 4], Tess: [2, 5] });
-  await placeAll(page, placements);
-  await crossAll(page, crossed);
-  await button(page, HINT).click();
-  await expect(status(page)).toHaveText(
-    'Hint: combineer de clue "Was alleen met de moordenaar." bij Eva met de clue "Was niet samen met een vrouw." bij Koen.',
-  );
-  const width = page.viewportSize()?.width ?? 0;
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  for (const box of [await status(page).boundingBox(), await button(page, HINT).boundingBox()]) {
-    expect(box).not.toBeNull();
-    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= width + 0.5).toBe(true);
+test("UI-HINT: de moordregel met een globale clue op feest-6x6, na elke hint te hebben opgevolgd tot Ruben en Tess op het bord staan (UI-GLOBAL, R-KILL-1)", async ({ page }) => {
+  await openTestPuzzle(page, FEEST);
+  const solution = solutionOf(FEEST);
+  for (const person of ["Ruben", "Tess"]) {
+    await expect(async () => expect(await hint(page)).toMatch(new RegExp(`weet je waar ${person} stond\\.$`))).toPass({ intervals: [0] });
+    await placeAll(page, { [person]: solution[person] ?? [0, 0] });
   }
+  expect(await hint(page)).toBe(
+    'Hint: combineer de clue "Was alleen met de moordenaar." bij Eva met de clue "Er was geen lege kamer." onder Algemeen. Daarmee en met de vorige hints weet je waar Eva stond.',
+  );
 });
 
-// --- Gevolgen: bevestigen, geen hint bij een vastgelopen log ----------------------------------
-
-test("UI-HINT: één persoon op zijn cel uit de oplossing en alle andere vrije cellen doorgestreept geeft \"Er is geen nieuwe hint.\"; dezelfde opstelling met Henk op een andere cel geeft wel een hint (besluit V84)", async ({ page }) => {
-  const puzzle = await openTestPuzzle(page, LANDHUIS);
-  const free = freeCells(puzzle);
-  await placeAll(page, { Henk: [0, 5] });
-  await crossAll(page, free.filter((at) => cellKey(at) !== "0,5"));
-  await button(page, HINT).click();
-  await expect(status(page)).toHaveText(NO_NEW_HINT);
-
-  await button(page, "Wis het bord").click();
-  await placeAll(page, { Henk: [1, 1] });
-  await crossAll(page, free.filter((at) => cellKey(at) !== "1,1"));
-  await button(page, HINT).click();
-  await expect(status(page)).toHaveText(/^Hint: /);
-  await expect(status(page)).not.toHaveText(NO_NEW_HINT);
+test("UI-HINT: op landhuis-6x6 met iedereen behalve Sophie op zijn cel noemt de hint alleen de rijen en kolommen (L-5)", async ({ page }) => {
+  await openTestPuzzle(page, LANDHUIS);
+  const { Sophie: _sophie, ...others } = solutionOf(LANDHUIS);
+  await placeAll(page, others);
+  expect(await hint(page)).toBe("Hint: in elke rij en elke kolom staat precies één persoon. Daarmee weet je waar Sophie stond.");
 });
+
+// --- Geen hint bij een puzzel die de denkstappen niet oplossen ----------------------------------
 
 test("UI-HINT: bij atelier-6x6, waar de denkstappen met k = 2 vastlopen, is er met de rest van de oplossing op het bord en Victor en Maud met een klik opgepakt geen nieuwe hint (V-LOGIC, L-7)", async ({ page }) => {
   await openTestPuzzle(page, ATELIER);
@@ -202,16 +142,6 @@ test("UI-HINT: bij atelier-6x6, waar de denkstappen met k = 2 vastlopen, is er m
   await button(page, HINT).click();
   await expect(status(page)).toHaveText(NO_NEW_HINT);
   await expect(page.locator(".message")).not.toHaveText(/^Opgelost/);
-});
-
-test("UI-HINT: na \"Toon oplossing\" is er geen nieuwe hint en het bord is niet vergrendeld: er staat geen \"Opgelost. …\" (UI-PREVIEW, UI-LOCK)", async ({ page }) => {
-  await openTestPuzzle(page, LANDHUIS);
-  await button(page, SHOW_SOLUTION).click();
-  await button(page, HINT).click();
-  await expect(status(page)).toHaveText(NO_NEW_HINT);
-  // Niet vergrendeld: een klik op een persoon kiest hem.
-  await button(page, "Henk").click();
-  await expect(button(page, "Henk")).toHaveAttribute("aria-pressed", "true");
 });
 
 // --- Melding: duur en tegenproef --------------------------------------------------------------
@@ -299,22 +229,10 @@ test("UI-HINT: een hint verandert de cellen, de fiches, de vinkjes, de statussen
   const after = await snapshot(page);
   expect(after).toEqual(before);
   await expect(button(page, "Julia")).toHaveAttribute("aria-pressed", "true");
-  // Nog een keer vragen geeft dezelfde tekst.
-  const text = await status(page).textContent();
+  // Ook het volgende niveau verandert niets.
   await button(page, HINT).click();
-  await expect(status(page)).toHaveText(text ?? "");
+  await expect(status(page)).toHaveText(/staat op een verkeerd vak\.$/);
   expect(await snapshot(page)).toEqual(before);
-});
-
-test("UI-HINT: een hint noemt geen cel en geen plaatsing, en de cellen van het bord zijn na de hint dezelfde als ervoor (G-4, UI-COORD)", async ({ page }) => {
-  await openTestPuzzle(page, LANDHUIS);
-  await placeAll(page, { Lucas: [5, 0], Lotte: [4, 1] });
-  const before = await page.locator(".board .cell").evaluateAll((cells) => cells.map((element) => element.getAttribute("aria-label")));
-  await button(page, HINT).click();
-  const text = (await status(page).textContent()) ?? "";
-  expect(text).toMatch(/^Hint: /);
-  expect(text).not.toMatch(/Rij \d+, kolom \d+|\[\d+, ?\d+\]/);
-  expect(await page.locator(".board .cell").evaluateAll((cells) => cells.map((element) => element.getAttribute("aria-label")))).toEqual(before);
 });
 
 test("UI-HINT: na herladen staat de voortgang er nog en de hint niet; een nieuwe hint geeft dezelfde tekst (UI-SAVE)", async ({ page }) => {
@@ -373,12 +291,11 @@ test("UI-HINT: een hint doet geen netwerkverzoek en geeft geen fout in de pagina
 
 // --- Elke testpuzzel van de startpagina --------------------------------------------------------
 
-const ONE = /^Hint: kijk naar de clue "([^"]+)" (bij (\S+)|onder Algemeen)\.$/;
-const TWO = /^Hint: combineer de clue "([^"]+)" (bij (\S+)|onder Algemeen) met de clue "([^"]+)" (bij (\S+)|onder Algemeen)\.$/;
-const THREE = /^Hint: combineer de clue "([^"]+)" (bij (\S+)|onder Algemeen), de clue "([^"]+)" (bij (\S+)|onder Algemeen) en de clue "([^"]+)" (bij (\S+)|onder Algemeen)\.$/;
-const ROW_OR_COLUMN = /^Hint: in (rij|kolom) [1-6] staat precies één persoon\.$/;
+/** De vorm van niveau 1 van een plaatshint of een staphint met een, twee of drie clues (UI-HINT). */
+const FIRST_LEVEL =
+  /^Hint: (?:kijk naar|combineer) de clue "[^"]+" (?:bij \S+|onder Algemeen)(?:(?:,| met| en) de clue "[^"]+" (?:bij [^\s,.]+|onder Algemeen))*\. Daarmee (?:weet je waar \S+ stond|kan \S+ nog op \d+ vakken staan)\.$/;
 
-test("UI-HINT: bij elke testpuzzel in de lijst van de startpagina, makkelijk en gemiddeld, staat de knop, geeft een klik op een leeg bord een hint van een van de vijf vormen, en staat de geciteerde zin in het dossier onder de genoemde persoon of onder Algemeen (UI-INDEX, UI-DOSSIER)", async ({ page }) => {
+test("UI-HINT: bij elke testpuzzel in de lijst van de startpagina, makkelijk en gemiddeld, staat de knop, geeft een klik op een leeg bord een plaatshint of een staphint, en staat elke geciteerde zin in het dossier onder de genoemde persoon of onder Algemeen (UI-INDEX, UI-DOSSIER)", async ({ page }) => {
   await page.goto("/");
   const list = page.getByRole("region", { name: "Testpuzzels (alleen preview)" });
   const hrefs = await list.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
@@ -392,14 +309,14 @@ test("UI-HINT: bij elke testpuzzel in de lijst van de startpagina, makkelijk en 
     await expect(hint, href).toHaveCount(1);
     await hint.click();
     const text = (await status(page).textContent()) ?? "";
-    const match = ONE.exec(text) ?? TWO.exec(text) ?? THREE.exec(text);
-    if (match === null) {
-      expect(text, href).toMatch(ROW_OR_COLUMN);
+    if (href === "testpuzzels/atelier-6x6.html") {
+      // De denkstappen lossen deze puzzel niet op (V-LOGIC).
+      expect(text, href).toBe(NO_NEW_HINT);
       continue;
     }
-    // Per clue drie groepen: de zin, de plaats en de naam (geen naam bij "onder Algemeen").
-    const quoted: Array<[string, string | undefined]> = [];
-    for (let group = 1; group < match.length; group += 3) quoted.push([match[group] ?? "", match[group + 2]]);
+    expect(text, href).toMatch(FIRST_LEVEL);
+    const quoted = [...text.matchAll(/de clue "([^"]+)" (?:bij ([^\s,.]+)|onder Algemeen)/g)].map((match) => [match[1] ?? "", match[2]] as const);
+    expect(quoted.length, href).toBeGreaterThan(0);
     for (const [sentence, owner] of quoted) {
       const scope = owner === undefined ? page.locator(".global-clues") : page.locator(`.person-card[data-person="${owner}"]`);
       await expect(scope.locator(".clue-text").filter({ hasText: sentence }).first(), `${href}: ${sentence}`).toBeVisible();

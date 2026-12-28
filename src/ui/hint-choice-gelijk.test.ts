@@ -69,7 +69,7 @@ function finderFor(fixture: string, order: readonly string[] | null): HintFinder
   const key = JSON.stringify([fixture, order]);
   let found = finders.get(key);
   if (found === undefined) {
-    found = prepareHint(reordered(basePuzzle(fixture), order));
+    found = prepareHint(reordered(basePuzzle(fixture), order)).find;
     finders.set(key, found);
   }
   return found;
