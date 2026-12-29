@@ -374,6 +374,12 @@ export function hintMark({ message, hints: { shown } }: PlayState): HintMark | n
   return (hint.kind === "narrow" || hint.kind === "place") && level === hintLevels(hint) ? hint : null;
 }
 
+/** UI-LIGHT: de cel van het slachtoffer zolang de kamermelding er staat (UI-CHECK, besluit V92); haar kamer licht dan op. Anders `undefined`. */
+export function roomMessageCell({ persons }: Puzzle, { message, placements }: PlayState): Cell | undefined {
+  const victim = persons.find((person) => person.role === "victim");
+  return victim !== undefined && isRoomMessage(message) ? placements.get(victim.name) : undefined;
+}
+
 /**
  * UI-CHECK: "Controleer oplossing": controleert de plaatsingen met de clue-predicaten
  * (`checkPlacement`, G-4) en zet de uitkomst als melding (UI-MESSAGE): "Plaats eerst alle …

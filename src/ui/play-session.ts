@@ -16,6 +16,7 @@ import {
   hintMark,
   leavesHint,
   restartPuzzle,
+  roomMessageCell,
   showSolution,
   staysUntilNextStep,
   tickClue,
@@ -188,12 +189,13 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
    * Zet de tekst van de melding in de statusregio. De regio houdt daarna haar hoogte vast: ze
    * groeit voor een langere melding, maar krimpt niet als de melding korter wordt of verdwijnt. De
    * legenda en, op een smal scherm, het dossier staan eronder: die springen dus niet omhoog onder de
-   * vinger van wie er net iemand kiest.
+   * vinger van wie er net iemand kiest. Bij de kamermelding licht de kamer van het slachtoffer op (UI-LIGHT).
    */
   function writeMessage(): void {
     const region = element(".message");
     region.textContent = state.message ?? "";
     region.style.minHeight = `${region.getBoundingClientRect().height}px`;
+    lightMessageRoom(roomMessageCell(puzzle, state));
   }
 
   /**
@@ -353,14 +355,15 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
     redraw(tickClue(puzzle, state, clueOwner(target), Number(target.dataset.clueIndex), target.checked));
   });
 
+  // UI-LIGHT: het licht op een kamer staat los van de speltoestand, behalve bij de kamermelding (`writeMessage`). Pas hier,
+  // na de luisteraars hierboven: het licht kijkt na hun stap waar de focus is.
+  const lightMessageRoom = startRoomLight(puzzle);
+
   // UI-SAVE: bij het openen staat de bewaarde voortgang op het bord en in het dossier. Was de
   // puzzel opgelost, dan staat "Opgelost. …" weer in de statusregio (UI-LOCK, besluit V64). Er is
   // niets aan te kondigen, en er wordt niets weggeschreven: dat gebeurt pas bij de eerste stap.
   draw();
   showMessage();
-
-  // UI-LIGHT: het licht op een kamer staat los van de speltoestand.
-  startRoomLight(puzzle);
 
   // UI-HINT, "Rekentijd": de voorbereiding is bij een gemiddelde puzzel soms de helft van het werk.
   // Niet elke browser heeft `requestIdleCallback`; dan gebeurt ze bij de eerste klik.

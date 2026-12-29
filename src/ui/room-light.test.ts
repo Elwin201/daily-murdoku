@@ -7,7 +7,7 @@ import { BOARD_VIEWS } from "./board-drawing.js";
 import { projectBoard, type Point } from "./board-projection.js";
 import { renderBoard, renderLegend } from "./board.js";
 import { randomBoard } from "./random-board-fixture.js";
-import { type LightClaims, claimLight, litRoom, roomLightPaths, roomSides } from "./room-light.js";
+import { type LightClaims, type LightSource, TAP_LIGHT_MS, claimLight, litRoom, roomLightPaths, roomSides } from "./room-light.js";
 import { INK } from "./style.js";
 
 /*
@@ -177,7 +177,7 @@ test("UI-LIGHT: de kern heeft een andere kleur dan de markering, de focusrand en
 const [BALLROOM, HALL, DINING]: readonly Cell[] = [[0, 0], [1, 0], [0, 3]];
 
 /** De kamer na een reeks stappen, elk een aanleiding met haar cel, of zonder cel als ze ophoudt. */
-const after = (...steps: ReadonlyArray<["pointer" | "focus", Cell | undefined]>): string | undefined =>
+const after = (...steps: ReadonlyArray<[LightSource, Cell | undefined]>): string | undefined =>
   litRoom(VILLA, steps.reduce<LightClaims>((claims, [source, cell]) => claimLight(claims, source, cell), []));
 
 test("UI-LIGHT: zonder aanleiding licht er geen kamer op, en met de muis of de focusrand op een cel de kamer van die cel", () => {
@@ -202,4 +202,24 @@ test("UI-LIGHT: wijst de muis een cel aan en heeft een andere cel de focusrand, 
 test("UI-LIGHT: dezelfde cel nog eens melden, zoals na het opnieuw tekenen van de cellen, telt niet als opnieuw begonnen", () => {
   assert.equal(after(["pointer", HALL], ["focus", BALLROOM], ["pointer", [...HALL as Cell]]), "balzaal");
   assert.equal(after(["focus", BALLROOM], ["pointer", HALL], ["focus", [0, 0]]), "hal");
+});
+
+test("UI-LIGHT: na een tik licht de kamer van die cel op, 1 tot 3 seconden, en een tik op dezelfde cel telt weer als het laatst begonnen", () => {
+  assert.ok(TAP_LIGHT_MS >= 1000 && TAP_LIGHT_MS <= 3000);
+  assert.equal(after(["tap", BALLROOM]), "balzaal");
+  assert.equal(after(["tap", BALLROOM], ["tap", HALL]), "hal");
+  assert.equal(after(["tap", BALLROOM], ["tap", undefined]), undefined);
+  assert.equal(after(["pointer", DINING], ["tap", HALL], ["tap", undefined]), "eetkamer");
+  assert.equal(after(["tap", HALL], ["pointer", DINING], ["tap", HALL]), "hal");
+  assert.equal(after(["tap", HALL], ["pointer", DINING], ["tap", undefined]), "eetkamer");
+});
+
+test("UI-LIGHT: de kamer van de kamermelding licht alleen op als muis, focusrand en tik niet gelden (UI-CHECK)", () => {
+  const withMessage = (claims: LightClaims): string | undefined => litRoom(VILLA, claims, BALLROOM);
+  assert.equal(withMessage([]), "balzaal");
+  for (const source of ["pointer", "focus", "tap"] as const) {
+    const claims = claimLight([], source, HALL);
+    assert.equal(withMessage(claims), "hal", source);
+    assert.equal(withMessage(claimLight(claims, source, undefined)), "balzaal", source);
+  }
 });

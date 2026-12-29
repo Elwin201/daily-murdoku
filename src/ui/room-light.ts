@@ -10,23 +10,29 @@ import { projectBoard } from "./board-projection.js";
  * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/, zonder DOM.
  */
 
-/** Waardoor een kamer oplicht: de muis of een pen wijst een cel aan, of een cel heeft een zichtbare focusrand. */
-export type LightSource = "pointer" | "focus";
+/** Waardoor een kamer oplicht: de muis of een pen wijst een cel aan, een cel heeft een zichtbare focusrand, of een vinger tikte op een cel. */
+export type LightSource = "pointer" | "focus" | "tap";
+
+/** Zo lang licht een kamer op na een tik, in milliseconden: minstens 1 en hoogstens 3 seconden; de precieze tijd is een bouwkeuze. */
+export const TAP_LIGHT_MS = 2000;
 
 /** Wat er nu geldt, met de cel erbij: wat het laatst begon of van cel veranderde staat achteraan. */
 export type LightClaims = ReadonlyArray<{ readonly source: LightSource; readonly cell: Cell }>;
 
-/** `source` geldt nu voor `cell`, of zonder `cell` niet meer. Gold ze al voor die cel, dan verandert er niets. */
+/** `source` geldt nu voor `cell`, of zonder `cell` niet meer. Gold ze al voor die cel, dan verandert er niets, behalve bij een tik: elke tik begint opnieuw. */
 export function claimLight(claims: LightClaims, source: LightSource, cell: Cell | undefined): LightClaims {
   const now = claims.find((claim) => claim.source === source)?.cell;
-  if (now?.[0] === cell?.[0] && now?.[1] === cell?.[1]) return claims;
+  if (source !== "tap" && now?.[0] === cell?.[0] && now?.[1] === cell?.[1]) return claims;
   const others = claims.filter((claim) => claim.source !== source);
   return cell === undefined ? others : [...others, { source, cell }];
 }
 
-/** Het kamer-id van de kamer die oplicht, of `undefined` als er geen oplicht. */
-export function litRoom(puzzle: Puzzle, claims: LightClaims): string | undefined {
-  const cell = claims.at(-1)?.cell;
+/**
+ * Het kamer-id van de kamer die oplicht, of `undefined` als er geen oplicht. `messageCell` is de cel van het slachtoffer
+ * zolang de kamermelding er staat (`roomMessageCell`): haar kamer licht alleen op als er verder niets geldt.
+ */
+export function litRoom(puzzle: Puzzle, claims: LightClaims, messageCell?: Cell): string | undefined {
+  const cell = claims.at(-1)?.cell ?? messageCell;
   return cell === undefined ? undefined : puzzle.roomGrid[cell[0]]?.[cell[1]];
 }
 
