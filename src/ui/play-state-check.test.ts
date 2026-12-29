@@ -325,3 +325,24 @@ test("ALG: checkSolution wijzigt de puzzel en de vorige toestand niet", () => {
   assert.deepEqual(puzzle, puzzleCopy);
   assert.deepEqual(before, stateCopy);
 });
+
+// --- UI-MESSAGE: de kamermelding (besluit V91) -----------------------------------------------------
+
+test("UI-MESSAGE: de kamermelding verdwijnt niet vanzelf en blijft staan na een vinkje; kiezen, oppakken, een blokkerende cel en wissen halen haar weg, en het bord is niet vergrendeld", () => {
+  const parsed = parsePuzzle(goldenFile("villa-6x6.puzzle.json"));
+  assert.ok(parsed.ok);
+  const villa = parsed.value;
+  const state = checkSolution(villa, placeAll(villa, initialPlayState(), { Anna: [4, 1], Noor: [2, 2], Sem: [0, 0], Lars: [1, 4], Esther: [3, 5], Thijs: [5, 3] }));
+  const message = "Dat klopt nog niet. In de kamer van Anna staan drie mensen: Anna, Noor en Sem. Het moeten er precies twee zijn.";
+  assert.equal(state.message, message);
+  assert.equal(state.solved, false);
+  assert.equal(state.announcement, null);
+
+  assert.equal(dismissMessage(state), state);
+  assert.equal(dismissMessage(tickClue(villa, state, "Anna", 0, true)).message, message);
+
+  assert.equal(togglePerson(villa, state, "Lars").message, null);
+  assert.equal(clickCell(villa, state, [2, 2]).message, null);
+  assert.equal(clearBoard(state).message, null);
+  assert.equal(clickCell(villa, state, [2, 5]).message, MESSAGE_BLOCKED);
+});
