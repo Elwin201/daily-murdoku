@@ -125,6 +125,11 @@ test("UI-LIGHT: gaat de muis naar een andere kamer, dan licht alleen die op, ook
   const { quad } = await drawnCell(page, [3, 0]);
   await page.mouse.move(quad[0].x - 12, quad[0].y + 20);
   await expectLit(page, VILLA);
+  // Van een cel in één keer het venster uit.
+  await pointAt(page, [3, 0]);
+  await expectLit(page, VILLA, "balzaal");
+  await page.mouse.move(-20, -20);
+  await expectLit(page, VILLA);
 });
 
 test("UI-LIGHT: met de pijltjestoetsen licht de kamer op van de cel met de focusrand, en na Tab van het bord af geen meer (UI-KEYS)", async ({ page }) => {
@@ -138,6 +143,12 @@ test("UI-LIGHT: met de pijltjestoetsen licht de kamer op van de cel met de focus
   await expectLitWithFocus(page, "eetkamer", [0, 3]);
   await page.keyboard.press("Tab");
   await expect(page.locator(".cell:focus")).toHaveCount(0);
+  await expectLit(page, VILLA);
+  // Ook als de focus nergens heen gaat, met een klik op een leeg stuk van de pagina.
+  await page.keyboard.press("Shift+Tab");
+  await expectLitWithFocus(page, "eetkamer", [0, 3]);
+  await page.mouse.click(2, 2);
+  await expect(page.locator(":focus")).toHaveCount(0);
   await expectLit(page, VILLA);
 });
 

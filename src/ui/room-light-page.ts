@@ -44,5 +44,5 @@ export function startRoomLight(puzzle: Puzzle): void {
   // toets wel, ook als de focus daarbij op zijn plek blijft. Pas na de hele stap: die tekent de cellen soms opnieuw, en
   // dan is de focus even weg.
   const readFocus = (): void => queueMicrotask(() => claim("focus", cellAt(document.querySelector(".cell:focus-visible"))));
-  for (const type of ["focusin", "focusout", "keydown", "pointerdown"]) document.addEventListener(type, readFocus);
+  for (const type of ["focusin", "focusout", "keydown"]) document.addEventListener(type, readFocus);
 }
