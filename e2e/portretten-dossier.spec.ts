@@ -148,7 +148,7 @@ test("UI-PORTRAIT: na het plaatsen van Ruben en na herladen zijn alle zes portre
   // Eén sleutel, met alleen de velden van de voortgang (UI-SAVE).
   const stored = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }));
   expect(Object.keys(stored.local)).toEqual([`murdoku-voortgang:${FEEST}`]);
-  expect(Object.keys(JSON.parse(stored.local[`murdoku-voortgang:${FEEST}`] ?? "{}")).sort()).toEqual(["crossed", "fingerprint", "placements", "solved", "ticked", "version"]);
+  expect(Object.keys(JSON.parse(stored.local[`murdoku-voortgang:${FEEST}`] ?? "{}")).sort()).toEqual(["crossed", "fingerprint", "notes", "placements", "solved", "ticked", "version"]);
   expect({ session: stored.session, cookie: stored.cookie }).toEqual({ session: {}, cookie: "" });
 });
 

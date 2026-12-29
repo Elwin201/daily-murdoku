@@ -51,10 +51,12 @@ function personCard(person: Person, portrait: string, puzzle: Puzzle, state: Pla
   const cell = state?.placements.get(person.name);
   const status = cell === undefined ? STATUS_NOT_PLACED : cellCoordinate(cell);
   const pressed = state?.selected === person.name;
+  // UI-PLACED: het vinkje ligt over het portret en hoort niet bij de tekening. Het is versiering: de status noemt de cel in tekst.
+  const mark = cell === undefined ? "" : '<span class="placed-mark" aria-hidden="true"></span>';
   return [
     `<li class="person-card" data-person="${name}">`,
     // UI-PORTRAIT: de lijst om het portret volgt uit de rol en hoort niet bij de tekening.
-    `<button type="button" class="person-select" aria-pressed="${pressed}" aria-label="${name}"><span class="portrait-frame${person.role === "victim" ? " portrait-frame-victim" : ""}">${portrait}</span></button>`,
+    `<button type="button" class="person-select" aria-pressed="${pressed}" aria-label="${name}"><span class="portrait-frame${person.role === "victim" ? " portrait-frame-victim" : ""}">${portrait}</span>${mark}</button>`,
     '<div class="person-info">',
     `<h3 class="person-name">${name}</h3>`,
     // UI-STYLE: "Verdachte, vrouw", en "Slachtoffer" in een eigen kleur; de rol staat er in tekst (UI-A11Y).
@@ -80,6 +82,9 @@ function personCard(person: Person, portrait: string, puzzle: Puzzle, state: Pla
  *   `aria-pressed="true"` als de persoon gekozen is en anders `"false"`.
  * - UI-PORTRAIT: om het portret staat een lijst (`.portrait-frame`), met `portrait-frame-victim`
  *   bij het slachtoffer. In het dossier staat geen badge met letters (UI-CHIP).
+ * - UI-PLACED: staat de persoon op het bord, dan is zijn kaart afgevinkt: in de knop staat na de
+ *   lijst een leeg `.placed-mark`. De stijl tekent er het vinkje van en geeft de kaart een andere
+ *   achtergrondkleur.
  * - UI-GLOBAL: heeft de puzzel globale clues, dan volgt na de kaarten het blok `.global-clues`
  *   met de kop "Algemeen" en de zinnen, in de volgorde van `globalClues`. Zonder globale clues
  *   is er geen blok en geen kop.

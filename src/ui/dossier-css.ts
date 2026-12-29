@@ -13,6 +13,9 @@ import { CARD, CARD_BORDER, INK, LINK, MUTED } from "./style.js";
 /** UI-PORTRAIT: de dunne lijst om het portret van een verdachte. */
 const PORTRAIT_BORDER = "#B9A98A";
 
+/** UI-PLACED: de achtergrond van een afgevinkte kaart: donkerder papier, zodat de kaarten die nog moeten eruit springen. Geen groen: dat lijkt op "goed". */
+const PLACED_CARD = "#E4D8BF";
+
 export const DOSSIER_CSS: string = [
   `.dossier{display:flex;flex-direction:column;gap:16px;min-width:0;color:${INK}}`,
   `.dossier-title{margin:0;font-family:${SERIF_FONT};font-size:30px;font-weight:600;line-height:1.15}`,
@@ -24,13 +27,18 @@ export const DOSSIER_CSS: string = [
   // UI-SELECT: de kaart van de gekozen persoon heeft een dikkere, donkere rand. De opvulling is een
   // pixel kleiner: er verspringt niets.
   `.person-card:has(.person-select[aria-pressed="true"]){padding:13px;border:2px solid ${INK}}`,
+  // UI-PLACED: de kaart van wie op het bord staat.
+  `.person-card:has(.placed-mark){background-color:${PLACED_CARD}}`,
   // UI-PORTRAIT: het portret is de knop, 78 bij 94 pixels met zijn lijst. De tekening vult de lijst;
   // links en rechts valt er een strook achtergrond af.
-  ".person-select{display:block;flex:none;margin:0;padding:0;border:0;border-radius:4px;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
+  ".person-select{position:relative;display:block;flex:none;margin:0;padding:0;border:0;border-radius:4px;color:inherit;background:none;font:inherit;cursor:pointer;appearance:none}",
   `.portrait-frame{display:block;box-sizing:border-box;width:78px;height:94px;border:1px solid ${PORTRAIT_BORDER};border-radius:4px;overflow:hidden}`,
   // De lijst van het slachtoffer heeft de kleur van het woord "Slachtoffer" en is dikker.
   `.portrait-frame-victim{border:2px solid ${LINK}}`,
   ".portrait-frame .portrait{display:block;width:100%;height:100%}",
+  // UI-PLACED: het ronde vinkje ligt onderaan over het portret, binnen de lijst, en neemt geen ruimte in.
+  `.placed-mark{position:absolute;right:5px;bottom:5px;box-sizing:border-box;width:26px;height:26px;border:2px solid ${CARD};border-radius:50%;background-color:${INK}}`,
+  `.placed-mark::before{content:"";position:absolute;top:4px;left:8px;width:4px;height:9px;border:solid ${CARD};border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}`,
   ".person-info{flex:1;min-width:0}",
   `.person-name{margin:0;font-family:${SERIF_FONT};font-size:21px;font-weight:600;line-height:1.15;overflow-wrap:anywhere}`,
   `.person-meta,.person-status{margin:0;font-size:13px;line-height:20px;color:${MUTED}}`,
