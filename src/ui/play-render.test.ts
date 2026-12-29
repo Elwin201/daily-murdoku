@@ -513,11 +513,11 @@ test('UI-DOSSIER: na verplaatsen toont de status de nieuwe cel, en na oppakken w
   assert.equal(pressedOf(renderDossier(puzzle, pickedUp), "Femke"), "true");
 });
 
-test("UI-DOSSIER: de toestand verandert alleen de knop en de status: portret, naam, rol, geslacht en clues blijven gelijk (UI-PORTRAIT)", () => {
+test("UI-DOSSIER: de toestand verandert alleen de knop, het vinkje (UI-PLACED) en de status: portret, naam, rol, geslacht en clues blijven gelijk (UI-PORTRAIT)", () => {
   const puzzle = golden("feest-6x6");
   const state = togglePerson(puzzle, place(puzzle, initialPlayState(), "Femke", [1, 1]), "Koen");
   const strip = (html: string): string =>
-    html.replace(/aria-pressed="[^"]*"/g, "").replace(/<p class="person-status">[^<]*<\/p>/g, "");
+    html.replace(/aria-pressed="[^"]*"/g, "").replace(/<span class="placed-mark" aria-hidden="true"><\/span>/g, "").replace(/<p class="person-status">[^<]*<\/p>/g, "");
   assert.equal(strip(renderDossier(puzzle, state)), strip(renderDossier(puzzle)));
   assert.notEqual(renderDossier(puzzle, state), renderDossier(puzzle));
 });
