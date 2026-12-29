@@ -323,7 +323,7 @@ test("G-4: wat de pagina bewaart is de plaatsing van de speler zelf, onder de sl
   await place(page, "Femke", [0, 0]);
 
   const data = JSON.parse((await stored(page, FEEST)) ?? "null") as Record<string, unknown>;
-  expect(Object.keys(data).sort()).toEqual(["crossed", "fingerprint", "placements", "solved", "ticked", "version"]);
+  expect(Object.keys(data).sort()).toEqual(["crossed", "fingerprint", "notes", "placements", "solved", "ticked", "version"]);
   expect(data.placements).toEqual({ Femke: [0, 0] });
   expect(data.fingerprint).toBe(puzzleFingerprint(golden(FEEST)));
   expect(await page.evaluate(() => window.localStorage.length)).toBe(1);

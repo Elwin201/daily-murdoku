@@ -3,12 +3,13 @@ import { serializePuzzle, type Cell, type Difficulty, type Puzzle } from "../mod
 import { cellKey } from "./board.js";
 import { checkPlacement, type CheckResult } from "./check-placement.js";
 import { ClueSentenceError } from "./clue-sentence.js";
+import { noteKey } from "./notes.js";
 import { clueKey, initialPlayState, isBlocked, type PlayState } from "./play-state.js";
 
 /*
  * De voortgang van de speler als tekst voor de opslag van de browser (spec UI-SAVE): de
- * plaatsingen, de doorstrepingen, de vinkjes en of de puzzel is opgelost. De keuze, de melding
- * en de aankondiging horen er niet bij. De pagina (play.ts) schrijft de tekst na elke stap weg
+ * plaatsingen, de doorstrepingen, de notities, de vinkjes en of de puzzel is opgelost. De keuze, het
+ * potlood, de melding en de aankondiging horen er niet bij. De pagina (play.ts) schrijft de tekst na elke stap weg
  * onder `progressKey` of `dailyProgressKey` en leest haar bij het openen terug.
  *
  * Alles wat uit de opslag komt is onbetrouwbaar: een andere versie van de site, een gewijzigde
@@ -24,7 +25,10 @@ import { clueKey, initialPlayState, isBlocked, type PlayState } from "./play-sta
  * geen DOM (dus ook `localStorage` niet) en geen Node-module.
  */
 
-/** De versie van de bewaarde gegevens hieronder. Gegevens met een andere versie worden genegeerd. */
+/**
+ * De versie van de bewaarde gegevens hieronder. Gegevens met een andere versie worden genegeerd. De
+ * notities van besluit V90 kwamen erbij zonder nieuwe versie: gegevens van ervoor blijven geldig.
+ */
 const PROGRESS_VERSION = 1;
 
 /** Wat er van de voortgang bewaard wordt, als JSON. */
@@ -36,6 +40,8 @@ interface SavedProgress {
   placements: Record<string, Cell>;
   /** De doorgestreepte cellen, in leesvolgorde. */
   crossed: Cell[];
+  /** UI-NOTE: alle notities, ook die niet te zien zijn: de persoon en de cel, per persoon in leesvolgorde. Ontbreekt in gegevens van vóór besluit V90. */
+  notes: Array<[person: string, cell: Cell]>;
   /** De afgevinkte clues: de persoon (`null` voor een globale clue) en de plaats van de clue, zoals in `clueKey`. */
   ticked: Array<[person: string | null, index: number]>;
   /** UI-LOCK: de controle heeft "Opgelost. …" gemeld. */
@@ -88,8 +94,8 @@ function clueReferences(puzzle: Puzzle): Array<[person: string | null, index: nu
 
 /**
  * UI-SAVE: de voortgang van `state` als tekst voor de opslag: de plaatsingen, de
- * doorstrepingen, de vinkjes en of de puzzel is opgelost, met de vingerafdruk van de puzzel.
- * De keuze, de melding en de aankondiging worden niet bewaard. De puzzel en de toestand
+ * doorstrepingen, de notities, de vinkjes en of de puzzel is opgelost, met de vingerafdruk van de puzzel.
+ * De keuze, het potlood, de melding en de aankondiging worden niet bewaard. De puzzel en de toestand
  * veranderen niet.
  */
 export function serializeProgress(puzzle: Puzzle, state: PlayState): string {
@@ -99,6 +105,7 @@ export function serializeProgress(puzzle: Puzzle, state: PlayState): string {
     fingerprint: puzzleFingerprint(puzzle),
     placements: Object.fromEntries(state.placements),
     crossed: cells.filter((cell) => state.crossed.has(cellKey(cell))),
+    notes: puzzle.persons.flatMap(({ name }) => cells.filter((cell) => state.notes.has(noteKey(name, cell))).map((cell): [string, Cell] => [name, cell])),
     ticked: clueReferences(puzzle).filter(([person, index]) => state.ticked.has(clueKey(person, index))),
     solved: state.solved,
   };
@@ -121,6 +128,9 @@ function readProgress(puzzle: Puzzle, saved: string): PlayState | undefined {
   if (!isRecord(data.placements) || !Array.isArray(data.crossed) || !Array.isArray(data.ticked) || typeof data.solved !== "boolean") {
     return undefined;
   }
+  // Gegevens van vóór besluit V90 kennen geen notities: het bord heeft er dan geen.
+  const savedNotes = data.notes === undefined ? [] : data.notes;
+  if (!Array.isArray(savedNotes)) return undefined;
   const onBoard = (cell: unknown): cell is Cell => isCell(cell) && cell.every((index) => index >= 0 && index < puzzle.size);
 
   // Een onbekende persoon, een cel buiten het bord, een persoon op een blokkerende cel
@@ -142,6 +152,17 @@ function readProgress(puzzle: Puzzle, saved: string): PlayState | undefined {
     crossed.add(cellKey(cell));
   }
 
+  // Een notitie van een onbekende persoon, op een cel met een blokkerend object of buiten het bord. Een
+  // notitie die niet te zien is, is geldig (UI-NOTE).
+  const notes = new Set<string>();
+  for (const note of savedNotes) {
+    if (!Array.isArray(note) || note.length !== 2) return undefined;
+    const [name, cell]: unknown[] = note;
+    const person = puzzle.persons.find((candidate) => candidate.name === name);
+    if (person === undefined || !onBoard(cell) || isBlocked(puzzle, cell)) return undefined;
+    notes.add(noteKey(person.name, cell));
+  }
+
   // Een vinkje bij een clue die de puzzel niet heeft (UI-TICK).
   const clueKeys = new Set(clueReferences(puzzle).map(([person, index]) => clueKey(person, index)));
   const ticked = new Set<string>();
@@ -154,7 +175,7 @@ function readProgress(puzzle: Puzzle, saved: string): PlayState | undefined {
     ticked.add(key);
   }
 
-  if (!data.solved) return { ...initialPlayState(), placements, crossed, ticked };
+  if (!data.solved) return { ...initialPlayState(), placements, crossed, notes, ticked };
   // "Opgelost" telt alleen als de bewaarde plaatsing volledig is en de controle van UI-CHECK
   // haalt. De melding komt opnieuw uit de controle (UI-LOCK, besluit V64).
   let check: CheckResult;
@@ -166,15 +187,16 @@ function readProgress(puzzle: Puzzle, saved: string): PlayState | undefined {
     if (error instanceof ClueSentenceError) return undefined;
     throw error;
   }
-  return check.solved ? { ...initialPlayState(), placements, crossed, ticked, message: check.message, solved: true } : undefined;
+  return check.solved ? { ...initialPlayState(), placements, crossed, notes, ticked, message: check.message, solved: true } : undefined;
 }
 
 /**
  * UI-SAVE: de toestand bij het openen van de pagina, uit wat er voor deze puzzel in de opslag
  * staat (`saved`, de tekst van `serializeProgress`, of `null` als er niets staat).
  *
- * De plaatsingen, de doorstrepingen en de vinkjes komen terug; niemand is gekozen en er is geen
- * aankondiging. Was de puzzel opgelost, dan is het bord weer vergrendeld en staat de melding
+ * De plaatsingen, de doorstrepingen, de notities en de vinkjes komen terug; niemand is gekozen, het
+ * potlood staat uit en er is geen aankondiging. Gegevens zonder notities, van vóór besluit V90, zijn
+ * geldig. Was de puzzel opgelost, dan is het bord weer vergrendeld en staat de melding
  * "Opgelost. …" er opnieuw (UI-LOCK, besluit V64); een andere melding wordt niet bewaard.
  *
  * Bewaarde gegevens die niet bij deze puzzel horen of ongeldig zijn, worden in hun geheel
@@ -182,9 +204,10 @@ function readProgress(puzzle: Puzzle, saved: string): PlayState | undefined {
  * tekst die geen JSON is of niet de vorm van de bewaarde gegevens heeft, een andere versie of
  * vingerafdruk, een onbekende persoon, een cel buiten het bord, een persoon op een blokkerende
  * cel, twee personen op één cel, een doorstreping buiten het bord of op een cel die geen vrije
- * cel is, een vinkje bij een clue die de puzzel niet heeft, en "opgelost" terwijl de bewaarde
+ * cel is, een notitie van een onbekende persoon, op een blokkerende cel of buiten het bord, een
+ * vinkje bij een clue die de puzzel niet heeft, en "opgelost" terwijl de bewaarde
  * plaatsing niet volledig is of de controle van UI-CHECK niet haalt. Een veld dat de bewaarde
- * gegevens niet kennen wordt overgeslagen, en een cel of clue die twee keer in een lijst staat
+ * gegevens niet kennen wordt overgeslagen, en een cel, notitie of clue die twee keer in een lijst staat
  * telt één keer.
  *
  * De puzzel moet door `validatePuzzle` zijn gekomen; ze verandert niet. De functie gooit geen
