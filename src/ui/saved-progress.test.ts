@@ -172,12 +172,13 @@ test("UI-RESTART: na opnieuw beginnen is de toestand die van een leeg bord, en w
   assert.deepEqual(content(restoreProgress(puzzle, serializeProgress(puzzle, restarted))), EMPTY);
 });
 
-test("G-4: de bewaarde gegevens van een opgeloste puzzel bevatten alleen wat de speler zelf deed: de versie, de vingerafdruk, plaatsingen, doorstrepingen, vinkjes en opgelost", () => {
+test("G-4: de bewaarde gegevens van een opgeloste puzzel bevatten alleen wat de speler zelf deed: de versie, de vingerafdruk, plaatsingen, doorstrepingen, notities, vinkjes en opgelost", () => {
   const puzzle = golden("feest-6x6");
   const data = JSON.parse(serializeProgress(puzzle, solvedState(puzzle))) as Record<string, unknown>;
 
-  assert.deepEqual(Object.keys(data).sort(), ["crossed", "fingerprint", "placements", "solved", "ticked", "version"]);
+  assert.deepEqual(Object.keys(data).sort(), ["crossed", "fingerprint", "notes", "placements", "solved", "ticked", "version"]);
   assert.deepEqual(data.crossed, [[0, 0]]);
+  assert.deepEqual(data.notes, []);
   assert.deepEqual(data.ticked, []);
   assert.equal(data.solved, true);
 });

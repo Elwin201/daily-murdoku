@@ -4,7 +4,7 @@ import type { Solution } from "../model/solution.js";
 import { renderCells, renderLegend } from "./board.js";
 import { arrowTarget } from "./board-keys.js";
 import { renderDossier } from "./dossier.js";
-import { hintK, isHint } from "./hint.js";
+import { hintK } from "./hint.js";
 import { prepareHint, type HintSource } from "./hint-choice.js";
 import {
   MESSAGE_DURATION_MS,
@@ -16,6 +16,7 @@ import {
   hintMark,
   restartPuzzle,
   showSolution,
+  staysUntilNextStep,
   tickClue,
   togglePerson,
   type PlayState,
@@ -39,7 +40,7 @@ import { restoreProgress, serializeProgress } from "./saved-progress.js";
  * zelf blijft puur. Een vinkje bij een clue laat de melding, haar timer en de aankondiging
  * zoals ze zijn.
  *
- * De voortgang (plaatsingen, doorstrepingen, vinkjes en of de puzzel is opgelost) staat in de
+ * De voortgang (plaatsingen, doorstrepingen, notities, vinkjes en of de puzzel is opgelost) staat in de
  * opslag van de browser (`localStorage`), apart per puzzel (UI-SAVE): de sleutel komt uit de
  * titel in `.puzzle-title`, dus die staat er al als `startPlay` begint. Na elke stap schrijft
  * de pagina de voortgang weg, en bij het openen leest ze haar terug (saved-progress.ts). Werkt
@@ -201,13 +202,14 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
    * vinkje bij een clue komt hier niet langs (`redraw`): de timer loopt dan door.
    *
    * UI-LOCK: op een vergrendeld bord loopt er geen timer: "Opgelost. …" verdwijnt niet vanzelf
-   * (besluit V73). UI-HINT: ook bij een hint loopt er geen timer (besluit V84).
+   * (besluit V73). Ook bij een hint en bij de kamermelding loopt er geen timer
+   * (`staysUntilNextStep`, besluiten V84 en V91).
    */
   function showMessage(): void {
     window.clearTimeout(messageTimer);
     messageTimer = undefined;
     writeMessage();
-    if (state.message === null || state.solved || isHint(state.message)) return;
+    if (state.message === null || state.solved || staysUntilNextStep(state.message)) return;
     messageTimer = window.setTimeout(() => {
       messageTimer = undefined;
       // Alleen de melding verandert: bord en dossier blijven staan, zodat een klik die net

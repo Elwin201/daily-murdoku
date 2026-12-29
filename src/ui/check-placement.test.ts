@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, solutionFormatErrors } from "../model/solution.js";
-import { MESSAGE_NOT_SOLVED, checkPlacement } from "./check-placement.js";
+import { MESSAGE_NOT_SOLVED, checkPlacement, isRoomMessage } from "./check-placement.js";
 import { ClueSentenceError } from "./clue-sentence.js";
 
 /*
@@ -96,12 +96,84 @@ function tuinhuisWithoutSuspectClues(): Puzzle {
   return { ...puzzle, persons: puzzle.persons.map((person) => (person.role === "victim" ? person : { ...person, clues: [] })) };
 }
 
-test("UI-CHECK: klopt de moordregel niet, dan is de plaatsing fout: het slachtoffer staat alleen, of met twee anderen in de kamer (R-KILL-1)", () => {
+test("UI-CHECK: klopt de moordregel niet, dan geeft de controle de kamermelding: het slachtoffer staat alleen, of met twee anderen in de kamer (R-KILL-1, besluit V91)", () => {
   const puzzle = tuinhuisWithoutSuspectClues();
   const alone = new Map<string, Cell>([["Emma", [0, 0]], ["Thijs", [1, 1]], ["Noor", [2, 3]], ["Bram", [3, 2]]]);
   const withTwo = new Map<string, Cell>([["Thijs", [0, 0]], ["Emma", [1, 2]], ["Bram", [2, 3]], ["Noor", [3, 1]]]);
-  assert.deepEqual(checkPlacement(puzzle, alone), { solved: false, message: MESSAGE_NOT_SOLVED });
-  assert.deepEqual(checkPlacement(puzzle, withTwo), { solved: false, message: MESSAGE_NOT_SOLVED });
+  assert.deepEqual(checkPlacement(puzzle, alone), {
+    solved: false,
+    message: "Dat klopt nog niet. Emma staat alleen in een kamer. Er moet precies één verdachte bij staan.",
+  });
+  assert.deepEqual(checkPlacement(puzzle, withTwo), {
+    solved: false,
+    message: "Dat klopt nog niet. In de kamer van Emma staan drie mensen: Emma, Bram en Noor. Het moeten er precies twee zijn.",
+  });
+});
+
+// --- De kamermelding (besluit V91) ----------------------------------------------------------------
+
+/** Plaatsing P uit story #203: voldoet aan R-PLACE, met drie personen in de Balzaal, de kamer van Anna. */
+const VILLA_THREE: ReadonlyArray<[string, Cell]> = [["Anna", [4, 1]], ["Noor", [2, 2]], ["Sem", [0, 0]], ["Lars", [1, 4]], ["Esther", [3, 5]], ["Thijs", [5, 3]]];
+const VILLA_THREE_MESSAGE = "Dat klopt nog niet. In de kamer van Anna staan drie mensen: Anna, Noor en Sem. Het moeten er precies twee zijn.";
+/** landhuis-6x6 met Lotte, het slachtoffer, alleen in haar kamer. */
+const LANDHUIS_ALONE: ReadonlyArray<[string, Cell]> = [["Lotte", [5, 0]], ["Lucas", [2, 1]], ["Sophie", [1, 2]], ["Julia", [3, 3]], ["Pieter", [4, 4]], ["Henk", [0, 5]]];
+const LANDHUIS_ALONE_MESSAGE = "Dat klopt nog niet. Lotte staat alleen in een kamer. Er moet precies één verdachte bij staan.";
+
+test(`UI-CHECK: drie personen in de kamer van het slachtoffer: "${VILLA_THREE_MESSAGE}" (R-KILL-1, T-7)`, () => {
+  assert.deepEqual(checkPlacement(golden("villa-6x6"), new Map(VILLA_THREE)), { solved: false, message: VILLA_THREE_MESSAGE });
+});
+
+test(`UI-CHECK: het slachtoffer staat alleen: "${LANDHUIS_ALONE_MESSAGE}" (R-KILL-1)`, () => {
+  assert.deepEqual(checkPlacement(golden("landhuis-6x6"), new Map(LANDHUIS_ALONE)), { solved: false, message: LANDHUIS_ALONE_MESSAGE });
+});
+
+test("UI-CHECK: de kamermelding noemt eerst het slachtoffer en dan de verdachten in de volgorde van `persons`, niet in de volgorde van plaatsen", () => {
+  const puzzle = golden("villa-6x6");
+  // Het slachtoffer achteraan en Sem vóór Noor in `persons`; de plaatsingen blijven in de volgorde van P.
+  const persons = [...puzzle.persons].reverse();
+  assert.equal(persons.at(-1)?.role, "victim");
+  assert.equal(
+    checkPlacement({ ...puzzle, persons }, new Map(VILLA_THREE)).message,
+    "Dat klopt nog niet. In de kamer van Anna staan drie mensen: Anna, Sem en Noor. Het moeten er precies twee zijn.",
+  );
+});
+
+test("UI-CHECK: bij vier of meer personen staat er een komma tussen de namen en \"en\" voor de laatste, met het telwoord van T-7", () => {
+  const puzzle = golden("villa-6x6");
+  // Alle cellen horen bij de Balzaal, behalve de onderste rij: vijf personen bij elkaar, Thijs apart.
+  const roomGrid = puzzle.roomGrid.map((row, r) => row.map(() => (r === 5 ? "biljartkamer" : "balzaal")));
+  assert.equal(
+    checkPlacement({ ...puzzle, roomGrid }, new Map(VILLA_THREE)).message,
+    "Dat klopt nog niet. In de kamer van Anna staan vijf mensen: Anna, Esther, Lars, Noor en Sem. Het moeten er precies twee zijn.",
+  );
+});
+
+test("UI-CHECK: een dubbele rij of kolom gaat voor de kamermelding: plaatsing P met één persoon in de rij en kolom, de rij of de kolom van een ander (R-PLACE-1, R-PLACE-2)", () => {
+  const moved: ReadonlyArray<[string, Cell]> = [["Thijs", [4, 2]], ["Thijs", [4, 3]], ["Thijs", [5, 2]]];
+  for (const [name, cell] of moved) {
+    const placements = new Map(VILLA_THREE).set(name, cell);
+    assert.deepEqual(checkPlacement(golden("villa-6x6"), placements), { solved: false, message: MESSAGE_NOT_SOLVED }, `${name} op [${cell}]`);
+  }
+});
+
+test("UI-CHECK: een persoon op een blokkerend object gaat voor de kamermelding (R-PLACE-4)", () => {
+  const puzzle = golden("landhuis-6x6");
+  const [row, col] = [3, 3];
+  const objects = [...puzzle.objects.filter((object) => !object.cells.some(([r, c]) => r === row && c === col)), { type: "plant" as const, cells: [[row, col] as Cell] }];
+  assert.deepEqual(checkPlacement({ ...puzzle, objects }, new Map(LANDHUIS_ALONE)), { solved: false, message: MESSAGE_NOT_SOLVED });
+});
+
+test("UI-CHECK: de kamermelding noemt de kamer niet en heeft dus geen lidwoord nodig: ook bij een kamer buiten de kamerlijst (T-4)", () => {
+  const puzzle = golden("villa-6x6");
+  const rooms = puzzle.rooms.map((room) => ({ ...room, name: `Zaal ${room.id}` }));
+  assert.equal(checkPlacement({ ...puzzle, rooms }, new Map(VILLA_THREE)).message, VILLA_THREE_MESSAGE);
+});
+
+test("UI-MESSAGE: isRoomMessage herkent beide vormen van de kamermelding, en geen andere melding (besluit V91)", () => {
+  assert.equal(isRoomMessage(VILLA_THREE_MESSAGE), true);
+  assert.equal(isRoomMessage(LANDHUIS_ALONE_MESSAGE), true);
+  const others = [null, MESSAGE_NOT_SOLVED, "Plaats eerst alle zes personen.", "Op dit object kan niemand staan.", "Er is geen nieuwe hint.", "Hint: er staat iemand op een verkeerd vak.", ...SOLVED.map(([, message]) => message)];
+  for (const message of others) assert.equal(isRoomMessage(message), false, String(message));
 });
 
 test("UI-CHECK: de moordenaar en de kamer komen uit de plaatsing, niet uit een oplossing: met Noor naast Emma is Noor de moordenaar (R-KILL-2)", () => {
