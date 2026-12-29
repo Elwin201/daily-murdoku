@@ -4,8 +4,9 @@ import { readFileSync, readdirSync } from "node:fs";
 
 /*
  * De opzet van de E2E-tests (spec §7, rij "E2E"; UI-BUILD; besluiten V69, V70 en V82): los
- * van `npm test` twee jobs in de pipeline. De job e2e draait de volledige suite tegen een
- * preview-build die hij zelf bouwt en lokaal serveert; de job e2e-rooktest draait de rooktest
+ * van `npm test` in de pipeline. De job e2e-shard draait de volledige suite, verdeeld over twee
+ * machines, tegen een preview-build die hij zelf bouwt en lokaal serveert; de job e2e geeft de
+ * uitkomst van alle shards samen. De job e2e-rooktest draait de rooktest
  * tegen de preview-deploy van de run. Lokaal draaien dezelfde tests tegen een preview-build in
  * public/. De tests lezen de bestanden uit de repo; het pad loopt vanuit dist/ terug naar de root.
  */
@@ -44,12 +45,13 @@ function needs(job: string): string[] {
   return (list ?? "").split(",").map((name) => name.trim());
 }
 
-test("V82: de job e2e bouwt zelf een preview-build en draait de volledige suite daarop, zonder E2E_BASE_URL", () => {
-  const steps = runSteps("e2e");
-  assert.ok(steps.includes("npm run test:e2e"), `de job e2e draait "npm run test:e2e" niet: ${steps.join(" | ")}`);
-  assert.ok(steps.includes("npm run build:preview"), "de job e2e bouwt geen preview-build in public/");
-  assert.ok(steps.indexOf("npm run build:preview") < steps.indexOf("npm run test:e2e"), "de job e2e test vóór de build");
-  assert.ok(!jobLines("e2e").some((line) => /E2E_BASE_URL|VERCEL_|secrets\./.test(line)), "de job e2e test tegen Vercel of krijgt een geheim");
+test("V82: de job e2e-shard bouwt zelf een preview-build en draait haar deel van de volledige suite daarop, zonder E2E_BASE_URL", () => {
+  const suite = `npm run test:e2e -- --shard=\${{ matrix.shard }}/2`;
+  const steps = runSteps("e2e-shard");
+  assert.ok(steps.includes(suite), `de job e2e-shard draait "${suite}" niet: ${steps.join(" | ")}`);
+  assert.ok(steps.includes("npm run build:preview"), "de job e2e-shard bouwt geen preview-build in public/");
+  assert.ok(steps.indexOf("npm run build:preview") < steps.indexOf(suite), "de job e2e-shard test vóór de build");
+  assert.ok(!jobLines("e2e-shard").some((line) => /E2E_BASE_URL|VERCEL_|secrets\./.test(line)), "de job e2e-shard test tegen Vercel of krijgt een geheim");
 });
 
 test("V82: de job e2e-rooktest draait de rooktest tegen de preview-deploy en maakt zelf geen preview-build (V69)", () => {
@@ -92,7 +94,8 @@ test("ALG: het brede project staat eerst, zodat het lange, seriële productiecon
 
 test("V82: de preview-deploy wacht op quality, static en de poort, de rooktest op de preview-deploy, de volledige suite op niets, en productie op quality, static, de poort, de property-test met zijn rapport en beide E2E-delen (V70, V83, story 6e, story 6f)", () => {
   assert.deepEqual(needs("deploy-preview").sort(), ["daily-gate", "quality", "static"]);
-  assert.ok(!jobLines("e2e").some((line) => /^\s+needs:/.test(line)), "de volledige suite wacht op een andere job");
+  assert.ok(!jobLines("e2e-shard").some((line) => /^\s+needs:/.test(line)), "de volledige suite wacht op een andere job");
+  assert.deepEqual(needs("e2e"), ["e2e-shard"]);
   assert.deepEqual(needs("e2e-rooktest"), ["deploy-preview"]);
   // Of productie met Vercel uit op de rooktest wacht, regelt zijn voorwaarde (V83, zie pipeline-semantiek.test.ts).
   assert.deepEqual(needs("deploy-production"), ["quality", "static", "daily-gate", "property", "property-report", "e2e", "e2e-rooktest"]);

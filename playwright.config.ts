@@ -4,9 +4,9 @@ import { e2eTarget, LOCAL_PORT } from "./src/e2e-target.js";
 /*
  * E2E-tests (spec §7, rij "E2E"; UI-BUILD; besluiten V69 en V82).
  *
- * - De volledige suite, lokaal en in CI (job e2e): Playwright tegen de preview-build in
- *   public/, lokaal geserveerd. Bouw eerst met `npm run build:preview`, draai dan
- *   `npm run test:e2e`.
+ * - De volledige suite, lokaal en in CI (job e2e-shard, verdeeld over twee machines met --shard):
+ *   Playwright tegen de preview-build in public/, lokaal geserveerd. Bouw eerst met
+ *   `npm run build:preview`, draai dan `npm run test:e2e`.
  * - De rooktest in CI (job e2e-rooktest, `npm run test:e2e:rooktest`): tegen de preview-deploy
  *   op Vercel, in één viewport. De pipeline geeft de URL van die deploy mee in
  *   `E2E_BASE_URL` en het geheim voor de Vercel-login in `VERCEL_AUTOMATION_BYPASS_SECRET`.

@@ -39,7 +39,7 @@ jobs:
     name: Typecheck, test en build
     # Geen eigen stap `npm run build`. `npm test` draait dist/build-site.js als preview-build en als
     # productiebuild (UI-BUILD, src/site-builder.test.ts), met een vervanger voor de gemiddelde
-    # puzzels van de dag. De site met alle 60 echte puzzels van de dag bouwt de job e2e, ook bij een
+    # puzzels van de dag. De site met alle 60 echte puzzels van de dag bouwt de job e2e-shard, ook bij een
     # PR. De naam van deze job blijft: het is een verplichte check van main.
     runs-on: ubuntu-latest
     steps:
@@ -201,15 +201,23 @@ jobs:
       - id: deploy
         run: url="$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})"; if [[ "$url" != https://* ]]; then echo "vercel deploy gaf geen deploy-URL." >&2; exit 1; fi; echo "url=$url" >> "$GITHUB_OUTPUT"
 
-  e2e:
-    name: E2E volledige suite (lokale preview-build)
+  e2e-shard:
+    name: E2E volledige suite (shard ${{ matrix.shard }} van 2)
     # Besluit V82: de volledige suite, in beide viewports van UI-MOBILE, tegen een preview-build
     # van deze commit in public/, die Playwright binnen deze job lokaal serveert (webServer in
     # playwright.config.ts). Dat kost geen verzoeken bij Vercel. De job gebruikt geen Vercel en geen
     # geheim, en wacht dus op geen andere job: hij draait ook als de preview-deploy rood is of
-    # Vercel onbereikbaar of uitgeschakeld (V83). Productie wacht op hem (V70).
+    # Vercel onbereikbaar of uitgeschakeld (V83).
+    #
+    # De suite is over twee machines verdeeld: met --shard draait Playwright op elke machine de
+    # helft van de tests, elke test precies één keer (src/e2e-scheiding.test.ts). Elke machine bouwt
+    # en serveert haar eigen preview-build. De job e2e hieronder geeft de uitkomst van de hele suite.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      # Een rode shard breekt de andere niet af: zo staat in één run elke falende test.
+      fail-fast: false
+      matrix: { shard: [1, 2] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -219,7 +227,26 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run build:preview
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+
+  e2e:
+    name: E2E volledige suite (lokale preview-build)
+    # De uitkomst van de volledige suite (V82): groen als alle shards geslaagd zijn, en anders rood,
+    # ook als een shard is geannuleerd (bijvoorbeeld door zijn tijdslimiet) of overgeslagen. Productie
+    # en de issue-jobs wachten op deze job (V70, V80). De naam blijft: het is een verplichte check van
+    # main, en een matrix heeft een eigen check per shard.
+    # !cancelled(): zonder statusfunctie zou GitHub de job overslaan na een rode shard, en een
+    # overgeslagen verplichte check telt als groen. Met always() zou hij in een geannuleerde run rood
+    # worden, en dan kwam er toch een issue (V80); nu is hij daar zelf geannuleerd, en dat is ook
+    # niet groen.
+    if: ${{ !cancelled() }}
+    needs: [e2e-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Uitkomst van de shards samen is ${SHARDS_RESULT}."; [[ "$SHARDS_RESULT" == "success" ]]
+        env:
+          SHARDS_RESULT: ${{ needs.e2e-shard.result }}
 
   e2e-rooktest:
     name: E2E rooktest (tegen de preview-deploy)
@@ -350,9 +377,10 @@ jobs:
     # Besluit V80: is bij de geplande run of een handmatige start op main een job rood, dan één
     # open issue "Geplande run faalt op main", met een reactie per volgende rode run. Niet na
     # annuleren, ook niet als er al een job rood was, en niet bij een push of PR: daar gelden de
-    # issues van V70, V75 en V83. De job wacht op elke job van die run en draait bij failure(),
-    # dus ook bij een rode deploy naar GitHub Pages of een rode productiecontrole. Een Vercel-job
-    # die is overgeslagen omdat de schakelaar uit staat, is niet rood en geeft geen issue.
+    # issues van V70, V75 en V83. De job wacht op elke job van die run (op de shards van de
+    # volledige suite via de job e2e) en draait bij failure(), dus ook bij een rode deploy naar
+    # GitHub Pages of een rode productiecontrole. Een Vercel-job die is overgeslagen omdat de
+    # schakelaar uit staat, is niet rood en geeft geen issue.
     if: failure() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: [quality, static, daily-gate, property, property-report, deploy-preview, e2e, e2e-rooktest, deploy-production]
     runs-on: ubuntu-latest
