@@ -491,7 +491,11 @@ test('UI-LOCK: (V74) "Controleer oplossing" en "Wis het bord" op het teruggeleze
   await page.evaluate(() => {
     const records: string[] = [];
     const observer = new MutationObserver((list) => {
-      for (const record of list) records.push(`${record.type}:${(record.target as Element).className ?? ""}`);
+      for (const record of list) {
+        // Ook op een vergrendeld bord licht de kamer op van de cel die de muis aanwijst (UI-LIGHT). Alleen dat licht mag veranderen.
+        if (record.attributeName === "d" && (record.target as Element).matches(".light-floor,.light-wall,.light-core")) continue;
+        records.push(`${record.type}:${(record.target as Element).getAttribute?.("class") ?? ""}`);
+      }
     });
     observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
     (window as unknown as { __mutations: string[] }).__mutations = records;

@@ -10,7 +10,8 @@ import { longNameCells } from "./room-name.js";
  * V88): het houten plateau met de vloer van elke kamer en haar patroon (floor-pattern.ts), de
  * arcering, de lijnen, de muren en de meubels (furniture/), als één `<svg>`. Alles komt uit het
  * rekenmodel van board-projection.ts, net als de klikvlakken van de cellen (board.ts). Het ontwerp
- * staat in docs/ontwerp/ronde-3/. De tekening hangt alleen van de puzzel af, niet van de speltoestand.
+ * staat in docs/ontwerp/ronde-3/. De tekening hangt alleen van de puzzel af, niet van de speltoestand. Alleen
+ * het licht op een kamer komt en gaat (UI-LIGHT, room-light.ts).
  *
  * De camera hangt af van de breedte van het bord (`WIDE_BOARD_MIN_WIDTH`), en die kent `renderBoard`
  * niet. Daarom staat elk bord er in twee beelden op (`BOARD_VIEWS`); board-css.ts toont het beeld
@@ -25,6 +26,9 @@ export interface BoardView {
   readonly name: "narrow" | "wide";
   readonly width: number;
 }
+
+/** Een zijde van een cel, van (x0, y0) naar (x1, y1) in cellen: x langs de kolommen en y langs de rijen. */
+export type Side = readonly [x0: number, y0: number, x1: number, y1: number];
 
 /** De twee beelden van het bord: dat van een smal bord en dat van een breed bord. */
 export const BOARD_VIEWS: readonly [narrow: BoardView, wide: BoardView] = [
@@ -81,7 +85,8 @@ const round = (value: number): number => Number(value.toFixed(2));
 const coarse = ({ x, y }: Point): string => `${Number(x.toFixed(1))} ${Number(y.toFixed(1))}`;
 const at = ({ x, y }: Point): string => `${round(x)} ${round(y)}`;
 const line = (from: Point, to: Point): string => `M${at(from)}L${at(to)}`;
-const shape = (points: readonly Point[]): string => `M${points.map(at).join("L")}Z`;
+/** Een gesloten vorm als deel van een pad. */
+export const shape = (points: readonly Point[]): string => `M${points.map(at).join("L")}Z`;
 
 /**
  * Dezelfde tekening met de rechte lijnen relatief geschreven ("l3.1 0" vanaf het vorige punt in plaats van
@@ -103,6 +108,15 @@ function relativeLines(svg: string): string {
 /** De rechthoek op de vloer van (x0, y0) tot (x1, y1), in cellen, zoals hij op het scherm komt. */
 function floorQuad(projection: BoardProjection, x0: number, y0: number, x1: number, y1: number): Quad {
   return [projection.project(x0, y0), projection.project(x1, y0), projection.project(x1, y1), projection.project(x0, y1)];
+}
+
+/**
+ * UI-WALL: een muur van (x0, y0) naar (x1, y1), in cellen, als vlak op de vloer van `thickness` ontwerpeenheden dik.
+ * Hij steekt aan beide einden een halve dikte uit, zodat hoeken dicht zijn.
+ */
+export function wallShape(projection: BoardProjection, [x0, y0, x1, y1]: Side, thickness = WALL): string {
+  const half = (thickness / 2) * (projection.cells.length / FLOOR);
+  return shape(floorQuad(projection, x0 - half, y0 - half, x1 + half, y1 + half));
 }
 
 /**
@@ -129,6 +143,8 @@ export function woodMiddle(size: number, rim: number): number {
  * - UI-ICON: `g.furniture` heeft de meubels van elk object (`drawFurniture`), elk in een `g` met
  *   `data-furniture`. Een meubel blijft binnen de cellen van zijn object en laat de muur eromheen vrij.
  *   In een cel waar de kamernaam op twee regels staat, is het zo klein dat het onder die naam past (UI-ROOM).
+ * - UI-LIGHT: `path.light-floor`, `path.light-wall` en `path.light-core` zijn leeg: er licht geen kamer op. De browser
+ *   vult ze (`roomLightPaths` in room-light.ts).
  */
 export function renderBoardDrawing(puzzle: Puzzle, view: BoardView): string {
   const { size } = puzzle;
@@ -175,10 +191,7 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView): string {
     line(projection.project(0, index), projection.project(size, index)),
   ]);
 
-  // Een muur steekt aan beide einden een halve dikte uit, zodat hoeken dicht zijn.
-  const half = (WALL / 2) * unit;
-  const wall = (x0: number, y0: number, x1: number, y1: number): string =>
-    shape(floorQuad(projection, x0 - half, y0 - half, x1 + half, y1 + half));
+  const wall = (...side: Side): string => wallShape(projection, side);
   const walls = [wall(0, 0, size, 0), wall(0, size, size, size), wall(0, 0, 0, size), wall(size, 0, size, size)];
   for (const r of indexes) {
     for (const c of indexes) {
@@ -199,9 +212,12 @@ export function renderBoardDrawing(puzzle: Puzzle, view: BoardView): string {
     `<path class="plateau-trim" ${stroke(LINE)} d="${shape(floorQuad(projection, -trim, -trimBack, size + trim, size + trim))}"/>`,
     `<g class="floor">${floors.join("")}</g>`,
     `<g class="floor-patterns">${patterns.join("")}</g>`,
+    '<path class="light-floor" d=""/>',
     `<path class="hatch" ${stroke(HATCH_WIDTH)} d="${hatch.join("")}"/>`,
     `<path class="lines" ${stroke(LINE)} d="${lines.join("")}"/>`,
     `<path class="walls" d="${walls.join("")}"/>`,
+    '<path class="light-wall" d=""/>',
+    '<path class="light-core" d=""/>',
     `<g class="furniture">${furniture.join("")}</g>`,
     "</svg>",
   ].join("");
