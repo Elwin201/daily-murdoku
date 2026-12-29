@@ -43,6 +43,8 @@ interface Snapshot {
 
 async function snapshot(page: Page, puzzle: Puzzle): Promise<Snapshot> {
   await page.evaluate(() => document.fonts.ready);
+  // De muis van het bord af: een aangewezen cel laat haar kamer oplichten (UI-LIGHT).
+  await page.mouse.move(0, 0);
   await showBoard(page);
   await settle(page);
   const box = await page.locator(".board").boundingBox();
