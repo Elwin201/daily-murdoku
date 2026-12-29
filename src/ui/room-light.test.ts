@@ -213,3 +213,13 @@ test("UI-LIGHT: na een tik licht de kamer van die cel op, 1 tot 3 seconden, en e
   assert.equal(after(["tap", HALL], ["pointer", DINING], ["tap", HALL]), "hal");
   assert.equal(after(["tap", HALL], ["pointer", DINING], ["tap", undefined]), "eetkamer");
 });
+
+test("UI-LIGHT: de kamer van de kamermelding licht alleen op als muis, focusrand en tik niet gelden (UI-CHECK)", () => {
+  const withMessage = (claims: LightClaims): string | undefined => litRoom(VILLA, claims, BALLROOM);
+  assert.equal(withMessage([]), "balzaal");
+  for (const source of ["pointer", "focus", "tap"] as const) {
+    const claims = claimLight([], source, HALL);
+    assert.equal(withMessage(claims), "hal", source);
+    assert.equal(withMessage(claimLight(claims, source, undefined)), "balzaal", source);
+  }
+});
