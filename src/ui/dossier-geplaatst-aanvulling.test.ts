@@ -126,14 +126,15 @@ test("UI-PLACED, UI-CHECK, UI-HINT, UI-MESSAGE: de controle, een hint en een kli
   assert.deepEqual(placedNames(LANDHUIS, state), expected);
 });
 
-test("UI-PLACED, UI-SAVE: wat er bewaard wordt volgt alleen uit de plaatsingen, doorstrepingen, vinkjes en 'opgelost': een vinkje van een kaart heeft geen eigen veld en twee wegen naar dezelfde plaatsing bewaren hetzelfde", () => {
+test("UI-PLACED, UI-SAVE: plaatsen verandert in de bewaarde gegevens alleen de plaatsingen: een vinkje van een kaart heeft geen eigen veld, en twee wegen naar dezelfde plaatsing bewaren hetzelfde", () => {
   const direct = place(LANDHUIS, initialPlayState(), "Henk", [2, 2]);
   // Henk gaat eerst naar [1, 2], Sophie verdringt hem niet maar komt op [2, 2], en dan verdringt Henk haar daar.
   const roundabout = place(LANDHUIS, place(LANDHUIS, place(LANDHUIS, initialPlayState(), "Henk", [1, 2]), "Sophie", [2, 2]), "Henk", [2, 2]);
   assert.deepEqual(placedNames(LANDHUIS, roundabout), ["Henk"]);
   assert.equal(serializeProgress(LANDHUIS, roundabout), serializeProgress(LANDHUIS, direct));
-  const fields = Object.keys(JSON.parse(serializeProgress(LANDHUIS, direct)) as object).sort();
-  assert.deepEqual(fields, ["crossed", "fingerprint", "placements", "solved", "ticked", "version"]);
+  // Los van de plaatsingen is alles wat bewaard wordt gelijk aan dat van een leeg bord: er is dus geen veld voor het vinkje.
+  const withoutPlacements = (state: PlayState): object => ({ ...(JSON.parse(serializeProgress(LANDHUIS, state)) as object), placements: null });
+  assert.deepEqual(withoutPlacements(direct), withoutPlacements(initialPlayState()));
 });
 
 test("UI-PLACED, UI-SAVE: bewaarde voortgang terugnemen geeft dezelfde vinkjes en statussen, bij een deel en bij iedereen, ook na 'opgelost'", () => {
@@ -199,7 +200,7 @@ test("UI-PLACED, UI-COORD: bij een raster van 4 × 4 vinkt elke persoon af met z
   assert.equal(done.length, 4);
 });
 
-test("ALG: UI-PLACED: na elke stap van 300 willekeurige stappen (vaste seed) zijn de afgevinkte kaarten precies de personen met een cel, ook na bewaren en teruglezen", () => {
+test("UI-PLACED: na elke stap van 300 willekeurige stappen (vaste seed) zijn de afgevinkte kaarten precies de personen met een cel, ook na bewaren en teruglezen", () => {
   for (const [seed, name] of [[202, "landhuis-6x6"], [203, "atelier-6x6"], [204, "tuinhuis-4x4"], [205, "feest-6x6"]] as const) {
     const puzzle = golden(name);
     const solution = goldenSolution(name);

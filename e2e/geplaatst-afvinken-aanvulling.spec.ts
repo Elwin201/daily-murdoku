@@ -88,7 +88,7 @@ function texts(page: Page): Promise<Seen[]> {
   );
 }
 
-test("UI-PLACED, UI-A11Y: met alle zes personen op het bord, elke clue afgevinkt en Lotte gekozen heeft elke tekst op elke kaart een contrast van minstens 4,5 : 1, en geen kaart verandert van plaats of maat", async ({ page }) => {
+test("UI-PLACED: met alle zes personen op het bord, elke clue afgevinkt en Lotte gekozen heeft elke tekst op elke kaart een contrast van minstens 4,5 : 1, en geen kaart verandert van plaats of maat (UI-A11Y)", async ({ page }) => {
   await openTestPuzzle(page, LANDHUIS);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const before = await boxes(page);
