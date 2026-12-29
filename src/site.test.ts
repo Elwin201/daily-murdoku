@@ -326,10 +326,10 @@ test("UI-BOARD: de pagina van feest-6x6 heeft 36 celknoppen, de rij- en kolomnum
   const html = renderPuzzlePage("feest-6x6", golden("feest-6x6"));
   assert.equal(html.match(/<button type="button" class="cell[ "]/g)?.length, 36);
   // Naast de cellen heeft de pagina alleen de zes knoppen om een persoon te kiezen (UI-SELECT)
-  // en de knoppen "Controleer oplossing" (UI-CHECK), "Wis het bord" (UI-CLEAR) en "Geef een
-  // hint" (UI-HINT).
+  // en de knoppen "Controleer oplossing" (UI-CHECK), "Geef een hint" (UI-HINT), "Potlood"
+  // (UI-PENCIL) en "Wis het bord" (UI-CLEAR).
   assert.equal(html.match(/<button type="button" class="person-select" /g)?.length, 6);
-  assert.equal(html.match(/<button\b/g)?.length, 45);
+  assert.equal(html.match(/<button\b/g)?.length, 46);
   for (const axis of ["axis-cols", "axis-rows"]) {
     const numbers = new RegExp(`<div class="axis ${axis}" aria-hidden="true">(.*?)</div>`).exec(html)?.[1] ?? "";
     assert.deepEqual([...numbers.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((match) => match[1]), ["1", "2", "3", "4", "5", "6"], axis);

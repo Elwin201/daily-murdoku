@@ -14,11 +14,13 @@ import {
   clickCell,
   dismissMessage,
   hintMark,
+  leavesHint,
   restartPuzzle,
   roomMessageCell,
   showSolution,
   staysUntilNextStep,
   tickClue,
+  togglePencil,
   togglePerson,
   type PlayState,
 } from "./play-state.js";
@@ -221,13 +223,15 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
     }, MESSAGE_DURATION_MS);
   }
 
-  /** Tekent de cellen van het bord, de legenda (UI-MARK) en het dossier opnieuw uit de toestand, en zet de focus terug waar hij stond. */
+  /** Tekent de cellen van het bord, de legenda (UI-MARK), het dossier en de stand van het potlood opnieuw uit de toestand, en zet de focus terug waar hij stond. */
   function draw(): void {
     const restoreFocus = rememberFocus();
     const mark = hintMark(state) ?? undefined;
     element(".cells").outerHTML = renderCells(puzzle, state, tabStop, mark);
     element(".legend").outerHTML = renderLegend(mark);
     element(".dossier").outerHTML = renderDossier(puzzle, state).trim();
+    // UI-PENCIL: de knop zelf blijft staan, dus ook zijn focus.
+    element(".toggle-pencil").setAttribute("aria-pressed", String(state.pencil));
     restoreFocus();
   }
 
@@ -244,12 +248,14 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
 
   /**
    * Een stap op het bord of de keuze: neemt de nieuwe toestand over en tekent bord, dossier,
-   * melding en aankondiging opnieuw.
+   * melding en aankondiging opnieuw. Een hint die met het potlood aan blijft staan, blijft onaangeroerd:
+   * een schermlezer zou hem anders bij elke notitie opnieuw voorlezen (UI-PENCIL, `leavesHint`).
    */
   function update(next: PlayState): void {
     if (next === state) return;
+    const hintStays = leavesHint(state, next);
     redraw(next);
-    showMessage();
+    if (!hintStays) showMessage();
     // UI-ANNOUNCE: plaatsen, verplaatsen, verdringen en oppakken worden alleen voor een
     // schermlezer aangekondigd, in de visueel verborgen live-regio.
     element(".announcement").textContent = state.announcement ?? "";
@@ -277,6 +283,11 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
     if (target.closest(".check-placement") !== null) {
       // UI-CHECK: "Controleer oplossing", met de clue-predicaten en zonder oplossing (G-4).
       update(checkSolution(puzzle, state));
+      return;
+    }
+    if (target.closest(".toggle-pencil") !== null) {
+      // UI-PENCIL: "Potlood"; op een vergrendeld bord blijft het uit (UI-LOCK).
+      update(togglePencil(state));
       return;
     }
     if (target.closest(".clear-board") !== null) {

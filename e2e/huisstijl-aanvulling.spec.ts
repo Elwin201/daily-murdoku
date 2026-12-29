@@ -327,6 +327,7 @@ const FOCUS_TARGETS: Array<[what: string, selector: string]> = [
   ["de knop van een persoon in het dossier", '.person-card[data-person="Femke"] .person-select'],
   ["een afvinkvakje", '.person-card[data-person="Femke"] .clue-tick'],
   ["Controleer oplossing", ".check-placement"],
+  ["Potlood", ".toggle-pencil"],
   ["Wis het bord", ".clear-board"],
   ["Toon oplossing (alleen preview)", ".show-solution"],
   ["Begin opnieuw (alleen preview)", ".restart-puzzle"],

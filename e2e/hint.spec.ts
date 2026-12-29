@@ -321,7 +321,7 @@ for (const [name, difficulty] of [[LANDHUIS, "makkelijk"], [VILLA, "gemiddeld"]]
   test(`UI-HINT: op de pagina van testpuzzel ${name} (${difficulty}) staan de knoppen in de volgorde van de spec, en de tabvolgorde is gelijk (UI-KEYS)`, async ({ page }) => {
     const puzzle = await openTestPuzzle(page, name);
     expect(puzzle.difficulty).toBe(difficulty);
-    const order = [CHECK, HINT, CLEAR, SHOW_SOLUTION, RESTART];
+    const order = [CHECK, HINT, "Potlood", CLEAR, SHOW_SOLUTION, RESTART];
     expect(await toolButtons(page)).toEqual(order);
     await button(page, CHECK).focus();
     for (const next of order.slice(1)) {
@@ -347,7 +347,7 @@ test("UI-HINT: op het vergrendelde bord van de opgeloste gemiddelde testpuzzel v
   await expect(page.locator(".announcement")).toHaveText("");
 });
 
-test('UI-HINT: de puzzel van de dag op de startpagina heeft "Geef een hint" tussen "Controleer oplossing" en "Wis het bord", en de pagina berekent de hint zelf uit de puzzel (UI-DAILY, G-4)', async ({ page }) => {
+test('UI-HINT: de puzzel van de dag op de startpagina heeft "Geef een hint" tussen "Controleer oplossing" en "Potlood", en de pagina berekent de hint zelf uit de puzzel (UI-DAILY, G-4)', async ({ page }) => {
   await page.goto("/");
   const text = await page.locator("#daily-puzzles").textContent();
   const dates = Object.keys(JSON.parse(text ?? "{}") as Record<string, unknown>);
@@ -357,7 +357,7 @@ test('UI-HINT: de puzzel van de dag op de startpagina heeft "Geef een hint" tuss
   const parsed = parsePuzzle(JSON.stringify((JSON.parse((await page.locator("#daily-puzzles").textContent()) ?? "{}") as Record<string, unknown>)[day]));
   if (!parsed.ok) throw new Error(`de puzzel van ${day} is niet in te lezen`);
   const puzzle: Puzzle = parsed.value;
-  expect(await toolButtons(page)).toEqual([CHECK, HINT, CLEAR]);
+  expect(await toolButtons(page)).toEqual([CHECK, HINT, "Potlood", CLEAR]);
   await button(page, HINT).click();
   await expect(status(page)).toHaveText(hintText(puzzle, prepareHint(puzzle).find({ placements: new Map(), crossed: new Set() }, []), 1));
   await expect(status(page)).toHaveText(/^Hint: /);

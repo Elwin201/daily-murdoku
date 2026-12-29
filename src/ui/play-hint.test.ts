@@ -6,7 +6,7 @@ import type { Solution } from "../model/solution.js";
 import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
 import { renderDailyScreen } from "./daily-screen.js";
 import { prepareHint, type HintSource } from "./hint-choice.js";
-import { CHECK_SOLUTION_TEXT, CLEAR_BOARD_TEXT, HINT_TEXT, renderPlay } from "./play-page.js";
+import { CHECK_SOLUTION_TEXT, CLEAR_BOARD_TEXT, HINT_TEXT, PENCIL_TEXT, renderPlay } from "./play-page.js";
 import {
   MESSAGE_BLOCKED,
   askHint,
@@ -311,14 +311,14 @@ test("UI-HINT: op een vergrendeld bord doet om een hint vragen niets (UI-LOCK)",
   }
 });
 
-test('UI-HINT: bij een makkelijke en bij een gemiddelde puzzel staan de knoppen in de volgorde "Controleer oplossing", "Geef een hint", "Wis het bord", en daarna die van de preview, op de pagina van een testpuzzel en op die van de dag (UI-DAILY)', () => {
+test('UI-HINT: bij een makkelijke en bij een gemiddelde puzzel staan de knoppen in de volgorde "Controleer oplossing", "Geef een hint", "Potlood", "Wis het bord", en daarna die van de preview, op de pagina van een testpuzzel en op die van de dag (UI-DAILY)', () => {
   assert.equal(HINT_TEXT, "Geef een hint");
   assert.equal(VILLA.difficulty, "gemiddeld");
   const preview = ['<div class="preview-tools"><button type="button" class="show-solution">x</button></div>'];
   for (const puzzle of [LANDHUIS, VILLA]) {
     for (const html of [renderPlay(puzzle), renderPlay(puzzle, preview), renderDailyScreen("Puzzel van 1 januari 2027", puzzle)]) {
-      const order = [...html.matchAll(/<button type="button" class="(?:check-placement|clear-board|give-hint|show-solution)">([^<]*)<\/button>/g)].map((match) => match[1]);
-      assert.deepEqual(order, [CHECK_SOLUTION_TEXT, HINT_TEXT, CLEAR_BOARD_TEXT, ...(html.includes("preview-tools") ? ["x"] : [])]);
+      const order = [...html.matchAll(/<button type="button" class="(?:check-placement|clear-board|give-hint|toggle-pencil|show-solution)"[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+      assert.deepEqual(order, [CHECK_SOLUTION_TEXT, HINT_TEXT, PENCIL_TEXT, CLEAR_BOARD_TEXT, ...(html.includes("preview-tools") ? ["x"] : [])]);
     }
   }
 });

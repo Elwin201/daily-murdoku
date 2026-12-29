@@ -2,14 +2,15 @@ import { expect, test, type Page } from "./fixtures.js";
 import { openTestPuzzle, testSeedUrl } from "./testpuzzels.js";
 
 /*
- * De melding staat onder de knoppen "Controleer oplossing", "Geef een hint" en "Wis het bord" (besluit
- * van de product owner). Zo blijven die op hun plek als de melding van lengte verandert, en raakt wie
+ * De melding staat onder de knoppen "Controleer oplossing", "Geef een hint", "Potlood" en "Wis het bord"
+ * (besluit van de product owner). Zo blijven die op hun plek als de melding van lengte verandert, en raakt wie
  * steeds op dezelfde plek tikt steeds dezelfde knop. De legenda staat weer onder de melding: zo is van een
  * hint zonder te scrollen zo veel mogelijk in beeld. De spec legt de plek van de melding niet vast; de
  * tests heten daarom `ALG:`. De volgorde van de knoppen (UI-HINT) bewijst src/ui/play-hint.test.ts.
  */
 
 const [CHECK, HINT, CLEAR] = ["Controleer oplossing", "Geef een hint", "Wis het bord"] as const;
+const PENCIL = "Potlood";
 const SOLUTION = "Toon oplossing (alleen preview)";
 const RESTART = "Begin opnieuw (alleen preview)";
 
@@ -30,8 +31,8 @@ const boxOf = (page: Page, selector: string): Promise<Box> =>
     return { top: top + window.scrollY, bottom: bottom + window.scrollY, left, right };
   });
 
-/** De plaats van de drie knoppen, los van het scrollen. */
-const tools = (page: Page): Promise<Box[]> => Promise.all([".check-placement", ".give-hint", ".clear-board"].map((selector) => boxOf(page, selector)));
+/** De plaats van de vier knoppen, los van het scrollen. */
+const tools = (page: Page): Promise<Box[]> => Promise.all([".check-placement", ".give-hint", ".toggle-pencil", ".clear-board"].map((selector) => boxOf(page, selector)));
 
 async function open(page: Page, seed: string): Promise<void> {
   expect((await page.goto(testSeedUrl(seed)))?.status()).toBe(200);
@@ -41,7 +42,7 @@ async function open(page: Page, seed: string): Promise<void> {
 for (const width of [390, 900, 1280]) {
   // preview:4 is makkelijk; preview:gemiddeld:5 geeft in tien klikken hints met drie clues, tot 8 regels op 390 pixels.
   for (const seed of ["preview:4", "preview:gemiddeld:5"]) {
-    test(`ALG: op ${width} pixels breed blijven de drie knoppen bij ${seed} op hun plek bij elke melding, ook bij tien hints en de regel in de legenda; de melding staat er direct onder (UI-MESSAGE, UI-HINT, UI-MARK)`, async ({ page }) => {
+    test(`ALG: op ${width} pixels breed blijven de vier knoppen bij ${seed} op hun plek bij elke melding, ook bij tien hints en de regel in de legenda; de melding staat er direct onder (UI-MESSAGE, UI-HINT, UI-MARK, UI-PENCIL)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await open(page, seed);
       const before = await tools(page);
@@ -85,6 +86,11 @@ for (const width of [390, 900, 1280]) {
       await button(page, RESTART).click();
       await expect(status(page)).toHaveText("");
       await expectInPlace("opnieuw begonnen");
+      await button(page, PENCIL).click();
+      await expectInPlace("het potlood aan");
+      await page.locator(".cell:not(.blocked)").first().click();
+      await expect(status(page)).toHaveText("Kies eerst een persoon in het dossier.");
+      await expectInPlace("een melding van het potlood");
     });
   }
 }

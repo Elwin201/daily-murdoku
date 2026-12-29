@@ -240,9 +240,12 @@ function jsonScript(id: string, json: string): string {
   return `<script type="application/json" id="${id}">${json.replaceAll("<", "\\u003c")}</script>`;
 }
 
+/** UI-PENCIL: de achtergrond van de knop "Potlood" als het potlood aan staat: het geel van een potlood. */
+const PENCIL_ON = "#F4D47C";
+
 /**
  * De stijl van de pagina van een puzzel: de kop (UI-HEAD), de plaats van bord en dossier
- * (UI-MOBILE), de knoppen "Controleer oplossing" (UI-CHECK) en "Wis het bord" (UI-CLEAR), de
+ * (UI-MOBILE), de knoppen "Controleer oplossing" (UI-CHECK), "Potlood" (UI-PENCIL) en "Wis het bord" (UI-CLEAR), de
  * melding eronder (UI-MESSAGE) en de visueel verborgen live-regio voor plaatsingen
  * (UI-ANNOUNCE). Het bord en het dossier hebben hun eigen stijl (BOARD_CSS,
  * CHIP_CSS, DOSSIER_CSS), en wat elke pagina deelt staat in `BASE_CSS` (UI-STYLE). De
@@ -269,11 +272,21 @@ export const PAGE_CSS: string = [
   // van de langste melding tot nu toe van (play-session.ts). Zo springen de legenda en het dossier eronder niet omhoog.
   ".message{min-height:1.4em;margin:0;font-size:15px;line-height:1.4}",
   // UI-CHECK, UI-CLEAR: de knoppen onder het bord. "Controleer oplossing" is de hoofdknop.
-  ".board-tools{display:flex;flex-wrap:wrap;gap:12px}",
+  // Zo krap dat de vier knoppen op een scherm van 1280 pixels op één regel staan: dan is er onder het bord
+  // plaats voor een melding zonder te scrollen. Op een telefoon staan er twee op een regel (UI-MOBILE).
+  ".board-tools{display:flex;flex-wrap:wrap;gap:12px 8px}",
   // UI-A11Y: de focus is altijd zichtbaar. Een cel van het bord heeft haar eigen rand (BOARD_CSS).
   `:focus-visible{outline:${FOCUS_WIDTH_PX}px solid ${FOCUS_COLOR};outline-offset:2px}`,
-  `.board-tools button{min-height:48px;padding:8px 18px;border:2px solid ${INK};border-radius:6px;color:${INK};background-color:${CARD};font:inherit;font-size:15px;font-weight:700;line-height:1.2;cursor:pointer}`,
+  `.board-tools button{min-height:48px;padding:8px 11px;border:2px solid ${INK};border-radius:6px;color:${INK};background-color:${CARD};font:inherit;font-size:15px;font-weight:700;line-height:1.2;cursor:pointer}`,
   `.board-tools .check-placement{color:${CARD};background-color:${INK}}`,
+  // UI-PENCIL: een schuifje voor de tekst: uit is het bolletje links en open, aan rechts en dicht, met een
+  // dikkere rand om de knop. De knop houdt zijn maat. Het schuifje bestaat uit randen: die blijven ook staan
+  // in een weergave met hoog contrast, waar de browser kleuren en schaduwen weghaalt (UI-A11Y).
+  ".toggle-pencil{position:relative;display:inline-flex;align-items:center;gap:6px}",
+  '.toggle-pencil::before{content:"";box-sizing:border-box;width:26px;height:16px;border:2px solid;border-radius:8px}',
+  '.toggle-pencil::after{content:"";position:absolute;top:50%;left:14px;box-sizing:border-box;width:10px;height:10px;margin-top:-5px;border:2px solid;border-radius:50%}',
+  `.board-tools .toggle-pencil[aria-pressed="true"]{background-color:${PENCIL_ON};box-shadow:inset 0 0 0 1.5px ${INK}}`,
+  '.toggle-pencil[aria-pressed="true"]::after{left:24px;border-width:5px}',
   // Voor het oog verborgen, niet voor een schermlezer: 1 × 1 pixel, afgeknipt en buiten de
   // opmaak. Geen display:none of visibility:hidden: dan leest een schermlezer niets voor.
   ".visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
@@ -310,6 +323,8 @@ export const PREVIEW_CSS: string = [
  *   `aria-live="polite"`), ook leeg bij het openen. De browsercode kondigt er plaatsen,
  *   verplaatsen, verdringen, oppakken, doorstrepen en wissen in aan, alleen voor een
  *   schermlezer (besluit van de product owner bij PR #88).
+ * - UI-PENCIL: onder het bord staat de knop "Potlood" (`button.toggle-pencil`), op elke pagina van een
+ *   puzzel; `aria-pressed` zegt of het potlood aan staat.
  * - UI-CLEAR: onder het bord staat de knop "Wis het bord" (`button.clear-board`), op elke
  *   pagina van een puzzel.
  * - G-4: de puzzel staat als JSON in het puzzelformaat op de pagina (`#puzzle-data`,

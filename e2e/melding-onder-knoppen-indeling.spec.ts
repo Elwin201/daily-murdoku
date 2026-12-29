@@ -4,14 +4,14 @@ import { testSeedUrl } from "./testpuzzels.js";
 
 /*
  * Aanvulling op e2e/melding-onder-knoppen.spec.ts en e2e/melding-onder-knoppen-aanvulling.spec.ts: de indeling van
- * het speelscherm na de verplaatsing van de legenda: bord, de drie knoppen, de melding, de legenda en, op een
+ * het speelscherm na de verplaatsing van de legenda: bord, de vier knoppen, de melding, de legenda en, op een
  * testpuzzel, de knoppen van de preview. De spec legt de plek van de melding en de legenda niet vast (UI-BLOCK vraagt
  * alleen "een legenda bij het bord"); die tests heten daarom `ALG:`. Wat de spec wel zegt, staat achter het ID:
  * de volgorde van de knoppen (UI-HINT), de statusregio met hoogstens één melding (UI-MESSAGE, UI-LOCK), de regel in
  * de legenda bij een markering (UI-MARK, UI-BLOCK) en de maat van een cel (UI-MOBILE).
  */
 
-const [CHECK, HINT, CLEAR] = ["Controleer oplossing", "Geef een hint", "Wis het bord"] as const;
+const [CHECK, HINT, PENCIL, CLEAR] = ["Controleer oplossing", "Geef een hint", "Potlood", "Wis het bord"] as const;
 const SOLUTION = "Toon oplossing (alleen preview)";
 const RESTART = "Begin opnieuw (alleen preview)";
 
@@ -32,7 +32,7 @@ const boxOf = (page: Page, selector: string): Promise<Box> =>
     return { top: top + window.scrollY, bottom: bottom + window.scrollY, left, right };
   });
 
-const tools = (page: Page): Promise<Box[]> => Promise.all([".check-placement", ".give-hint", ".clear-board"].map((selector) => boxOf(page, selector)));
+const tools = (page: Page): Promise<Box[]> => Promise.all([".check-placement", ".give-hint", ".toggle-pencil", ".clear-board"].map((selector) => boxOf(page, selector)));
 
 const horizontalOverflow = (page: Page): Promise<number> =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -90,17 +90,17 @@ const PAGES = [
 
 for (const width of [390, 899, 900, 1280]) {
   for (const { name, path, extra } of PAGES) {
-    test(`UI-HINT: op ${width} pixels breed komen op ${name} met Tab na het bord eerst de drie knoppen in de volgorde van UI-HINT${extra.length > 0 ? ", dan de knoppen van de preview" : ""} en dan het dossier, met Shift+Tab ook terug, en op het scherm staan ze in dezelfde volgorde (UI-KEYS)`, async ({ page }) => {
+    test(`UI-HINT: op ${width} pixels breed komen op ${name} met Tab na het bord eerst de vier knoppen in de volgorde van UI-HINT${extra.length > 0 ? ", dan de knoppen van de preview" : ""} en dan het dossier, met Shift+Tab ook terug, en op het scherm staan ze in dezelfde volgorde (UI-KEYS, UI-PENCIL, UI-MOBILE)`, async ({ page }) => {
       await open(page, path, width);
       await page.locator('.cell[tabindex="0"]').focus();
       const forward: Stop[] = [await focusedStop(page)];
       expect(forward[0]?.cell, "begin op de ene tabstop van het bord").toBe(true);
-      for (let step = 0; step < 3 + extra.length + 1; step++) {
+      for (let step = 0; step < 4 + extra.length + 1; step++) {
         await page.keyboard.press("Tab");
         forward.push(await focusedStop(page));
       }
-      const buttons = forward.slice(1, 4 + extra.length);
-      expect(buttons.map((stop) => stop.name)).toEqual([CHECK, HINT, CLEAR, ...extra]);
+      const buttons = forward.slice(1, 5 + extra.length);
+      expect(buttons.map((stop) => stop.name)).toEqual([CHECK, HINT, PENCIL, CLEAR, ...extra]);
       expect(buttons.every((stop) => !stop.inDossier && !stop.cell), "de knoppen staan buiten het dossier en het bord").toBe(true);
       expect(forward.at(-1)?.inDossier, "na de laatste knop volgt het dossier, niet de melding of de legenda").toBe(true);
 
@@ -111,6 +111,9 @@ for (const width of [390, 899, 900, 1280]) {
         const sameRow = Math.abs(after.top - before.top) < 8;
         expect(sameRow ? after.left > before.left : after.top > before.top, `${after.name} staat op het scherm na ${before.name}`).toBe(true);
       }
+      // UI-MOBILE: op een telefoon staat "Potlood" op dezelfde regel als "Wis het bord".
+      const [pencil, clear] = [buttons[2] as Stop, buttons[3] as Stop];
+      if (width === 390) expect(pencil.top, "op dezelfde regel").toBe(clear.top);
       // Naar achteren: dezelfde volgorde omgekeerd, tot het bord.
       for (let index = forward.length - 2; index >= 0; index--) {
         await page.keyboard.press("Shift+Tab");

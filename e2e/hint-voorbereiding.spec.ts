@@ -212,7 +212,7 @@ for (const [group, urls] of [
   });
 }
 
-test("UI-HINT: de gemiddelde puzzel van de dag op gemiddeld/ heeft de knop \"Geef een hint\" tussen \"Controleer oplossing\" en \"Wis het bord\", zonder de knoppen van de preview, en geeft de drie niveaus van de hint die de pagina uit haar eigen puzzel berekent (UI-DAILY, UI-LEVEL, G-4, besluit V86)", async ({ page }) => {
+test("UI-HINT: de gemiddelde puzzel van de dag op gemiddeld/ heeft de knop \"Geef een hint\" tussen \"Controleer oplossing\" en \"Potlood\", zonder de knoppen van de preview, en geeft de drie niveaus van de hint die de pagina uit haar eigen puzzel berekent (UI-DAILY, UI-LEVEL, G-4, besluit V86)", async ({ page }) => {
   const html = await (await page.request.get("gemiddeld/")).text();
   const data = /<script type="application\/json" id="daily-puzzles">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "{}";
   const days = JSON.parse(data) as Record<string, unknown>;
@@ -222,7 +222,7 @@ test("UI-HINT: de gemiddelde puzzel van de dag op gemiddeld/ heeft de knop \"Gee
   const parsed = parsePuzzle(JSON.stringify(days[day]));
   if (!parsed.ok) throw new Error(`de gemiddelde puzzel van ${day} is niet in te lezen`);
   expect(parsed.value.difficulty).toBe("gemiddeld");
-  expect(await page.locator(".play-board > .board-tools button, .play-board > .preview-tools button").allTextContents()).toEqual([CHECK, HINT, CLEAR]);
+  expect(await page.locator(".play-board > .board-tools button, .play-board > .preview-tools button").allTextContents()).toEqual([CHECK, HINT, "Potlood", CLEAR]);
   const expected = expectedMessages(parsed.value, 4);
   expect(expected[0]).toMatch(/^Hint: /);
   for (const [index, text] of expected.entries()) {

@@ -324,6 +324,15 @@ export function staysUntilNextStep(message: string | null): boolean {
 }
 
 /**
+ * UI-MESSAGE: laat de stap van `before` naar `after` een hint staan? Dan is er geen nieuwe melding, en
+ * hoeft een schermlezer de hint niet nog eens te horen (besluit V90). Vraagt de speler opnieuw om een
+ * hint, dan is dat wel een nieuwe melding, ook met dezelfde tekst: `askHint` geeft altijd nieuwe `hints`.
+ */
+export function leavesHint(before: PlayState, after: PlayState): boolean {
+  return isHint(after.message) && after.message === before.message && after.hints === before.hints;
+}
+
+/**
  * UI-MESSAGE: de zichtbare melding heeft `MESSAGE_DURATION_MS` gestaan en verdwijnt: dezelfde
  * toestand zonder melding. De keuze, de plaatsingen en de aankondiging blijven. Is er geen
  * melding, dan komt de toestand ongewijzigd terug, en ook op een vergrendeld bord: "Opgelost. …"

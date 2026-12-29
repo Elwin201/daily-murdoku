@@ -12,7 +12,7 @@ import { GOLDEN_NAMES, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
  */
 const RULES_URL = "/spelregels/";
 
-// De koppen van de spelregels, één per onderwerp uit de stories F5 en #165, in de volgorde van de pagina.
+// De koppen van de spelregels, één per onderwerp uit de stories F5, #165 en #207, in de volgorde van de pagina.
 const TOPICS = [
   "Eén persoon per rij en per kolom",
   "Blokkerende objecten",
@@ -23,6 +23,7 @@ const TOPICS = [
   "Muur en hoek van een kamer",
   "“Niet” in een clue",
   "Hint",
+  "Potlood",
 ];
 
 // Elke testpuzzelpagina van de preview: de golden fixtures en een gegenereerde testpuzzel.
