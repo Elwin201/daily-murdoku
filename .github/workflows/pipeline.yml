@@ -378,8 +378,9 @@ jobs:
     # open issue "Geplande run faalt op main", met een reactie per volgende rode run. Niet na
     # annuleren, ook niet als er al een job rood was, en niet bij een push of PR: daar gelden de
     # issues van V70, V75 en V83. De job wacht op elke job van die run (op de shards van de
-    # volledige suite via de job e2e) en draait bij failure(), dus ook bij een rode deploy naar GitHub Pages of een rode productiecontrole. Een Vercel-job
-    # die is overgeslagen omdat de schakelaar uit staat, is niet rood en geeft geen issue.
+    # volledige suite via de job e2e) en draait bij failure(), dus ook bij een rode deploy naar
+    # GitHub Pages of een rode productiecontrole. Een Vercel-job die is overgeslagen omdat de
+    # schakelaar uit staat, is niet rood en geeft geen issue.
     if: failure() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: [quality, static, daily-gate, property, property-report, deploy-preview, e2e, e2e-rooktest, deploy-production]
     runs-on: ubuntu-latest
