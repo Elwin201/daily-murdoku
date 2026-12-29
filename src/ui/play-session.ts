@@ -38,7 +38,7 @@ import { restoreProgress, serializeProgress } from "./saved-progress.js";
  * zelf blijft puur. Een vinkje bij een clue laat de melding, haar timer en de aankondiging
  * zoals ze zijn.
  *
- * De voortgang (plaatsingen, doorstrepingen, vinkjes en of de puzzel is opgelost) staat in de
+ * De voortgang (plaatsingen, doorstrepingen, notities, vinkjes en of de puzzel is opgelost) staat in de
  * opslag van de browser (`localStorage`), apart per puzzel (UI-SAVE): de sleutel komt uit de
  * titel in `.puzzle-title`, dus die staat er al als `startPlay` begint. Na elke stap schrijft
  * de pagina de voortgang weg, en bij het openen leest ze haar terug (saved-progress.ts). Werkt
