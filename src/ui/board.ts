@@ -2,12 +2,14 @@ import { isObjectType, isOccupiable, type ObjectType } from "../model/catalog.js
 import type { Cell, Person, Puzzle } from "../model/puzzle.js";
 import { BOARD_VIEWS, renderBoardDrawing, woodMiddle } from "./board-drawing.js";
 import { type BoardProjection, projectBoard } from "./board-projection.js";
+import { cellKey } from "./cell-key.js";
 import { chipLabels, renderChip } from "./chip.js";
 import { escapeHtml } from "./html.js";
+import { nameList, renderNotes, visibleNotes } from "./notes.js";
 import { OBJECT_NAMES } from "./object-names.js";
 import type { HintMark, PlayState } from "./play-state.js";
 import { renderPortraits } from "./portrait.js";
-import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./room-name.js";
+import { type RoomStart, breakableRoomName, longNameCells, roomNameLines, roomStarts } from "./room-name.js";
 
 /*
  * De plattegrond (spec §9.2): het schuine bord als HTML, met de nummers op de rand, en apart de
@@ -18,7 +20,7 @@ import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./
  * 1. de tekening (board-drawing.ts, in twee beelden): plateau, vloer, vloerpatroon, arcering, dunne
  *    lijnen, muren en meubels;
  * 2. de nummers op de rand;
- * 3. per cel een knop, met daarin de dimlaag, de markering, de pion, het kruis en de focusrand;
+ * 3. per cel een knop, met daarin de dimlaag, de markering, de pion of de gezichtjes, het kruis en de focusrand;
  * 4. de kamernamen.
  *
  * Een meubel kan over twee cellen staan en is dus één tekening onder de cellen (UI-ICON). Wat per cel
@@ -38,11 +40,6 @@ import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./
 /** UI-COORD: hoe een cel voor de speler heet: "Rij r, kolom c", 1-gebaseerd (R-GRID-3, besluit V39). */
 export function cellCoordinate([row, col]: Cell): string {
   return `Rij ${row + 1}, kolom ${col + 1}`;
-}
-
-/** De sleutel van een cel in een verzameling of een tabel: "r,c", 0-gebaseerd zoals in het formaat. */
-export function cellKey([row, col]: Cell): string {
-  return `${row},${col}`;
 }
 
 /** Ligt de cel op een bord van `size × size`? */
@@ -204,6 +201,8 @@ function boardProjections(size: number): Projections {
  *   er zijn, gescheiden door ", ".
  * - UI-CHIP: een cel waar een persoon staat bevat zijn pion (`.chip`), met het gezicht van zijn kaart
  *   in het dossier (UI-PORTRAIT). De pion is een los onderdeel van de cel (chip.ts).
+ * - UI-NOTE: een cel met zichtbare notities bevat hun gezichtjes (`.notes`, `renderNotes` in notes.ts), en haar naam
+ *   noemt ze: "met potlood: Julia en Lotte".
  * - UI-VIEW: de vorm van een cel staat op de knop als CSS-variabelen, voor een smal en voor een
  *   breed bord (`cellShape`).
  * - UI-ICON: een cel met een object heeft de class `furnished`. Een pion staat daar iets hoger.
@@ -234,6 +233,7 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell, m
   const marks = new Set(mark?.remaining.map(cellKey));
   const named = new Set(roomStarts(puzzle).map(({ cell }) => cellKey(cell)));
   const longNames = new Set(longNameCells(puzzle).map(cellKey));
+  const nameLines = roomNameLines(puzzle);
   // UI-DIM: hoeveel personen er in elke rij en in elke kolom staan.
   const inRow = new Array<number>(size).fill(0);
   const inCol = new Array<number>(size).fill(0);
@@ -254,6 +254,7 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell, m
       const here = occupant === undefined ? 0 : 1;
       const dimmed = (inRow[row] ?? 0) > here || (inCol[col] ?? 0) > here;
       const crossed = state?.crossed.has(key) === true;
+      const noted = state === undefined ? [] : visibleNotes(puzzle, state, [row, col]);
 
       const classes = ["cell"];
       if (blocked) classes.push("blocked");
@@ -269,12 +270,13 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell, m
       const name = [cellCoordinate([row, col]), roomNames.get(puzzle.roomGrid[row]?.[col] ?? "") ?? ""];
       if (objectType !== undefined) name.push(OBJECT_NAMES[objectType]);
       if (occupant !== undefined) name.push(occupant.person.name);
+      if (noted.length > 0) name.push(`met potlood: ${nameList(noted)}`);
       if (dimmed) name.push("rij of kolom bezet");
       if (blocked) name.push("hier kan niemand staan");
       if (crossed) name.push("doorgestreept");
       if (mark !== undefined && marks.has(key)) name.push(`h${markText(mark)}`);
 
-      const content = [marks.has(key) ? markSign(projections, row, col) : "", occupant === undefined ? "" : occupant.chip, crossed ? CROSS : ""].join("");
+      const content = [marks.has(key) ? markSign(projections, row, col) : "", occupant === undefined ? "" : occupant.chip, renderNotes(puzzle.persons, noted, nameLines.get(key) ?? 0), crossed ? CROSS : ""].join("");
       const shape = placeStyle(projections, (projection) => cellShape(projection, row, col));
       cells.push(
         `<button type="button" class="${classes.join(" ")}" data-row="${row}" data-col="${col}" aria-label="${escapeHtml(name.join(", "))}" tabindex="${row === stopRow && col === stopCol ? 0 : -1}" style="${shape}">${content}</button>`,

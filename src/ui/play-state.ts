@@ -1,7 +1,8 @@
 import { isObjectType, isOccupiable } from "../model/catalog.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
-import { cellCoordinate, cellKey } from "./board.js";
+import { cellCoordinate } from "./board.js";
+import { cellKey } from "./cell-key.js";
 import { checkPlacement } from "./check-placement.js";
 import { hintLevels, hintText, isHint } from "./hint.js";
 import type { BoardItem, HintSource } from "./hint-choice.js";
