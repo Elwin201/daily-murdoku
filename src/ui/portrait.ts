@@ -1,5 +1,5 @@
 import type { Person } from "../model/puzzle.js";
-import { CLOTHING, drawPortrait, HAIRSTYLES, type Hairstyle, INK, type PortraitParts } from "./portrait-drawing.js";
+import { CLOTHING, drawFace, drawPortrait, HAIRSTYLES, type Hairstyle, INK, type PortraitParts } from "./portrait-drawing.js";
 
 /*
  * Het portret van elke persoon in een puzzel (UI-PORTRAIT, besluit V88): welke onderdelen iemand
@@ -21,6 +21,9 @@ const ACCENTS = ["#8f2c26", INK, "#b0894f", "#5f7387", "#66705e", "#8a6f86"];
 const HAT_COLORS = ["#5a4a3e", "#6d6a5c", "#3f4a50", "#8a6d4a"];
 /** Zes kleuren: precies genoeg om er bij zes personen geen twee keer te gebruiken. */
 const BACKGROUNDS = ["#efe2c8", "#e3e6d6", "#e6dfe6", "#f0dccf", "#dde4e4", "#e9e0b9"];
+
+/** Hoe vaak er voor iemand een nieuw gezichtje wordt gezocht: bij een puzzel van 16 personen ruim genoeg. */
+const FACE_TRIES = 10;
 
 /** De persoon van een portret: meer dan naam en geslacht krijgt de keuze niet te zien. */
 export type Sitter = Readonly<Pick<Person, "name" | "gender">>;
@@ -52,7 +55,7 @@ function unused<T>(items: readonly T[], used: ReadonlySet<T>): readonly T[] {
  * UI-PORTRAIT: de onderdelen van het portret van elke persoon, in de volgorde van `persons`.
  * `persons` zijn alle personen van één puzzel; hun volgorde verandert niemands portret. Tot en
  * met zes personen heeft niemand hetzelfde kapsel of hoofddeksel of dezelfde achtergrondkleur
- * als een ander; bij meer personen zijn geen twee tekeningen gelijk.
+ * als een ander; bij meer personen zijn geen twee portretten en geen twee gezichtjes gelijk.
  */
 export function choosePortraits(persons: readonly Sitter[]): PortraitParts[] {
   // Op naam (UTF-16-code-eenheden): namen zijn uniek (R-PERS-2), dus dit is voor elke volgorde hetzelfde.
@@ -60,7 +63,8 @@ export function choosePortraits(persons: readonly Sitter[]): PortraitParts[] {
   const pick = createPick(JSON.stringify(sorted.map(({ name }) => name)));
   const hairstyles = new Set<Hairstyle>();
   const backgrounds = new Set<string>();
-  const drawings = new Set<string>();
+  const faces = new Set<string>();
+  const portraits = new Set<string>();
   const chosen = new Map<Sitter, PortraitParts>();
 
   for (const person of sorted) {
@@ -68,6 +72,7 @@ export function choosePortraits(persons: readonly Sitter[]): PortraitParts[] {
     const hairstyle = pick(unused<Hairstyle>(HAIRSTYLES[person.gender], hairstyles));
     const background = pick(unused(BACKGROUNDS, backgrounds));
     let parts: PortraitParts;
+    let tries = 0;
     do {
       const old = pick([true, false, false, false]);
       parts = {
@@ -92,17 +97,31 @@ export function choosePortraits(persons: readonly Sitter[]): PortraitParts[] {
         lipstick: !man,
       };
       // Twee keuzes kunnen dezelfde tekening geven, zoals een andere hoedkleur zonder hoed: vergelijk dus de tekening.
-    } while (drawings.has(drawPortrait(parts)));
+      // Verschillen de gezichtjes, dan verschillen de portretten ook: alles van een gezichtje staat ook in het portret. Bij
+      // duizenden personen zijn de gezichtjes op; dan is een ander portret genoeg.
+      tries++;
+    } while (tries <= FACE_TRIES ? faces.has(drawFace(parts)) : portraits.has(drawPortrait(parts)));
     hairstyles.add(hairstyle);
     backgrounds.add(background);
-    drawings.add(drawPortrait(parts));
+    faces.add(drawFace(parts));
+    portraits.add(drawPortrait(parts));
     chosen.set(person, parts);
   }
   return persons.map((person) => chosen.get(person) as PortraitParts);
 }
 
-/** De tekeningen die `renderPortraits` al maakte, per lijst personen. */
-const drawn = new WeakMap<readonly Sitter[], readonly string[]>();
+/** Bewaart per lijst personen wat `draw` van hun portretten maakte. */
+function drawnOnce(draw: (parts: PortraitParts) => string): (persons: readonly Sitter[]) => readonly string[] {
+  const drawn = new WeakMap<readonly Sitter[], readonly string[]>();
+  return (persons) => {
+    let drawings = drawn.get(persons);
+    if (drawings === undefined) {
+      drawings = choosePortraits(persons).map(draw);
+      drawn.set(persons, drawings);
+    }
+    return drawings;
+  };
+}
 
 /**
  * UI-PORTRAIT: de tekening van elke persoon als inline-SVG, in de volgorde van `persons`. Geef altijd alle
@@ -110,11 +129,7 @@ const drawn = new WeakMap<readonly Sitter[], readonly string[]>();
  * wie welk gezicht krijgt. De pagina tekent bord en dossier bij elke klik; daarom worden de tekeningen
  * van een lijst één keer gemaakt en daarna hergebruikt.
  */
-export function renderPortraits(persons: readonly Sitter[]): readonly string[] {
-  let drawings = drawn.get(persons);
-  if (drawings === undefined) {
-    drawings = choosePortraits(persons).map(drawPortrait);
-    drawn.set(persons, drawings);
-  }
-  return drawings;
-}
+export const renderPortraits = drawnOnce(drawPortrait);
+
+/** UI-PORTRAIT, UI-NOTE: het gezichtje van elke persoon, van hetzelfde portret en op dezelfde manier als `renderPortraits`. */
+export const renderFaces = drawnOnce(drawFace);
