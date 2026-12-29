@@ -929,23 +929,26 @@ async function setUpRichLandhuis(page: Page): Promise<void> {
   await page.keyboard.press("Enter");
 }
 
-test("UI-A11Y: de focus is zichtbaar op elke cel in elke toestand: leeg, met persoon, doorgestreept, blokkerend, gedimd en met een gekozen persoon", async ({ page }) => {
-  await openTestPuzzle(page, LANDHUIS);
-  await setUpRichLandhuis(page);
-  const missing: string[] = [];
-  for (let row = 0; row < 6; row++) {
-    for (let col = 0; col < 6; col++) {
-      await cell(page, [row, col]).focus();
-      if (!(await hasFocusRing(page, [row, col]))) missing.push(coordinate([row, col]));
+// Per helft van het bord: een focusrand meten kost een paar schermafbeeldingen per cel.
+for (const rows of [[0, 1, 2], [3, 4, 5]]) {
+  test(`UI-A11Y: de focus is zichtbaar op elke cel van rij ${rows.map((row) => row + 1).join(", ")}, in elke toestand op het bord: leeg, met persoon, doorgestreept, blokkerend, gedimd en met een gekozen persoon`, async ({ page }) => {
+    await openTestPuzzle(page, LANDHUIS);
+    await setUpRichLandhuis(page);
+    const missing: string[] = [];
+    for (const row of rows) {
+      for (let col = 0; col < 6; col++) {
+        await cell(page, [row, col]).focus();
+        if (!(await hasFocusRing(page, [row, col]))) missing.push(coordinate([row, col]));
+      }
     }
-  }
-  expect(missing, "cellen met focus zonder zichtbare focusrand").toEqual([]);
-  const states = await boardNames(page);
-  expect(states.some((label) => label.endsWith("doorgestreept"))).toBe(true);
-  expect(states.some((label) => label.includes("rij of kolom bezet"))).toBe(true);
-  expect(states.some((label) => label.endsWith("hier kan niemand staan"))).toBe(true);
-  expect(states.some((label) => label.includes("Sophie"))).toBe(true);
-});
+    expect(missing, "cellen met focus zonder zichtbare focusrand").toEqual([]);
+    const states = await boardNames(page);
+    expect(states.some((label) => label.endsWith("doorgestreept"))).toBe(true);
+    expect(states.some((label) => label.includes("rij of kolom bezet"))).toBe(true);
+    expect(states.some((label) => label.endsWith("hier kan niemand staan"))).toBe(true);
+    expect(states.some((label) => label.includes("Sophie"))).toBe(true);
+  });
+}
 
 test("UI-A11Y: het element met focus is het bovenste element op zijn middelpunt, voor alles wat Tab en de pijltjes bereiken, op elke schermbreedte", async ({ page }) => {
   await openTestPuzzle(page, LANDHUIS);

@@ -130,30 +130,29 @@ async function firstWideWidth(page: Page, from: number, to: number): Promise<num
   return high;
 }
 
-test("UI-VIEW: rond de breedte waarop de camera omslaat, op een telefoon en naast het dossier, klik je overal een cel aan en past in elke cel 44 × 44 (UI-MOBILE)", async ({ page }, testInfo) => {
-  // De test zet zelf de breedte van het venster: één project is genoeg.
-  test.skip(testInfo.project.name !== "chromium-1280x800", "de test kiest zijn eigen breedtes; de viewport van het project doet er niet toe");
-  await openTestPuzzle(page, "feest-6x6");
-  await page.evaluate(() => document.fonts.ready);
-  // Onder elkaar het bord zo breed als het scherm, naast elkaar zo breed als zijn helft.
-  const stacked = await firstWideWidth(page, 400, 700);
-  const sideBySide = await firstWideWidth(page, 900, 1200);
-  expect(sideBySide, "naast elkaar staan bord en dossier pas vanaf een breder scherm").toBeGreaterThan(stacked);
-
-  const widths = [stacked - 1, stacked, sideBySide - 1, sideBySide];
-  const problems: string[] = [];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    const { holes, wrong } = await checkClickAreas(page, 4);
-    const small = await cellsWithoutSquare(page);
-    const scrollWidth = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
-    if (holes.length > 0) problems.push(`${width}: ${holes.length} punten zonder cel, bijvoorbeeld ${holes[0]}`);
-    if (wrong.length > 0) problems.push(`${width}: ${wrong.length} punten bij een andere cel dan de getekende, bijvoorbeeld ${wrong[0]}`);
-    if (small.length > 0) problems.push(`${width}: geen 44 × 44 in ${small.length} cellen, bijvoorbeeld ${small[0]}`);
-    if (scrollWidth > width) problems.push(`${width}: de pagina is ${scrollWidth} breed`);
-  }
-  expect(problems).toEqual([]);
-});
+// Onder elkaar is het bord zo breed als het scherm, naast elkaar zo breed als zijn helft.
+for (const { place, from, to } of [{ place: "op een telefoon", from: 400, to: 700 }, { place: "naast het dossier", from: 900, to: 1200 }]) {
+  test(`UI-VIEW: rond de breedte waarop de camera omslaat, ${place}, klik je overal een cel aan en past in elke cel 44 × 44 (UI-MOBILE)`, async ({ page }, testInfo) => {
+    // De test zet zelf de breedte van het venster: één project is genoeg.
+    test.skip(testInfo.project.name !== "chromium-1280x800", "de test kiest zijn eigen breedtes; de viewport van het project doet er niet toe");
+    await openTestPuzzle(page, "feest-6x6");
+    await page.evaluate(() => document.fonts.ready);
+    const wide = await firstWideWidth(page, from, to);
+    const widths = [wide - 1, wide];
+    const problems: string[] = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      const { holes, wrong } = await checkClickAreas(page, 4);
+      const small = await cellsWithoutSquare(page);
+      const scrollWidth = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
+      if (holes.length > 0) problems.push(`${width}: ${holes.length} punten zonder cel, bijvoorbeeld ${holes[0]}`);
+      if (wrong.length > 0) problems.push(`${width}: ${wrong.length} punten bij een andere cel dan de getekende, bijvoorbeeld ${wrong[0]}`);
+      if (small.length > 0) problems.push(`${width}: geen 44 × 44 in ${small.length} cellen, bijvoorbeeld ${small[0]}`);
+      if (scrollWidth > width) problems.push(`${width}: de pagina is ${scrollWidth} breed`);
+    }
+    expect(problems).toEqual([]);
+  });
+}
 
 test("UI-VIEW: ook aan beide kanten van de omslag ligt elke grens van een klikvlak op het midden van zijn lijn", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");

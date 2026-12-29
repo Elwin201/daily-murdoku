@@ -154,6 +154,13 @@ async function drawnByNotes(page: Page): Promise<Point[]> {
   return points;
 }
 
+/** Elke breedte draait in één project: 390, 391, 495 en 899 op de telefoon, de andere op het brede scherm. */
+const PHONE_WIDTHS: readonly number[] = [390, 391, 495, 899];
+function onlyInProjectOf(width: number): void {
+  const project = PHONE_WIDTHS.includes(width) ? "chromium-390x844" : "chromium-1280x800";
+  test.skip(test.info().project.name !== project, "deze breedte draait in het andere project");
+}
+
 // --- Op de pagina ----------------------------------------------------------------------------------------------
 
 test("UI-NOTE: bewaarde notities van Lotte en Julia op [2, 3] van landhuis-6x6 staan er als gezichtjes, Julia links en Lotte met de rand van het slachtoffer; ze gaan uit beeld bij een plaatsing en een doorstreping en komen terug (UI-BOARD, UI-DIM, UI-CROSS)", async ({ page }) => {
@@ -192,10 +199,10 @@ test("UI-NOTE: bewaarde notities van Lotte en Julia op [2, 3] van landhuis-6x6 s
   await expect(faces).toHaveCount(2);
 });
 
-test("UI-NOTE: met één tot en met zes notities op elke vrije cel van preview:4 zijn de gezichtjes op 390, 900 en 1280 pixels breed groot genoeg, staan ze linksonder in volgorde, en liggen ze niet over elkaar, een kamernaam of de focusstrook (UI-ROOM, UI-A11Y, UI-MOBILE)", async ({ page }) => {
-  const { width: project = 0, height = 0 } = page.viewportSize() ?? {};
-  for (const width of project === 390 ? [390] : [900, 1280]) {
-    await page.setViewportSize({ width, height });
+for (const width of [390, 900, 1280]) {
+  test(`UI-NOTE: met één tot en met zes notities op elke vrije cel van preview:4 zijn de gezichtjes op ${width} pixels breed groot genoeg, staan ze linksonder in volgorde, en liggen ze niet over elkaar, een kamernaam of de focusstrook (UI-ROOM, UI-A11Y, UI-MOBILE)`, async ({ page }) => {
+    onlyInProjectOf(width);
+    await page.setViewportSize({ width, height: page.viewportSize()?.height ?? 0 });
     for (const count of [1, 2, 3, 4, 5, 6]) {
       const names = ({ persons }: Puzzle): string[] => persons.slice(0, count).map(({ name }) => name);
       const puzzle = await openWithNotes(page, "preview:4", (own) => freeCells(own).map((at) => [at, names(own)]));
@@ -210,8 +217,8 @@ test("UI-NOTE: met één tot en met zes notities op elke vrije cel van preview:4
       // Ook met notities is elke cel aan te klikken, over 44 bij 44 pixels (UI-VIEW).
       expect(await cellsWithoutSquare(page)).toEqual([]);
     }
-  }
-});
+  });
+}
 
 test("UI-NOTE: onder elke lange kamernaam is in de achterste rij plaats voor twee gezichtjes van 15 pixels en voor twee van 12 met \"+4\", en de letters daarvan passen, op het smalste bord, op het smalste brede bord en op het grootste (UI-ROOM, UI-A11Y)", async ({ page }) => {
   const long = ROOM_NAMES.map(({ name }) => name).filter((name) => breakableRoomName(name) !== name);
@@ -313,12 +320,21 @@ test("UI-DIM: een gezichtje op een gedimde cel met een meubel is even goed te zi
 
 // --- Aanvulling van de tester ---------------------------------------------------------------------------------------
 
-test("UI-NOTE: de strook van de focusrand die de gezichtjes vrijlaten is zo dik als de focusrand zelf, en op de breedtes waar de camera van het bord en de indeling omslaan zijn de gezichtjes groot genoeg, staan ze op hun plaats en is elke cel aan te klikken (UI-A11Y, UI-MOBILE, UI-VIEW)", async ({ page }) => {
-  const { width: project = 0, height = 0 } = page.viewportSize() ?? {};
-  // 391 en 495 zijn de smalste borden van de smalle camera, 496 het smalste bord van de brede (480 pixels), 899 het breedste bord boven elkaar,
-  // 900 het eerste met het dossier ernaast en 1007 en 1008 het breedste bord van de smalle camera en het eerste van de brede.
-  for (const width of project === 390 ? [391, 495, 899] : [496, 1007, 1008]) {
-    await page.setViewportSize({ width, height });
+test("UI-NOTE: de strook van de focusrand die de gezichtjes vrijlaten is zo dik als de focusrand zelf (UI-A11Y)", async ({ page }) => {
+  await openWithNotes(page, "preview:4", (own) => freeCells(own).map((at) => [at, own.persons.map(({ name }) => name)]));
+  // De strook is wat de focusrand echt is: de binnenrand van het kader van een cel met de focus.
+  await cell(page, [3, 2]).focus();
+  await page.keyboard.press("ArrowRight");
+  const clip = await page.locator(".cell:focus-visible").evaluate((element) => getComputedStyle(element, "::after").clipPath);
+  expect(/calc\(0% \+ (\d+(?:\.\d+)?)px\) (\d+(?:\.\d+)?)px/.exec(clip)?.slice(1).map(Number), clip).toEqual([FOCUS_STRIP, FOCUS_STRIP]);
+});
+
+// 391 en 495 zijn de smalste borden van de smalle camera, 496 het smalste bord van de brede (480 pixels), 899 het breedste bord boven elkaar,
+// 900 het eerste met het dossier ernaast en 1007 en 1008 het breedste bord van de smalle camera en het eerste van de brede.
+for (const width of [391, 495, 899, 496, 1007, 1008]) {
+  test(`UI-NOTE: op ${width} pixels breed, waar de camera van het bord of de indeling omslaat, zijn de gezichtjes groot genoeg, staan ze op hun plaats en is elke cel aan te klikken (UI-A11Y, UI-MOBILE, UI-VIEW)`, async ({ page }) => {
+    onlyInProjectOf(width);
+    await page.setViewportSize({ width, height: page.viewportSize()?.height ?? 0 });
     for (const count of [2, 3, 6]) {
       const names = ({ persons }: Puzzle): string[] => persons.slice(0, count).map(({ name }) => name);
       const puzzle = await openWithNotes(page, "preview:4", (own) => freeCells(own).map((at) => [at, names(own)]));
@@ -327,13 +343,8 @@ test("UI-NOTE: de strook van de focusrand die de gezichtjes vrijlaten is zo dik 
       expect(measured).toBe(freeCells(puzzle).length);
       if (count === 6) expect(await cellsWithoutSquare(page), `${width} pixels breed`).toEqual([]);
     }
-  }
-  // De strook is wat de focusrand echt is: de binnenrand van het kader van een cel met de focus.
-  await cell(page, [3, 2]).focus();
-  await page.keyboard.press("ArrowRight");
-  const clip = await page.locator(".cell:focus-visible").evaluate((element) => getComputedStyle(element, "::after").clipPath);
-  expect(/calc\(0% \+ (\d+(?:\.\d+)?)px\) (\d+(?:\.\d+)?)px/.exec(clip)?.slice(1).map(Number), clip).toEqual([FOCUS_STRIP, FOCUS_STRIP]);
-});
+  });
+}
 
 test("UI-NOTE: ook op de puzzels van de dag, de makkelijke op de startpagina en de gemiddelde op gemiddeld/, staan bewaarde notities als gezichtjes van de goede maat, met de rand van het slachtoffer, en blijven ze na herladen staan (UI-DAILY, UI-SAVE, UI-PORTRAIT)", async ({ page }) => {
   for (const url of ["/", "/gemiddeld/"]) {

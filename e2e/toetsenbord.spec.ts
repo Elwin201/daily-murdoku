@@ -367,7 +367,7 @@ async function focusRing(page: Page): Promise<{ key: string; visible: boolean }>
   return { key: ring.key, visible: ring.cell === null ? ring.visible : await hasFocusRing(page, ring.cell) };
 }
 
-test('UI-A11Y: de focus is altijd zichtbaar: met Tab door "feest-6x6" en met de pijltjes over elke cel heeft het element met focus een focusrand', async ({ page }) => {
+test('UI-A11Y: de focus is altijd zichtbaar: met Tab door "feest-6x6" heeft elk element met focus een focusrand', async ({ page }) => {
   await openTestPuzzle(page, FEEST);
   const missing: string[] = [];
   let first: string | undefined;
@@ -379,21 +379,28 @@ test('UI-A11Y: de focus is altijd zichtbaar: met Tab door "feest-6x6" en met de 
     first ??= now.key;
     const ring = await focusRing(page);
     if (!ring.visible) missing.push(ring.key);
-    if (now.cell !== null && !reachedBoard) {
-      reachedBoard = true;
-      // Elke cel van het bord, rij voor rij met de pijltjes, en dan terug naar de tabstop.
-      for (let row = 0; row < 6; row++) {
-        for (let col = 0; col < 6; col++) {
-          await arrowTo(page, [row, col]);
-          const onCell = await focusRing(page);
-          if (!onCell.visible) missing.push(onCell.key);
-        }
-      }
-    }
+    if (now.cell !== null) reachedBoard = true;
   }
   expect(reachedBoard).toBe(true);
   expect(missing, "elementen met focus zonder zichtbare focusrand").toEqual([]);
 });
+
+// Per helft van het bord: een focusrand meten kost een paar schermafbeeldingen per cel.
+for (const rows of [[0, 1, 2], [3, 4, 5]]) {
+  test(`UI-A11Y: met de pijltjes over elke cel van rij ${rows.map((row) => row + 1).join(", ")} van "feest-6x6" heeft de cel met focus een focusrand`, async ({ page }) => {
+    await openTestPuzzle(page, FEEST);
+    await cell(page, [0, 0]).focus();
+    const missing: string[] = [];
+    for (const row of rows) {
+      for (let col = 0; col < 6; col++) {
+        await arrowTo(page, [row, col]);
+        const ring = await focusRing(page);
+        if (!ring.visible) missing.push(ring.key);
+      }
+    }
+    expect(missing, "cellen met focus zonder zichtbare focusrand").toEqual([]);
+  });
+}
 
 test("UI-A11Y: de focusrand van een cel ligt boven haar buren: het midden van de rand aan de rechter- en onderkant van [2, 2] is de cel zelf", async ({ page }) => {
   await openTestPuzzle(page, FEEST);
