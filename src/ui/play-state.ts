@@ -6,10 +6,11 @@ import { checkPlacement, isRoomMessage } from "./check-placement.js";
 import { hintLevels, hintText, isHint } from "./hint.js";
 import type { BoardItem, HintSource } from "./hint-choice.js";
 import { afterBoardChange, nextHint, NO_HINTS, type HintSeries } from "./hint-series.js";
+import { nameList, noteKey, visibleNotes } from "./notes.js";
 
 /*
  * De speltoestand van het speelscherm (spec §9.4): wie gekozen is, wie waar staat, welke cellen
- * zijn doorgestreept en welke clues zijn afgevinkt. Elke stap van de speler is een pure functie: ze geeft een nieuwe toestand terug en wijzigt de
+ * zijn doorgestreept, waar een potloodnotitie staat en welke clues zijn afgevinkt. Elke stap van de speler is een pure functie: ze geeft een nieuwe toestand terug en wijzigt de
  * puzzel en de vorige toestand niet. De pagina (play.ts) tekent bord en dossier opnieuw uit
  * de toestand (`renderBoard`, `renderDossier`).
  *
@@ -19,19 +20,23 @@ import { afterBoardChange, nextHint, NO_HINTS, type HintSeries } from "./hint-se
  * play.ts en roept dan `dismissMessage` aan). `announcement` is wat alleen een schermlezer
  * hoort: plaatsen, verplaatsen, verdringen, oppakken, doorstrepen en wissen. Dat staat niet
  * zichtbaar op de pagina, want het bord en het dossier tonen het al. Een stap zet hooguit een
- * van de twee. Een clue afvinken is een notitie naast het bord en laat beide teksten zoals ze
+ * van de twee nieuw. Een clue afvinken is een notitie naast het bord en laat beide teksten zoals ze
  * zijn.
  *
  * Een hint (`askHint`, UI-HINT) is ook een melding, maar verdwijnt niet vanzelf: alleen bij een
  * nieuwe melding of een stap op het bord of de keuze (besluit V84). Dat geldt ook voor de
  * kamermelding van de controle (UI-CHECK, besluit V91): `staysUntilNextStep`.
  *
+ * Met het potlood aan (`togglePencil`, UI-PENCIL, besluit V90) zet een klik op een cel een notitie
+ * (UI-NOTE, notes.ts) in plaats van een persoon of een doorstreping. Een notitie is geen plaatsing:
+ * controle en hint kijken er niet naar. Kiezen, noteren en het potlood zelf laten een hint dan staan.
+ *
  * Na "Opgelost" (`checkSolution`) is het bord vergrendeld (`solved`, UI-LOCK): kiezen, plaatsen,
- * oppakken, doorstrepen, wissen, om een hint vragen en nog eens controleren doen niets meer, en de melding
+ * oppakken, doorstrepen, noteren, het potlood aanzetten, wissen, om een hint vragen en nog eens controleren doen niets meer, en de melding
  * "Opgelost. …" blijft staan, welke stap er ook volgt (besluiten V73 en V74). Alleen "Begin
  * opnieuw (alleen preview)" heft dat op (`restartPuzzle`, UI-RESTART).
  *
- * De pagina bewaart de plaatsingen, de doorstrepingen, de vinkjes en `solved` in de opslag van
+ * De pagina bewaart de plaatsingen, de doorstrepingen, de notities, de vinkjes en `solved` in de opslag van
  * de browser en leest ze bij het openen terug (UI-SAVE, saved-progress.ts).
  *
  * Deze code draait in de browser: ze importeert alleen uit src/ui/ en src/model/ (en via de
@@ -49,6 +54,10 @@ export interface PlayState {
    * doorgestreept: nooit een cel met een blokkerend object en nooit een cel waar iemand staat.
    */
   readonly crossed: ReadonlySet<string>;
+  /** UI-NOTE: alle potloodnotities, elk als `noteKey`, ook die nu niet te zien zijn; welke dat wel zijn, zegt `visibleNotes`. */
+  readonly notes: ReadonlySet<string>;
+  /** UI-PENCIL: staat het potlood aan? Dat wordt niet bewaard (UI-SAVE), en op een vergrendeld bord staat het uit (UI-LOCK). */
+  readonly pencil: boolean;
   /** UI-TICK: de afgevinkte clues, elk als `clueKey`. */
   readonly ticked: ReadonlySet<string>;
   /** De melding die de speler ziet, in de statusregio (UI-MESSAGE), of `null` als er geen is. */
@@ -66,6 +75,12 @@ export interface PlayState {
 
 /** UI-BLOCKED-CLICK: de melding bij een klik op een cel met een blokkerend object. */
 export const MESSAGE_BLOCKED = "Op dit object kan niemand staan.";
+
+/** UI-PENCIL: de melding bij een klik met het potlood aan en niemand gekozen, op een cel zonder zichtbare notities. */
+export const MESSAGE_CHOOSE_PERSON = "Kies eerst een persoon in het dossier.";
+
+/** UI-PENCIL: de melding bij noteren op een bezette of doorgestreepte cel. */
+export const MESSAGE_NOT_FREE = "Noteren kan alleen op een vrij vak zonder kruis.";
 
 /** UI-PREVIEW: de aankondiging na "Toon oplossing (alleen preview)", zoals bij een plaatsing (UI-KEYS). */
 export const ANNOUNCEMENT_SOLUTION_SHOWN = "De oplossing staat op het bord.";
@@ -86,13 +101,23 @@ export const MESSAGE_DURATION_MS = 5000;
 
 /**
  * De toestand bij het openen van de pagina: niemand gekozen, niemand op het bord, niets
- * doorgestreept, niets afgevinkt, geen melding en geen aankondiging, niet opgelost en geen
+ * doorgestreept, geen notities, het potlood uit, niets afgevinkt, geen melding en geen aankondiging, niet opgelost en geen
  * vorige hints.
  */
 export function initialPlayState(): PlayState {
-  return { selected: null, placements: new Map(), crossed: new Set(), ticked: new Set(), message: null, announcement: null, solved: false, hints: NO_HINTS };
+  return {
+    selected: null,
+    placements: new Map(),
+    crossed: new Set(),
+    notes: new Set(),
+    pencil: false,
+    ticked: new Set(),
+    message: null,
+    announcement: null,
+    solved: false,
+    hints: NO_HINTS,
+  };
 }
-
 
 /**
  * UI-TICK: de sleutel van een clue in `ticked`: de persoon bij wie de clue staat, of `null`
@@ -118,9 +143,18 @@ function personAt(state: PlayState, [row, col]: Cell): string | undefined {
 }
 
 /**
+ * UI-MESSAGE: wat er van de melding overblijft bij een stap met het potlood die er zelf geen geeft: een
+ * hint blijft staan, elke andere melding verdwijnt (besluit V90). Zo kan de speler de cellen van een
+ * hint overnemen (UI-MARK).
+ */
+function keepHint(message: string | null): string | null {
+  return isHint(message) ? message : null;
+}
+
+/**
  * UI-SELECT: een klik op een persoon in het dossier. Was hij niet gekozen, dan is hij het nu,
  * en niemand anders; was hij het wel, dan is niemand meer gekozen. Een eerdere melding en een
- * eerdere aankondiging verdwijnen. Een naam die niet in de puzzel staat geeft een fout.
+ * eerdere aankondiging verdwijnen; met het potlood aan blijft een hint staan (`keepHint`). Een naam die niet in de puzzel staat geeft een fout.
  *
  * UI-LOCK: op een vergrendeld bord is niemand te kiezen (besluit V74): dezelfde toestand komt
  * terug, met "Opgelost. …" er nog in (UI-MESSAGE).
@@ -130,14 +164,51 @@ export function togglePerson(puzzle: Puzzle, state: PlayState, name: string): Pl
     throw new Error(`${JSON.stringify(name)} is geen persoon van deze puzzel`);
   }
   if (state.solved) return state;
-  return { ...state, selected: state.selected === name ? null : name, message: null, announcement: null };
+  return { ...state, selected: state.selected === name ? null : name, message: state.pencil ? keepHint(state.message) : null, announcement: null };
+}
+
+/**
+ * UI-PENCIL: "Potlood": het potlood gaat aan of uit. Aanzetten laat de keuze staan; uitzetten heft
+ * haar op, zodat een volgende klik op het bord niet per ongeluk iemand plaatst. Verder verandert er
+ * niets op het bord. Een hint blijft staan, een andere melding verdwijnt (`keepHint`). Er komt geen
+ * aankondiging: de knop zegt zelf of hij aan staat.
+ *
+ * UI-LOCK: op een vergrendeld bord blijft het potlood uit: dezelfde toestand komt terug.
+ */
+export function togglePencil(state: PlayState): PlayState {
+  if (state.solved) return state;
+  return { ...state, pencil: !state.pencil, selected: state.pencil ? null : state.selected, message: keepHint(state.message), announcement: null };
+}
+
+/**
+ * UI-PENCIL: een klik met het potlood aan op een cel zonder blokkerend object. De eerste regel van de
+ * spec die past, geldt. De plaatsingen, de doorstrepingen, de keuze en de hints veranderen nooit.
+ */
+function clickWithPencil(puzzle: Puzzle, state: PlayState, cell: Cell): PlayState {
+  const { selected } = state;
+  const tell = (message: string): PlayState => ({ ...state, message, announcement: null });
+  if (selected === null) {
+    const names = visibleNotes(puzzle, state, cell);
+    return tell(names.length > 0 ? `${cellCoordinate(cell)}: ${nameList(names)}.` : MESSAGE_CHOOSE_PERSON);
+  }
+  if (state.placements.has(selected)) return tell(`${selected} staat al op het bord.`);
+  if (personAt(state, cell) !== undefined || state.crossed.has(cellKey(cell))) return tell(MESSAGE_NOT_FREE);
+  const notes = new Set(state.notes);
+  const key = noteKey(selected, cell);
+  const erased = notes.delete(key);
+  if (!erased) notes.add(key);
+  const announcement = `Notitie van ${selected} ${erased ? "weggehaald van" : "gezet op"} ${cellCoordinate(cell)}.`;
+  return { ...state, notes, message: keepHint(state.message), announcement };
 }
 
 /**
  * Een klik op een cel van het bord.
  *
  * - UI-BLOCKED-CLICK: op een cel met een blokkerend object (R-OBJ-1) komt niemand te staan;
- *   de zichtbare melding is `MESSAGE_BLOCKED` en een gekozen persoon blijft gekozen.
+ *   de zichtbare melding is `MESSAGE_BLOCKED` en een gekozen persoon blijft gekozen, ook met het
+ *   potlood aan.
+ * - UI-PENCIL, met het potlood aan: een notitie of een melding (`clickWithPencil`); de rest van deze
+ *   lijst geldt met het potlood uit.
  * - UI-PLACE, met een gekozen persoon: hij komt op de cel te staan, ook als hij al ergens
  *   anders stond. Stond er een ander, dan gaat die van het bord (R-PLACE-3). Een doorstreping
  *   op de cel verdwijnt. Daarna is niemand gekozen. De aankondiging noemt de persoon en de cel
@@ -148,7 +219,8 @@ export function togglePerson(puzzle: Puzzle, state: PlayState, name: string): Pl
  *   doorstreping van de cel gaat aan of uit, ook als de cel gedimd is (UI-DIM). Ook dat wordt
  *   alleen aangekondigd, met de cel volgens UI-COORD.
  *
- * De vinkjes bij de clues blijven bij elke klik staan (UI-TICK).
+ * De vinkjes bij de clues blijven bij elke klik staan (UI-TICK), en zonder potlood ook de notities:
+ * of ze te zien zijn, volgt uit de plaatsingen en de doorstrepingen (UI-NOTE, `visibleNotes`).
  *
  * UI-HINT: verandert het bord, dan begint de volgende hint op niveau 1. `hints` onthoudt wat er van
  * het bord verdween, want daarvan hangt af of de vorige hints nog gelden (`afterBoardChange`).
@@ -168,6 +240,7 @@ export function clickCell(puzzle: Puzzle, state: PlayState, cell: Cell): PlaySta
   if (isBlocked(puzzle, cell)) {
     return { ...state, message: MESSAGE_BLOCKED, announcement: null };
   }
+  if (state.pencil) return clickWithPencil(puzzle, state, cell);
 
   const occupant = personAt(state, cell);
   const coordinate = cellCoordinate(cell);
@@ -230,8 +303,8 @@ export function tickClue(puzzle: Puzzle, state: PlayState, person: string | null
 }
 
 /**
- * UI-CLEAR: "Wis het bord": alle personen, alle doorstrepingen, de keuze en de melding zijn
- * weg. De vinkjes bij de clues blijven staan. Het wissen wordt alleen aangekondigd (UI-KEYS). De
+ * UI-CLEAR: "Wis het bord": alle personen, alle doorstrepingen, alle notities, de keuze en de melding
+ * zijn weg, en het potlood staat uit. De vinkjes bij de clues blijven staan. Het wissen wordt alleen aangekondigd (UI-KEYS). De
  * hints beginnen opnieuw, ook als het bord al leeg was (UI-HINT, "Reeks").
  * UI-LOCK: op een vergrendeld bord doet wissen niets: dezelfde toestand komt terug.
  */
@@ -299,13 +372,13 @@ export function hintMark({ message, hints: { shown } }: PlayState): HintMark | n
  * zoals ze waren, en bij een onvolledige of foute plaatsing ook de keuze.
  *
  * UI-LOCK: na "Opgelost. …" is het bord vergrendeld (`solved`), en wie gekozen was, is dat niet
- * meer (besluit V74). Op een vergrendeld bord verandert de controle niets: dezelfde toestand
+ * meer (besluit V74); ook het potlood gaat uit (UI-PENCIL). Op een vergrendeld bord verandert de controle niets: dezelfde toestand
  * komt terug, met de melding die er al staat en zonder nieuwe aankondiging (besluit V74).
  */
 export function checkSolution(puzzle: Puzzle, state: PlayState): PlayState {
   if (state.solved) return state;
   const { solved, message } = checkPlacement(puzzle, state.placements);
-  return { ...state, selected: solved ? null : state.selected, message, announcement: null, solved };
+  return { ...state, selected: solved ? null : state.selected, pencil: state.pencil && !solved, message, announcement: null, solved };
 }
 
 /**
@@ -313,7 +386,8 @@ export function checkSolution(puzzle: Puzzle, state: PlayState): PlayState {
  * uit de oplossing te staan, zoals bij plaatsen met UI-PLACE: een doorstreping op zo'n cel
  * verdwijnt. Daarna is niemand gekozen, en net als een plaatsing wordt het alleen aangekondigd.
  * Wie er stond of gekozen was, doet er niet toe. De andere doorstrepingen en de vinkjes van
- * `state` blijven staan, en de hints beginnen opnieuw (UI-HINT, "Reeks"). Mist de oplossing een persoon van de puzzel, dan geeft de functie een
+ * `state` blijven staan, en ook de notities, die dan niet te zien zijn (UI-NOTE). Het potlood gaat
+ * uit (UI-PENCIL), en de hints beginnen opnieuw (UI-HINT, "Reeks"). Mist de oplossing een persoon van de puzzel, dan geeft de functie een
  * fout. UI-LOCK noemt deze knop niet: hij werkt ook op een vergrendeld bord, dat vergrendeld
  * blijft en "Opgelost. …" houdt (UI-MESSAGE, besluit V73).
  */
@@ -333,6 +407,8 @@ export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solutio
     selected: null,
     placements,
     crossed,
+    notes: state.notes,
+    pencil: false,
     ticked: state.ticked,
     // UI-MESSAGE: op een vergrendeld bord blijft "Opgelost. …" staan (besluit V73).
     message: state.solved ? state.message : null,
@@ -343,7 +419,7 @@ export function showSolution(puzzle: Puzzle, state: PlayState, solution: Solutio
 }
 
 /**
- * UI-RESTART: "Begin opnieuw (alleen preview)": alle personen, doorstrepingen en vinkjes, de
+ * UI-RESTART: "Begin opnieuw (alleen preview)": alle personen, doorstrepingen, notities en vinkjes, het potlood, de
  * keuze, de melding, de vorige hints en de vergrendeling zijn weg (besluit V61). Wat er stond doet er niet toe:
  * het werkt ook op een vergrendeld bord (UI-LOCK), en alleen deze stap haalt "Opgelost. …" weg
  * (UI-MESSAGE, besluit V73). Net als wissen wordt het alleen aangekondigd. De pagina wist
