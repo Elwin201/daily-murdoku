@@ -158,6 +158,9 @@ function e2eFiles(dir = "e2e"): string[] {
 /** De productiecontrole (spec §7, rij "Productiecontrole"; besluit V83): een eigen map en een eigen configuratie. */
 const PRODUCTIE_DIR = "e2e-productie";
 const PRODUCTIE_CONFIG = "playwright.productie.config.ts";
+/** De schermafbeeldingen (`npm run screenshots`): ook een eigen map en een eigen configuratie. */
+const SCREENSHOTS_DIR = "e2e-screenshots";
+const SCREENSHOTS_CONFIG = "playwright.screenshots.config.ts";
 const readProductieConfig = (): string => readFileSync(at(PRODUCTIE_CONFIG), "utf8");
 
 test("ALG: npm test draait geen Playwright en test:e2e geeft een falende run door als exitcode", () => {
@@ -266,12 +269,13 @@ test("ALG: een gestart proces dat blijft hangen wordt na de tijdgrens afgebroken
  * productiecontrole zelf als kindproces, in haar eigen viewport; de viewport van het project
  * doet er voor deze test niet toe, dus draait hij alleen in chromium-1280x800. Hetzelfde geldt
  * voor meubels-pixels.spec.ts en vlakken-pixels.spec.ts: die meten tekeningen op een canvas met een
- * eigen, vaste breedte.
+ * eigen, vaste breedte. En voor schermafbeeldingen.spec.ts, dat `npm run screenshots` start.
  */
 const SINGLE_PROJECT: Record<string, string> = {
   "productiecontrole-valt-om.spec.ts": "chromium-1280x800",
   "meubels-pixels.spec.ts": "chromium-1280x800",
   "vlakken-pixels.spec.ts": "chromium-1280x800",
+  "schermafbeeldingen.spec.ts": "chromium-1280x800",
 };
 
 test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee projecten van de viewports, behalve de uitzonderingen in SINGLE_PROJECT (alleen chromium-1280x800)", () => {
@@ -375,13 +379,13 @@ test("ALG: elke E2E-test begint met een regel-ID of ALG:", () => {
   }
 });
 
-test("ALG: de typecheck dekt de E2E-bestanden, de productiecontrole en de configuraties van Playwright", () => {
+test("ALG: de typecheck dekt de E2E-bestanden, de productiecontrole, de schermafbeeldingen en de configuraties van Playwright", () => {
   assert.match(scripts.typecheck ?? "", /tsc --noEmit/);
   assert.match(scripts.typecheck ?? "", /tsc -p tsconfig\.e2e\.json/);
   const result = run("node_modules/.bin/tsc", ["-p", "tsconfig.e2e.json", "--listFiles"]);
   assert.equal(result.status, 0, result.stdout);
   const listed = result.stdout.split("\n").map((line) => line.trim());
-  for (const file of [...e2eFiles(), "playwright.config.ts", ...e2eFiles(PRODUCTIE_DIR), PRODUCTIE_CONFIG]) {
+  for (const file of [...e2eFiles(), "playwright.config.ts", ...e2eFiles(PRODUCTIE_DIR), PRODUCTIE_CONFIG, ...e2eFiles(SCREENSHOTS_DIR), SCREENSHOTS_CONFIG]) {
     const absolute = fileURLToPath(at(file));
     assert.ok(listed.includes(absolute), `de typecheck van E2E neemt ${file} niet mee`);
   }
@@ -389,12 +393,12 @@ test("ALG: de typecheck dekt de E2E-bestanden, de productiecontrole en de config
   assert.match(readFileSync(at("tsconfig.e2e.json"), "utf8"), /"noEmit":\s*true/);
 });
 
-test("ALG: de lint dekt de E2E-bestanden, de productiecontrole en de configuraties van Playwright en laat waarschuwingen falen", () => {
+test("ALG: de lint dekt de E2E-bestanden, de productiecontrole, de schermafbeeldingen en de configuraties van Playwright en laat waarschuwingen falen", () => {
   const lint = scripts.lint ?? "";
   assert.match(lint, /^biome lint\b/);
   assert.match(lint, /--error-on-warnings/);
   const targets = lint.split(/\s+/).filter((part) => !part.startsWith("-") && part !== "biome" && part !== "lint");
-  for (const file of [...e2eFiles(), "playwright.config.ts", "src/local-server.ts", ...e2eFiles(PRODUCTIE_DIR), PRODUCTIE_CONFIG]) {
+  for (const file of [...e2eFiles(), "playwright.config.ts", "src/local-server.ts", ...e2eFiles(PRODUCTIE_DIR), PRODUCTIE_CONFIG, ...e2eFiles(SCREENSHOTS_DIR), SCREENSHOTS_CONFIG]) {
     assert.ok(
       targets.some((target) => file === target || file.startsWith(`${target.replace(/\/$/, "")}/`)),
       `de lint dekt ${file} niet: ${lint}`,
@@ -565,6 +569,13 @@ test("ALG: de configuratie van de productiecontrole zoekt alleen *.spec.ts onder
     assert.notEqual(config, readProductieConfig(), from);
     assert.throws(() => assertListIsSafe(config, {}, PRODUCTIE_DIR, PRODUCTIE_CONFIG), /testDir|testMatch/, to);
   }
+});
+
+test("ALG: de configuratie van de schermafbeeldingen zoekt alleen *.spec.ts onder e2e-screenshots/, zodat Playwright nooit een unit-test laadt", () => {
+  const config = readFileSync(at(SCREENSHOTS_CONFIG), "utf8");
+  assertListIsSafe(config, {}, SCREENSHOTS_DIR, SCREENSHOTS_CONFIG);
+  assert.equal(scripts.screenshots, `playwright test --config=${SCREENSHOTS_CONFIG}`);
+  assert.ok(e2eFiles(SCREENSHOTS_DIR).some((file) => file.endsWith(".spec.ts")));
 });
 
 test("V83: de productiecontrole heeft hoogstens tien tests, in precies één project (1280 × 800), alleen uit e2e-productie/, lokaal en tegen productie dezelfde (V82)", () => {
