@@ -41,9 +41,10 @@ test("UI-LIGHT: een tik plaatst de gekozen persoon en laat de kamer van die cel 
   await tap(page, [2, 2]);
   await expect(cell(page, [2, 2])).toHaveAccessibleName(/, Noor(,|$)/);
   expect(await lit(page)).toEqual(["balzaal"]);
-  await page.clock.runFor(1000);
+  // De spec staat precies 1 seconde toe: dan is het licht na 999 milliseconden nog aan.
+  await page.clock.runFor(999);
   expect(await lit(page)).toEqual(["balzaal"]);
-  await page.clock.runFor(2000);
+  await page.clock.runFor(2001);
   expect(await lit(page)).toEqual([]);
   await expect(cell(page, [2, 2])).toHaveAccessibleName(/, Noor(,|$)/);
 });
