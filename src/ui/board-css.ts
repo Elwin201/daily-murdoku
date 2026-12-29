@@ -1,5 +1,6 @@
 import { PATTERN_PALETTE, ROOM_PALETTE } from "./board-drawing.js";
 import { WIDE_BOARD_MIN_WIDTH } from "./board-projection.js";
+import { VICTIM_CHIP_COLOR } from "./chip-css.js";
 import { CARD, INK } from "./style.js";
 
 /*
@@ -7,7 +8,7 @@ import { CARD, INK } from "./style.js";
  * onderdeel op de HTML; deze regels maken daar het schuine bord van: de kleuren van de tekening
  * (UI-ROOM, UI-WALL, UI-BLOCK, UI-LIGHT), de vorm van een cel, het dimmen (UI-DIM), het kruis van een
  * doorstreping (UI-CROSS), de markering van een hint (UI-MARK), de focusrand (UI-A11Y), de nummers op de rand (UI-AXIS), de plaats van een
- * pion in een cel (UI-CHIP), de kamernamen en de legenda. De pagina zet `BOARD_CSS` in een
+ * pion en van de gezichtjes in een cel (UI-CHIP, UI-NOTE), de kamernamen en de legenda. De pagina zet `BOARD_CSS` in een
  * `<style>`-element.
  *
  * Het bord neemt het lettertype van de pagina over. `cqw` is hier een procent van de breedte van het
@@ -67,6 +68,17 @@ const DIM = "rgba(43,38,34,.26)";
 
 /** UI-ROOM: de lettergrootte van een kamernaam. */
 const NAME_SIZE = "clamp(10px,2.2cqw,13px)";
+
+/** UI-NOTE: hoe ver de gezichtjes van de grens van de cel blijven: net buiten de strook van de focusrand. */
+const NOTE_INSET_PX = CELL_FOCUS_WIDTH_PX + 0.25;
+/** UI-NOTE: de ruimte tussen twee gezichtjes. */
+const NOTE_GAP_PX = 1;
+/**
+ * UI-NOTE: de plaats per gezichtje, in de breedte en in de hoogte. `cqw` en `cqh` zijn hier een procent van `.notes`, het vak om de
+ * gezichtjes. Eén of twee vullen niet de hele cel: daarom is een gezichtje hoogstens 38% van dat vak breed.
+ */
+const NOTE_WIDTH = `min((100cqw - (var(--cols) - 1)*${NOTE_GAP_PX}px)/var(--cols),38cqw)`;
+const NOTE_HEIGHT = `((100cqh - (var(--rows) - 1)*${NOTE_GAP_PX}px)/var(--rows))`;
 
 /** De CSS-variabelen van een plaats op het bord (`placeStyle` in board.ts): die van een smal (n) of een breed bord (w). */
 const place = (prefix: "n" | "w"): string =>
@@ -134,6 +146,16 @@ export const BOARD_CSS: string = [
   ".cell.long-name .chip{--name-lines:2;padding:.12em;left:calc(50% - .33em - .27em*var(--chip-chars,1));font-size:10px;font-size:clamp(10px,1.9cqw,12px)}",
   ".cell.long-name .chip-badge{right:auto;left:78%;bottom:0}",
   ".cell.long-name .portrait{transform:scale(1.25);transform-origin:50% 60%}",
+  // UI-NOTE: de gezichtjes staan linksonder in de cel, onder de kamernaam en binnen de strook van de focusrand. Een klik erop is
+  // een klik op de cel. Ze zijn zo groot als er plaats is (`NOTE_WIDTH`), en liggen boven de dimlaag en het meubel. De
+  // eerste drie staan op de onderste rij, de andere erboven.
+  `.notes{position:absolute;left:calc(max(var(--tl),var(--bl)) + ${NOTE_INSET_PX}px);right:calc(100% - min(var(--tr),var(--br)) + ${NOTE_INSET_PX}px);top:16px;top:calc(${NOTE_INSET_PX}px + var(--above) + var(--name-lines)*var(--leading)*${NAME_SIZE});bottom:${NOTE_INSET_PX}px;container-type:size;display:grid;grid-template-columns:repeat(3,max-content);align-content:end;gap:${NOTE_GAP_PX}px;pointer-events:none}`,
+  `.note{grid-row:2;box-sizing:border-box;width:12px;width:min(${NOTE_WIDTH},1.05*${NOTE_HEIGHT});height:12px;height:min(${NOTE_HEIGHT},1.2*${NOTE_WIDTH});overflow:hidden;border:1px solid ${INK};border-radius:3px;background-color:${CARD}}`,
+  ".note:nth-child(n+4){grid-row:1}",
+  `.note-victim{border-color:${VICTIM_CHIP_COLOR}}`,
+  ".note .face{display:block;width:100%;height:100%}",
+  // "+{n}" is een bordje zonder rand, zoals een kamernaam: "+4" is op het smalste bord bijna zo breed als een gezichtje.
+  ".note-more{display:grid;place-items:center;border:0;padding-right:.08em;font-size:10px;font-weight:600;line-height:1;letter-spacing:-.08em}",
   // UI-CROSS: het kruis ligt over het meubel heen, ook op een gedimde cel.
   `.cross{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:${CROSS_COLOR};stroke-width:3px;stroke-width:max(3px,.95cqw);stroke-linecap:round;pointer-events:none}`,
   ".cross path{vector-effect:non-scaling-stroke}",

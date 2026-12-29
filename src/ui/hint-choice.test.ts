@@ -8,7 +8,7 @@ import { MEDIUM_SNAPSHOT_SEEDS, SNAPSHOT_SEEDS, snapshotName } from "../publish/
 import { startCells } from "../solver/solve-cases-fixture.js";
 import { solve } from "../solver/solve.js";
 import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
-import { cellKey } from "./board.js";
+import { cellKey } from "./cell-key.js";
 import { clueSentence } from "./clue-sentence.js";
 import { prepareHint, type Hint, type PreviousHint } from "./hint-choice.js";
 

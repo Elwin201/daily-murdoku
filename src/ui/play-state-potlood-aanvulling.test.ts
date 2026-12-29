@@ -33,7 +33,7 @@ import { restoreProgress, serializeProgress } from "./saved-progress.js";
  * UI-CHECK; besluit V90): wat de eerste tests niet vangen. De namen van de personen staan in de
  * volgorde van `persons` en niet alfabetisch (een variant met een andere volgorde), een hint
  * verdwijnt bij een nieuwe melding van het potlood, de zichtbaarheid van een notitie in de hele
- * beslistabel, de pagina verandert niet door notities of het potlood, en een lange reeks stappen met
+ * beslistabel, het dossier verandert niet door notities of het potlood en het bord alleen door de gezichtjes, en een lange reeks stappen met
  * een vast zaad. De puzzel is landhuis-6x6: [0, 4] en [5, 3] zijn een tafel (blokkerend).
  */
 
@@ -173,7 +173,13 @@ test("UI-NOTE: een notitie dimt niet en verandert de gedimde cellen niet; een no
   const board = play(choose("Sophie"), click(1, 2), choose("Henk"), click(0, 5));
   const withNotes = after(board, note("Julia", [1, 0], [3, 2], [2, 2]));
   assert.deepEqual(visible(withNotes), { "1,0": ["Julia"], "2,2": ["Julia"], "3,2": ["Julia"] });
-  const dim = (state: PlayState): string[] => [...renderBoard(PUZZLE, state).matchAll(/aria-label="([^"]*rij of kolom bezet[^"]*)"/g)].map((match) => match[1] ?? "");
+  // Alleen welke cellen gedimd zijn, naar hun naam en naar hun klasse: de naam noemt ook de notities (UI-BOARD).
+  const dim = (state: PlayState): string[] => {
+    const cells = [...renderBoard(PUZZLE, state).matchAll(/<button type="button" class="([^"]*)" [^>]*aria-label="([^",]*, [^",]*)([^"]*)"/g)];
+    assert.equal(cells.length, CELLS.length);
+    for (const [, classes = "", at = "", rest = ""] of cells) assert.equal(rest.includes("rij of kolom bezet"), classes.split(" ").includes("dimmed"), at);
+    return cells.filter(([, , , rest = ""]) => rest.includes("rij of kolom bezet")).map(([, , at = ""]) => at);
+  };
   assert.ok(dim(board).length > 0, "de test ziet het dimmen niet");
   assert.deepEqual(dim(withNotes), dim(board));
 });
@@ -221,22 +227,24 @@ test("UI-PENCIL: \"Wis het bord\" haalt ook de melding weg en laat de vinkjes st
   assert.equal(cleared.ticked.size, 1);
 });
 
-// --- De pagina verandert niet --------------------------------------------------------------------------------------
+// --- Wat er op de pagina verandert ---------------------------------------------------------------------------------
 
-test("UI-NOTE: het bord en het dossier zijn gelijk met en zonder notities, met en zonder potlood: de pagina toont ze nog niet", () => {
+test("UI-NOTE: het dossier is gelijk met en zonder notities, met en zonder potlood, en op het bord komen er alleen gezichtjes en hun namen bij", () => {
   const bare = play(...placeAll("Sophie", "Henk"), click(2, 2), choose("Julia"));
   const noted = after(bare, pencil, ...FREE.map(([r, c]) => click(r, c)), choose("Lotte"), ...FREE.map(([r, c]) => click(r, c)));
   assert.equal(noted.notes.size > 0, true);
   assert.equal(noted.pencil, true);
+  // Het bord zonder de gezichtjes en zonder "met potlood: …" in de namen van de cellen.
+  const withoutNotes = (html: string): string => html.replace(/<span class="notes" .*?<\/span>(?=<\/button>)/g, "").replaceAll(", met potlood: Julia en Lotte", "");
+  assert.notEqual(renderBoard(PUZZLE, noted), renderBoard(PUZZLE, bare));
   const same = (state: PlayState): void => {
-    assert.equal(renderBoard(PUZZLE, state), renderBoard(PUZZLE, bare));
+    assert.equal(withoutNotes(renderBoard(PUZZLE, state)), renderBoard(PUZZLE, bare));
     assert.equal(renderDossier(PUZZLE, state), renderDossier(PUZZLE, bare));
   };
   same({ ...noted, pencil: false, selected: bare.selected });
   same({ ...noted, selected: bare.selected });
   same({ ...bare, pencil: true });
-  // De notities staan niet in de tekst van het bord, ook niet in de toegankelijke naam van een cel.
-  assert.doesNotMatch(renderBoard(PUZZLE, noted), /notitie|potlood/i);
+  assert.equal(renderBoard(PUZZLE, { ...bare, pencil: true }), renderBoard(PUZZLE, bare));
   assert.doesNotMatch(renderDossier(PUZZLE, noted), /notitie|potlood/i);
 });
 

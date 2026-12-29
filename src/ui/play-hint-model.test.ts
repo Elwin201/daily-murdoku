@@ -5,7 +5,7 @@ import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution } from "../model/solution.js";
 import { randomSource } from "../hint-oracle-fixture.js";
 import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
-import { cellKey } from "./board.js";
+import { cellKey } from "./cell-key.js";
 import { hintText } from "./hint.js";
 import { prepareHint, type Hint, type HintSource, type PreviousHint } from "./hint-choice.js";
 import {
