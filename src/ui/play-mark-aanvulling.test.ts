@@ -4,7 +4,7 @@ import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { generate } from "../publish/generate.js";
 import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
-import { renderBoard } from "./board.js";
+import { renderBoard, renderLegend } from "./board.js";
 import { isHint, NO_NEW_HINT } from "./hint.js";
 import { prepareHint, type HintSource } from "./hint-choice.js";
 import {
@@ -69,7 +69,8 @@ interface Marked {
 
 /** De gemarkeerde cellen in de HTML van het bord, uit de class, het teken én de naam, die het eens moeten zijn; en de legenda. */
 function marked(puzzle: Puzzle, state: PlayState): Marked {
-  const html = renderBoard(puzzle, state, undefined, hintMark(state) ?? undefined);
+  const mark = hintMark(state) ?? undefined;
+  const html = renderBoard(puzzle, state, undefined, mark);
   const cells = [...html.matchAll(/<button type="button" class="(cell[^"]*)" data-row="(\d+)" data-col="(\d+)" aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].flatMap(
     ([, classes = "", row, col, name = "", content = ""]) => {
       const byClass = classes.split(" ").includes("marked");
@@ -78,7 +79,7 @@ function marked(puzzle: Puzzle, state: PlayState): Marked {
       return byClass ? [`${row},${col}`] : [];
     },
   );
-  const legend = [...(/<ul class="legend">([\s\S]*?)<\/ul>/.exec(html)?.[1] ?? "").matchAll(/<\/span>([^<]*)<\/li>/g)].map((match) => match[1] ?? "");
+  const legend = [...(/<ul class="legend">([\s\S]*?)<\/ul>/.exec(renderLegend(mark))?.[1] ?? "").matchAll(/<\/span>([^<]*)<\/li>/g)].map((match) => match[1] ?? "");
   return { cells, legend };
 }
 

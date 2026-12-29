@@ -70,7 +70,7 @@ const place = (prefix: "n" | "w"): string =>
   ["x", "y", "w", "h", "tl", "tr", "br", "bl"].map((name) => `--${name}:var(--${prefix}-${name})`).join(";");
 
 export const BOARD_CSS: string = [
-  `.board-section{display:flex;flex-direction:column;gap:16px;color:${INK}}`,
+  `.board-section{color:${INK}}`,
   // UI-VIEW: het bord ligt los op de pagina. Het steekt aan elke kant 8 pixels uit de kolom, zodat ook
   // op een telefoon elke cel groot genoeg is (UI-MOBILE). Het beeld volgt uit de breedte van het bord.
   `.board-frame{container-type:inline-size;margin-left:-8px;width:min(100% + 16px,${MAX_BOARD_WIDTH_PX}px)}`,
@@ -141,7 +141,8 @@ export const BOARD_CSS: string = [
   // bord staan de regels dichter op elkaar: zo blijft er ruimte voor een pion eronder (UI-CHIP).
   `.room-name{position:absolute;left:calc(var(--x) + ${CELL_FOCUS_WIDTH_PX}px);top:calc(var(--y) + ${CELL_FOCUS_WIDTH_PX}px);max-width:calc(var(--w) - ${2 * CELL_FOCUS_WIDTH_PX}px);box-sizing:border-box;padding:var(--above) 2px 0;border-radius:0 0 3px;font-size:10px;font-size:${NAME_SIZE};font-weight:600;line-height:var(--leading);letter-spacing:-.02em;overflow-wrap:anywhere;color:${INK};background-color:${CARD};pointer-events:none}`,
   // UI-MARK: de regel over de markering komt en gaat. Zolang hij er niet is, houdt een leeg vak zijn plaats vrij: anders
-  // springen de knoppen eronder. Beide zijn zo breed als de regel met de langste naam uit de namenlijst (§2.5). Op een
+  // springt het dossier eronder op een smalle telefoon (tot 385 pixels) en op een smalle tablet (rond 535 tot 730), precies als
+  // de speler daar iemand kiest. Beide zijn zo breed als de regel met de langste naam uit de namenlijst (§2.5). Op een
   // telefoon van 390 pixels past dat naast "Rij of kolom al bezet", en kost het geen extra regel.
   ".legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px;color:#4A423B}",
   ".legend li{display:flex;align-items:center;gap:6px}",

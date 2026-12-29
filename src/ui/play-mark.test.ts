@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
 import { BOARD_CSS } from "./board-css.js";
-import { renderBoard } from "./board.js";
+import { renderBoard, renderLegend } from "./board.js";
 import { NO_NEW_HINT } from "./hint.js";
 import { prepareHint, type HintSource } from "./hint-choice.js";
 import {
@@ -18,6 +18,7 @@ import {
   showSolution,
   tickClue,
   togglePerson,
+  type HintMark,
   type PlayState,
 } from "./play-state.js";
 import { restoreProgress, serializeProgress } from "./saved-progress.js";
@@ -49,7 +50,8 @@ function hinted(puzzle: Puzzle, times: number, state: PlayState = initialPlaySta
 
 /** De gemarkeerde cellen op het bord, als "r,c" in leesvolgorde: aan de class, het teken en de naam moet hetzelfde te zien zijn. */
 function markedCells(puzzle: Puzzle, state: PlayState): { cells: string[]; names: string[]; legend: string[] } {
-  const html = renderBoard(puzzle, state, undefined, hintMark(state) ?? undefined);
+  const mark = hintMark(state) ?? undefined;
+  const html = renderBoard(puzzle, state, undefined, mark);
   const cells = [...html.matchAll(/<button type="button" class="(cell[^"]*)" data-row="(\d+)" data-col="(\d+)" aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map(
     ([, classes = "", row, col, name = "", content = ""]) => {
       const marked = classes.split(" ").includes("marked");
@@ -59,7 +61,7 @@ function markedCells(puzzle: Puzzle, state: PlayState): { cells: string[]; names
     },
   );
   assert.equal(cells.length, puzzle.size * puzzle.size);
-  const legend = [...(/<ul class="legend">([\s\S]*?)<\/ul>/.exec(html)?.[1] ?? "").matchAll(/<\/span>([^<]*)<\/li>/g)].map((match) => match[1] ?? "");
+  const legend = [...(/<ul class="legend">([\s\S]*?)<\/ul>/.exec(renderLegend(mark))?.[1] ?? "").matchAll(/<\/span>([^<]*)<\/li>/g)].map((match) => match[1] ?? "");
   const marked = cells.filter((cell) => cell.marked);
   return { cells: marked.map(({ key }) => key), names: marked.map(({ name }) => name), legend };
 }
@@ -206,7 +208,8 @@ test("UI-MARK: het teken ligt in de cel na het dimmen en vóór de pion, is vers
 });
 
 test("UI-MARK: de naam van de persoon staat veilig in de HTML van de cel en de legenda (ALG)", () => {
-  const html = renderBoard(FEEST, undefined, undefined, { person: '<b>"', remaining: [[0, 0]] });
+  const mark: HintMark = { person: '<b>"', remaining: [[0, 0]] };
+  const html = renderBoard(FEEST, undefined, undefined, mark) + renderLegend(mark);
   assert.doesNotMatch(html, /<b>/);
   assert.equal(html.match(/ier kan &lt;b&gt;&quot; nog staan/g)?.length, 2);
 });

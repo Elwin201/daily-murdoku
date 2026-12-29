@@ -34,9 +34,10 @@ export const WIDE_LAYOUT_MIN_WIDTH_PX = 900;
  * tot 46 pixels op 1280. Inter heeft de contextuele varianten uit, zie `SANS_FONT`.
  */
 export const BASE_CSS: string = [
-  `body{margin:0;padding:24px 16px 48px;font-family:${SANS_FONT};font-feature-settings:"calt" 0;color:${INK};background-color:${PAPER}}`,
+  `body{margin:0;padding:16px 16px 48px;font-family:${SANS_FONT};font-feature-settings:"calt" 0;color:${INK};background-color:${PAPER}}`,
   `a{color:${LINK}}`,
   `.puzzle-title,.rules h1{margin:0;font-family:${SERIF_FONT};font-size:clamp(33px,calc(27.3px + 1.46vw),46px);font-weight:600;line-height:1.08;overflow-wrap:anywhere;text-wrap:balance}`,
-  // Breed scherm: meer ruimte rond de pagina.
-  `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){body{padding:40px 24px 64px}}`,
+  // Breed scherm: meer ruimte rond de pagina. Boven blijft ze klein: daardoor is van een melding onder de
+  // knoppen meer in beeld zonder te scrollen (UI-MESSAGE).
+  `@media (min-width:${WIDE_LAYOUT_MIN_WIDTH_PX}px){body{padding:24px 24px 64px}}`,
 ].join("\n");

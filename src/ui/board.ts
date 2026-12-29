@@ -10,7 +10,8 @@ import { renderPortraits } from "./portrait.js";
 import { type RoomStart, breakableRoomName, longNameCells, roomStarts } from "./room-name.js";
 
 /*
- * De plattegrond (spec §9.2): het schuine bord als HTML, met de nummers op de rand en de legenda.
+ * De plattegrond (spec §9.2): het schuine bord als HTML, met de nummers op de rand, en apart de
+ * legenda.
  *
  * `.board` heeft van achter naar voor:
  *
@@ -285,7 +286,8 @@ export function renderCells(puzzle: Puzzle, state?: PlayState, tabStop?: Cell, m
 
 /**
  * De legenda (`.legend`): de arcering en de muur (UI-BLOCK), het dimmen (UI-DIM) en, zolang er vakken
- * gemarkeerd zijn, de markering `mark` (UI-MARK). De stijl houdt voor die laatste regel de plaats vrij.
+ * gemarkeerd zijn, de markering `mark` (UI-MARK). De stijl houdt voor die laatste regel de plaats vrij:
+ * zo verspringt wat eronder staat niet.
  */
 export function renderLegend(mark?: HintMark): string {
   const item = (swatch: string, text: string): string => `<li><span class="legend-swatch legend-${swatch}" aria-hidden="true"></span>${escapeHtml(text)}</li>`;
@@ -309,7 +311,8 @@ export function renderLegend(mark?: HintMark): string {
  *   `.room-names`, na de cellen: zo ligt een naam boven alles en kan hij over de cellen van zijn kamer
  *   doorlopen. Een klik erop gaat naar de cel eronder. Het zijn versieringen voor een schermlezer: de
  *   cellen noemen hun kamer en hun object zelf.
- * - UI-BLOCK, UI-DIM, UI-MARK: na het bord volgt de legenda (`renderLegend`).
+ * - UI-BLOCK, UI-DIM, UI-MARK: de legenda (`renderLegend`) staat er niet in: het speelscherm zet haar onder
+ *   de knoppen en de melding (`renderPlay` in play-page.ts).
  *
  * De puzzel moet structureel geldig zijn (V-STRUCT). Verwijst een cel naar een kamer die niet
  * in `rooms` staat, of heeft een object een type buiten de catalogus, dan gooit de functie een
@@ -330,7 +333,6 @@ export function renderBoard(puzzle: Puzzle, state?: PlayState, tabStop?: Cell, m
     `<div class="room-names" aria-hidden="true">${roomStarts(puzzle).map((start) => roomLabel(start, projections)).join("")}</div>`,
     "</div>",
     "</div>",
-    renderLegend(mark),
     "</section>",
     "",
   ].join("\n");

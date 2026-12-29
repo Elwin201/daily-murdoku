@@ -181,6 +181,18 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
   const hintSource = (): HintSource => (preparedHint ??= prepareHint(puzzle));
 
   /**
+   * Zet de tekst van de melding in de statusregio. De regio houdt daarna haar hoogte vast: ze
+   * groeit voor een langere melding, maar krimpt niet als de melding korter wordt of verdwijnt. De
+   * legenda en, op een smal scherm, het dossier staan eronder: die springen dus niet omhoog onder de
+   * vinger van wie er net iemand kiest.
+   */
+  function writeMessage(): void {
+    const region = element(".message");
+    region.textContent = state.message ?? "";
+    region.style.minHeight = `${region.getBoundingClientRect().height}px`;
+  }
+
+  /**
    * UI-MESSAGE: zet de melding van de toestand zichtbaar in de statusregio. Staat er een
    * melding, dan verdwijnt ze na `MESSAGE_DURATION_MS` vanzelf. Elke stap op het bord of de
    * keuze komt hier langs (`update`) en stopt eerst de lopende timer: een nieuwe melding blijft
@@ -193,14 +205,14 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
   function showMessage(): void {
     window.clearTimeout(messageTimer);
     messageTimer = undefined;
-    element(".message").textContent = state.message ?? "";
+    writeMessage();
     if (state.message === null || state.solved || isHint(state.message)) return;
     messageTimer = window.setTimeout(() => {
       messageTimer = undefined;
       // Alleen de melding verandert: bord en dossier blijven staan, zodat een klik die net
       // bezig is zijn knop niet kwijtraakt.
       state = dismissMessage(state);
-      element(".message").textContent = state.message ?? "";
+      writeMessage();
     }, MESSAGE_DURATION_MS);
   }
 

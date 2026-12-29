@@ -335,22 +335,27 @@ test("UI-MARK: met gemarkeerde vakken blijft elk klikvlak gelijk en minstens 44 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test("UI-MARK: de regel in de legenda laat niets verspringen: de melding eronder begint op dezelfde plek, op elke breedte en ook bij de langste naam (UI-BLOCK)", async ({ page }) => {
+test("UI-MARK: de regel in de legenda laat niets verspringen: wat eronder staat (de knoppen van de preview, en op een smal scherm het dossier) blijft op dezelfde plek, op elke breedte en ook bij de langste naam (UI-BLOCK)", async ({ page }) => {
   await openTestPuzzle(page, "feest-6x6");
   await page.evaluate(() => document.fonts.ready);
   const width = page.viewportSize()?.width ?? 0;
-  const top = (): Promise<number> => page.locator(".message").evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  const top = (): Promise<number[]> =>
+    page.locator(".preview-tools, .dossier").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top + window.scrollY));
   for (const size of width < 900 ? [390, 360, 320] : [1280, 1024, 900]) {
     await page.setViewportSize({ width: size, height: 844 });
+    // De melding staat boven de legenda en houdt na de hint haar hoogte vast; zo meten we alleen de legenda.
+    await askHint(page, 2);
     await button(page, "Wis het bord").click();
+    await expect(page.locator(".legend li")).toHaveCount(3);
     const before = await top();
+    expect(before).toHaveLength(2);
     await askHint(page, 2);
     await expect(page.locator(".legend li")).toHaveCount(4);
     for (const { name } of PERSON_NAMES) {
       await page.locator(".legend li").last().evaluate((item, text) => {
         (item.lastChild as Text).data = text;
       }, `Hier kan ${name} nog staan`);
-      expect(await top(), `${name} op ${size} pixels`).toBe(before);
+      expect(await top(), `${name} op ${size} pixels`).toEqual(before);
     }
   }
 });

@@ -7,6 +7,7 @@ import { drawnRoomNames } from "./board-drawing-fixture.js";
 import { renderBoard } from "./board.js";
 import { DOSSIER_CSS } from "./dossier-css.js";
 import { renderDossier } from "./dossier.js";
+import { renderPlay } from "./play-page.js";
 import { clearBoard, clickCell, initialPlayState, tickClue, togglePerson, type PlayState } from "./play-state.js";
 
 /*
@@ -315,11 +316,8 @@ test('UI-DIM: de toegankelijke naam van elke gedimde cel bevat "rij of kolom bez
 test('UI-DIM: de legenda verklaart het dimmen met "Rij of kolom al bezet", ook op een bord zonder personen', () => {
   for (const name of ["landhuis-6x6", "feest-6x6", "tuinhuis-4x4"]) {
     const puzzle = golden(name);
-    assert.deepEqual(legendItems(renderBoard(puzzle)), ["Hier kan niemand staan", "Muur tussen kamers", "Rij of kolom al bezet"], name);
+    assert.deepEqual(legendItems(renderPlay(puzzle)), ["Hier kan niemand staan", "Muur tussen kamers", "Rij of kolom al bezet"], name);
   }
-  const puzzle = golden("landhuis-6x6");
-  const html = renderBoard(puzzle, place(puzzle, initialPlayState(), "Sophie", [1, 2]));
-  assert.deepEqual(legendItems(html), ["Hier kan niemand staan", "Muur tussen kamers", "Rij of kolom al bezet"]);
 });
 
 test('UI-DIM: een gedimde cel met een blokkerend object blijft gearceerd: met Henk op [0, 5] is de tafel op [0, 4] gedimd en gearceerd, en haar naam bevat "rij of kolom bezet" en eindigt op "hier kan niemand staan" (UI-BLOCK)', () => {
