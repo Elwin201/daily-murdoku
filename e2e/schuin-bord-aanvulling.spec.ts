@@ -25,6 +25,8 @@ const SPEC_TOLERANCE_PX = 1;
 async function measureLines(page: Page, name: string | Puzzle): Promise<{ readings: LineReading[]; measured: number }> {
   const puzzle = typeof name === "string" ? golden(name) : name;
   await page.evaluate(() => document.fonts.ready);
+  // De muis van het bord af: rond een kamer die oplicht heeft de muur een lichte kern (UI-LIGHT).
+  await page.mouse.move(0, 0);
   const { samples, anomalies } = await clickBoundaries(page, puzzle.size, (row, col) => puzzle.roomGrid[row]?.[col]);
   // Langs elke rij en kolom komen de cellen in de goede volgorde, zonder gat of vreemde cel ertussen.
   expect(anomalies, "volgorde van de cellen langs elke rij en kolom").toEqual([]);

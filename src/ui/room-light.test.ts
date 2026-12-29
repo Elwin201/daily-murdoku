@@ -129,7 +129,7 @@ test("UI-LIGHT: in elk beeld ligt de lichtere vloer onder de arcering, en de ker
   const drawings = html.match(/<svg class="board-drawing[\s\S]*?<\/svg>/g) ?? [];
   assert.equal(drawings.length, 2);
   for (const drawing of drawings) {
-    const layers = ['<g class="floor-patterns">', '<path class="light-floor"/>', '<path class="hatch"', '<path class="walls"', '<path class="light-wall"/>', '<path class="light-core"/>', '<g class="furniture">'];
+    const layers = ['<g class="floor-patterns">', '<path class="light-floor" d=""/>', '<path class="hatch"', '<path class="walls"', '<path class="light-wall" d=""/>', '<path class="light-core" d=""/>', '<g class="furniture">'];
     const places = layers.map((layer) => drawing.indexOf(layer));
     assert.ok(places.every((place) => place >= 0), places.join(", "));
     assert.deepEqual(places, [...places].sort((a, b) => a - b));
