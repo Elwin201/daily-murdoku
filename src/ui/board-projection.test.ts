@@ -231,7 +231,7 @@ test("UI-VIEW: bij N ≤ 6 is de bovenste rij minstens 75% zo hoog als de onders
   }
 });
 
-test("UI-VIEW: de camera hangt alleen af van de bordbreedte: aan elke kant van de grens schaalt de tekening mee", () => {
+test("ALG: de camera hangt alleen af van de bordbreedte: aan elke kant van de grens schaalt de tekening mee", () => {
   const scaled = (from: number, to: number): void => {
     const a = projectBoard(6, from);
     const b = projectBoard(6, to);
@@ -297,6 +297,20 @@ for (const [width, fromBack] of [
   test(`UI-VIEW: bij ${width} breed is de voorkant van het plateau zo hoog als in het ontwerp`, () => {
     const board = projectBoard(6, width);
     close(board.plateau.front[3].y - designBack(board), fromBack, "onderrand", 0.001);
+  });
+}
+
+// Berekend met Cam en de marges van de viewBox uit gen3.py, met de bredere rand achter van de site (`rimBack`):
+// boven het plateau is er ruimte voor de lijn, eronder ook voor de schaduw.
+for (const [width, height, above, below] of [
+  [358, 340.691, 3.061, 12.244],
+  [588, 495.174, 4.617, 26.165],
+] as const) {
+  test(`ALG: bij ${width} breed is de tekening ${height} hoog, met ${above} boven het plateau en ${below} eronder`, () => {
+    const board = projectBoard(6, width);
+    close(board.height, height, "hoogte", 0.001);
+    close(board.plateau.top[0].y, above, "ruimte boven", 0.001);
+    close(board.height - board.plateau.front[3].y, below, "ruimte onder", 0.001);
   });
 }
 
