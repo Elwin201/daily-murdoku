@@ -103,7 +103,7 @@ fixture met een clue erbij (een dubbele clue, een tweede globale clue of een nie
 |---|---|
 | `killer` | De naam van de bekende moordenaar (R-KILL-2) |
 | `neededClue` | Een clue die nodig is voor de uniciteit. Zonder die clue heeft de puzzel meer dan één oplossing |
-| `alternativeSolution` | Een tweede oplossing die geldt zodra `neededClue` wegvalt: met de hand uitgewerkt, of bij `villa-6x6` uit het prototype en met de hand nagelopen. In de puzzel zelf is `neededClue` de enige clue die haar afkeurt |
+| `alternativeSolution` | Een tweede oplossing die geldt zodra `neededClue` wegvalt: met de hand uitgewerkt, of bij `villa-6x6` uit het prototype en daarna nagelopen. In de puzzel zelf is `neededClue` de enige clue die haar afkeurt |
 | `flippedClue` | Een niet-ontkende clue van een verdachte. Vervang je hem door zijn ontkende vorm (R-CLUE-4), dan is de bekende oplossing niet meer de oplossing van de puzzel |
 
 Een clue wordt aangewezen zoals `failingClues` dat doet: `{ "scope": "person", "person": "<naam>", "index": <i> }`
