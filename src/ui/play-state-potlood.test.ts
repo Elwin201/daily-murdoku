@@ -4,6 +4,7 @@ import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
 import { renderBoard } from "./board.js";
+import { isRoomMessage } from "./check-placement.js";
 import { renderDossier } from "./dossier.js";
 import { isHint } from "./hint.js";
 import { prepareHint } from "./hint-choice.js";
@@ -293,6 +294,18 @@ test("UI-MESSAGE: een andere melding dan een hint verdwijnt met het potlood aan 
   for (const step of [choose("Julia"), choose("Lotte"), click(2, 3), pencil]) assert.equal(after(blocked, step).message, null);
   assert.equal(play(click(0, 4), pencil).message, null);
   assert.equal(play(check, pencil).message, null);
+});
+
+test("UI-MESSAGE: ook de kamermelding verdwijnt met het potlood aan bij kiezen, en bij het potlood aan- of uitzetten; alleen een hint blijft dan staan (UI-CHECK, UI-PENCIL, besluit V91)", () => {
+  // Lotte, het slachtoffer, staat alleen in haar kamer.
+  const alone: ReadonlyArray<[string, Cell]> = [["Lotte", [5, 0]], ["Lucas", [2, 1]], ["Sophie", [1, 2]], ["Julia", [3, 3]], ["Pieter", [4, 4]], ["Henk", [0, 5]]];
+  const full = play(...alone.flatMap(([name, [r, c]]) => [choose(name), click(r, c)]));
+  const pencilOff = after(full, check);
+  assert.ok(isRoomMessage(pencilOff.message));
+  assert.equal(after(pencilOff, pencil).message, null);
+  const pencilOn = after(full, pencil, check);
+  assert.ok(isRoomMessage(pencilOn.message));
+  for (const step of [choose("Julia"), pencil]) assert.equal(after(pencilOn, step).message, null);
 });
 
 test("UI-MESSAGE: een nieuwe melding met het potlood aan vervangt een hint; het niveau blijft staan (UI-HINT, UI-PENCIL)", () => {

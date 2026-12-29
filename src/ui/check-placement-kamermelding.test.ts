@@ -131,9 +131,9 @@ test("UI-CHECK: precies twee in de kamer van het slachtoffer, maar een clue klop
   assert.deepEqual(result, { solved: false, message: MESSAGE_NOT_SOLVED });
 });
 
-// --- De melding verklapt niets (V-CLUE-NO-REVEAL) --------------------------------------------------
+// --- De melding verklapt niets (besluit V91) --------------------------------------------------
 
-test("V-CLUE-NO-REVEAL: de kamermelding noemt alleen de personen in de kamer van het slachtoffer, en zegt niets over rijen, kolommen, clues of de moordenaar", () => {
+test("UI-CHECK: de kamermelding noemt alleen de personen in de kamer van het slachtoffer, en zegt niets over rijen, kolommen, clues of de moordenaar", () => {
   const villa = checkPlacement(golden("villa-6x6"), new Map(THREE)).message;
   assert.ok(isRoomMessage(villa));
   for (const name of ["Esther", "Lars", "Thijs"]) assert.ok(!villa.includes(name), name);
