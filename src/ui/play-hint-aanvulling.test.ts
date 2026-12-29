@@ -175,10 +175,10 @@ test("UI-HINT: alleen een puzzel met difficulty exact \"makkelijk\" of \"gemidde
   assert.match(renderPlay({ ...LANDHUIS, difficulty: "gemiddeld" }), /give-hint/);
 });
 
-test("UI-HINT: op de pagina van een testpuzzel en op die van de dag staat de knop direct tussen \"Controleer oplossing\" en \"Wis het bord\", en de knoppen van de preview staan daar alleen bij een testpuzzel achter (UI-PREVIEW, UI-DAILY)", () => {
+test("UI-HINT: op de pagina van een testpuzzel en op die van de dag staat de knop direct tussen \"Controleer oplossing\" en \"Potlood\", en de knoppen van de preview staan daar alleen bij een testpuzzel achter (UI-PREVIEW, UI-DAILY)", () => {
   const previewTools = ['<div class="preview-tools"><button type="button" class="show-solution">Toon oplossing (alleen preview)</button><button type="button" class="restart">Begin opnieuw (alleen preview)</button></div>'];
   const buttons = (html: string): string[] => [...html.slice(html.indexOf('<div class="board-tools">'), html.indexOf('<section class="dossier"')).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1] ?? "");
-  const own = ["Controleer oplossing", "Geef een hint", "Wis het bord"];
+  const own = ["Controleer oplossing", "Geef een hint", "Potlood", "Wis het bord"];
   assert.deepEqual(buttons(renderPlay(LANDHUIS, previewTools)), [...own, "Toon oplossing (alleen preview)", "Begin opnieuw (alleen preview)"]);
   assert.deepEqual(buttons(renderDailyScreen("Puzzel van 1 januari 2027", LANDHUIS)), own);
   assert.equal(HINT_TEXT, "Geef een hint");

@@ -59,6 +59,7 @@ const TOPICS: Array<[heading: string, spec: string]> = [
   ["Muur en hoek van een kamer", "§4.1"],
   ["“Niet” in een clue", "R-CLUE-4"],
   ["Hint", "UI-HINT, V87"],
+  ["Potlood", "UI-PENCIL, UI-NOTE, V90"],
 ];
 
 for (const [heading, spec] of TOPICS) {
@@ -180,6 +181,19 @@ test("G-4: de uitleg van de hint noemt geen persoon, geen kamer en geen vak van 
     assert.doesNotMatch(text, new RegExp(`\\b${name}\\b`, "i"), `de uitleg noemt "${name}"`);
   }
   assert.doesNotMatch(text, /\d/);
+});
+
+// --- Het potlood (UI-PENCIL, UI-NOTE, besluit V90) ---------------------------------------
+
+test('UI-RULES: onder de kop "Potlood" staat hoe je noteert, dat een notitie niemand plaatst en niets doorstreept, wanneer notities uit beeld gaan en terugkomen, en hoe je ziet wie er genoteerd is (UI-PENCIL, UI-NOTE, V90)', () => {
+  const text = sectionText(PAGE, "Potlood");
+  assert.match(text, /Met “Potlood” aan [^.]*kies een persoon in het dossier en klik op de vakken/);
+  assert.match(text, /notitie [^.]*plaatst niemand en streept niets door/);
+  assert.match(text, /Zet je iemand op het bord, dan gaan [^.]*uit beeld/);
+  assert.match(text, /Streep je een vak door, dan gaan [^.]*uit beeld/);
+  assert.match(text, /weer weg, dan komen ze terug/);
+  assert.match(text, /niemand gekozen[^.]*klik met het potlood aan op het vak[^.]*namen/);
+  assert.match(text, /“Wis het bord” haalt ook alle notities weg/);
 });
 
 // --- Voorbeeldzinnen: letterlijk uit de vertaaltabel ------------------------------------

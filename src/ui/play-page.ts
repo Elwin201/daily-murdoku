@@ -29,6 +29,9 @@ export const CLEAR_BOARD_TEXT = "Wis het bord";
 /** UI-HINT: de tekst van de knop die om een hint vraagt (besluit V84). */
 export const HINT_TEXT = "Geef een hint";
 
+/** UI-PENCIL: de tekst van de knop die het potlood aan- en uitzet (besluit V90). */
+export const PENCIL_TEXT = "Potlood";
+
 /** UI-HEAD: de graad in woorden (D-1). */
 export const DIFFICULTY_TEXT: Record<Difficulty, string> = {
   makkelijk: "Makkelijk",
@@ -105,7 +108,7 @@ export function renderPlayHeader(title: string, puzzle: Puzzle, { rulesHref, sit
 /**
  * Het spel onder de kop (`main.play`): het bord (§9.2) met eronder de knoppen "Controleer
  * oplossing" (UI-CHECK), "Geef een hint" bij een puzzel met `difficulty` `makkelijk` of
- * `gemiddeld` (UI-HINT, besluit V87) en "Wis het bord" (UI-CLEAR), de statusregio voor de
+ * `gemiddeld` (UI-HINT, besluit V87), "Potlood" (UI-PENCIL, besluit V90) en "Wis het bord" (UI-CLEAR), de statusregio voor de
  * meldingen (UI-MESSAGE) en de visueel verborgen live-regio voor de aankondigingen
  * (UI-ANNOUNCE) en de legenda (UI-BLOCK), en daarnaast het dossier (§9.3). De statusregio staat onder de
  * knoppen: zo blijven die op hun plek als de melding van lengte verandert. De legenda is vaste uitleg en
@@ -126,6 +129,8 @@ export function renderPlay(puzzle: Puzzle, previewTools: readonly string[] = [])
     `<button type="button" class="check-placement">${CHECK_SOLUTION_TEXT}</button>`,
     // UI-HINT: alleen een graad met een k voor de hint heeft de knop; `moeilijk` wacht op D-4.
     ...(hintK(puzzle.difficulty) !== undefined ? [`<button type="button" class="give-hint">${HINT_TEXT}</button>`] : []),
+    // UI-PENCIL: bij elke puzzel, uit bij het openen; de browsercode zet hem aan en uit.
+    `<button type="button" class="toggle-pencil" aria-pressed="false">${PENCIL_TEXT}</button>`,
     `<button type="button" class="clear-board">${CLEAR_BOARD_TEXT}</button>`,
     "</div>",
     '<p class="message" role="status" aria-live="polite"></p>',

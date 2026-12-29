@@ -18,7 +18,7 @@ import { golden, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
  * en waar ze staan, op 390, 900 en 1280 pixels breed, en dat ze niets bedekken. Welke gezichtjes er staan,
  * bewijst src/ui/board-notities.test.ts.
  *
- * Er is nog geen knop om te noteren: de tests zetten de notities in de bewaarde voortgang (UI-SAVE).
+ * De tests zetten de notities in de bewaarde voortgang (UI-SAVE); noteren met de knop "Potlood" bewijst potlood-knop.spec.ts.
  */
 
 const NOTES = ".board .notes";
