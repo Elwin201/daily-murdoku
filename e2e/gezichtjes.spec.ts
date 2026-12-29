@@ -8,7 +8,7 @@ import { initialPlayState, isBlocked, type PlayState } from "../src/ui/play-stat
 import { breakableRoomName, longNameCells } from "../src/ui/room-name.js";
 import { progressKey, serializeProgress } from "../src/ui/saved-progress.js";
 import { CARD, INK, LINK } from "../src/ui/style.js";
-import { boardPoints, cellsWithoutSquare, changed, colorDistance, depth, drawnCells, hasFocusRing, hexToRgb, screenPixels, showBoard, without, type Rgb } from "./bord.js";
+import { boardPoints, cellsWithoutSquare, changed, colorDistance, depth, drawnCells, hasFocusRing, hexToRgb, screenPixels, showBoard, without, type Point, type Rgb } from "./bord.js";
 import { showOwnPage } from "./eigen-pagina.js";
 import { expect, test, type Page } from "./fixtures.js";
 import { golden, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
@@ -143,6 +143,16 @@ function contrast(a: Rgb, b: Rgb): number {
 }
 const rgb = (hex: string): string => `rgb(${hexToRgb(hex).join(", ")})`;
 
+/**
+ * De punten waar de gezichtjes iets tekenen. Chromium tekent het bord soms één keer opnieuw, en dan verschillen er een paar losse
+ * pixels langs schuine lijnen, ook als er niets verandert. Een gezichtje verschilt in allebei de vergelijkingen, zo'n pixel niet.
+ */
+async function drawnByNotes(page: Page): Promise<Point[]> {
+  let points = await boardPoints(page);
+  for (let round = 0; round < 2; round++) points = changed(points, await screenPixels(page), await without(page, NOTES, () => screenPixels(page)));
+  return points;
+}
+
 // --- Op de pagina ----------------------------------------------------------------------------------------------
 
 test("UI-NOTE: bewaarde notities van Lotte en Julia op [2, 3] van landhuis-6x6 staan er als gezichtjes, Julia links en Lotte met de rand van het slachtoffer; ze gaan uit beeld bij een plaatsing en een doorstreping en komen terug (UI-BOARD, UI-DIM, UI-CROSS)", async ({ page }) => {
@@ -261,10 +271,8 @@ test("UI-NOTE: zes gezichtjes op een gemarkeerde cel laten de markering langs al
     }
     await page.mouse.move(0, 0);
     const cells = await drawnCells(page);
-    const points = await boardPoints(page);
-    const shown = await screenPixels(page);
     const { roomNames } = await measure(page);
-    const drawn = changed(points, shown, await without(page, NOTES, () => screenPixels(page)));
+    const drawn = await drawnByNotes(page);
     expect(drawn.length).toBeGreaterThan(5000);
     // Alles wat door de gezichtjes verandert, ligt binnen een cel en buiten de strook van markering en focusrand. Een pixel op
     // de rand van een gezichtje telt voor een deel mee.
