@@ -21,6 +21,7 @@ import {
   togglePerson,
   type PlayState,
 } from "./play-state.js";
+import { startRoomLight } from "./room-light-page.js";
 import { restoreProgress, serializeProgress } from "./saved-progress.js";
 
 /*
@@ -55,7 +56,7 @@ import { restoreProgress, serializeProgress } from "./saved-progress.js";
  * preview)"; zonder oplossing controleert de pagina precies zo (G-4). Dit bestand gebruikt uit
  * src/model/solution.ts alleen het type.
  *
- * Dit bestand en de entrypunten zijn de enige met DOM-code. Ze draaien alleen in de browser; de
+ * Dit bestand, room-light-page.ts en de entrypunten zijn de enige met DOM-code. Ze draaien alleen in de browser; de
  * tests ervan zijn de E2E-tests (e2e/kiezen-plaatsen.spec.ts, e2e/dimmen-doorstrepen.spec.ts,
  * e2e/controleren-vergrendelen.spec.ts, e2e/voortgang-bewaren.spec.ts, e2e/toetsenbord.spec.ts
  * en e2e/puzzel-van-de-dag.spec.ts). tsconfig.browser.json controleert ze met de typen van de
@@ -346,6 +347,9 @@ export function startPlay(puzzle: Puzzle, storageKey: string, solution?: Solutio
   // niets aan te kondigen, en er wordt niets weggeschreven: dat gebeurt pas bij de eerste stap.
   draw();
   showMessage();
+
+  // UI-LIGHT: het licht op een kamer staat los van de speltoestand.
+  startRoomLight(puzzle);
 
   // UI-HINT, "Rekentijd": de voorbereiding is bij een gemiddelde puzzel soms de helft van het werk.
   // Niet elke browser heeft `requestIdleCallback`; dan gebeurt ze bij de eerste klik.

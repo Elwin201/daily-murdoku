@@ -5,7 +5,7 @@ import { CARD, INK } from "./style.js";
 /*
  * De stijl van de plattegrond (spec §9.2, UI-VIEW). `renderBoard` zet klassen en de plaats van elk
  * onderdeel op de HTML; deze regels maken daar het schuine bord van: de kleuren van de tekening
- * (UI-ROOM, UI-WALL, UI-BLOCK), de vorm van een cel, het dimmen (UI-DIM), het kruis van een
+ * (UI-ROOM, UI-WALL, UI-BLOCK, UI-LIGHT), de vorm van een cel, het dimmen (UI-DIM), het kruis van een
  * doorstreping (UI-CROSS), de markering van een hint (UI-MARK), de focusrand (UI-A11Y), de nummers op de rand (UI-AXIS), de plaats van een
  * pion in een cel (UI-CHIP), de kamernamen en de legenda. De pagina zet `BOARD_CSS` in een
  * `<style>`-element.
@@ -59,6 +59,9 @@ const NAME_STRIP = `1.5px ${NAMED_MARK_WIDTH_PX}px`;
 const NAME_HALO = [0.5, 1].flatMap((up) => [-up, 0, up].map((x) => `${x}px ${-up}px ${CARD}`)).join(",");
 /** UI-MARK: de breedte van "Hier kan Marieke nog staan" in de legenda, met het vakje ervoor. */
 const LEGEND_MARK_WIDTH_PX = 195;
+/** UI-LIGHT: de lichte kern in de muur rond een kamer die oplicht, en de gloed op haar vloer. */
+const LIGHT_CORE = "#FFD34D";
+const LIGHT_FLOOR = "#FFF3B0";
 // UI-DIM: de donkere laag over een cel in een bezette rij of kolom.
 const DIM = "rgba(43,38,34,.26)";
 
@@ -92,6 +95,10 @@ export const BOARD_CSS: string = [
   `.hatch{fill:none;stroke:${INK};opacity:.32}`,
   ".lines{fill:none;stroke:#6B5A48;opacity:.6}",
   `.walls{fill:${INK}}`,
+  // UI-LIGHT: het licht ligt in de tekening, dus onder de cellen: dimlaag, markering, pion, kruis en focusrand liggen erboven.
+  `.light-floor{fill:${LIGHT_FLOOR};opacity:.6}`,
+  `.light-wall{fill:${INK}}`,
+  `.light-core{fill:${LIGHT_CORE}}`,
   // UI-AXIS: de nummers liggen plat op de houten rand: de camera drukt ze in de hoogte iets samen.
   // `text-box` maakt het vak precies zo hoog als het cijfer, zodat het cijfer zelf in het midden staat. De
   // browser rondt de plaats van tekst af, gemeten ongeveer .4 pixel naar boven; `translate` haalt dat eruit.
