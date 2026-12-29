@@ -85,12 +85,14 @@ async function openSolvedFeest(page: Page): Promise<void> {
 
 // --- UI-CHECK: alle golden fixtures ----------------------------------------------------------------
 
-for (const [fixture, message] of [
-  ["feest-6x6", "Opgelost. Joost stond als enige met Eva in de Balzaal: Joost is de moordenaar."],
-  ["landhuis-6x6", "Opgelost. Lucas stond als enige met Lotte in de Bibliotheek: Lucas is de moordenaar."],
-  ["tuinhuis-4x4", "Opgelost. Bram stond als enige met Emma in de Serre: Bram is de moordenaar."],
-  ["atelier-6x6", "Opgelost. Anna stond als enige met Victor in de Slaapkamer: Anna is de moordenaar."],
-  ["villa-6x6", "Opgelost. Noor stond als enige met Anna in de Balzaal: Noor is de moordenaar."],
+// `swapped`: de melding als de eerste twee personen van de oplossing van cel wisselen. In tuinhuis-4x4
+// staat Emma dan alleen, en komt de kamermelding (besluit V91).
+for (const [fixture, message, swapped] of [
+  ["feest-6x6", "Opgelost. Joost stond als enige met Eva in de Balzaal: Joost is de moordenaar.", NOT_SOLVED],
+  ["landhuis-6x6", "Opgelost. Lucas stond als enige met Lotte in de Bibliotheek: Lucas is de moordenaar.", NOT_SOLVED],
+  ["tuinhuis-4x4", "Opgelost. Bram stond als enige met Emma in de Serre: Bram is de moordenaar.", "Dat klopt nog niet. Emma staat alleen in een kamer. Er moet precies één verdachte bij staan."],
+  ["atelier-6x6", "Opgelost. Anna stond als enige met Victor in de Slaapkamer: Anna is de moordenaar.", NOT_SOLVED],
+  ["villa-6x6", "Opgelost. Noor stond als enige met Anna in de Balzaal: Noor is de moordenaar.", NOT_SOLVED],
 ] as const) {
   test(`UI-CHECK: ${fixture}: alle personen met de hand op hun cel en "Controleer oplossing" geeft precies "${message}" (R-KILL-1, R-KILL-2, T-4)`, async ({ page }) => {
     await openTestPuzzle(page, fixture);
@@ -108,7 +110,7 @@ for (const [fixture, message] of [
     await expect(page.locator('[aria-pressed="true"]')).toHaveCount(0);
   });
 
-  test(`UI-CHECK: ${fixture}: twee personen verwisseld is niet opgelost: "Dat klopt nog niet. Loop de clues nog eens na.", en het bord is niet vergrendeld (G-4)`, async ({ page }) => {
+  test(`UI-CHECK: ${fixture}: twee personen verwisseld is niet opgelost: "${swapped}", en het bord is niet vergrendeld (G-4)`, async ({ page }) => {
     await openTestPuzzle(page, fixture);
     const solution = solutionOf(fixture);
     const [firstName = "", secondName = ""] = Object.keys(solution);
@@ -116,7 +118,7 @@ for (const [fixture, message] of [
 
     await button(page, CHECK).click();
 
-    await expect(status(page)).toHaveText(NOT_SOLVED);
+    await expect(status(page)).toHaveText(swapped);
     await person(page, firstName).click();
     await expect(person(page, firstName)).toHaveAttribute("aria-pressed", "true");
   });

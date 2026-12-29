@@ -296,11 +296,15 @@ test('UI-CHECK: de puzzel van vandaag is op te lossen: met elke persoon met de h
 test('UI-CHECK: een volledige plaatsing die niet de oplossing is, geeft "Dat klopt nog niet. Loop de clues nog eens na."', async ({ page }) => {
   const dates = await windowDates(page);
   const { solution, puzzle } = await openOn(page, dates[0] ?? "");
-  // Het slachtoffer en een verdachte wisselen van cel: elke rij en kolom houdt één persoon, maar
-  // door V-UNIQUE is dit niet de oplossing.
+  // Twee verdachten buiten de kamer van het slachtoffer wisselen van cel: elke rij en kolom houdt één
+  // persoon en in de kamer van het slachtoffer staan er nog twee, dus komt er geen kamermelding
+  // (besluit V91). Door V-UNIQUE is dit niet de oplossing.
+  const cellOf = (name: string): Cell => solution.placements[name] ?? [0, 0];
+  const roomOf = (name: string): string | undefined => puzzle.roomGrid[cellOf(name)[0]]?.[cellOf(name)[1]];
   const victim = puzzle.persons.find(({ role }) => role === "victim")?.name ?? "";
-  const suspect = puzzle.persons.find(({ role }) => role === "suspect")?.name ?? "";
-  const swapped = { ...solution.placements, [victim]: solution.placements[suspect] ?? [0, 0], [suspect]: solution.placements[victim] ?? [0, 0] };
+  const [first, second] = puzzle.persons.filter(({ name }) => roomOf(name) !== roomOf(victim)).map(({ name }) => name);
+  if (first === undefined || second === undefined) throw new Error("buiten de kamer van het slachtoffer staan geen twee verdachten");
+  const swapped = { ...solution.placements, [first]: cellOf(second), [second]: cellOf(first) };
   await placeAll(page, swapped);
   await page.getByRole("button", { name: CHECK, exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Dat klopt nog niet. Loop de clues nog eens na.");
