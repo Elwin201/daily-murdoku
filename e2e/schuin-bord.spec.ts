@@ -428,21 +428,25 @@ test("UI-CROSS: het kruis op [1, 1] van landhuis-6x6 ligt binnen de schuine cel 
 test("UI-DIM: met Henk op [0, 5] is de tafel op [0, 4] van landhuis-6x6 gedimd en gearceerd, allebei ook in grijstinten te zien (UI-BLOCK, UI-A11Y)", async ({ page }) => {
   await openTestPuzzle(page, "landhuis-6x6");
   const table = await drawnCell(page, [0, 4]);
-  /** De helderheid op een raster in de bovenste helft van de cel: daar staat de tafel niet. */
+  /** De helderheid op een raster over de hele cel, binnen de lijnen eromheen. */
   const grid = async (): Promise<number[]> => {
     await showBoard(page);
     const pixels = await screenPixels(page);
-    return Array.from({ length: 200 }, (_, index) => luminance(pixels(pointIn(table, 0.15 + 0.7 * ((index % 20) / 19), 0.12 + 0.2 * (Math.floor(index / 20) / 9)))));
+    return Array.from({ length: 900 }, (_, index) => luminance(pixels(pointIn(table, 0.1 + 0.8 * ((index % 30) / 29), 0.1 + 0.8 * (Math.floor(index / 30) / 29)))));
   };
-  const spread = (values: number[]): number => Math.max(...values) - Math.min(...values);
   const mean = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+  /** Het deel van het raster dat door de arcering meer dan `by` donkerder is. De tafel, de vloer en de kamernaam vallen in dit verschil weg. */
+  const hatched = async (shown: number[], by: number): Promise<number> => {
+    const bare = await without(page, ".hatch", grid);
+    return shown.filter((value, index) => (bare[index] ?? 0) - value > by).length / shown.length;
+  };
   const plain = await grid();
-  expect(spread(plain), "de arcering zonder dimmen").toBeGreaterThan(30);
+  expect(await hatched(plain, 30), "de arcering zonder dimmen").toBeGreaterThan(0.05);
   await page.getByRole("button", { name: "Henk", exact: true }).click();
   await cell(page, 0, 5).click();
   await page.mouse.move(0, 0);
   const dimmed = await grid();
-  expect(spread(dimmed), "de arcering onder het dimmen").toBeGreaterThan(20);
+  expect(await hatched(dimmed, 20), "de arcering onder het dimmen").toBeGreaterThan(0.05);
   expect(mean(plain) - mean(dimmed), "het dimmen").toBeGreaterThan(25);
 });
 

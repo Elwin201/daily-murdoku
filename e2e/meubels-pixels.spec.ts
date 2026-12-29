@@ -32,25 +32,31 @@ const smallest = (type: string): { height: number; width: number; filled: number
 /** Vanaf dit verschil in helderheid (van 255) ziet een blokje van `Ink.sketch` er anders uit. */
 const VISIBLE = 24;
 
-/** Een pixel telt als tekening vanaf deze dekking (van 255); met `solid` volledig. De rand van een lijn is half dekkend. */
-const SETTINGS = { faint: 8, solid: 128, tolerance: 0.75 };
+/**
+ * De meting tekent met `perPixel` beeldpunten per CSS-pixel: een lijn is dunner dan een CSS-pixel en zou anders wel of
+ * niet meetellen naargelang waar hij tussen twee beeldpunten ligt. Een beeldpunt telt als tekening vanaf dekking `faint`
+ * (van 255); met `solid` volledig. De rand van een lijn is half dekkend: daarom `tolerance`, in beeldpunten.
+ */
+const SETTINGS = { perPixel: 3, faint: 8, solid: 128, tolerance: 0.75 };
 
 interface Item {
   readonly svg: string;
   /** Het gebied waar de tekening in moet blijven. */
   readonly quad: Quad;
-  /** Een lijn over het bord; `onLine` telt hoeveel pixels met volle dekking binnen 1,5 pixel ervan liggen. */
+  /** Een lijn over het bord; `onLine` telt hoeveel er met volle dekking binnen 1,5 CSS-pixel van ligt. */
   readonly line?: readonly [Point, Point];
 }
 
 interface Ink {
-  /** Pixels met enige dekking buiten het gebied, met `tolerance` pixel speling. */
+  /** Beeldpunten met enige dekking buiten het gebied, met `tolerance` beeldpunt speling. */
   readonly outside: number;
-  /** Pixels met volle dekking in het gebied. */
+  /** De oppervlakte met volle dekking in het gebied, in vierkante CSS-pixels. */
   readonly solid: number;
+  /** Tot waar er in het gebied getekend is, in CSS-pixels. */
   readonly box: { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number } | null;
-  /** Het aantal verschillende kleuren met volle dekking, op 4 bits per kanaal. */
+  /** Het aantal verschillende kleuren met volle dekking, op 4 bits per kanaal, die samen minstens een CSS-pixel vullen. */
   readonly colors: number;
+  /** De oppervlakte met volle dekking langs `line`, in vierkante CSS-pixels. */
   readonly onLine: number;
   /**
    * Een grof beeld voor de vergelijking tussen typen, ook binnen de omtrek: de gemiddelde helderheid
@@ -59,9 +65,11 @@ interface Ink {
   readonly sketch: readonly number[];
 }
 
-/** Tekent elke SVG in de pagina en meet de pixels. Draait in de browser, dus zonder verwijzingen naar buiten. */
+/** Tekent elke SVG in de pagina en meet de beeldpunten. Draait in de browser, dus zonder verwijzingen naar buiten. */
 async function measure(items: readonly Item[], width: number, height: number, settings: typeof SETTINGS): Promise<Ink[]> {
-  const canvas = new OffscreenCanvas(width, height);
+  const { perPixel } = settings;
+  const [columns, rows, perArea] = [width * perPixel, height * perPixel, perPixel ** 2];
+  const canvas = new OffscreenCanvas(columns, rows);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (context === null) {
     throw new Error("geen canvas");
@@ -69,35 +77,37 @@ async function measure(items: readonly Item[], width: number, height: number, se
   const results: Ink[] = [];
   for (const { svg, quad, line } of items) {
     const image = new Image();
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${svg}</svg>`)}`;
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${columns}" height="${rows}" viewBox="0 0 ${width} ${height}">${svg}</svg>`)}`;
     await image.decode();
-    context.clearRect(0, 0, width, height);
-    context.drawImage(image, 0, 0, width, height);
-    const { data } = context.getImageData(0, 0, width, height);
-    const alphaAt = (x: number, y: number): number => data[(y * width + x) * 4 + 3] ?? 0;
+    context.clearRect(0, 0, columns, rows);
+    context.drawImage(image, 0, 0, columns, rows);
+    const { data } = context.getImageData(0, 0, columns, rows);
+    const alphaAt = (x: number, y: number): number => data[(y * columns + x) * 4 + 3] ?? 0;
     let [outside, solid, onLine] = [0, 0, 0];
     let box: { minX: number; maxX: number; minY: number; maxY: number } | null = null;
-    const colors = new Set<number>();
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
+    const colors = new Map<number, number>();
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < columns; x++) {
         const alpha = alphaAt(x, y);
         if (alpha <= settings.faint) {
           continue;
         }
-        const [px, py] = [x + 0.5, y + 0.5];
+        const [px, py] = [(x + 0.5) / perPixel, (y + 0.5) / perPixel];
         const within = quad.every((from, index) => {
           const to = quad[(index + 1) % 4] ?? from;
-          return ((to.x - from.x) * (py - from.y) - (to.y - from.y) * (px - from.x)) / Math.hypot(to.x - from.x, to.y - from.y) >= -settings.tolerance;
+          return ((to.x - from.x) * (py - from.y) - (to.y - from.y) * (px - from.x)) / Math.hypot(to.x - from.x, to.y - from.y) >= -settings.tolerance / perPixel;
         });
         if (!within) {
           outside++;
           continue;
         }
-        box = box === null ? { minX: x, maxX: x, minY: y, maxY: y } : { minX: Math.min(box.minX, x), maxX: Math.max(box.maxX, x), minY: Math.min(box.minY, y), maxY: Math.max(box.maxY, y) };
+        const [left, right, top, bottom] = [x / perPixel, (x + 1) / perPixel, y / perPixel, (y + 1) / perPixel];
+        box = box === null ? { minX: left, maxX: right, minY: top, maxY: bottom } : { minX: Math.min(box.minX, left), maxX: Math.max(box.maxX, right), minY: Math.min(box.minY, top), maxY: Math.max(box.maxY, bottom) };
         if (alpha > settings.solid) {
           solid++;
-          const at = (y * width + x) * 4;
-          colors.add(((data[at] ?? 0) >> 4) * 256 + ((data[at + 1] ?? 0) >> 4) * 16 + ((data[at + 2] ?? 0) >> 4));
+          const at = (y * columns + x) * 4;
+          const color = ((data[at] ?? 0) >> 4) * 256 + ((data[at + 1] ?? 0) >> 4) * 16 + ((data[at + 2] ?? 0) >> 4);
+          colors.set(color, (colors.get(color) ?? 0) + 1);
           if (line !== undefined) {
             const [a, b] = line;
             const along = Math.max(0, Math.min(1, ((px - a.x) * (b.x - a.x) + (py - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)));
@@ -109,21 +119,23 @@ async function measure(items: readonly Item[], width: number, height: number, se
       }
     }
     const sketch: number[] = [];
-    for (let y = 0; y < height; y += 4) {
-      for (let x = 0; x < width; x += 4) {
+    const side = 4 * perPixel;
+    for (let y = 0; y < rows; y += side) {
+      for (let x = 0; x < columns; x += side) {
         let [drawn, light] = [0, 0];
-        for (let index = 0; index < 16; index++) {
-          const [px, py] = [x + (index % 4), y + Math.floor(index / 4)];
-          if (px < width && py < height && alphaAt(px, py) > settings.solid) {
-            const at = (py * width + px) * 4;
-            drawn++;
-            light += 0.299 * (data[at] ?? 0) + 0.587 * (data[at + 1] ?? 0) + 0.114 * (data[at + 2] ?? 0);
+        for (let py = y; py < Math.min(y + side, rows); py++) {
+          for (let px = x; px < Math.min(x + side, columns); px++) {
+            if (alphaAt(px, py) > settings.solid) {
+              const at = (py * columns + px) * 4;
+              drawn++;
+              light += 0.299 * (data[at] ?? 0) + 0.587 * (data[at + 1] ?? 0) + 0.114 * (data[at + 2] ?? 0);
+            }
           }
         }
-        sketch.push(drawn < 8 ? -255 : Math.round(light / drawn));
+        sketch.push(drawn < side ** 2 / 2 ? -255 : Math.round(light / drawn));
       }
     }
-    results.push({ outside, solid, box, colors: colors.size, onLine, sketch });
+    results.push({ outside, solid: solid / perArea, box, colors: [...colors.values()].filter((count) => count >= perArea).length, onLine: onLine / perArea, sketch });
   }
   return results;
 }
@@ -190,12 +202,12 @@ for (const width of WIDTHS) {
           return;
         }
         const [cellHeight, cellWidth] = [quad[3].y - quad[0].y, quad[2].x - quad[3].x];
-        expect((one.box.maxY - one.box.minY + 1) / cellHeight, `${label}: te laag`).toBeGreaterThanOrEqual(smallest(type).height);
-        expect((one.box.maxX - one.box.minX + 1) / cellWidth, `${label}: te smal`).toBeGreaterThanOrEqual(smallest(type).width);
+        expect((one.box.maxY - one.box.minY) / cellHeight, `${label}: te laag`).toBeGreaterThanOrEqual(smallest(type).height);
+        expect((one.box.maxX - one.box.minX) / cellWidth, `${label}: te smal`).toBeGreaterThanOrEqual(smallest(type).width);
         expect(one.solid / area(quad), `${label}: te weinig vulling`).toBeGreaterThanOrEqual(smallest(type).filled);
         expect(one.colors, `${label}: te weinig kleuren, een plaatshouder`).toBeGreaterThanOrEqual(8);
         // Onderaan in de cel, met de schaduw erbij: de onderste pixel ligt in de onderste 15% van de cel.
-        expect((one.box.maxY + 1 - quad[0].y) / cellHeight, `${label}: zweeft`).toBeGreaterThanOrEqual(0.85);
+        expect((one.box.maxY - quad[0].y) / cellHeight, `${label}: zweeft`).toBeGreaterThanOrEqual(0.85);
       });
     });
   }
@@ -236,26 +248,31 @@ for (const width of WIDTHS) {
   });
 }
 
-test("ALG: de pixelmeting vangt wat buiten de cel valt: een schaduw, een lijn langs de rand, een lege tekening", async ({ page }) => {
+test("ALG: de pixelmeting vangt wat buiten de cel valt, waar de rand ook tussen twee pixels ligt: een schaduw, een lijn langs de rand, een lege tekening", async ({ page }) => {
   const board = projectBoard(6, 588);
-  // De meting heeft 0,75 pixel speling, dus of ze een uitstekende pixel ziet, hangt af van waar de rand tussen twee
-  // pixelrijen ligt. Hier ligt de bovenrand vast op een halve pixel, los van de maten van het bord.
   const drawn = quadOf(board, [2, 2]);
-  const shift = Math.floor(drawn[0].y) + 0.5 - drawn[0].y;
-  const quad = drawn.map(({ x, y }) => ({ x, y: y + shift })) as unknown as Quad;
-  const [x, y] = [(quad[0].x + quad[1].x) / 2, quad[3].y - 8];
   await page.goto("about:blank");
-  const [inside, shadow, edge, line, empty] = await ink(page, board, [
-    { svg: `<ellipse cx="${x}" cy="${y}" rx="10" ry="4" fill="#000"/>`, quad },
-    { svg: `<ellipse cx="${x}" cy="${y}" rx="10" ry="4" fill="#000" opacity="0.2" transform="translate(${quad[1].x - quad[0].x} 0)"/>`, quad },
-    { svg: `<path d="M${quad[3].x} ${quad[3].y}L${quad[2].x} ${quad[2].y}" stroke="#000" stroke-width="6" fill="none"/>`, quad },
-    { svg: `<path d="M${quad[0].x} ${quad[0].y}L${quad[1].x} ${quad[1].y}" stroke="#000" stroke-width="2" fill="none"/>`, quad },
-    { svg: "<g/>", quad },
-  ]);
-  expect(inside?.outside).toBe(0);
-  expect(inside?.solid).toBeGreaterThan(50);
-  expect(shadow?.outside, "een doorschijnende schaduw naast de cel").toBeGreaterThan(0);
-  expect(edge?.outside, "een lijn van 6 pixels over de onderrand steekt 3 pixels uit").toBeGreaterThan(0);
-  expect(line?.outside, "een lijn van 2 pixels op de bovenrand steekt 1 pixel uit").toBeGreaterThan(0);
-  expect(empty?.box).toBeNull();
+  for (const fraction of [0, 0.2, 0.4, 0.5, 0.6, 0.8]) {
+    // De bovenrand op dit deel van een pixel: of de meting een lijn erlangs ziet, mag daar niet van afhangen.
+    const shift = Math.floor(drawn[0].y) + fraction - drawn[0].y;
+    const quad = drawn.map(({ x, y }) => ({ x, y: y + shift })) as unknown as Quad;
+    const [x, y] = [(quad[0].x + quad[1].x) / 2, quad[3].y - 8];
+    const label = (what: string): string => `bovenrand op ${fraction} pixel: ${what}`;
+    const [inside, shadow, edge, line, thin, empty] = await ink(page, board, [
+      { svg: `<ellipse cx="${x}" cy="${y}" rx="10" ry="4" fill="#000"/>`, quad },
+      { svg: `<ellipse cx="${x}" cy="${y}" rx="10" ry="4" fill="#000" opacity="0.2" transform="translate(${quad[1].x - quad[0].x} 0)"/>`, quad },
+      { svg: `<path d="M${quad[3].x} ${quad[3].y}L${quad[2].x} ${quad[2].y}" stroke="#000" stroke-width="6" fill="none"/>`, quad },
+      { svg: `<path d="M${quad[0].x} ${quad[0].y}L${quad[1].x} ${quad[1].y}" stroke="#000" stroke-width="2" fill="none"/>`, quad },
+      { svg: `<path d="M${x - 10} ${quad[0].y - 0.5}H${x + 10}" stroke="#000" stroke-width="0.4" fill="none"/>`, quad },
+      { svg: "<g/>", quad },
+    ]);
+    expect(inside?.outside, label("binnen de cel")).toBe(0);
+    expect(inside?.solid, label("een ellips van 126 vierkante pixels")).toBeGreaterThan(115);
+    expect(inside?.solid, label("een ellips van 126 vierkante pixels")).toBeLessThan(135);
+    expect(shadow?.outside, label("een doorschijnende schaduw naast de cel")).toBeGreaterThan(0);
+    expect(edge?.outside, label("een lijn van 6 pixels over de onderrand steekt 3 pixels uit")).toBeGreaterThan(0);
+    expect(line?.outside, label("een lijn van 2 pixels op de bovenrand steekt 1 pixel uit")).toBeGreaterThan(0);
+    expect(thin?.outside, label("een lijn van 0,4 pixel, een halve pixel boven de cel")).toBeGreaterThan(0);
+    expect(empty?.box, label("niets getekend")).toBeNull();
+  }
 });
