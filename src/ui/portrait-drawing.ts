@@ -174,34 +174,49 @@ function drawHat({ hairstyle, hatColor, accent }: PortraitParts): string {
   return "";
 }
 
-/**
- * UI-PORTRAIT: de tekening van één portret als inline-SVG, met de achtergrondkleur over het hele
- * vlak. Ze is versiering (`aria-hidden`): de naam staat ernaast of op de knop of pion eromheen.
- * Het gezicht vult het midden van het vlak, dus een ronde of smallere uitsnede kan ook.
- */
-export function drawPortrait(parts: PortraitParts): string {
+/** De lagen van een tekening, van achter naar voor. Een gezichtje (`face`) is alleen het hoofd, zonder de fijne lijnen en met grotere ogen. */
+function drawLayers(parts: PortraitParts, face: boolean): string {
   const { hairstyle, skin, beard } = parts;
   const { back = "", front = "" }: { back?: string; front?: string } = HAIR[hairstyle];
   const hair = hairstyle === "headscarf" ? parts.accent : parts.hair;
   const earsCovered = hairstyle === "headscarf" || hairstyle === "bob" || hairstyle === "long";
-  const layers = [
+  const eye = face ? 'rx="3.4" ry="3.9"' : 'rx="2.2" ry="2.6"';
+  const portraitOnly = (layer: () => string): string => (face ? "" : layer());
+  return [
     `<rect width="100" height="100" fill="${parts.background}" stroke="none"/>`,
     back && path(back, hair),
-    path("M8 104C9 84 24 78 40 75L60 75C76 78 91 84 92 104Z", parts.clothColor),
-    path("M42 60L42 76C45 83 55 83 58 76L58 60Z", skin),
-    drawClothing(parts),
+    portraitOnly(() => path("M8 104C9 84 24 78 40 75L60 75C76 78 91 84 92 104Z", parts.clothColor) + path("M42 60L42 76C45 83 55 83 58 76L58 60Z", skin) + drawClothing(parts)),
     earsCovered ? "" : path("M31 44C26 41 26 52 32 52ZM69 44C74 41 74 52 68 52Z", skin),
     path(HEADS[parts.head], skin),
     beard === "full" || beard === "goatee" ? path(BEARDS[beard], parts.hair) : "",
     front && `<path d="${front}" fill="${hair}" fill-rule="evenodd"/>`,
     drawHat(parts),
     parts.earrings && hairstyle !== "headscarf" ? '<g fill="#d9ae4e" stroke-width="1"><circle cx="29.5" cy="56" r="2.8"/><circle cx="70.5" cy="56" r="2.8"/></g>' : "",
-    line(BROWS[parts.brows], 2),
-    `<g fill="${INK}" stroke="none"><ellipse cx="42" cy="46.5" rx="2.2" ry="2.6"/><ellipse cx="58" cy="46.5" rx="2.2" ry="2.6"/></g>`,
-    parts.wrinkles ? line("M36 50.5L38.5 52M64 50.5L61.5 52M42 57L40.5 60M58 57L59.5 60", 1.2) : "",
-    line(NOSES[parts.nose], 1.7),
+    portraitOnly(() => line(BROWS[parts.brows], 2)),
+    `<g fill="${INK}" stroke="none"><ellipse cx="42" cy="46.5" ${eye}/><ellipse cx="58" cy="46.5" ${eye}/></g>`,
+    portraitOnly(() => (parts.wrinkles ? line("M36 50.5L38.5 52M64 50.5L61.5 52M42 57L40.5 60M58 57L59.5 60", 1.2) : "") + line(NOSES[parts.nose], 1.7)),
     GLASSES[parts.glasses],
-    beard === "moustache" ? path(BEARDS.moustache, parts.hair) : line(MOUTHS[parts.mouth], 2.4, parts.lipstick ? "#a33b3b" : "#6d3a30"),
-  ];
-  return `<svg class="portrait" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${layers.join("")}</svg>`;
+    beard === "moustache" ? path(BEARDS.moustache, parts.hair) : portraitOnly(() => line(MOUTHS[parts.mouth], 2.4, parts.lipstick ? "#a33b3b" : "#6d3a30")),
+  ].join("");
+}
+
+const drawing = (className: string, viewBox: string, strokeWidth: number, layers: string): string =>
+  `<svg class="${className}" aria-hidden="true" viewBox="${viewBox}" preserveAspectRatio="xMidYMid slice" fill="none" stroke="${INK}" stroke-width="${strokeWidth}" stroke-linejoin="round" stroke-linecap="round">${layers}</svg>`;
+
+/**
+ * UI-PORTRAIT: de tekening van één portret als inline-SVG, met de achtergrondkleur over het hele
+ * vlak. Ze is versiering (`aria-hidden`): de naam staat ernaast of op de knop of pion eromheen.
+ * Het gezicht vult het midden van het vlak, dus een ronde of smallere uitsnede kan ook.
+ */
+export function drawPortrait(parts: PortraitParts): string {
+  return drawing("portrait", "0 0 100 100", 1.8, drawLayers(parts, false));
+}
+
+/**
+ * UI-PORTRAIT: het gezichtje van een notitie (UI-NOTE, besluit V90): een uitsnede van hetzelfde portret met
+ * alleen het hoofd, dat ook van 13 pixels breed nog te herkennen is. Kapsel, hoofddeksel, baard, bril en alle
+ * kleuren zijn die van het portret; de lijnen en de ogen zijn dikker.
+ */
+export function drawFace(parts: PortraitParts): string {
+  return drawing("face", "22 5 56 66", 3, drawLayers(parts, true));
 }

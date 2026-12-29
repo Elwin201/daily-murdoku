@@ -4,7 +4,7 @@ import { at } from "./solver/candidates.js";
 import { prepareConsequence, type Consequence } from "./solver/consequence.js";
 import { clueRefs, startCells } from "./solver/solve-cases-fixture.js";
 import { solve } from "./solver/solve.js";
-import { cellKey } from "./ui/board.js";
+import { cellKey } from "./ui/cell-key.js";
 import type { HintBoard } from "./ui/hint.js";
 import { prepareHint, type Hint, type HintSource, type PreviousHint } from "./ui/hint-choice.js";
 

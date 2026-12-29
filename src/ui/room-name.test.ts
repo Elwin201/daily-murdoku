@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROOM_NAMES } from "../model/names.js";
 import type { Puzzle } from "../model/puzzle.js";
-import { SOFT_HYPHEN, breakableRoomName, longNameCells, roomStarts } from "./room-name.js";
+import { SOFT_HYPHEN, breakableRoomName, longNameCells, roomNameLines, roomStarts } from "./room-name.js";
 
 /** UI-ROOM: de breekplek van een kamernaam. De verwachtingen zijn uitgeschreven uit de spec en de kamerlijst (§2.5). */
 const EXPECTED: Record<string, string> = {
@@ -51,4 +51,12 @@ test("UI-ROOM: een kamernaam staat in de eerste cel van zijn kamer en mag over d
     { name: "Speelkamer", cell: [2, 0], run: 2 },
   ]);
   assert.deepEqual(longNameCells(puzzle), [[0, 1], [0, 2]]);
+});
+
+test("UI-NOTE: boven in een cel staan twee regels waar de naam kan breken, en één waar hij in één keer past of over de volgende cel van zijn kamer doorloopt (UI-ROOM)", () => {
+  const puzzle = {
+    rooms: [["k", "Keuken"], ["b", "Biljartkamer"], ["l", "Logeerkamer"], ["h", "Hal"]].map(([id, name]) => ({ id, name })),
+    roomGrid: [["b", "l", "l", "l"], ["k", "k", "l", "l"], ["k", "k", "k", "h"], ["k", "k", "k", "k"]],
+  } as unknown as Puzzle;
+  assert.deepEqual([...roomNameLines(puzzle)], [["0,0", 2], ["0,1", 1], ["0,2", 1], ["1,0", 1], ["2,3", 1]]);
 });

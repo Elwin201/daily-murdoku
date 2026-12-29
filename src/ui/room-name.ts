@@ -2,10 +2,11 @@
  * De kamernaam op het bord (spec UI-ROOM, besluit V88). Past een naam niet op één regel in zijn
  * cellen, dan breekt hij op een vaste, leesbare plek, met een koppelteken: "Logeer-kamer".
  *
- * Deze code draait ook in de browser: ze importeert alleen typen.
+ * Deze code draait ook in de browser: ze importeert alleen uit src/ui/ en src/model/.
  */
 
 import type { Cell, Puzzle } from "../model/puzzle.js";
+import { cellKey } from "./cell-key.js";
 
 /** Een zacht koppelteken: de browser toont het alleen als hij de regel daar breekt. */
 export const SOFT_HYPHEN = "­";
@@ -64,6 +65,23 @@ export function roomStarts({ rooms, roomGrid }: Puzzle): RoomStart[] {
     });
   });
   return [...starts.values()];
+}
+
+/**
+ * UI-ROOM: hoeveel regels kamernaam er boven in een cel kunnen staan, met `cellKey` als sleutel; staat een cel er niet in, dan
+ * geen. Een naam die kan breken, staat op twee regels in zijn cel, of loopt op één regel door over de cel rechts
+ * ervan. Verder komt geen naam uit de kamerlijst (§2.5).
+ */
+export function roomNameLines(puzzle: Puzzle): ReadonlyMap<string, 1 | 2> {
+  const long = new Set(longNameCells(puzzle).map(cellKey));
+  return new Map(
+    roomStarts(puzzle).flatMap(({ name, cell: [row, col], run }): Array<[string, 1 | 2]> => {
+      const key = cellKey([row, col]);
+      if (long.has(key)) return [[key, 2]];
+      const runsOn = run > 1 && breakableRoomName(name) !== name;
+      return runsOn ? [[key, 1], [cellKey([row, col + 1]), 1]] : [[key, 1]];
+    }),
+  );
 }
 
 /**

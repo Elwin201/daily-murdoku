@@ -4,7 +4,7 @@ import { at, Candidates } from "../solver/candidates.js";
 import { ClueSteps } from "../solver/clue-step.js";
 import { applyConsequence } from "../solver/consequence.js";
 import { combinationsOf, endState } from "../solver/solve.js";
-import { cellKey } from "./board.js";
+import { cellKey } from "./cell-key.js";
 import { hintK, type HintBoard } from "./hint.js";
 
 /*
