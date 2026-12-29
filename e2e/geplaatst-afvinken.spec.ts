@@ -162,20 +162,22 @@ test("UI-PLACED: op een afgevinkte kaart zijn clues af te vinken: alleen die zin
   await card(page, "Sophie").getByRole("checkbox").first().check();
   await expectPlaced(page, ["Lotte", "Sophie"]);
 
-  for (const [name, struck] of [["Lotte", []], ["Sophie", ["Zat op een bank."]]] as Array<[string, string[]]>) {
+  for (const [name, ticked] of [["Lotte", []], ["Sophie", ["Zat op een bank."]]] as Array<[string, string[]]>) {
     const { background, texts } = await card(page, name).evaluate((item) => ({
       background: getComputedStyle(item).backgroundColor,
       texts: [...item.querySelectorAll(".person-info, .person-info *")]
         .filter((element) => [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() !== ""))
         .map((element) => {
-          const { color, textDecorationLine } = getComputedStyle(element);
-          return { text: element.textContent ?? "", color, line: textDecorationLine };
+          // Een doorhaling van een voorouder loopt door in de tekst, maar staat niet in de stijl van het element zelf.
+          let struck = false;
+          for (let up: Element | null = element; up !== null; up = up.parentElement) struck ||= getComputedStyle(up).textDecorationLine.includes("line-through");
+          return { text: element.textContent ?? "", color: getComputedStyle(element).color, struck };
         }),
     }));
     // Naam, gegevens, rol, geslacht, status en één clue.
     expect(texts.length, name).toBe(6);
     expect(texts.filter(({ color }) => contrast(color, background) < 4.5), name).toEqual([]);
-    expect(texts.filter(({ line }) => line !== "none").map(({ text }) => text), name).toEqual(struck);
+    expect(texts.filter(({ struck }) => struck).map(({ text }) => text), name).toEqual(ticked);
   }
   await card(page, "Sophie").getByRole("checkbox").first().uncheck();
   await expectPlaced(page, ["Lotte", "Sophie"]);
