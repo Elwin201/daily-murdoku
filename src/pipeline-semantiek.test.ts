@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 /*
@@ -167,6 +168,7 @@ interface StepInfo {
   condition?: string;
   run?: string;
   uses?: string;
+  env?: Record<string, string>;
 }
 
 interface JobInfo {
@@ -178,7 +180,7 @@ interface JobInfo {
 
 const unquote = (value: string): string => /^(["'])(.*)\1$/.exec(value)?.[2] ?? value;
 
-/** Leest alleen wat deze tests nodig hebben: needs, if, concurrency en per stap id, if en run. */
+/** Leest alleen wat deze tests nodig hebben: needs, if, concurrency en per stap id, if, run, uses en env. */
 function readWorkflow(text: string): { concurrency: Record<string, string>; jobs: Record<string, JobInfo> } {
   const lines = text.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
   const indentOf = (line: string): number => line.length - line.trimStart().length;
@@ -233,6 +235,12 @@ function readWorkflow(text: string): { concurrency: Record<string, string>; jobs
           if (match?.[1] === "run") info.run = match[2];
           if (match?.[1] === "uses") info.uses = match[2]!.replace(/@.*$/, "");
         }
+        const envAt = current.findIndex((entry) => entry.trim() === "env:" && indentOf(entry) === 8);
+        if (envAt !== -1) {
+          const after = current.slice(envAt + 1);
+          const end = after.findIndex((entry) => indentOf(entry) <= 8);
+          info.env = map(end === -1 ? after : after.slice(0, end), 10);
+        }
         steps.push(info);
       };
       for (const entry of section(lines.indexOf(line, start) + stepsAt + 1, 4)) {
@@ -277,6 +285,8 @@ test("ALG: de workflow-lezer vindt de jobs, hun needs, voorwaarden en concurrenc
       "      - id: eerste",
       "        run: echo b",
       "      - run: echo c",
+      "        env:",
+      "          X: a b",
       "        if: steps.eerste.outputs.x == 'y'",
       "  c:",
       "    needs:",
@@ -296,6 +306,7 @@ test("ALG: de workflow-lezer vindt de jobs, hun needs, voorwaarden en concurrenc
   assert.deepEqual(sample.jobs.b?.steps.map((step) => step.id), ["eerste", undefined]);
   assert.equal(sample.jobs.b?.steps[1]?.condition, "steps.eerste.outputs.x == 'y'");
   assert.equal(sample.jobs.b?.steps[0]?.run, "echo b");
+  assert.deepEqual(sample.jobs.b?.steps.map((step) => step.env), [undefined, { X: "a b" }]);
 });
 
 test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vormen geen kring", () => {
@@ -306,6 +317,7 @@ test("ALG: de pipeline heeft de jobs die de tests verwachten, en hun needs vorme
     "e2e",
     "e2e-issue",
     "e2e-rooktest",
+    "e2e-shard",
     "explore",
     "explore-issue",
     "production-check-issue",
@@ -355,14 +367,41 @@ function githubLookup(run: Run): Record<string, string> {
 }
 
 /**
+ * De uitkomst van de job e2e, die alleen de uitkomst van de shards van de volledige suite (e2e-shard)
+ * doorgeeft (V82). Zijn stappen draaien hier echt, in bash met `-e` zoals op een runner, met het
+ * env uit de workflow. Zo bewijzen de tests hieronder wat een rode shard doet, niet hoe de
+ * controle is opgeschreven.
+ */
+const suiteResults = new Map<string, Result>();
+function suiteResult(context: Context): Result {
+  const key = context.lookup["needs.e2e-shard.result"] ?? "";
+  let result = suiteResults.get(key);
+  if (result === undefined) {
+    result = "success";
+    for (const { run, env = {}, condition } of JOBS.e2e!.steps) {
+      assert.ok(run !== undefined && condition === undefined, "de job e2e heeft een stap die geen gewone run-stap is");
+      const values = Object.fromEntries(Object.entries(env).map(([name, value]) => [name, template(value, context)]));
+      const { status, error } = spawnSync("bash", ["-e", "-c", template(run, context)], { env: { PATH: process.env.PATH, ...values } });
+      assert.equal(error, undefined);
+      if (status !== 0) {
+        result = "failure";
+        break;
+      }
+    }
+    suiteResults.set(key, result);
+  }
+  return result;
+}
+
+/**
  * Laat een run draaien. `outcomes` zegt hoe een job afloopt als hij draait (standaard
- * geslaagd). Een run die is geannuleerd, annuleert ook zijn lopende job. `outputs` zijn de
+ * geslaagd; de job e2e volgt uit e2e-shard). Een run die is geannuleerd, annuleert ook zijn lopende job. `outputs` zijn de
  * outputs van jobs, zoals `{ "needs.explore.outputs.failed": "true" }`; een output die er niet
  * staat, of van een job die is overgeslagen, is leeg.
  */
 function simulate(
   kind: "push" | "pull" | Run,
-  outcomes: Partial<Record<string, "failure" | "cancelled">>,
+  outcomes: Partial<Record<string, "failure" | "cancelled" | "skipped">>,
   cancelledRun = false,
   outputs: Record<string, string> = {},
 ): Record<string, Result> {
@@ -388,7 +427,7 @@ function simulate(
         cancelled: cancelledRun,
       };
       const runs = found.condition === undefined ? holds("success()", context) : holds(found.condition, context);
-      results[name] = runs ? (outcomes[name] ?? "success") : "skipped";
+      results[name] = runs ? (outcomes[name] ?? (name === "e2e" ? suiteResult(context) : "success")) : "skipped";
     }
   }
   assert.equal(Object.keys(results).length, Object.keys(JOBS).length, "needs vormen een kring of verwijzen naar een onbekende job");
@@ -402,9 +441,9 @@ const ran = (results: Record<string, Result>): string[] =>
   Object.entries(results).filter(([, result]) => result !== "skipped").map(([name]) => name).sort();
 
 /** Alle jobs die bij een push naar main met alles groen draaien, behalve de issue-jobs. */
-const MAIN_GREEN = ["daily-gate", "deploy-preview", "deploy-production", "e2e", "e2e-rooktest", "explore", "property", "property-report", "quality", "static"];
+const MAIN_GREEN = ["daily-gate", "deploy-preview", "deploy-production", "e2e", "e2e-rooktest", "e2e-shard", "explore", "property", "property-report", "quality", "static"];
 /** Alle jobs die bij een pull request met alles groen draaien. */
-const PULL_GREEN = ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", ...PROPERTY, "quality", "static"];
+const PULL_GREEN = ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", "e2e-shard", ...PROPERTY, "quality", "static"];
 const without = (list: string[], ...names: string[]): string[] => list.filter((name) => !names.includes(name));
 
 test("UI-BUILD: bij een push naar main met alles groen: preview, volledige suite, rooktest en daarna productie, zonder issue (V70, V82)", () => {
@@ -414,7 +453,7 @@ test("UI-BUILD: bij een push naar main met alles groen: preview, volledige suite
 });
 
 test("V82: bij een push naar main met een rode volledige suite en een groene rooktest: geen productie, wel precies één issue-job (V70)", () => {
-  const results = simulate("push", { e2e: "failure" });
+  const results = simulate("push", { "e2e-shard": "failure" });
   assert.deepEqual(ran(results), [...without(MAIN_GREEN, "deploy-production"), "e2e-issue"].sort());
   assert.equal(results["e2e-rooktest"], "success");
   assert.equal(results["deploy-production"], "skipped");
@@ -428,7 +467,7 @@ test("V82: bij een push naar main met een rode rooktest en een groene volledige 
 });
 
 test("V82: bij een push naar main met beide E2E-delen rood: geen productie en één issue-job, niet twee (V70)", () => {
-  const results = simulate("push", { e2e: "failure", "e2e-rooktest": "failure" });
+  const results = simulate("push", { "e2e-shard": "failure", "e2e-rooktest": "failure" });
   assert.equal(results["e2e-issue"], "success");
   assert.equal(results["deploy-production"], "skipped");
   // Alleen de job e2e-issue maakt het issue "E2E faalt op main: …"; hij draait één keer per run.
@@ -437,7 +476,7 @@ test("V82: bij een push naar main met beide E2E-delen rood: geen productie en é
 
 test("V82: bij een push naar main met een rode preview-deploy: de volledige suite draait wel, de rooktest niet, geen productie en geen issue (V70)", () => {
   const results = simulate("push", { "deploy-preview": "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "property", "property-report", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-shard", "property", "property-report", "quality", "static"]);
   assert.equal(results.e2e, "success");
   assert.equal(results["e2e-rooktest"], "skipped");
   assert.equal(results["deploy-production"], "skipped");
@@ -445,7 +484,7 @@ test("V82: bij een push naar main met een rode preview-deploy: de volledige suit
 });
 
 test("V82: bij een push naar main met een rode preview-deploy en een rode volledige suite: wel een issue, want de suite zelf faalde (V70)", () => {
-  const results = simulate("push", { "deploy-preview": "failure", e2e: "failure" });
+  const results = simulate("push", { "deploy-preview": "failure", "e2e-shard": "failure" });
   assert.equal(results["e2e-rooktest"], "skipped");
   assert.equal(results["e2e-issue"], "success");
   assert.equal(results["deploy-production"], "skipped");
@@ -454,15 +493,16 @@ test("V82: bij een push naar main met een rode preview-deploy en een rode volled
 test("UI-BUILD: bij een push naar main waar quality of static rood is: geen preview, geen rooktest, geen productie en geen issue; de volledige suite draait wel (V70, V82)", () => {
   for (const red of ["quality", "static"]) {
     const results = simulate("push", { [red]: "failure" });
-    assert.deepEqual(ran(results), ["daily-gate", "e2e", "property", "property-report", "quality", "static"], red);
+    assert.deepEqual(ran(results), ["daily-gate", "e2e", "e2e-shard", "property", "property-report", "quality", "static"], red);
     assert.equal(results["e2e-issue"], "skipped", red);
   }
 });
 
 test("UI-BUILD: bij een push naar main waar een E2E-deel is geannuleerd: geen productie en geen issue (V70, V82)", () => {
-  for (const name of ["e2e", "e2e-rooktest"]) {
+  for (const name of ["e2e-shard", "e2e-rooktest"]) {
     const results = simulate("push", { [name]: "cancelled" }, true);
-    assert.deepEqual(ran(results), without(MAIN_GREEN, "deploy-production"), name);
+    // De job e2e, die op de shards wacht, draait in een geannuleerde run niet meer.
+    assert.deepEqual(ran(results), without(MAIN_GREEN, "deploy-production", "e2e"), name);
     assert.equal(results["deploy-production"], "skipped", name);
     assert.equal(results["e2e-issue"], "skipped", name);
   }
@@ -471,13 +511,57 @@ test("UI-BUILD: bij een push naar main waar een E2E-deel is geannuleerd: geen pr
 test("UI-BUILD: bij een pull request draaien de volledige suite, de preview en de rooktest, en nooit productie of een issue (V70, V82)", () => {
   assert.deepEqual(ran(simulate("pull", {})), [...PULL_GREEN].sort());
   // Ook niet met een rode volledige suite, een rode rooktest, beide, of een rode preview-deploy.
-  for (const outcome of [{ e2e: "failure" as const }, { "e2e-rooktest": "failure" as const }, { e2e: "failure" as const, "e2e-rooktest": "failure" as const }]) {
+  for (const outcome of [{ "e2e-shard": "failure" as const }, { "e2e-rooktest": "failure" as const }, { "e2e-shard": "failure" as const, "e2e-rooktest": "failure" as const }]) {
     const results = simulate("pull", outcome);
     assert.deepEqual(ran(results), [...PULL_GREEN].sort(), JSON.stringify(outcome));
     assert.equal(results["e2e-issue"], "skipped");
     assert.equal(results["deploy-production"], "skipped");
   }
   assert.deepEqual(ran(simulate("pull", { "deploy-preview": "failure" })), without(PULL_GREEN, "e2e-rooktest").sort());
+});
+
+// --- De volledige suite op twee machines (besluit V82) -------------------------------------------
+
+test("V82: de job e2e is alleen groen als alle shards van de volledige suite geslaagd zijn; na een rode, geannuleerde of overgeslagen shard is hij zelf rood, niet overgeslagen, bij elke soort run", () => {
+  for (const run of [MAIN, PULL, SCHEDULE, DISPATCH, DISPATCH_BRANCH].flatMap((entry) => [entry, off(entry)])) {
+    assert.equal(simulate(run, {}).e2e, "success", run.event);
+    for (const outcome of ["failure", "cancelled", "skipped"] as const) {
+      const results = simulate(run, { "e2e-shard": outcome });
+      assert.equal(results["e2e-shard"], outcome);
+      assert.equal(results.e2e, "failure", `${run.event}: shard ${outcome}`);
+      assert.equal(results["deploy-production"], "skipped", `${run.event}: shard ${outcome}`);
+    }
+  }
+});
+
+test("V82: de job e2e is rood bij elke uitkomst van de shards die niet precies success is, ook een lege of onbekende", () => {
+  const outcome = (value: string): Result => suiteResult({ ...BASE, lookup: { "needs.e2e-shard.result": value } });
+  assert.equal(outcome("success"), "success");
+  for (const value of ["", "failure", "cancelled", "skipped", "timed_out", "Success", "success failure", "*"]) assert.equal(outcome(value), "failure", `"${value}"`);
+});
+
+test("V70: een rode of door zijn tijdslimiet geannuleerde shard geeft bij een push naar main precies één issue, dat van de E2E, en bij de geplande run precies dat van V80", () => {
+  const issues = (results: Record<string, Result>): string[] => Object.keys(results).filter((name) => name.endsWith("-issue") && results[name] !== "skipped");
+  for (const vercel of ["true", ""]) {
+    for (const outcome of ["failure", "cancelled"] as const) {
+      assert.deepEqual(issues(simulate(off(MAIN, vercel), { "e2e-shard": outcome })), ["e2e-issue"], outcome);
+      for (const run of [SCHEDULE, DISPATCH]) assert.deepEqual(issues(simulate(off(run, vercel), { "e2e-shard": outcome })), ["schedule-issue"], `${run.event}: ${outcome}`);
+      for (const run of [PULL, DISPATCH_BRANCH]) assert.deepEqual(issues(simulate(off(run, vercel), { "e2e-shard": outcome })), [], `${run.event}: ${outcome}`);
+    }
+  }
+});
+
+test("V80: een geannuleerde run geeft geen issue en geen productie, ook niet als er al een shard rood was: de job e2e draait dan niet en is dus niet rood (V70)", () => {
+  // De nabootsing noemt een job die in een geannuleerde run niet draait overgeslagen; GitHub meldt een
+  // wachtende job dan als geannuleerd. In beide gevallen is hij niet geslaagd en niet mislukt.
+  for (const run of [MAIN, PULL, SCHEDULE, DISPATCH].flatMap((entry) => [entry, off(entry)])) {
+    for (const outcome of ["failure", "cancelled"] as const) {
+      const results = simulate(run, { "e2e-shard": outcome }, true);
+      assert.equal(results.e2e, "skipped", `${run.event}: ${outcome}`);
+      assert.equal(results["deploy-production"], "skipped", `${run.event}: ${outcome}`);
+      for (const name of Object.keys(JOBS).filter((other) => other.endsWith("-issue"))) assert.equal(results[name], "skipped", `${run.event}: ${outcome}: ${name}`);
+    }
+  }
 });
 
 // --- De exploratieve E2E (spec §7, besluit V75) ----------------------------------------------
@@ -502,7 +586,7 @@ test("ALG: een verkenning die een doel niet haalt, maakt een issue en houdt de p
 });
 
 test("ALG: een rode volledige suite of rooktest houdt de verkenning niet tegen, en de verkenning maakt geen E2E-issue (V75, V82)", () => {
-  for (const red of ["e2e", "e2e-rooktest"]) {
+  for (const red of ["e2e-shard", "e2e-rooktest"]) {
     const results = simulate("push", { [red]: "failure" }, false, EXPLORE_FAILED);
     assert.equal(results.explore, "success", red);
     assert.equal(results["explore-issue"], "success", red);
@@ -526,7 +610,7 @@ test("ALG: bij een geannuleerde run geen issue over de verkenning (V75)", () => 
 });
 
 test("ALG: bij een pull request draait de verkenning nooit, en komt er geen issue over (V75)", () => {
-  for (const outcome of [{}, { e2e: "failure" as const }, { "e2e-rooktest": "failure" as const }]) {
+  for (const outcome of [{}, { "e2e-shard": "failure" as const }, { "e2e-rooktest": "failure" as const }]) {
     const results = simulate("pull", outcome, false, EXPLORE_FAILED);
     assert.equal(results.explore, "skipped");
     assert.equal(results["explore-issue"], "skipped");
@@ -537,7 +621,7 @@ test("ALG: bij een pull request draait de verkenning nooit, en komt er geen issu
 
 test("ALG: bij een push naar main met een rode property-test: geen rapport en geen productie, wel de preview en de E2E, en geen issue (story 6e)", () => {
   const results = simulate("push", { property: "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", "explore", "property", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", "e2e-shard", "explore", "property", "quality", "static"]);
   assert.equal(results["deploy-preview"], "success");
   assert.equal(results.e2e, "success");
   assert.equal(results["property-report"], "skipped");
@@ -547,7 +631,7 @@ test("ALG: bij een push naar main met een rode property-test: geen rapport en ge
 
 test("ALG: bij een push naar main met een rood rapport van de property-test: geen productie en geen issue (story 6e)", () => {
   const results = simulate("push", { "property-report": "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", "explore", "property", "property-report", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", "e2e-shard", "explore", "property", "property-report", "quality", "static"]);
   assert.equal(results["deploy-production"], "skipped");
   assert.equal(results["e2e-issue"], "skipped");
 });
@@ -559,14 +643,14 @@ test("ALG: bij een push naar main met een geannuleerde property-test: geen produ
 });
 
 test("ALG: bij een pull request draait de property-test met zijn rapport, ook als quality, static, de preview-deploy of de E2E rood is (story 6e)", () => {
-  for (const red of ["quality", "static", "deploy-preview", "e2e", "e2e-rooktest"]) {
+  for (const red of ["quality", "static", "deploy-preview", "e2e-shard", "e2e-rooktest"]) {
     const results = simulate("pull", { [red]: "failure" });
     assert.equal(results.property, "success", red);
     assert.equal(results["property-report"], "success", red);
   }
   // Een rode property-test houdt de preview-deploy en de E2E bij een PR niet tegen.
   const results = simulate("pull", { property: "failure" });
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", "property", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "e2e", "e2e-rooktest", "e2e-shard", "property", "quality", "static"]);
   assert.equal(results.property, "failure");
 });
 
@@ -575,7 +659,7 @@ test("ALG: bij een pull request draait de property-test met zijn rapport, ook al
 test("ALG: geen deploy zonder groene poort: bij een rode daily-gate geen preview, geen rooktest, geen productie en geen issue, bij een pull request en bij een push naar main; de volledige suite draait wel (§7 Pipeline-poort, story 6f, V82)", () => {
   for (const kind of ["pull", "push"] as const) {
     const results = simulate(kind, { "daily-gate": "failure" });
-    assert.deepEqual(ran(results), ["daily-gate", "e2e", ...PROPERTY, "quality", "static"], kind);
+    assert.deepEqual(ran(results), ["daily-gate", "e2e", "e2e-shard", ...PROPERTY, "quality", "static"], kind);
     assert.equal(results["daily-gate"], "failure", kind);
     for (const name of ["deploy-preview", "e2e-rooktest", "deploy-production", "e2e-issue"]) assert.equal(results[name], "skipped", `${kind}: ${name}`);
   }
@@ -736,7 +820,7 @@ const SCHEDULED: ReadonlyArray<readonly [string, Run]> = [
 const SCHEDULED_JOBS = Object.keys(JOBS).filter((name) => name !== "explore" && !name.endsWith("-issue"));
 
 /** De twee delen van de E2E (V82): de volledige suite en de rooktest. */
-const E2E_PARTS = ["e2e", "e2e-rooktest"];
+const E2E_PARTS = ["e2e-shard", "e2e-rooktest"];
 
 test("V80: de jobs van de geplande run zijn alle jobs behalve de verkenning en de issue-jobs, ook beide E2E-delen (V82)", () => {
   for (const name of [...E2E_PARTS, "deploy-preview", "deploy-production", "quality", "static", "daily-gate", "property", "property-report"]) {
@@ -751,14 +835,14 @@ const PUSH_ONLY = ["e2e-issue", "explore", "explore-issue", "production-check-is
 for (const [what, run] of SCHEDULED) {
   test(`UI-DAILY: bij een ${what} met alles groen: dezelfde jobs als bij een push, met productie, zonder verkenning en zonder issue (V70, V80)`, () => {
     const results = simulate(run, {});
-    assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "deploy-production", "e2e", "e2e-rooktest", "property", "property-report", "quality", "static"]);
+    assert.deepEqual(ran(results), ["daily-gate", "deploy-preview", "deploy-production", "e2e", "e2e-rooktest", "e2e-shard", "property", "property-report", "quality", "static"]);
     assert.deepEqual(ran(results), [...SCHEDULED_JOBS].sort());
     for (const name of SCHEDULED_JOBS) assert.equal(results[name], "success", name);
     for (const name of [...PUSH_ONLY, "schedule-issue"]) assert.equal(results[name], "skipped", name);
   });
 
   test(`V80: bij een ${what} met een rode volledige suite, een rode rooktest of allebei: geen productie, wel precies één issue-job, en niet die van V70 (V82)`, () => {
-    for (const outcomes of [{ e2e: "failure" as const }, { "e2e-rooktest": "failure" as const }, { e2e: "failure" as const, "e2e-rooktest": "failure" as const }]) {
+    for (const outcomes of [{ "e2e-shard": "failure" as const }, { "e2e-rooktest": "failure" as const }, { "e2e-shard": "failure" as const, "e2e-rooktest": "failure" as const }]) {
       const results = simulate(run, outcomes);
       const label = JSON.stringify(outcomes);
       assert.equal(results["deploy-production"], "skipped", label);
@@ -808,7 +892,7 @@ for (const [what, run] of SCHEDULED) {
       assert.equal(results["schedule-issue"], "skipped", stopped);
     }
     // Een rode job, en daarna wordt de run geannuleerd.
-    for (const [red, stopped] of [["property", "e2e"], ["e2e", "property-report"], ["daily-gate", "property"], ["e2e-rooktest", "property"], ["property", "e2e-rooktest"]] as const) {
+    for (const [red, stopped] of [["property", "e2e-shard"], ["e2e-shard", "property-report"], ["daily-gate", "property"], ["e2e-rooktest", "property"], ["property", "e2e-rooktest"]] as const) {
       const results = simulate(run, { [red]: "failure", [stopped]: "cancelled" }, true);
       assert.equal(results["deploy-production"], "skipped", `${red} en ${stopped}`);
       assert.equal(results["schedule-issue"], "skipped", `${red} en ${stopped}`);
@@ -872,7 +956,7 @@ test("V80: voor elke rode of geannuleerde job draaien dezelfde jobs als bij een 
   for (const name of SCHEDULED_JOBS) {
     cases.push([{ [name]: "failure" }, false], [{ [name]: "cancelled" }, true]);
   }
-  cases.push([{ static: "failure", property: "failure" }, false], [{ e2e: "failure", "property-report": "cancelled" }, true], [{ e2e: "failure", "e2e-rooktest": "failure" }, false]);
+  cases.push([{ static: "failure", property: "failure" }, false], [{ "e2e-shard": "failure", "property-report": "cancelled" }, true], [{ "e2e-shard": "failure", "e2e-rooktest": "failure" }, false]);
   for (const [outcomes, cancelled] of cases) {
     const push = core(simulate(MAIN, outcomes, cancelled));
     for (const [what, run] of SCHEDULED) assert.deepEqual(core(simulate(run, outcomes, cancelled)), push, `${what}: ${JSON.stringify(outcomes)}`);
@@ -881,7 +965,7 @@ test("V80: voor elke rode of geannuleerde job draaien dezelfde jobs als bij een 
 
 test("V80: bij een geplande run met twee rode jobs tegelijk draait de issue-job één keer: er is één issue-job en geen matrix", () => {
   for (const [what, run] of SCHEDULED) {
-    const results = simulate(run, { static: "failure", property: "failure", e2e: "failure", "e2e-rooktest": "failure" });
+    const results = simulate(run, { static: "failure", property: "failure", "e2e-shard": "failure", "e2e-rooktest": "failure" });
     assert.equal(Object.entries(results).filter(([name, result]) => name.endsWith("-issue") && result === "success").length, 1, what);
     assert.equal(results["schedule-issue"], "success", what);
   }
@@ -889,7 +973,7 @@ test("V80: bij een geplande run met twee rode jobs tegelijk draait de issue-job 
 
 test("V75, V80: bij een geplande run of handmatige start maken de issue-jobs van een push (E2E en verkenning) nooit een issue, ook niet als de uitvoer van de verkenning of de uitkomst van de E2E 'rood' zegt", () => {
   for (const [what, run] of SCHEDULED) {
-    for (const outcomes of [{}, { e2e: "failure" as const }, { "e2e-rooktest": "failure" as const }, { e2e: "failure" as const, "e2e-rooktest": "failure" as const }, { "deploy-preview": "failure" as const }]) {
+    for (const outcomes of [{}, { "e2e-shard": "failure" as const }, { "e2e-rooktest": "failure" as const }, { "e2e-shard": "failure" as const, "e2e-rooktest": "failure" as const }, { "deploy-preview": "failure" as const }]) {
       const results = simulate(run, outcomes, false, EXPLORE_FAILED);
       for (const name of PUSH_ONLY) assert.equal(results[name], "skipped", `${what}: ${JSON.stringify(outcomes)}: ${name}`);
     }
@@ -925,7 +1009,7 @@ test("V83: met Vercel uit worden deploy-preview, e2e-rooktest en explore overges
 
 test("V83: met Vercel uit en alles groen deployt een push naar main naar productie, na quality, static, de poort, de property-test met rapport en de volledige suite, zonder issue", () => {
   const results = simulate(off(MAIN), {});
-  assert.deepEqual(ran(results), ["daily-gate", "deploy-production", "e2e", "property", "property-report", "quality", "static"]);
+  assert.deepEqual(ran(results), ["daily-gate", "deploy-production", "e2e", "e2e-shard", "property", "property-report", "quality", "static"]);
   for (const name of Object.keys(JOBS).filter((other) => other.endsWith("-issue"))) assert.equal(results[name], "skipped", name);
 });
 
@@ -941,7 +1025,7 @@ for (const [what, run] of [["push naar main", MAIN], ...SCHEDULED] as const) {
 }
 
 test("V83: met Vercel uit geeft een rode volledige suite bij een push naar main geen productie en precies één issue, dat van V70", () => {
-  const results = simulate(off(MAIN), { e2e: "failure" });
+  const results = simulate(off(MAIN), { "e2e-shard": "failure" });
   assert.equal(results["deploy-production"], "skipped");
   assert.equal(results["e2e-rooktest"], "skipped");
   assert.equal(results["e2e-issue"], "success");
@@ -987,7 +1071,7 @@ test("V83: zonder uitgevoerde productiecontrole geen issue over de productiecont
   for (const run of [MAIN, off(MAIN)]) {
     assert.equal(simulate(run, { "deploy-production": "failure" })["production-check-issue"], "skipped", "rode deploy zonder controle");
     assert.equal(simulate(run, {}, false, CHECK_FAILED)["production-check-issue"], "skipped", "groene job");
-    assert.equal(simulate(run, { e2e: "failure" }, false, CHECK_FAILED)["production-check-issue"], "skipped", "geen deploy");
+    assert.equal(simulate(run, { "e2e-shard": "failure" }, false, CHECK_FAILED)["production-check-issue"], "skipped", "geen deploy");
     assert.equal(simulate(run, { "deploy-production": "cancelled" }, true, CHECK_FAILED)["production-check-issue"], "skipped", "geannuleerd");
   }
 });

@@ -100,7 +100,7 @@ interface Listing {
 /** Een suite in de uitvoer van `playwright test --list`; een `test.describe` is een geneste suite. */
 interface ListedSuite {
   file: string;
-  specs: { title: string; file: string; tests: { projectName: string }[] }[];
+  specs: { title: string; file: string; line: number; column: number; tests: { projectName: string }[] }[];
   suites?: ListedSuite[];
 }
 
@@ -301,6 +301,29 @@ test("ALG: Playwright vindt alleen de specs onder e2e/, elk in precies de twee p
   // Elke uitzondering bestaat en heeft tests, zodat een hernoemd bestand niet stil weer in beide projecten draait.
   for (const file of Object.keys(SINGLE_PROJECT)) {
     assert.ok(specs.some((entry) => entry.file === file), `${file} heeft geen tests`);
+  }
+});
+
+// --- De volledige suite op meer machines (V82) -----------------------------------------------
+
+test("V82: de shards van de pipeline draaien samen precies de volledige suite: elke test in elk project één keer, geen test dubbel en geen test weg", () => {
+  const pipeline = readFileSync(at(".github/workflows/pipeline.yml"), "utf8");
+  const total = Number(/^ +- run: npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/(\d+)$/m.exec(pipeline)?.[1]);
+  assert.ok(total >= 2, "de pipeline verdeelt de volledige suite niet over machines");
+  const names = (report: Listing): string[] =>
+    report.suites.flatMap((suite) => allSpecs(suite).flatMap((spec) => spec.tests.map((t) => `${t.projectName} ${suite.file} ${spec.line}:${spec.column} ${spec.title}`)));
+
+  const full = names(list());
+  assert.equal(new Set(full).size, full.length, "twee tests hebben dezelfde naam: dan is een dubbele test niet te zien");
+  const shards = Array.from({ length: total }, (_, index) => {
+    const report = listWith(readConfig(), process.env, () => startList({}, run, [`--shard=${index + 1}/${total}`]));
+    assert.deepEqual(report.errors, []);
+    return names(report);
+  });
+  assert.deepEqual(shards.flat().sort(), [...full].sort());
+  // De shards zijn even groot, op een enkel serieel bestand na: geen machine doet bijna al het werk.
+  for (const [index, shard] of shards.entries()) {
+    assert.ok(Math.abs(shard.length - full.length / total) < 0.1 * full.length, `shard ${index + 1} heeft ${shard.length} van de ${full.length} tests`);
   }
 });
 

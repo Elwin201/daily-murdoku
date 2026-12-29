@@ -368,24 +368,59 @@ test("ALG: de pipeline-extractie weigert een vorm die ze niet leest in plaats va
 // De job e2e is de volledige suite tegen een lokaal geserveerde preview-build; de job
 // e2e-rooktest is de rooktest tegen de preview-deploy van de run.
 
-const E2E_JOBS = ["e2e", "e2e-rooktest"];
-const isE2eTest = (step: Step): boolean => step.fields.run === "npm run test:e2e";
+/** De jobs die E2E-tests draaien: de shards van de volledige suite, en de rooktest. De job e2e geeft alleen de uitkomst van de shards. */
+const E2E_JOBS = ["e2e-shard", "e2e-rooktest"];
+/** Het aantal machines waarover de volledige suite verdeeld is. */
+const E2E_SHARDS = 2;
+const SUITE = `npm run test:e2e -- --shard=\${{ matrix.shard }}/${E2E_SHARDS}`;
+const isE2eTest = (step: Step): boolean => step.fields.run === SUITE;
 const isRooktest = (step: Step): boolean => step.fields.run === "npm run test:e2e:rooktest";
 const isPreviewBuild = (step: Step): boolean => step.fields.run === "npm run build:preview";
 const buildsPreview = (command: string): boolean => /build:preview|VERCEL_ENV=preview/.test(command);
 const runsPlaywright = (command: string): boolean => /test:e2e|playwright test/.test(command);
 
-test("UI-BUILD: de job e2e doorloopt in volgorde checkout, Node uit .nvmrc, npm ci, Chromium, een preview-build en de volledige suite (V82)", () => {
-  const [checkout, node, install] = setupSteps("e2e");
-  const browser = stepIndex("e2e", (s) => /\bplaywright install\b/.test(s.fields.run ?? ""), "playwright install");
-  const build = stepIndex("e2e", isPreviewBuild, "npm run build:preview");
-  const test = stepIndex("e2e", isE2eTest, "npm run test:e2e");
+test("UI-BUILD: de job e2e-shard doorloopt in volgorde checkout, Node uit .nvmrc, npm ci, Chromium, een preview-build en haar deel van de volledige suite (V82)", () => {
+  const [checkout, node, install] = setupSteps("e2e-shard");
+  const browser = stepIndex("e2e-shard", (s) => /\bplaywright install\b/.test(s.fields.run ?? ""), "playwright install");
+  const build = stepIndex("e2e-shard", isPreviewBuild, "npm run build:preview");
+  const test = stepIndex("e2e-shard", isE2eTest, SUITE);
 
   assertInOrder([checkout!, node!, install!, browser, build, test]);
-  assert.equal(job("e2e").steps.filter(isE2eTest).length, 1);
-  assert.equal(job("e2e").steps.filter(isPreviewBuild).length, 1);
+  assert.equal(job("e2e-shard").steps.filter(isE2eTest).length, 1);
+  assert.equal(job("e2e-shard").steps.filter(isPreviewBuild).length, 1);
   // Alleen deze zes stappen: niets dat de build of de tests overslaat of vervangt.
-  assert.equal(job("e2e").steps.length, 6);
+  assert.equal(job("e2e-shard").steps.length, 6);
+});
+
+test("V82: de volledige suite draait op twee machines: de matrix heeft precies de shards 1 tot en met het aantal in --shard, en een rode shard breekt de andere niet af", () => {
+  const shard = job("e2e-shard");
+  assert.deepEqual(shard.maps.strategy, { "fail-fast": "false", matrix: `{ shard: [${Array.from({ length: E2E_SHARDS }, (_, index) => index + 1).join(", ")}] }` });
+  // Los van SUITE: het aantal in de matrix, in het commando en in de naam is hetzelfde.
+  const matrix = inlineList(/shard: (\[.*\])/.exec(shard.maps.strategy?.matrix ?? "")?.[1] ?? "");
+  const command = runs("e2e-shard").find((run) => run.startsWith("npm run test:e2e"));
+  assert.deepEqual(matrix, ["1", "2"]);
+  assert.equal(/ --shard=\$\{\{ matrix\.shard \}\}\/(\d+)$/.exec(command ?? "")?.[1], String(matrix.length));
+  assert.equal(shard.fields.name, `E2E volledige suite (shard \${{ matrix.shard }} van ${matrix.length})`);
+});
+
+test("V82: de job e2e houdt de naam van de verplichte check van main en geeft alleen de uitkomst van alle shards: geen matrix, geen tests, geen geheim, en niet overgeslagen na een rode shard (V70)", () => {
+  const suite = job("e2e");
+  assert.equal(suite.fields.name, "E2E volledige suite (lokale preview-build)");
+  assert.deepEqual(Object.keys(JOBS).filter((name) => job(name).fields.name === suite.fields.name), ["e2e"]);
+  assert.deepEqual(suite.needs, ["e2e-shard"]);
+  // Zonder statusfunctie slaat GitHub hem over na een rode shard, en een overgeslagen verplichte check telt als groen.
+  // Met always() wordt hij rood in een geannuleerde run, en dan komt er toch een issue (V80).
+  assert.equal(suite.fields.if, `\${{ !cancelled() }}`);
+  assert.equal(suite.fields["continue-on-error"], undefined);
+  assert.equal(suite.maps.strategy, undefined);
+  assert.equal(suite.maps.environment, undefined);
+  assert.ok(Number(suite.fields["timeout-minutes"]) > 0 && Number(suite.fields["timeout-minutes"]) <= 10);
+  // Eén stap, zonder voorwaarde, die de uitkomst van de hele matrix krijgt. Wat ze ermee doet, bewijst pipeline-semantiek.test.ts.
+  assert.equal(suite.steps.length, 1);
+  assert.deepEqual(Object.keys(suite.steps[0]!.fields), ["run"]);
+  assert.deepEqual(suite.steps[0]!.maps, { env: { SHARDS_RESULT: `\${{ needs.e2e-shard.result }}` } });
+  assert.doesNotMatch(suite.steps[0]!.fields.run ?? "", /\|\||;\s*true|set \+e/);
+  assert.doesNotMatch(jobText("e2e"), /secrets\.|github\.token|VERCEL/);
 });
 
 test("UI-BUILD: de job e2e-rooktest doorloopt in volgorde checkout, Node uit .nvmrc, npm ci, Chromium en de rooktest, zonder eigen build (V82)", () => {
@@ -401,7 +436,7 @@ test("UI-BUILD: de job e2e-rooktest doorloopt in volgorde checkout, Node uit .nv
   }
 });
 
-test("ALG: de jobs e2e, e2e-rooktest en deploy-production installeren alleen Chromium, geen andere browsers (V82, V83)", () => {
+test("ALG: de jobs e2e-shard, e2e-rooktest en deploy-production installeren alleen Chromium, geen andere browsers (V82, V83)", () => {
   for (const name of [...E2E_JOBS, "deploy-production"]) {
     const installs = runs(name).filter((command) => /\bplaywright install\b/.test(command));
     assert.deepEqual(installs, ["npx playwright install --with-deps --only-shell chromium"], name);
@@ -409,13 +444,13 @@ test("ALG: de jobs e2e, e2e-rooktest en deploy-production installeren alleen Chr
 });
 
 test("V82: de volledige suite wacht niet op deploy-preview, zet geen E2E_BASE_URL en krijgt geen enkel geheim of Vercel-gegeven", () => {
-  const e2e = job("e2e");
+  const e2e = job("e2e-shard");
   // Hij wacht op geen enkele job: hij draait ook als de preview-deploy rood is of Vercel onbereikbaar.
   assert.deepEqual(e2e.needs, []);
   assert.equal(e2e.fields.if, undefined);
   const everything = JSON.stringify(e2e);
   assert.doesNotMatch(everything, /secrets\.|github\.token|E2E_BASE_URL|VERCEL|deploy-preview|needs\./, "de volledige suite gebruikt Vercel of een geheim");
-  assert.equal(e2e.maps.env, undefined, "de job e2e zet variabelen voor alle stappen");
+  assert.equal(e2e.maps.env, undefined, "de job e2e-shard zet variabelen voor alle stappen");
   for (const step of e2e.steps) assert.deepEqual(step.maps.env, undefined, JSON.stringify(step));
   assert.equal(e2e.maps.environment, undefined);
 });
@@ -442,8 +477,9 @@ test("V82: de volledige suite bouwt zelf een preview-build van de commit in publ
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
   assert.equal(pkg.scripts["build:preview"], "VERCEL_ENV=preview npm run build");
   assert.equal(pkg.scripts["test:e2e"], "playwright test");
-  assert.ok(runs("e2e").includes("npm run build:preview"));
-  assert.ok(runs("e2e").includes("npm run test:e2e"));
+  assert.ok(runs("e2e-shard").includes("npm run build:preview"));
+  // Elke shard draait zijn deel van dezelfde suite; samen is dat precies de hele suite (src/e2e-scheiding.test.ts).
+  assert.ok(runs("e2e-shard").includes(SUITE));
 });
 
 test("V82: de rooktest wacht op deploy-preview en test de deploy-URL die deploy-preview in die run als output geeft (V69, V83)", () => {
@@ -473,17 +509,17 @@ test("UI-BUILD: de E2E-jobs noemen geen vaste URL en geen productie (V69, V82)",
   }
 });
 
-test("V82: de E2E-tests draaien alleen in de jobs e2e en e2e-rooktest, de productiecontrole alleen in deploy-production, en alleen de volledige suite bouwt een preview-build (V83)", () => {
+test("V82: de E2E-tests draaien alleen in de jobs e2e-shard en e2e-rooktest, de productiecontrole alleen in deploy-production, en alleen de volledige suite bouwt een preview-build (V83)", () => {
   for (const name of Object.keys(JOBS).filter((other) => !E2E_JOBS.includes(other) && other !== "deploy-production")) {
     for (const command of runs(name)) assert.ok(!runsPlaywright(command), `${name}: ${command}`);
   }
   assert.deepEqual(runs("deploy-production").filter(runsPlaywright), ["npm run test:e2e:productie"]);
-  for (const name of Object.keys(JOBS).filter((other) => other !== "e2e")) {
+  for (const name of Object.keys(JOBS).filter((other) => other !== "e2e-shard")) {
     for (const command of runs(name)) assert.ok(!buildsPreview(command), `${name} bouwt een preview-build: ${command}`);
   }
   // De rooktest draait alleen de selectie van test:e2e:rooktest, niet de volledige suite.
   assert.deepEqual(runs("e2e-rooktest").filter(runsPlaywright), ["npm run test:e2e:rooktest"]);
-  assert.deepEqual(runs("e2e").filter(runsPlaywright), ["npm run test:e2e"]);
+  assert.deepEqual(runs("e2e-shard").filter(runsPlaywright), [SUITE]);
 });
 
 test("V82: de E2E-jobs hebben elk een tijdslimiet", () => {
@@ -503,7 +539,7 @@ test("ALG: een falende volledige suite of rooktest blijft de pipeline rood maken
     }
     // De E2E-jobs slaan nooit een stap over. De volledige suite slaat ook zichzelf nooit over;
     // de rooktest alleen als de schakelaar voor Vercel uit staat (V83).
-    assert.equal(found.fields.if, name === "e2e" ? undefined : VERCEL_ON, name);
+    assert.equal(found.fields.if, name === "e2e-shard" ? undefined : VERCEL_ON, name);
     for (const step of found.steps) assert.equal(step.fields.if, undefined, name);
   }
 });
@@ -535,7 +571,7 @@ test("ALG: geen stap echoot het geheim of zet het in een URL of query-parameter 
     assert.doesNotMatch(command, /VERCEL_AUTOMATION_BYPASS_SECRET|x-vercel-protection-bypass/i, command);
   }
   assert.doesNotMatch(WORKFLOW_CODE, /x-vercel-protection-bypass/i);
-  // De E2E-stappen zijn precies `npm run test:e2e` en `npm run test:e2e:rooktest`, zonder vlag die een trace of rapport aanzet.
+  // De E2E-stappen zijn precies `npm run test:e2e` met --shard en `npm run test:e2e:rooktest`, zonder vlag die een trace of rapport aanzet.
   for (const command of allRuns()) assert.doesNotMatch(command, /--trace|--reporter|--debug|DEBUG=/, command);
 });
 
@@ -1044,7 +1080,7 @@ const isDailyGate = (step: Step): boolean => step.fields.run === "npm run gate:d
 /*
  * `npm run build` in quality zou dubbel werk zijn: `npm test` draait dist/build-site.js al als
  * preview-build en als productiebuild (UI-BUILD, site-builder.test.ts), met een vervanger voor de
- * gemiddelde puzzels van de dag, en de job e2e bouwt de site met alle 60 echte puzzels van de dag.
+ * gemiddelde puzzels van de dag, en de job e2e-shard bouwt de site met alle 60 echte puzzels van de dag.
  */
 test("ALG: de job quality draait na npm ci precies de typecheck en npm test, en bouwt de site niet nog eens (§7)", () => {
   const commands = runs("quality");
@@ -1119,12 +1155,13 @@ test("UI-DAILY: de pipeline draait elke dag om 03:17 UTC en is handmatig te star
 /**
  * De jobs waarvan een rode uitkomst bij de geplande run een issue geeft (V80): elke job van de
  * workflow, behalve de verkenning (die draait niet bij de geplande run) en de issue-jobs zelf.
- * Afgeleid van de workflow, zodat een nieuwe job vanzelf meedoet.
+ * Afgeleid van de workflow, zodat een nieuwe job vanzelf meedoet. De shards van de volledige suite
+ * tellen via de job e2e: die wacht op ze en is rood als er een niet slaagt.
  */
-const SCHEDULED_JOBS = Object.keys(JOBS).filter((name) => name !== "explore" && !name.endsWith("-issue"));
+const SCHEDULED_JOBS = Object.keys(JOBS).filter((name) => name !== "explore" && name !== "e2e-shard" && !name.endsWith("-issue"));
 
 test("V80: de jobs van de geplande run zijn alle jobs behalve de verkenning en de issue-jobs, ook beide E2E-delen (V82)", () => {
-  for (const name of [...E2E_JOBS, ...DEPLOYS, "quality", "static", "daily-gate", "property", "property-report"]) {
+  for (const name of ["e2e", "e2e-rooktest", ...DEPLOYS, "quality", "static", "daily-gate", "property", "property-report"]) {
     assert.ok(SCHEDULED_JOBS.includes(name), name);
   }
   for (const name of ["explore", "explore-issue", "e2e-issue", "schedule-issue", "production-check-issue"]) assert.ok(!SCHEDULED_JOBS.includes(name), name);
@@ -1133,6 +1170,7 @@ test("V80: de jobs van de geplande run zijn alle jobs behalve de verkenning en d
 test("V80: schedule-issue wacht op elke job van de geplande run en draait alleen als er een rood is, niet na annuleren, en alleen bij een geplande run of handmatige start op main", () => {
   const issue = job("schedule-issue");
   assert.deepEqual([...issue.needs].sort(), [...SCHEDULED_JOBS].sort());
+  assert.deepEqual(job("e2e").needs, ["e2e-shard"]);
   assert.equal(issue.fields.if, `failure() && !cancelled() && ${MAIN_SCHEDULED}`);
   assert.equal(issue.fields["continue-on-error"], undefined);
   // De verkenning en de andere issue-jobs horen er niet bij (V75): die draaien alleen bij een push.
