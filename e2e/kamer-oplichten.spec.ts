@@ -1,5 +1,8 @@
 import type { Cell, Puzzle } from "../src/model/puzzle.js";
 import { BOARD_CSS, MARK_COLOR } from "../src/ui/board-css.js";
+import { noteKey } from "../src/ui/notes.js";
+import { initialPlayState } from "../src/ui/play-state.js";
+import { progressKey, serializeProgress } from "../src/ui/saved-progress.js";
 import { INK } from "../src/ui/style.js";
 import { colorDistance, drawnCell, drawnCells, hasFocusRing, hexToRgb, pointIn, screenPixels, showBoard, without, type Pixels, type Point, type Rgb } from "./bord.js";
 import { expect, test, type Page } from "./fixtures.js";
@@ -304,8 +307,11 @@ async function shareOf(page: Page, selector: string, points: readonly Point[]): 
 test.describe("met twee beeldpunten per pixel", () => {
   test.use({ deviceScaleFactor: 2 });
 
-  test("UI-LIGHT: in een kamer die oplicht blijven de gedimde cel, het kruis, de markering, de focusrand, de pion en de kamernaam te zien, en ze liggen boven het licht (UI-A11Y, UI-DIM, UI-CROSS, UI-MARK, UI-ROOM)", async ({ page }) => {
+  test("UI-LIGHT: in een kamer die oplicht blijven de gedimde cel, het kruis, de markering, de focusrand, de pion, de notitie en de kamernaam te zien, en ze liggen boven het licht (UI-A11Y, UI-DIM, UI-CROSS, UI-MARK, UI-NOTE, UI-ROOM)", async ({ page }) => {
     await openTestPuzzle(page, "villa-6x6");
+    // Een notitie van Sem op [1, 2], in de Balzaal, uit de bewaarde voortgang.
+    await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [progressKey("villa-6x6"), serializeProgress(VILLA, { ...initialPlayState(), notes: new Set([noteKey("Sem", [1, 2])]) })] as const);
+    await page.reload();
     await page.evaluate(() => document.fonts.ready);
     await place(page, "Lars", [1, 4]);
     await place(page, "Anna", [4, 1]);
@@ -342,6 +348,11 @@ test.describe("met twee beeldpunten per pixel", () => {
     if (chip === null) throw new Error("geen pion");
     const middle = { x: chip.x + chip.width / 2, y: chip.y + chip.height / 2 };
     expect(colorDistance(pixels(middle), dark(middle))).toBeLessThanOrEqual(8);
+    const note = await cell(page, [1, 2]).locator(".note").boundingBox();
+    if (note === null) throw new Error("geen notitie");
+    const face = Array.from({ length: 100 }, (_, index) => ({ x: note.x + 1.5 + ((index % 10) / 9) * (note.width - 3), y: note.y + 1.5 + (Math.floor(index / 10) / 9) * (note.height - 3) }));
+    expect(await shareOf(page, ".note", face)).toBeGreaterThan(0.5);
+    expect(face.filter((point) => colorDistance(pixels(point), dark(point)) > 8)).toEqual([]);
   });
 
   test("UI-LIGHT: de lichte kern heeft minstens 3 : 1 contrast met de donkere muur aan beide kanten, ook langs een gedimde cel (UI-DIM, UI-WALL)", async ({ page }) => {
