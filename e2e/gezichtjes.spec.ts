@@ -6,7 +6,8 @@ import { CHIP_CSS } from "../src/ui/chip-css.js";
 import { noteKey } from "../src/ui/notes.js";
 import { initialPlayState, isBlocked, type PlayState } from "../src/ui/play-state.js";
 import { breakableRoomName, longNameCells } from "../src/ui/room-name.js";
-import { progressKey, serializeProgress } from "../src/ui/saved-progress.js";
+import { dailyTitle } from "../src/ui/daily-date.js";
+import { dailyProgressKey, progressKey, serializeProgress } from "../src/ui/saved-progress.js";
 import { CARD, INK, LINK } from "../src/ui/style.js";
 import { boardPoints, cellsWithoutSquare, changed, colorDistance, depth, drawnCells, hasFocusRing, hexToRgb, screenPixels, showBoard, without, type Point, type Rgb } from "./bord.js";
 import { showOwnPage } from "./eigen-pagina.js";
@@ -308,4 +309,61 @@ test("UI-DIM: een gezichtje op een gedimde cel met een meubel is even goed te zi
   const backgrounds = await faces.evaluateAll((all) => all.map((rect) => rect.getAttribute("fill") ?? ""));
   expect(new Set(backgrounds).size).toBe(4);
   for (const background of backgrounds) expect(plain.some((color) => colorDistance(color, hexToRgb(background)) < 6), background).toBe(true);
+});
+
+// --- Aanvulling van de tester ---------------------------------------------------------------------------------------
+
+test("UI-NOTE: de strook van de focusrand die de gezichtjes vrijlaten is zo dik als de focusrand zelf, en op de breedtes waar de camera van het bord en de indeling omslaan zijn de gezichtjes groot genoeg, staan ze op hun plaats en is elke cel aan te klikken (UI-A11Y, UI-MOBILE, UI-VIEW)", async ({ page }) => {
+  const { width: project = 0, height = 0 } = page.viewportSize() ?? {};
+  // 391 en 495 zijn de smalste borden van de smalle camera, 496 het smalste bord van de brede (480 pixels), 899 het breedste bord boven elkaar,
+  // 900 het eerste met het dossier ernaast en 1007 en 1008 het breedste bord van de smalle camera en het eerste van de brede.
+  for (const width of project === 390 ? [391, 495, 899] : [496, 1007, 1008]) {
+    await page.setViewportSize({ width, height });
+    for (const count of [2, 3, 6]) {
+      const names = ({ persons }: Puzzle): string[] => persons.slice(0, count).map(({ name }) => name);
+      const puzzle = await openWithNotes(page, "preview:4", (own) => freeCells(own).map((at) => [at, names(own)]));
+      const { problems, measured } = await noteProblems(page, puzzle, names(puzzle));
+      expect(problems, `${width} pixels breed, ${count} notities`).toEqual([]);
+      expect(measured).toBe(freeCells(puzzle).length);
+      if (count === 6) expect(await cellsWithoutSquare(page), `${width} pixels breed`).toEqual([]);
+    }
+  }
+  // De strook is wat de focusrand echt is: de binnenrand van het kader van een cel met de focus.
+  await cell(page, [3, 2]).focus();
+  await page.keyboard.press("ArrowRight");
+  const clip = await page.locator(".cell:focus-visible").evaluate((element) => getComputedStyle(element, "::after").clipPath);
+  expect(/calc\(0% \+ (\d+(?:\.\d+)?)px\) (\d+(?:\.\d+)?)px/.exec(clip)?.slice(1).map(Number), clip).toEqual([FOCUS_STRIP, FOCUS_STRIP]);
+});
+
+test("UI-NOTE: ook op de puzzels van de dag, de makkelijke op de startpagina en de gemiddelde op gemiddeld/, staan bewaarde notities als gezichtjes van de goede maat, met de rand van het slachtoffer, en blijven ze na herladen staan (UI-DAILY, UI-SAVE, UI-PORTRAIT)", async ({ page }) => {
+  for (const url of ["/", "/gemiddeld/"]) {
+    await page.goto(url);
+    const data = JSON.parse((await page.locator("#daily-puzzles").textContent()) ?? "{}") as Record<string, unknown>;
+    const [date = ""] = Object.keys(data);
+    const parsed = parsePuzzle(JSON.stringify(data[date]));
+    if (!parsed.ok) throw new Error(`de puzzel van ${date} op ${url} is niet in te lezen`);
+    const puzzle = parsed.value;
+    const names = puzzle.persons.map(({ name }) => name);
+    const victim = puzzle.persons.find(({ role }) => role === "victim")?.name ?? "";
+    // De klok van de pagina staat op die datum: zo toont ze deze puzzel.
+    await page.clock.setFixedTime(new Date(`${date}T11:00:00Z`));
+    const key = dailyProgressKey(dailyTitle(date), puzzle.difficulty);
+    await page.evaluate(([storageKey, value]) => window.localStorage.setItem(storageKey, value), [key, serializeProgress(puzzle, withNotes(freeCells(puzzle).map((at) => [at, names])))] as const);
+    for (const round of ["geladen", "herladen"]) {
+      await page.reload();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(dailyTitle(date));
+      const { problems, measured } = await noteProblems(page, puzzle, names);
+      expect(problems, `${url}, ${round}`).toEqual([]);
+      expect(measured, `${url}, ${round}`).toBe(freeCells(puzzle).length);
+    }
+    // Alleen het gezichtje van het slachtoffer heeft de rand van het slachtoffer.
+    const borders = await page.locator(".board .note:not(.note-more)").evaluateAll((faces) => faces.map((face) => [face.getAttribute("data-person"), getComputedStyle(face).borderTopColor]));
+    const long = new Set(longNameCells(puzzle).map(String));
+    expect(borders.length).toBe(freeCells(puzzle).reduce((sum, at) => sum + (long.has(String(at)) ? 2 : names.length), 0));
+    for (const [name, color] of borders) expect(color, `${url}, ${name}`).toBe(name === victim ? rgb(LINK) : rgb(INK));
+    // En ze verraden niets: de tekening van een gezichtje is die van de naam, in elke cel gelijk.
+    const drawings = await page.locator(".board .note:not(.note-more)").evaluateAll((faces) => faces.map((face) => `${face.getAttribute("data-person")}|${face.querySelector("svg")?.outerHTML ?? ""}`));
+    expect(new Set(drawings).size, url).toBe(names.length);
+  }
 });
