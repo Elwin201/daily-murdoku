@@ -1,5 +1,5 @@
 import { testSeedDifficulty } from "../src/generated-test-puzzles.js";
-import { cellsWithoutSquare } from "./bord.js";
+import { cellsWithoutSquare, changed, screenPixels, type Point } from "./bord.js";
 import { expect, target, test, type Page } from "./fixtures.js";
 import { GOLDEN_NAMES, golden, openTestPuzzle, testPuzzleUrl, testSeedUrl } from "./testpuzzels.js";
 
@@ -333,29 +333,45 @@ const FOCUS_TARGETS: Array<[what: string, selector: string]> = [
 ];
 
 for (const [what, selector] of FOCUS_TARGETS) {
-  test(`UI-A11Y: met Tab krijgt ${what} een zichtbare focus: de pixels rond het element zijn anders dan zonder focus`, async ({ page }) => {
+  test(`UI-A11Y: met Tab krijgt ${what} een zichtbare focus: langs elke zijde van het element zijn de pixels anders dan zonder focus`, async ({ page }) => {
     await page.goto(testPuzzleUrl("feest-6x6"));
     await fontsReady(page);
-    const clip = await page.locator(selector).first().evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const margin = 6;
-      return {
-        x: Math.max(0, Math.floor(rect.left + window.scrollX - margin)),
-        y: Math.max(0, Math.floor(rect.top + window.scrollY - margin)),
-        width: Math.ceil(rect.width + 2 * margin),
-        height: Math.ceil(rect.height + 2 * margin),
-      };
-    });
-    const before = await page.screenshot({ fullPage: true, clip });
-
     let focused = false;
     for (let presses = 0; presses < 100 && !focused; presses++) {
       await page.keyboard.press("Tab");
       focused = await page.evaluate((query) => document.activeElement?.matches(query) ?? false, selector);
     }
     expect(focused, `Tab bereikt ${selector} niet`).toBe(true);
-    const after = await page.screenshot({ fullPage: true, clip });
-    expect(after.equals(before), `${what} ziet er met focus hetzelfde uit als zonder`).toBe(false);
+
+    // Beide foto's op dezelfde scrollstand, met ook de ruimte rond het element in beeld: na Tab staat het soms net op de rand van het venster.
+    const element = page.locator(selector).first();
+    await element.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    const box = await element.boundingBox();
+    if (box === null) throw new Error(`${selector} is niet te zien`);
+    const withFocus = await screenPixels(page);
+    await element.evaluate((node) => (node as HTMLElement).blur());
+    const withoutFocus = await screenPixels(page);
+
+    /** Hoe ver van het element de focusrand hoogstens ligt. */
+    const margin = 6;
+    const [left, right, top, bottom] = [box.x, box.x + box.width, box.y, box.y + box.height];
+    const sides: Record<string, { points: Point[]; length: number }> = {
+      boven: { points: [], length: box.width },
+      onder: { points: [], length: box.width },
+      links: { points: [], length: box.height },
+      rechts: { points: [], length: box.height },
+    };
+    for (let y = Math.floor(top - margin) + 0.5; y < bottom + margin; y++) {
+      for (let x = Math.floor(left - margin) + 0.5; x < right + margin; x++) {
+        const [besideX, besideY] = [x > left && x < right, y > top && y < bottom];
+        if (besideX && !besideY) sides[y < top ? "boven" : "onder"]?.points.push({ x, y });
+        if (besideY && !besideX) sides[x < left ? "links" : "rechts"]?.points.push({ x, y });
+      }
+    }
+    // Meer punten dan de zijde lang is: een doorlopende lijn van meer dan 1 pixel dik. Ruis (`NOISE`) telt niet mee.
+    for (const [side, { points, length }] of Object.entries(sides)) {
+      expect(changed(points, withFocus, withoutFocus).length, `${what}: aan de zijde ${side} is de focus niet te zien`).toBeGreaterThan(length);
+    }
   });
 }
 

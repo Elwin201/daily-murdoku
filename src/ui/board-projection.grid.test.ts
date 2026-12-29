@@ -231,7 +231,7 @@ test("UI-VIEW: bij N <= 6 is de bovenste rij op elke bordbreedte van 358 tot en 
   }
 });
 
-test("UI-VIEW: de tekening is op elke breedte tot en met 1200, ook niet-geheel, even breed als gevraagd en elke hoek ligt erin", () => {
+test("ALG: de tekening is op elke breedte tot en met 1200, ook niet-geheel, even breed als gevraagd en elke hoek ligt erin", () => {
   for (const size of [3, 6, 16]) {
     for (const width of [358.5, 479.999, 480.001, 699.3, 1000, 1200.7]) {
       const board = projectBoard(size, width);
@@ -321,12 +321,13 @@ test("ALG: projectBoard is puur: dezelfde invoer geeft gelijke uitkomsten en een
   assert.deepEqual(projectBoard(6, 374).cells, again.cells);
 });
 
-test("R-GRID-2: N = 2 en elke bordbreedte groter dan 0, ook zeer klein of niet geheel, zijn geldig", () => {
-  assert.equal(projectBoard(2, 358).cells.length, 2);
+test("R-GRID-2: N = 2 en elke grotere N zijn geldig, ook veel groter dan 6", () => {
+  for (const size of [2, 3, 100, WIDE_BOARD_MIN_WIDTH]) assert.equal(projectBoard(size, 358).cells.length, size);
+});
+
+test("ALG: elke bordbreedte groter dan 0 is geldig, ook zeer klein of niet geheel", () => {
   assert.equal(projectBoard(2, 1e-9).cells.length, 2);
   assert.equal(projectBoard(3, 358.5).width, 358.5);
-  assert.equal(projectBoard(100, 358).cells.length, 100);
-  assert.equal(projectBoard(WIDE_BOARD_MIN_WIDTH, 358).cells.length, WIDE_BOARD_MIN_WIDTH);
 });
 
 test("R-GRID-2: een rastergrootte die geen geheel getal van minstens 2 is, geeft een fout en geen coordinaten", () => {

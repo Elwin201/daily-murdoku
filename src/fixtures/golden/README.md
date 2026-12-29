@@ -5,6 +5,9 @@ regressieset van de onafhankelijke verifier (spec §6.3): de verifier moet bij e
 oplossing en de bekende moordenaar vinden. De tests staan in `src/verifier/golden.test.ts`; ze lezen de fixtures in
 met `src/verifier/golden-fixtures.ts`.
 
+`villa-6x6` is niet helemaal met de hand gemaakt: het bord en de clues komen uit een kandidaat van een prototype van
+de generator, en de deductie en de alternatieve oplossing zijn daarna stap voor stap nagelopen (zie `villa-6x6.md`).
+
 Dit zijn **data**, geen gedeelde code. De code van generator en solver gebruikt deze map niet (spec S-2). De
 tests van de deductie-solver (`src/solver/solve.test.ts` en `solve-kruiscontrole.test.ts`) lezen dezelfde fixtures
 wel in: solver en verifier moeten exact dezelfde oplossing vinden (spec §7, "Golden"; S-3). De tests van de
@@ -58,7 +61,7 @@ Per fixture staan de denkstappen in `<naam>.md`, onder **"Denkstappen (k = 2)"**
 - bij `atelier-6x6` en `villa-6x6` de mogelijke cellen waarop `k = 2` vastloopt, en de stap met drie clues die verder
   komt. De test vergelijkt die tabel met de uitkomst van de verifier.
 
-De sectie "Deductie" bij elke fixture is iets anders: een redenering van een mens die laat zien dat de oplossing
+De sectie "Deductie" bij elke fixture is iets anders: een redenering in gewone taal die laat zien dat de oplossing
 uniek is. Ze gebruikt vrij telwerk over kamers en ketens van gevolgtrekkingen, en is dus geen bewijs van de graad.
 
 ### De fixtures die hun graad halen zijn minimaal
@@ -92,7 +95,7 @@ fixture met een clue erbij (een dubbele clue, een tweede globale clue of een nie
 | `<naam>.puzzle.json` | De puzzel, in het puzzelformaat (spec §6.5) |
 | `<naam>.solution.json` | De bekende oplossing, in het oplossingsformaat (spec §6.5) |
 | `<naam>.golden.json` | De bekende moordenaar en de twee mutaties (zie hieronder) |
-| `<naam>.md` | Plattegrond, clues als zin, oplossing, de handgeschreven deductie en de denkstappen met de `k` van de graad |
+| `<naam>.md` | Plattegrond, clues als zin, oplossing, de deductie en de denkstappen met de `k` van de graad |
 
 `<naam>.golden.json` heeft vier velden:
 
@@ -100,7 +103,7 @@ fixture met een clue erbij (een dubbele clue, een tweede globale clue of een nie
 |---|---|
 | `killer` | De naam van de bekende moordenaar (R-KILL-2) |
 | `neededClue` | Een clue die nodig is voor de uniciteit. Zonder die clue heeft de puzzel meer dan één oplossing |
-| `alternativeSolution` | Een met de hand uitgewerkte tweede oplossing die geldt zodra `neededClue` wegvalt. In de puzzel zelf is `neededClue` de enige clue die haar afkeurt |
+| `alternativeSolution` | Een tweede oplossing die geldt zodra `neededClue` wegvalt: met de hand uitgewerkt, of bij `villa-6x6` uit het prototype en daarna nagelopen. In de puzzel zelf is `neededClue` de enige clue die haar afkeurt |
 | `flippedClue` | Een niet-ontkende clue van een verdachte. Vervang je hem door zijn ontkende vorm (R-CLUE-4), dan is de bekende oplossing niet meer de oplossing van de puzzel |
 
 Een clue wordt aangewezen zoals `failingClues` dat doet: `{ "scope": "person", "person": "<naam>", "index": <i> }`
