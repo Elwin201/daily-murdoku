@@ -136,7 +136,9 @@ for (const name of NAMES) {
     const swapped = { ...solution.placements, [first[0]]: second[1], [second[0]]: first[1] } as Record<string, Cell>;
     const wrong = checkSolution(puzzle, placeAll(puzzle, initialPlayState(), swapped));
     assert.equal(wrong.solved, false);
-    assert.equal(wrong.message, MESSAGE_NOT_SOLVED);
+    // In tuinhuis-4x4 staat Emma na het wisselen alleen: dan is het de kamermelding (besluit V91).
+    const expected = name === "tuinhuis-4x4" ? "Dat klopt nog niet. Emma staat alleen in een kamer. Er moet precies één verdachte bij staan." : MESSAGE_NOT_SOLVED;
+    assert.equal(wrong.message, expected);
     const free = freeCell(puzzle, solution);
     assert.deepEqual([...clickCell(puzzle, wrong, free).crossed], [`${free[0]},${free[1]}`]);
     assert.deepEqual(togglePerson(puzzle, wrong, first[0]).selected, first[0]);

@@ -2,7 +2,7 @@ import { isObjectType, isOccupiable } from "../model/catalog.js";
 import type { Cell, Puzzle } from "../model/puzzle.js";
 import type { Solution } from "../model/solution.js";
 import { cellCoordinate, cellKey } from "./board.js";
-import { checkPlacement } from "./check-placement.js";
+import { checkPlacement, isRoomMessage } from "./check-placement.js";
 import { hintLevels, hintText, isHint } from "./hint.js";
 import type { BoardItem, HintSource } from "./hint-choice.js";
 import { afterBoardChange, nextHint, NO_HINTS, type HintSeries } from "./hint-series.js";
@@ -23,7 +23,8 @@ import { afterBoardChange, nextHint, NO_HINTS, type HintSeries } from "./hint-se
  * zijn.
  *
  * Een hint (`askHint`, UI-HINT) is ook een melding, maar verdwijnt niet vanzelf: alleen bij een
- * nieuwe melding of een stap op het bord of de keuze (besluit V84).
+ * nieuwe melding of een stap op het bord of de keuze (besluit V84). Dat geldt ook voor de
+ * kamermelding van de controle (UI-CHECK, besluit V91): `staysUntilNextStep`.
  *
  * Na "Opgelost" (`checkSolution`) is het bord vergrendeld (`solved`, UI-LOCK): kiezen, plaatsen,
  * oppakken, doorstrepen, wissen, om een hint vragen en nog eens controleren doen niets meer, en de melding
@@ -243,15 +244,20 @@ export function clearBoard(state: PlayState): PlayState {
   };
 }
 
+/** UI-MESSAGE: blijft deze melding staan tot de volgende stap of melding? Dat geldt voor de hint en de kamermelding (besluiten V84 en V91). */
+export function staysUntilNextStep(message: string | null): boolean {
+  return isHint(message) || isRoomMessage(message);
+}
+
 /**
  * UI-MESSAGE: de zichtbare melding heeft `MESSAGE_DURATION_MS` gestaan en verdwijnt: dezelfde
  * toestand zonder melding. De keuze, de plaatsingen en de aankondiging blijven. Is er geen
  * melding, dan komt de toestand ongewijzigd terug, en ook op een vergrendeld bord: "Opgelost. …"
- * verdwijnt niet vanzelf (UI-LOCK, besluit V73). Een hint verdwijnt evenmin vanzelf (UI-HINT,
- * besluit V84).
+ * verdwijnt niet vanzelf (UI-LOCK, besluit V73). Een hint en de kamermelding verdwijnen evenmin
+ * vanzelf (`staysUntilNextStep`).
  */
 export function dismissMessage(state: PlayState): PlayState {
-  return state.message === null || state.solved || isHint(state.message) ? state : { ...state, message: null };
+  return state.message === null || state.solved || staysUntilNextStep(state.message) ? state : { ...state, message: null };
 }
 
 /**
