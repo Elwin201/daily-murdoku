@@ -29,6 +29,12 @@ test("V83: de commandotabel van CLAUDE.md heeft een rij voor npm run test:e2e:pr
   assert.ok(!/VERCEL_AUTOMATION_BYPASS_SECRET/.test(row[0]), "de productiecontrole gebruikt geen geheim");
 });
 
+test("UI-PREVIEW: de commandotabel van CLAUDE.md heeft een rij voor npm run screenshots, met de map, de breedtes en de build die eerst nodig is", () => {
+  const row = rows.find(([, command]) => command === "npm run screenshots");
+  assert.ok(row, "CLAUDE.md heeft geen rij voor npm run screenshots");
+  for (const part of ["`screenshots/`", "390", "900", "1280", "`npm run build:preview`"]) assert.ok(row[0].includes(part), part);
+});
+
 test("ALG: elk npm-commando in de commandotabel van CLAUDE.md bestaat in package.json", () => {
   assert.ok(rows.length >= 10, `de tabel heeft maar ${rows.length} rijen met een npm-commando`);
   for (const [, command] of rows) {

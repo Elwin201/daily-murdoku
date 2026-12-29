@@ -35,6 +35,7 @@ Daily Murdoku genereert elke dag een Murdoku-puzzel die spelers op de website op
 | Gebouwde site in `public/` lokaal serveren | `npm run serve` |
 | E2E, volledige suite (serveert zelf `public/`, bouw eerst met `npm run build:preview`; tegen een andere site met `E2E_BASE_URL`, dan ook `VERCEL_AUTOMATION_BYPASS_SECRET`) | `npm run test:e2e` |
 | E2E-rooktest (één viewport; zonder `E2E_BASE_URL` tegen de lokaal geserveerde `public/`, bouw eerst met `npm run build:preview`; met `E2E_BASE_URL` ook `VERCEL_AUTOMATION_BYPASS_SECRET`) | `npm run test:e2e:rooktest` |
+| Schermafbeeldingen van `public/` op 390, 900 en 1280 breed, in `screenshots/` (bouw eerst met `npm run build:preview`; serveert zelf op een vrije poort) | `npm run screenshots` |
 | Property-test per `N` met `PROPERTY_SEEDS` makkelijke (standaard 1000) en `PROPERTY_SEEDS_GEMIDDELD` gemiddelde seeds (standaard 200) | `npm run test:property` |
 | Rapport van de property-test | `npm run property:report` |
 | Exploratieve E2E (met de Claude CLI; tegen `EXPLORE_BASE_URL`: een Vercel-preview-deploy met `VERCEL_AUTOMATION_BYPASS_SECRET`, of lokaal `http://127.0.0.1:<poort>/`; vereist ook `EXPLORE_MCP_BIN`, `EXPLORE_OUT_DIR` en `EXPLORE_CONFIG_DIR`) | `npm run explore` |
