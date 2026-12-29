@@ -27,9 +27,12 @@ export function claimLight(claims: LightClaims, source: LightSource, cell: Cell 
   return cell === undefined ? others : [...others, { source, cell }];
 }
 
-/** Het kamer-id van de kamer die oplicht, of `undefined` als er geen oplicht. */
-export function litRoom(puzzle: Puzzle, claims: LightClaims): string | undefined {
-  const cell = claims.at(-1)?.cell;
+/**
+ * Het kamer-id van de kamer die oplicht, of `undefined` als er geen oplicht. `messageCell` is de cel van het slachtoffer
+ * zolang de kamermelding er staat (`roomMessageCell`): haar kamer licht alleen op als er verder niets geldt.
+ */
+export function litRoom(puzzle: Puzzle, claims: LightClaims, messageCell?: Cell): string | undefined {
+  const cell = claims.at(-1)?.cell ?? messageCell;
   return cell === undefined ? undefined : puzzle.roomGrid[cell[0]]?.[cell[1]];
 }
 

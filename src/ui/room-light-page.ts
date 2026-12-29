@@ -15,14 +15,23 @@ function cellAt(target: EventTarget | null): Cell | undefined {
   return cell === null ? undefined : [Number(cell.dataset.row), Number(cell.dataset.col)];
 }
 
-/** Laat vanaf nu op het bord van `puzzle` de kamer oplichten die de speler aanwijst. Roep de functie één keer per pagina aan. */
-export function startRoomLight(puzzle: Puzzle): void {
+/**
+ * Laat vanaf nu op het bord van `puzzle` de kamer oplichten die de speler aanwijst. Roep de functie één keer per pagina
+ * aan. Het resultaat neemt de cel van het slachtoffer aan zolang de kamermelding er staat, en anders `undefined`
+ * (`roomMessageCell`): haar kamer licht op als de speler niets aanwijst.
+ */
+export function startRoomLight(puzzle: Puzzle): (messageCell: Cell | undefined) => void {
   let claims: LightClaims = [];
+  let messageCell: Cell | undefined;
   let shown: string | undefined;
 
   function claim(source: LightSource, cell: Cell | undefined): void {
     claims = claimLight(claims, source, cell);
-    const room = litRoom(puzzle, claims);
+    show();
+  }
+
+  function show(): void {
+    const room = litRoom(puzzle, claims, messageCell);
     if (room === shown) return;
     shown = room;
     for (const view of BOARD_VIEWS) {
@@ -61,4 +70,9 @@ export function startRoomLight(puzzle: Puzzle): void {
   // dan is de focus even weg.
   const readFocus = (): void => queueMicrotask(() => claim("focus", cellAt(document.querySelector(".cell:focus-visible"))));
   for (const type of ["focusin", "focusout", "keydown"]) document.addEventListener(type, readFocus);
+
+  return (cell) => {
+    messageCell = cell;
+    show();
+  };
 }
