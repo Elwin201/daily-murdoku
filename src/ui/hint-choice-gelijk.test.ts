@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { loadGoldenFixtures } from "../verifier/golden-fixtures.js";
-import { cellKey } from "./board.js";
+import { cellKey } from "./cell-key.js";
 import type { HintBoard } from "./hint.js";
 import { prepareHint, type Hint, type HintFinder, type PreviousHint } from "./hint-choice.js";
 

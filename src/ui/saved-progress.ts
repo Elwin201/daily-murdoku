@@ -1,6 +1,6 @@
 import { isCell, isRecord } from "../model/format.js";
 import { serializePuzzle, type Cell, type Difficulty, type Puzzle } from "../model/puzzle.js";
-import { cellKey } from "./board.js";
+import { cellKey } from "./cell-key.js";
 import { checkPlacement, type CheckResult } from "./check-placement.js";
 import { ClueSentenceError } from "./clue-sentence.js";
 import { noteKey } from "./notes.js";

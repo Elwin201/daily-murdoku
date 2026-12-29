@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { parsePuzzle, type Cell, type Puzzle } from "../model/puzzle.js";
 import { parseSolution, type Solution } from "../model/solution.js";
-import { cellKey } from "./board.js";
+import { cellKey } from "./cell-key.js";
 import {
   MESSAGE_BLOCKED,
   clearBoard,
