@@ -164,7 +164,26 @@ for (const name of NAMES) {
 
 // --- G-4, V38: de oplossing is de enige plaatsing die slaagt -------------------------------------
 
-test("G-4: tuinhuis-4x4: van alle 43.680 volledige plaatsingen (elke toewijzing van vier personen aan verschillende cellen, ook die R-PLACE schenden) is alleen de oplossing opgelost (V38, V-UNIQUE)", () => {
+/**
+ * De melding die UI-CHECK voorschrijft bij een volledige plaatsing in tuinhuis-4x4 die niet de
+ * oplossing is, los van de controle afgeleid (besluit V91): twee personen in één rij of kolom of
+ * iemand op de plant [2, 2] gaan voor; anders telt het aantal in de kamer van Emma.
+ */
+function expectedTuinhuisMessage(puzzle: Puzzle, placements: ReadonlyMap<string, Cell>): string {
+  const cells = [...placements.values()];
+  const validPlace = new Set(cells.map(([r]) => r)).size === 4 && new Set(cells.map(([, c]) => c)).size === 4 && !cells.some(([r, c]) => r === 2 && c === 2);
+  const roomOf = (name: string): string | undefined => {
+    const [r, c] = placements.get(name) ?? [-1, -1];
+    return puzzle.roomGrid[r]?.[c];
+  };
+  const others = ["Bram", "Noor", "Thijs"].filter((name) => roomOf(name) === roomOf("Emma"));
+  if (!validPlace || others.length === 1) return MESSAGE_NOT_SOLVED;
+  if (others.length === 0) return "Dat klopt nog niet. Emma staat alleen in een kamer. Er moet precies één verdachte bij staan.";
+  const names = others.length === 2 ? `drie mensen: Emma, ${others[0]} en ${others[1]}` : "vier mensen: Emma, Bram, Noor en Thijs";
+  return `Dat klopt nog niet. In de kamer van Emma staan ${names}. Het moeten er precies twee zijn.`;
+}
+
+test("G-4: tuinhuis-4x4: van alle 43.680 volledige plaatsingen (elke toewijzing van vier personen aan verschillende cellen, ook die R-PLACE schenden) is alleen de oplossing opgelost, en elke andere krijgt precies de melding van UI-CHECK (V38, V91, V-UNIQUE)", () => {
   const puzzle = golden("tuinhuis-4x4");
   const solution = solutionOf("tuinhuis-4x4");
   const names = puzzle.persons.map((person) => person.name);
@@ -182,7 +201,7 @@ test("G-4: tuinhuis-4x4: van alle 43.680 volledige plaatsingen (elke toewijzing 
         solved++;
         assert.ok(isSolution(placements, solution), "een andere plaatsing is opgelost");
       } else {
-        assert.equal(result.message, MESSAGE_NOT_SOLVED);
+        assert.equal(result.message, expectedTuinhuisMessage(puzzle, placements));
       }
       return;
     }

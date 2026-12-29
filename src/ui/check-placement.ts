@@ -19,13 +19,35 @@ import { numberWord, roomPhrase } from "./clue-sentence.js";
  * src/model/solution.ts gebruikt ze alleen het type.
  */
 
-/** UI-CHECK: de melding bij een volledige plaatsing die niet aan R-PLACE, R-KILL of een clue voldoet. */
+/** UI-CHECK: de melding bij een volledige plaatsing die niet aan R-PLACE of een clue voldoet. */
 export const MESSAGE_NOT_SOLVED = "Dat klopt nog niet. Loop de clues nog eens na.";
+
+/** UI-CHECK: het begin van de kamermelding (besluit V91). */
+const ROOM_MESSAGE_PREFIX = "Dat klopt nog niet. ";
 
 /** De uitkomst van de controle: is de puzzel opgelost, en de melding voor de speler (UI-MESSAGE). */
 export interface CheckResult {
   readonly solved: boolean;
   readonly message: string;
+}
+
+/**
+ * UI-CHECK: de kamermelding (besluit V91): in de kamer van het slachtoffer `victim` staan niet
+ * precies twee personen (R-KILL-1). `suspects` zijn de verdachten in die kamer. De melding zegt niet
+ * wie er verkeerd staat.
+ */
+function roomMessage(victim: string, suspects: readonly string[]): string {
+  const last = suspects.at(-1);
+  if (last === undefined) {
+    return `${ROOM_MESSAGE_PREFIX}${victim} staat alleen in een kamer. Er moet precies één verdachte bij staan.`;
+  }
+  const names = `${[victim, ...suspects.slice(0, -1)].join(", ")} en ${last}`;
+  return `${ROOM_MESSAGE_PREFIX}In de kamer van ${victim} staan ${numberWord(suspects.length + 1)} mensen: ${names}. Het moeten er precies twee zijn.`;
+}
+
+/** UI-MESSAGE: is deze melding de kamermelding? Die verdwijnt niet vanzelf na de vaste duur (besluit V91). */
+export function isRoomMessage(message: string | null): boolean {
+  return message !== null && message !== MESSAGE_NOT_SOLVED && message.startsWith(ROOM_MESSAGE_PREFIX);
 }
 
 /**
@@ -37,6 +59,8 @@ export interface CheckResult {
  *   S-2), aan de moordregel R-KILL-1 en aan elke clue van een verdachte en elke globale clue
  *   (de clue-predicaten), dan is de puzzel opgelost. De melding noemt de moordenaar (R-KILL-2),
  *   het slachtoffer en de kamer van het slachtoffer volgens T-4, alle drie uit de plaatsing.
+ * - Voldoet een volledige plaatsing aan R-PLACE, maar staan er niet precies twee personen in de kamer
+ *   van het slachtoffer, dan is de melding de kamermelding, ook als er andere clues onwaar zijn.
  * - Anders is de melding `MESSAGE_NOT_SOLVED`.
  *
  * De puzzel moet door `validatePuzzle` zijn gekomen. Staat de kamer van het slachtoffer niet in
@@ -57,12 +81,21 @@ export function checkPlacement(puzzle: Puzzle, placements: ReadonlyMap<string, C
   // R-KILL-1 en R-KILL-2: de moordenaar is de ene verdachte in de kamer van het slachtoffer.
   const murderer = killer(puzzle, placed);
   const victim = puzzle.persons.find((person) => person.role === "victim");
-  const victimCell = victim === undefined ? undefined : placements.get(victim.name);
+  if (victim === undefined) throw new Error("de puzzel heeft geen slachtoffer");
+  const roomOf = (name: string): string | undefined => {
+    const cell = placements.get(name);
+    return cell === undefined ? undefined : roomAt(puzzle, cell);
+  };
+  const victimRoom = roomOf(victim.name);
+  if (murderer === null) {
+    const suspects = puzzle.persons.filter(({ name, role }) => role === "suspect" && roomOf(name) === victimRoom);
+    return { solved: false, message: roomMessage(victim.name, suspects.map(({ name }) => name)) };
+  }
   // `failingClues`: elke clue van een persoon (`holds`, en `holdsKillRule` voor de moordregel)
   // en elke globale clue (`holdsGlobal`) die onwaar is in de plaatsing.
-  if (murderer === null || victim === undefined || victimCell === undefined || failingClues(puzzle, placed).length > 0) {
+  if (failingClues(puzzle, placed).length > 0) {
     return { solved: false, message: MESSAGE_NOT_SOLVED };
   }
-  const room = roomPhrase(puzzle, roomAt(puzzle, victimCell) ?? "");
+  const room = roomPhrase(puzzle, victimRoom ?? "");
   return { solved: true, message: `Opgelost. ${murderer} stond als enige met ${victim.name} in ${room}: ${murderer} is de moordenaar.` };
 }
